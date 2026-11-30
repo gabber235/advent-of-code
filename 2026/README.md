@@ -57,5 +57,5 @@ fun main() = solve(3)
 ## Setup
 
 - `devenv shell` gives the JDK and the `aoc` command.
-- Input downloads need the adventofcode.com `session` cookie: in 1Password, vault **Private**, item **Advent of Code**, field **session** (see `secretspec.toml`). Without it, paste the input into `input.txt`.
+- Input downloads need the adventofcode.com `session` cookie: in 1Password, vault **HomeLabbing**, item **Advent of Code**, field **session** (see `secretspec.toml`). Without it, paste the input into `input.txt`.
 - In IntelliJ, open this `2026` folder as the project.
