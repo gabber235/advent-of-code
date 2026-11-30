@@ -12,6 +12,11 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Examples only | `aoc run 3 -e` |
 | One part | `aoc run 3 -p 2` |
 | Check every day | `aoc test` |
+| Benchmark | `aoc bench 3`, or `aoc bench all` for every day plus a total |
+
+`aoc run` times one cold run, slowed by JVM warmup. `aoc bench` warms up for 1 second, then runs the real input again and again for 3 seconds with empty memo caches each time, and prints the median, min, and max.
+
+A part that takes too long to benchmark gets `@Slow` above its function. `aoc bench all` then skips it and leaves it out of the total; `aoc bench 3` still benchmarks it when you name the day.
 
 The input downloads on `aoc new` or on the first run, once the puzzle has unlocked.
 A part 2 example that differs goes in `example_2.txt`.

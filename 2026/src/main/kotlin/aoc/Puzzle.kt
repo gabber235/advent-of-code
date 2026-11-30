@@ -12,6 +12,19 @@ import java.time.ZonedDateTime
 
 const val YEAR = 2026
 
+/**
+ * Marks a part that takes too long to benchmark: `aoc bench all` skips it and leaves it out of the
+ * total. `aoc bench <day>` still benchmarks it when asked by name.
+ *
+ * ```
+ * @Slow
+ * fun part2(input: String): Any? { ... }
+ * ```
+ */
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class Slow
+
 /** One day's folder: its solution file, inputs, and expected answers. */
 class Puzzle(val day: Int) {
     val name = "day%02d".format(day)
@@ -25,11 +38,15 @@ class Puzzle(val day: Int) {
     /** The answer written in expected.toml for this kind of run, or null when it is still blank. */
     fun expected(part: Int, example: Boolean): String? = expectedAnswers()["${if (example) "example" else "real"}.part$part"]
 
-    /** Calls `part1` or `part2` from `days/dayNN/DayNN.kt`. */
+    /** `part1` or `part2` from `days/dayNN/DayNN.kt`. */
+    private fun method(part: Int) = Class.forName("$name.Day%02dKt".format(day)).getMethod("part$part", String::class.java)
+
+    /** Whether the part carries [Slow], which keeps it out of `aoc bench all`. */
+    fun isSlow(part: Int): Boolean = method(part).isAnnotationPresent(Slow::class.java)
+
     fun solve(part: Int, input: String): Any? {
-        val method = Class.forName("$name.Day%02dKt".format(day)).getMethod("part$part", String::class.java)
         return try {
-            method.invoke(null, input)
+            method(part).invoke(null, input)
         } catch (e: InvocationTargetException) {
             throw e.cause ?: e
         }

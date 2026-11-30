@@ -5,6 +5,7 @@ package aoc
  *
  *     aoc new [day]                    create days/dayNN/ and download its input
  *     aoc run [day] [-p 1|2] [-e]      run a day; -e runs only the examples
+ *     aoc bench [day|all] [-p 1|2]     time a day's real input after warmup
  *
  * The day defaults to today's puzzle. `aoc test` runs the Gradle tests instead (see devenv.nix).
  */
@@ -12,10 +13,13 @@ fun main(args: Array<String>) {
     val command = args.firstOrNull()
     val day = args.getOrNull(1)?.toIntOrNull() ?: runCatching { Puzzle.today() }.getOrNull()
     val part = args.indexOf("-p").takeIf { it >= 0 }?.let { args[it + 1].toInt() }
+    val parts = part?.let(::listOf) ?: listOf(1, 2)
     when {
-        command == null || day == null && command in setOf("new", "run") -> usage()
+        command == "bench" && args.getOrNull(1) == "all" -> benchAll()
+        command == null || day == null && command in setOf("new", "run", "bench") -> usage()
         command == "new" -> newDay(day!!)
-        command == "run" -> solve(day!!, part?.let(::listOf) ?: listOf(1, 2), exampleOnly = "-e" in args)
+        command == "run" -> solve(day!!, parts, exampleOnly = "-e" in args)
+        command == "bench" -> bench(day!!, parts)
         else -> usage()
     }
 }
@@ -24,6 +28,7 @@ private fun usage() = println(
     """
     aoc new [day]                    create days/dayNN/ and download its input
     aoc run [day] [-p 1|2] [-e]      run a day; -e runs only the examples
+    aoc bench [day|all] [-p 1|2]     time a day's real input after warmup
     aoc test                         check every day against its expected.toml
     """.trimIndent(),
 )
