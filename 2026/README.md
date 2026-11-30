@@ -1,0 +1,61 @@
+# Advent of Code 2026
+
+Kotlin, written by hand. 12 puzzles, December 1 to 12.
+
+## Daily flow
+
+| Step | Command |
+|---|---|
+| Create the day | `aoc new` (today) or `aoc new 3` |
+| Paste the example | `days/day03/example.txt`, its answer in `expected.toml` |
+| Run | play button next to `fun main()`, or `aoc run 3` |
+| Examples only | `aoc run 3 -e` |
+| One part | `aoc run 3 -p 2` |
+| Check every day | `aoc test` |
+
+The input downloads on `aoc new` or on the first run, once the puzzle has unlocked.
+A part 2 example that differs goes in `example_2.txt`.
+
+## A day
+
+```kotlin
+package day03
+
+import aoc.*
+
+fun part1(input: String): Any? = input.lines().sumOf { it.ints().sum() }
+
+fun part2(input: String): Any? {
+    TODO()
+}
+
+fun main() = solve(3)
+```
+
+## Helpers (`src/main/kotlin/aoc`)
+
+| Area | What |
+|---|---|
+| Parsing | `ints()`, `longs()`, `blocks()`, `grid()`; stdlib `lines()` and `Regex.destructured` |
+| Geometry | `Point`, `Direction` (`right`, `left`, `opposite`, `of('^')`), `Grid` |
+| Recursion | `memo { key -> ... callRecursive(next) }`: cached, no stack overflow, stats after each run |
+| Search | `bfs(start) { neighbors }`, `dijkstra(start) { next to cost }` |
+| Math | `gcd`, `lcm`, `product()`; stdlib `mod()` for a modulo that is never negative |
+
+## Libraries
+
+| Library | Use it for |
+|---|---|
+| Arrow (`parMap`) | brute force over all cores |
+| Guava | `TreeRangeSet` for ranges, `Collections2.permutations`, `Sets.combinations`, `HashMultiset` |
+| kotlinx.collections.immutable | persistent sets and maps for branching search states |
+| Parsus | inputs with a real grammar |
+| JGraphT | cliques, minimum cut, matching, graph shortest paths |
+| Z3 | equations over integers |
+| OR-Tools | integer programming |
+
+## Setup
+
+- `devenv shell` gives the JDK and the `aoc` command.
+- Input downloads need the adventofcode.com `session` cookie: in 1Password, vault **Private**, item **Advent of Code**, field **session** (see `secretspec.toml`). Without it, paste the input into `input.txt`.
+- In IntelliJ, open this `2026` folder as the project.
