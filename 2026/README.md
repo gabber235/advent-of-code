@@ -60,6 +60,7 @@ fun main() = solve(3)
 | Area | What |
 |---|---|
 | Parsing | `ints()`, `longs()`, `blocks()`, `grid()`; stdlib `lines()` and `Regex.destructured` |
+| Arrays | `swap(i, j)`, `insertAt`, `removeAt`, `rotate(n)`, `nextPermutation()`, `indexOfMax()`, `product()`, `prefixSums()` |
 | Geometry | `Point`, `Direction` (`right`, `left`, `opposite`, `of('^')`), `Grid` |
 | Recursion | `memo { key -> ... callRecursive(next) }`: cached, no stack overflow, stats after each run |
 | Search | `bfs(start) { neighbors }`, `dijkstra(start) { next to cost }` |
