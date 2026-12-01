@@ -28,8 +28,11 @@ class Timing(val runs: List<Duration>) {
  * code, then runs again and again for [MEASURE] (at least [MIN_RUNS] times). Every run starts with
  * empty memo caches, so a memo does not make later runs look free. With [skipSlow], parts marked
  * [Slow] are skipped.
+ *
+ * Without [versions], every version of the day is benchmarked, each compared with the first. The
+ * returned timings are those of the newest version benchmarked.
  */
-fun bench(day: Int, parts: List<Int> = listOf(1, 2), skipSlow: Boolean = false): Map<Int, Timing> {
+fun bench(day: Int, parts: List<Int> = listOf(1, 2), skipSlow: Boolean = false, versions: List<Int>? = null): Map<Int, Timing> {
     val puzzle = Puzzle(day)
     if (!puzzle.source.exists()) return emptyMap<Int, Timing>().also { println("Day $day does not exist yet; create it with `aoc new $day`") }
     println("$BOLD Day $day$RESET ${DIM}benchmark, real input$RESET")
@@ -38,43 +41,60 @@ fun bench(day: Int, parts: List<Int> = listOf(1, 2), skipSlow: Boolean = false):
     } catch (e: Exception) {
         return emptyMap<Int, Timing>().also { println("  $RED${e.message}$RESET") }
     }
+    val chosen = versions ?: puzzle.versions
+    val labelled = puzzle.versions.size > 1
     val timings = sortedMapOf<Int, Timing>()
     for (part in parts) {
-        if (skipSlow && puzzle.isSlow(part)) {
-            println("  Part $part  ${DIM}skipped, marked @Slow$RESET")
-            continue
+        var baseline: Timing? = null
+        for ((index, version) in chosen.withIndex()) {
+            val label = (if (index == 0) "  Part $part  " else "          ") + if (labelled) "v$version  " else ""
+            if (skipSlow && puzzle.isSlow(part, version)) {
+                println("$label${DIM}skipped, marked @Slow$RESET")
+                continue
+            }
+            val timing = try {
+                withBigStack { measure(puzzle, part, version, input) }
+            } catch (_: NotImplementedError) {
+                println("$label${DIM}not written yet$RESET")
+                continue
+            }
+            if (version == chosen.last()) timings[part] = timing
+            println(
+                "${label}median $BOLD${timing.median.short().padEnd(9)}$RESET" +
+                    "$DIM min ${timing.min.short().padEnd(9)} max ${timing.max.short().padEnd(9)} ${timing.runs.size} runs$RESET" +
+                    (baseline?.let { "  ${speedup(it, timing)}" } ?: ""),
+            )
+            if (baseline == null) baseline = timing
         }
-        val timing = try {
-            withBigStack { measure(puzzle, part, input) }
-        } catch (_: NotImplementedError) {
-            println("  Part $part  ${DIM}not written yet$RESET")
-            break
-        }
-        timings[part] = timing
-        println(
-            "  Part $part  median $BOLD${timing.median.short().padEnd(9)}$RESET" +
-                "$DIM min ${timing.min.short().padEnd(9)} max ${timing.max.short().padEnd(9)} ${timing.runs.size} runs$RESET",
-        )
     }
     return timings
 }
 
-/** Benchmarks every day except parts marked [Slow], and ends with the total of the medians. */
+/** How the median of [timing] compares with [baseline]: `4.5x faster` or `1.3x slower`. */
+private fun speedup(baseline: Timing, timing: Timing): String {
+    val ratio = baseline.median / timing.median
+    return if (ratio >= 1) "$BOLD%.1fx faster$RESET".format(ratio) else "$RED%.1fx slower$RESET".format(1 / ratio)
+}
+
+/**
+ * Benchmarks the newest version of every day except parts marked [Slow], and ends with the total of
+ * the medians.
+ */
 fun benchAll() {
     val puzzles = Puzzle.all()
-    val medians = puzzles.flatMap { bench(it.day, skipSlow = true).values.map(Timing::median) }
+    val medians = puzzles.flatMap { bench(it.day, skipSlow = true, versions = listOf(it.latest)).values.map(Timing::median) }
     val total = medians.fold(Duration.ZERO, Duration::plus)
     val slow = puzzles.flatMap { puzzle -> (1..2).filter(puzzle::isSlow).map { "day ${puzzle.day} part $it" } }
     println("\n$BOLD Total$RESET  ${total.short()}  ${DIM}sum of the medians of ${medians.size} parts$RESET")
     if (slow.isNotEmpty()) println("$DIM  Left out, marked @Slow: ${slow.joinToString()}$RESET")
 }
 
-private fun measure(puzzle: Puzzle, part: Int, input: String): Timing {
+private fun measure(puzzle: Puzzle, part: Int, version: Int, input: String): Timing {
     val clock = TimeSource.Monotonic
     fun once(): Pair<Any?, Duration> {
         Memos.clear()
         val start = clock.markNow()
-        val answer = puzzle.solve(part, input)
+        val answer = puzzle.solve(part, input, version)
         return answer to start.elapsedNow()
     }
 

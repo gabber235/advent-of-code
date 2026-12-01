@@ -11,7 +11,7 @@
   packages = [ pkgs.secretspec ];
 
   scripts.aoc = {
-    description = "aoc new [day] | aoc run [day] [-p 1|2] [-e] | aoc split [day] | aoc bench [day|all] | aoc test";
+    description = "aoc new [day] | aoc run [day] [-p 1|2] [-v N] [-e] | aoc split [day] | aoc version [day] | aoc bench [day|all] | aoc test";
     exec = ''
       cd "$DEVENV_ROOT"
       if [ "''${1:-}" = test ]; then

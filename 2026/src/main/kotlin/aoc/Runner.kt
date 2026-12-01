@@ -12,23 +12,26 @@ private const val RESET = "\u001b[0m"
 /**
  * Runs a day: for each part, the example first and then the real input, each checked against
  * expected.toml, timed, and followed by memo statistics. A part that still calls TODO() stops the run.
- * This is what the play button next to `fun main()` in a day file does.
+ * This is what the play button next to `fun main()` in a day file does. Without a [version], the
+ * newest version runs.
  */
-fun solve(day: Int, parts: List<Int> = listOf(1, 2), exampleOnly: Boolean = false) {
+fun solve(day: Int, parts: List<Int> = listOf(1, 2), exampleOnly: Boolean = false, version: Int? = null) {
     val puzzle = Puzzle(day)
     if (!puzzle.source.exists()) return println("Day $day does not exist yet; create it with `aoc new $day`")
-    println("$BOLD Day $day$RESET")
+    val chosen = version ?: puzzle.latest
+    if (chosen !in puzzle.versions) return println("Day $day has no version $chosen; it has ${puzzle.versions.joinToString()}")
+    println("$BOLD Day $day$RESET" + if (puzzle.versions.size > 1) " ${DIM}v$chosen$RESET" else "")
     for (part in parts) {
         val example = puzzle.example(part)
         if (example.exists() && example.readText().isNotBlank()) {
-            if (!run(puzzle, part, true) { example.readText().trimEnd('\n', '\r') }) return
+            if (!run(puzzle, part, chosen, true) { example.readText().trimEnd('\n', '\r') }) return
         }
-        if (!exampleOnly && !run(puzzle, part, false, puzzle::readInput)) return
+        if (!exampleOnly && !run(puzzle, part, chosen, false, puzzle::readInput)) return
     }
 }
 
 /** Runs one part on one input and prints the line. Returns false when the part is not written yet. */
-private fun run(puzzle: Puzzle, part: Int, example: Boolean, input: () -> String): Boolean {
+private fun run(puzzle: Puzzle, part: Int, version: Int, example: Boolean, input: () -> String): Boolean {
     val label = "  Part $part  ${if (example) "example" else "real   "}  "
     val text = try {
         input()
@@ -38,7 +41,7 @@ private fun run(puzzle: Puzzle, part: Int, example: Boolean, input: () -> String
     }
     Memos.clear()
     val (answer, time) = try {
-        measureTimedValue { withBigStack { puzzle.solve(part, text) } }
+        measureTimedValue { withBigStack { puzzle.solve(part, text, version) } }
     } catch (_: NotImplementedError) {
         println("$label${DIM}not written yet$RESET")
         return false

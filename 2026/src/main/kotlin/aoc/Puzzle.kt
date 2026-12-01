@@ -25,12 +25,30 @@ const val YEAR = 2026
 @Retention(AnnotationRetention.RUNTIME)
 annotation class Slow
 
-/** One day's folder: its solution file, inputs, and expected answers. */
+/**
+ * One day's folder: its solution files, inputs, and expected answers.
+ *
+ * The first solution is version 1, `DayNN.kt` in package `dayNN`. A rewrite, such as a faster one,
+ * is version 2 in `v2/DayNN.kt` with package `dayNN.v2`, and so on. `aoc version` creates the next one.
+ */
 class Puzzle(val day: Int) {
     val name = "day%02d".format(day)
     val dir = File(root, "days/$name")
-    val source = File(dir, "Day%02d.kt".format(day))
+    private val fileName = "Day%02d.kt".format(day)
+    val source = File(dir, fileName)
     val input = File(dir, "input.txt")
+
+    /** The solution file of a version. */
+    fun source(version: Int): File = if (version == 1) source else File(dir, "v$version/$fileName")
+
+    /** The versions that exist, oldest first: 1, 2, and so on until the first missing one. */
+    val versions: List<Int> get() = generateSequence(1) { it + 1 }.takeWhile { source(it).exists() }.toList()
+
+    /** The newest version, which runs by default. */
+    val latest: Int get() = versions.lastOrNull() ?: 1
+
+    /** The package of a version: `dayNN`, or `dayNN.vN` for a later one. */
+    fun packageOf(version: Int): String = if (version == 1) name else "$name.v$version"
 
     /** The example for a part: `example_N.txt` when the parts have their own examples, else the shared `example.txt`. */
     fun example(part: Int): File = File(dir, "example_$part.txt").takeIf { it.exists() } ?: File(dir, "example.txt")
@@ -38,15 +56,16 @@ class Puzzle(val day: Int) {
     /** The answer written in expected.toml for this kind of run, or null when it is still blank. */
     fun expected(part: Int, example: Boolean): String? = expectedAnswers()["${if (example) "example" else "real"}.part$part"]
 
-    /** `part1` or `part2` from `days/dayNN/DayNN.kt`. */
-    private fun method(part: Int) = Class.forName("$name.Day%02dKt".format(day)).getMethod("part$part", String::class.java)
+    /** `part1` or `part2` from the solution file of a version. */
+    private fun method(part: Int, version: Int) =
+        Class.forName("${packageOf(version)}.Day%02dKt".format(day)).getMethod("part$part", String::class.java)
 
     /** Whether the part carries [Slow], which keeps it out of `aoc bench all`. */
-    fun isSlow(part: Int): Boolean = method(part).isAnnotationPresent(Slow::class.java)
+    fun isSlow(part: Int, version: Int = latest): Boolean = method(part, version).isAnnotationPresent(Slow::class.java)
 
-    fun solve(part: Int, input: String): Any? {
+    fun solve(part: Int, input: String, version: Int = latest): Any? {
         return try {
-            method(part).invoke(null, input)
+            method(part, version).invoke(null, input)
         } catch (e: InvocationTargetException) {
             throw e.cause ?: e
         }

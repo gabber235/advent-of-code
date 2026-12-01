@@ -12,10 +12,14 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Examples only | `aoc run 3 -e` |
 | One part | `aoc run 3 -p 2` |
 | Part 2 has a new example | `aoc split 3`, then paste it into `example_2.txt` |
+| Rewrite a solved day | `aoc version 3`, then edit `days/day03/v2/Day03.kt` |
+| Run an older version | `aoc run 3 -v 1` |
 | Check every day | `aoc test` |
 | Benchmark | `aoc bench 3`, or `aoc bench all` for every day plus a total |
 
 `aoc run` times one cold run, slowed by JVM warmup. `aoc bench` warms up for 1 second, then runs the real input again and again for 3 seconds with empty memo caches each time, and prints the median, min, and max.
+
+To rewrite a day, for example to make it faster, `aoc version` copies the newest solution into `v2/DayNN.kt` (then `v3`, and so on) with its own package, so every earlier version stays as it was. `aoc run` and the play button run the newest version; `aoc test` checks every version; `aoc bench 3` benchmarks every version and shows how much faster or slower each is than version 1; `aoc bench all` counts only the newest.
 
 A part that takes too long to benchmark gets `@Slow` above its function. `aoc bench all` then skips it and leaves it out of the total; `aoc bench 3` still benchmarks it when you name the day.
 
