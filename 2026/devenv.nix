@@ -7,11 +7,15 @@
     jdk.package = pkgs.jdk25;
   };
 
-  # Reads the Advent of Code session cookie that input downloads need (see secretspec.toml).
-  packages = [ pkgs.secretspec ];
+  packages = [
+    # Reads the Advent of Code session cookie that input downloads need (see secretspec.toml).
+    pkgs.secretspec
+    # Samples running code into flame graphs for `aoc profile`.
+    pkgs.async-profiler
+  ];
 
   scripts.aoc = {
-    description = "aoc new [day] | aoc run [day] [-p 1|2] [-v N] [-e] | aoc split [day] | aoc version [day] | aoc bench [day|all] | aoc test";
+    description = "aoc new [day] | aoc run [day] [-p 1|2] [-v N] [-e] | aoc split [day] | aoc version [day] | aoc bench [day|all] | aoc profile [day] [-p 1|2] [-v N] | aoc test";
     exec = ''
       cd "$DEVENV_ROOT"
       if [ "''${1:-}" = test ]; then

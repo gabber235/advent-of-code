@@ -8,6 +8,7 @@ package aoc
  *     aoc split [day]                     give each part its own example file
  *     aoc version [day]                   copy the newest solution into a new version to rewrite
  *     aoc bench [day|all] [-p 1|2]        time a day's real input after warmup
+ *     aoc profile [day] [-p 1|2] [-v N]   record a flame graph of where a part spends its time
  *
  * The day defaults to today's puzzle, and `run` defaults to its newest version. `aoc test` runs the Gradle tests instead (see devenv.nix).
  */
@@ -18,11 +19,15 @@ fun main(args: Array<String>) {
     val parts = part?.let(::listOf) ?: listOf(1, 2)
     val version = args.indexOf("-v").takeIf { it >= 0 }?.let { args[it + 1].toInt() }
     when {
+        // Started by bench and profile in a fresh JVM: day, part, version.
+        command == "bench-child" -> args.drop(1).map(String::toInt).let { (d, p, v) -> benchChild(d, p, v) }
+        command == "profile-child" -> args.drop(1).map(String::toInt).let { (d, p, v) -> profileChild(d, p, v) }
         command == "bench" && args.getOrNull(1) == "all" -> benchAll()
-        command == null || day == null && command in setOf("new", "run", "bench", "split", "version") -> usage()
+        command == null || day == null && command in setOf("new", "run", "bench", "profile", "split", "version") -> usage()
         command == "new" -> newDay(day!!)
         command == "run" -> solve(day!!, parts, exampleOnly = "-e" in args, version = version)
         command == "bench" -> bench(day!!, parts)
+        command == "profile" -> profile(day!!, parts, version)
         command == "split" -> splitExample(day!!)
         command == "version" -> newVersion(day!!)
         else -> usage()
@@ -36,6 +41,7 @@ private fun usage() = println(
     aoc split [day]                     give each part its own example file
     aoc version [day]                   copy the newest solution into a new version to rewrite
     aoc bench [day|all] [-p 1|2]        time a day's real input after warmup
+    aoc profile [day] [-p 1|2] [-v N]   record a flame graph of where a part spends its time
     aoc test                            check every day against its expected.toml
     """.trimIndent(),
 )

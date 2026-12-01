@@ -16,8 +16,21 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Run an older version | `aoc run 3 -v 1` |
 | Check every day | `aoc test` |
 | Benchmark | `aoc bench 3`, or `aoc bench all` for every day plus a total |
+| Time a phase | `section("parse") { ... }` in the code; `aoc bench` shows its share |
+| Flame graph | `aoc profile 3 -p 2`, no code changes |
 
-`aoc run` times one cold run, slowed by JVM warmup. `aoc bench` warms up for 1 second, then runs the real input again and again for 3 seconds with empty memo caches each time, and prints the median, min, and max.
+## Benchmarking
+
+`aoc run` times one cold run, slowed by JVM warmup. `aoc bench` gives steady state numbers:
+
+- Each part and version runs in its **own fresh JVM**, so the JIT tunes the code for that run only and the order of runs does not change the results.
+- It warms up for at least 1 second and 3 runs, then times the real input again and again for 3 seconds, with empty memo caches each time. Very fast parts are timed in batches, since the clock only ticks every 42ns on Apple Silicon.
+- It prints the median, min, max, and **memory allocated per run**, and checks every answer against `expected.toml`.
+- A later version shows how much faster or slower it is than version 1, or **about the same** when the middle halves of their timings overlap.
+
+`section("name") { ... }` marks a phase of a solution, such as parsing or a search. The timed runs keep sections off, and the JIT then removes them completely. A second JVM runs the part with sections on and prints each section's time, its share, and its calls per run below the timing line. A clock read costs about 13ns, so wrap whole phases, not the body of a hot loop; `aoc bench` warns when sections slow a part down.
+
+`aoc profile` finds slow spots without marking anything: it runs a part in a loop, samples it for 5 seconds with async-profiler after warming up, and opens a flame graph from `build/profile/`. `-p` picks a part and `-v` a version.
 
 To rewrite a day, for example to make it faster, `aoc version` copies the newest solution into `v2/DayNN.kt` (then `v3`, and so on) with its own package, so every earlier version stays as it was. `aoc run` and the play button run the newest version; `aoc test` checks every version; `aoc bench 3` benchmarks every version and shows how much faster or slower each is than version 1; `aoc bench all` counts only the newest.
 
