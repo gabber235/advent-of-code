@@ -5,6 +5,7 @@ package aoc
  *
  *     aoc new [day]                    create days/dayNN/ and download its input
  *     aoc run [day] [-p 1|2] [-e]      run a day; -e runs only the examples
+ *     aoc split [day]                  give each part its own example file
  *     aoc bench [day|all] [-p 1|2]     time a day's real input after warmup
  *
  * The day defaults to today's puzzle. `aoc test` runs the Gradle tests instead (see devenv.nix).
@@ -16,10 +17,11 @@ fun main(args: Array<String>) {
     val parts = part?.let(::listOf) ?: listOf(1, 2)
     when {
         command == "bench" && args.getOrNull(1) == "all" -> benchAll()
-        command == null || day == null && command in setOf("new", "run", "bench") -> usage()
+        command == null || day == null && command in setOf("new", "run", "bench", "split") -> usage()
         command == "new" -> newDay(day!!)
         command == "run" -> solve(day!!, parts, exampleOnly = "-e" in args)
         command == "bench" -> bench(day!!, parts)
+        command == "split" -> splitExample(day!!)
         else -> usage()
     }
 }
@@ -28,6 +30,7 @@ private fun usage() = println(
     """
     aoc new [day]                    create days/dayNN/ and download its input
     aoc run [day] [-p 1|2] [-e]      run a day; -e runs only the examples
+    aoc split [day]                  give each part its own example file
     aoc bench [day|all] [-p 1|2]     time a day's real input after warmup
     aoc test                         check every day against its expected.toml
     """.trimIndent(),
@@ -48,6 +51,24 @@ private fun newDay(day: Int) {
     runCatching { puzzle.download() }
         .onSuccess { println("  created ${puzzle.input.relativeTo(Puzzle.root)}") }
         .onFailure { println("  input not downloaded: ${it.message}\n  It downloads on the first run.") }
+}
+
+/**
+ * For a part 2 whose example differs from part 1: renames `example.txt` to `example_1.txt` and
+ * creates an empty `example_2.txt` to paste the new example into.
+ */
+private fun splitExample(day: Int) {
+    val puzzle = Puzzle(day)
+    val shared = puzzle.dir.resolve("example.txt")
+    val (first, second) = (1..2).map { puzzle.dir.resolve("example_$it.txt") }
+    fun path(file: java.io.File) = file.relativeTo(Puzzle.root)
+    when {
+        first.exists() -> println("  kept    ${path(first)}")
+        shared.exists() -> shared.renameTo(first).also { println("  renamed ${path(shared)} to ${first.name}") }
+        else -> first.writeText("").also { println("  created ${path(first)}") }
+    }
+    if (second.exists()) println("  kept    ${path(second)}")
+    else second.writeText("").also { println("  created ${path(second)}") }
 }
 
 private val TEMPLATE = """

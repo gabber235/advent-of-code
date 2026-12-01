@@ -32,8 +32,8 @@ class Puzzle(val day: Int) {
     val source = File(dir, "Day%02d.kt".format(day))
     val input = File(dir, "input.txt")
 
-    /** The example for a part: `example_2.txt` for part 2 when it exists, else `example.txt`. */
-    fun example(part: Int): File = File(dir, "example_$part.txt").takeIf { part == 2 && it.exists() } ?: File(dir, "example.txt")
+    /** The example for a part: `example_N.txt` when the parts have their own examples, else the shared `example.txt`. */
+    fun example(part: Int): File = File(dir, "example_$part.txt").takeIf { it.exists() } ?: File(dir, "example.txt")
 
     /** The answer written in expected.toml for this kind of run, or null when it is still blank. */
     fun expected(part: Int, example: Boolean): String? = expectedAnswers()["${if (example) "example" else "real"}.part$part"]

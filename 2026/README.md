@@ -11,6 +11,7 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Run | play button next to `fun main()`, or `aoc run 3` |
 | Examples only | `aoc run 3 -e` |
 | One part | `aoc run 3 -p 2` |
+| Part 2 has a new example | `aoc split 3`, then paste it into `example_2.txt` |
 | Check every day | `aoc test` |
 | Benchmark | `aoc bench 3`, or `aoc bench all` for every day plus a total |
 
@@ -19,7 +20,7 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 A part that takes too long to benchmark gets `@Slow` above its function. `aoc bench all` then skips it and leaves it out of the total; `aoc bench 3` still benchmarks it when you name the day.
 
 The input downloads on `aoc new` or on the first run, once the puzzle has unlocked.
-A part 2 example that differs goes in `example_2.txt`.
+When part 2 brings a different example, `aoc split` moves `example.txt` to `example_1.txt` and creates an empty `example_2.txt`. Each part then reads its own file; both answers stay under `[example]` in `expected.toml`.
 
 ## A day
 
