@@ -1,0 +1,35 @@
+package aoc.harness
+
+import kotlin.system.exitProcess
+
+/** The `aoc` command. `aoc test` is not here: devenv.nix runs it as the Gradle tests. */
+fun main(args: Array<String>) {
+    try {
+        when (val command = Command.parse(args.toList(), Puzzle.today())) {
+            Command.Help -> help()
+            is Command.New -> newDay(Puzzle(command.day))
+            is Command.Run -> runSolution(Puzzle(command.day).solution(command.version), command.parts, command.examplesOnly)
+            is Command.Split -> splitExample(Puzzle(command.day))
+            is Command.Version -> newVersion(Puzzle(command.day))
+            is Command.Bench -> bench(Puzzle(command.day), command.parts, command.detail)
+            Command.BenchAll -> benchAll()
+            is Command.Profile -> profile(Puzzle(command.day).solution(command.version), command.parts)
+            is Command.Child -> runJob(command.job)
+        }
+    } catch (e: HarnessError) {
+        println()
+        printFailure(e)
+        println()
+        exitProcess(1)
+    }
+}
+
+private fun help() {
+    header("aoc", "Advent of Code $YEAR")
+    for (spec in CommandSpec.entries) {
+        println("    " + "aoc ${spec.command.bold()} ${spec.arguments.dim()}".padEndVisible(40) + spec.description)
+    }
+    println()
+    println("    " + "The day defaults to today's puzzle, and the version to the newest.".dim())
+    println()
+}

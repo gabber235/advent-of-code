@@ -34,11 +34,12 @@ dependencies {
 }
 
 application {
-    mainClass = "aoc.MainKt"
+    mainClass = "aoc.harness.MainKt"
+    // Z3 and OR-Tools load native code; this keeps the JDK from warning about it.
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
 tasks.named<JavaExec>("run") {
-    jvmArgs("--enable-native-access=ALL-UNNAMED")
     workingDir = projectDir
     standardInput = System.`in`
 }

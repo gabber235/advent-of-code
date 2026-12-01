@@ -7,17 +7,24 @@
     jdk.package = pkgs.jdk25;
   };
 
-  # Reads the Advent of Code session cookie that input downloads need (see secretspec.toml).
-  packages = [ pkgs.secretspec ];
+  packages = [
+    # Reads the Advent of Code session cookie that input downloads need (see secretspec.toml).
+    pkgs.secretspec
+    # Samples running code into flame graphs for `aoc profile`.
+    pkgs.async-profiler
+  ];
 
   scripts.aoc = {
-    description = "aoc new [day] | aoc run [day] [-p 1|2] [-e] | aoc bench [day|all] | aoc test";
+    description = "Advent of Code harness; `aoc help` lists the commands";
+    # Builds through Gradle, then runs the program directly, so it talks to the real terminal:
+    # `gradle run` pipes the output, which rules out redrawing progress in place.
     exec = ''
       cd "$DEVENV_ROOT"
       if [ "''${1:-}" = test ]; then
         exec ./gradlew -q test --console=plain
       fi
-      exec ./gradlew -q run --console=plain --args="''${*:-help}"
+      ./gradlew -q installDist --console=plain || exit 1
+      exec build/install/advent-of-code-2026/bin/advent-of-code-2026 "$@"
     '';
   };
 }
