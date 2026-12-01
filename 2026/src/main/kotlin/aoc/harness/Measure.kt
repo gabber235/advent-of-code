@@ -22,12 +22,9 @@ private val PROFILE_LIMIT = 60.seconds
 
 private val clock = TimeSource.Monotonic
 
-/** One part of one solution on its input, run with empty memo caches every time. */
+/** One part of one solution on its input. Every run starts with empty memo caches (see [Solution.solve]). */
 class Workload(val solution: Solution, val part: Part, val input: String) {
-    fun run(): Any? {
-        Memos.clear()
-        return solution.solve(part, input)
-    }
+    fun run(): Any? = solution.solve(part, input)
 
     /**
      * Runs for at least [WARMUP] and [MIN_WARMUP_RUNS] times, so the JIT compiles the hot code,
@@ -49,13 +46,12 @@ class Workload(val solution: Solution, val part: Part, val input: String) {
 fun runJob(job: Job) {
     val report = try {
         val solution = Puzzle(job.day).solution(job.version)
-        val input = solution.puzzle.input(job.part, InputKind.Real)!!
-        val workload = Workload(solution, job.part, input)
+        val workload = Workload(solution, job.part, solution.puzzle.realInput())
         withBigStack {
-            when (job) {
-                is Job.Measure -> Report.Timed(measure(workload))
-                is Job.Sections -> measureSections(workload)
-                is Job.Profile -> {
+            when (job.kind) {
+                Job.Kind.Measure -> Report.Timed(measure(workload))
+                Job.Kind.Sections -> measureSections(workload)
+                Job.Kind.Profile -> {
                     workload.warmUp()
                     Fork.send(Report.Ready)
                     val end = clock.markNow() + PROFILE_LIMIT

@@ -29,34 +29,51 @@ sealed interface Command {
         fun parse(args: List<String>, today: Int?): Command {
             val name = args.firstOrNull() ?: return Help
             val rest = args.drop(1)
-            return when (name) {
-                "help", "-h", "--help" -> Help
-                "child" -> Child(Job.parse(rest))
-                "new" -> Args(name, rest).run { New(day(today)) }
-                "run" -> Args(name, rest, Flag.Part, Flag.Version, Flag.Examples).run {
-                    Run(day(today), parts(), version(), Flag.Examples in this)
+            if (name in setOf("help", "-h", "--help")) return Help
+            if (name == "child") return Child(Job.parse(rest))
+            if (name == "bench" && rest.firstOrNull() == "all") return Args(CommandSpec.BenchAll, rest.drop(1)).run { BenchAll }
+            val spec = CommandSpec.entries.find { it.command == name } ?: throw HarnessError("Unknown command: $name", "Run `aoc help` to see the commands.")
+            return Args(spec, rest).run {
+                when (spec) {
+                    CommandSpec.New -> New(day(today))
+                    CommandSpec.Run -> Run(day(today), parts(), version(), Flag.Examples in this)
+                    CommandSpec.Split -> Split(day(today))
+                    CommandSpec.Version -> Version(day(today))
+                    CommandSpec.Bench -> Bench(day(today), parts(), Flag.Detail in this)
+                    CommandSpec.BenchAll -> BenchAll
+                    CommandSpec.Profile -> Profile(day(today), parts(), version())
+                    CommandSpec.Test -> throw HarnessError("aoc test runs the Gradle tests", "Run it through devenv: aoc test")
                 }
-                "split" -> Args(name, rest).run { Split(day(today)) }
-                "version" -> Args(name, rest).run { Version(day(today)) }
-                "bench" ->
-                    if (rest.firstOrNull() == "all") Args("bench all", rest.drop(1)).run { BenchAll }
-                    else Args(name, rest, Flag.Part, Flag.Detail).run { Bench(day(today), parts(), Flag.Detail in this) }
-                "profile" -> Args(name, rest, Flag.Part, Flag.Version).run { Profile(day(today), parts(), version()) }
-                else -> throw HarnessError("Unknown command: $name", "Run `aoc help` to see the commands.")
             }
         }
     }
 }
 
-private enum class Flag(val names: List<String>, val value: String? = null) {
+enum class Flag(val names: List<String>, val value: String? = null) {
     Part(listOf("-p"), "1|2"),
     Version(listOf("-v"), "N"),
     Examples(listOf("-e")),
-    Detail(listOf("-d", "--detail")),
+    Detail(listOf("-d", "--detail"));
+
+    val usage get() = "[${names.first()}" + (value?.let { " $it" } ?: "") + "]"
+}
+
+/** Every `aoc` command: what it takes and what it does. Both parsing and `aoc help` read it. */
+enum class CommandSpec(val command: String, val positional: String, val flags: List<Flag>, val description: String) {
+    New("new", "[day]", emptyList(), "create days/dayNN/ and download the input"),
+    Run("run", "[day]", listOf(Flag.Part, Flag.Version, Flag.Examples), "run a day; -e runs only the examples"),
+    Split("split", "[day]", emptyList(), "give each part its own example file"),
+    Version("version", "[day]", emptyList(), "copy the newest solution into a new version to rewrite"),
+    Bench("bench", "[day]", listOf(Flag.Part, Flag.Detail), "time the real input; -d adds min, max, runs"),
+    BenchAll("bench all", "", emptyList(), "time the newest version of every day, with a total"),
+    Profile("profile", "[day]", listOf(Flag.Part, Flag.Version), "open a flame graph of where a part spends its time"),
+    Test("test", "", emptyList(), "check every day against its expected.toml");
+
+    val arguments get() = (listOf(positional) + flags.map { it.usage }).filter { it.isNotEmpty() }.joinToString(" ")
 }
 
 /** The arguments of one command: at most one day, and only the flags that command takes. */
-private class Args(private val command: String, tokens: List<String>, vararg allowed: Flag) {
+private class Args(private val spec: CommandSpec, tokens: List<String>) {
     private val values = mutableMapOf<Flag, String?>()
     private val day: String?
 
@@ -69,20 +86,22 @@ private class Args(private val command: String, tokens: List<String>, vararg all
                 continue
             }
             val flag = Flag.entries.find { token in it.names } ?: throw HarnessError("Unknown option: $token", "Run `aoc help` to see the options.")
-            if (flag !in allowed) throw HarnessError("aoc $command does not take $token")
+            if (flag !in spec.flags) throw HarnessError("aoc ${spec.command} does not take $token")
             values[flag] = if (flag.value == null) null else {
                 if (!iterator.hasNext()) throw HarnessError("$token needs a value: $token ${flag.value}")
                 iterator.next()
             }
         }
-        if (positional.size > 1) throw HarnessError("aoc $command takes one day, not ${positional.joinToString(" ")}")
+        if (positional.size > (if (spec.positional.isEmpty()) 0 else 1)) {
+            throw HarnessError("aoc ${spec.command} does not take ${positional.joinToString(" ")}", "It takes: aoc ${spec.command} ${spec.arguments}")
+        }
         day = positional.firstOrNull()
     }
 
     operator fun contains(flag: Flag) = flag in values
 
     fun day(today: Int?): Int = when (val given = day) {
-        null -> today ?: throw HarnessError("Which day?", "Give a day number, for example: aoc $command 3")
+        null -> today ?: throw HarnessError("Which day?", "Give a day number, for example: aoc ${spec.command} 3")
         else -> given.toIntOrNull()?.takeIf { it in DAYS }
             ?: throw HarnessError("Not a puzzle day: $given", "Days run ${DAYS.first} to ${DAYS.last}.")
     }

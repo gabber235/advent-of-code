@@ -15,7 +15,7 @@
   ];
 
   scripts.aoc = {
-    description = "aoc help | new | run | split | version | bench | profile | test";
+    description = "Advent of Code harness; `aoc help` lists the commands";
     # Builds through Gradle, then runs the program directly, so it talks to the real terminal:
     # `gradle run` pipes the output, which rules out redrawing progress in place.
     exec = ''

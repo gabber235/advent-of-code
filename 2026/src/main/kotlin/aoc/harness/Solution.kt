@@ -1,12 +1,17 @@
 package aoc.harness
 
 import aoc.Slow
+import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
-/** One version of a day's solution: the `part1` and `part2` functions of its file. */
-class Solution(val puzzle: Puzzle, val version: Int) {
-    val packageName = if (version == 1) puzzle.name else "${puzzle.name}.v$version"
+/** One existing version of a day's solution: the `part1` and `part2` functions of its file. Get one from [Puzzle.solution]. */
+class Solution internal constructor(val puzzle: Puzzle, val version: Int) {
+    init {
+        require(version in puzzle.versions) { "Day ${puzzle.day} has no version $version" }
+    }
+
+    val packageName get() = puzzle.packageOf(version)
     val source get() = puzzle.sourceOf(version)
 
     /** `v2` and so on when the day has several versions, null when it has one. */
@@ -18,18 +23,29 @@ class Solution(val puzzle: Puzzle, val version: Int) {
 
     private fun function(part: Part) = functions.getValue(part).value
 
-    /** Calls the part. What the part throws comes out unwrapped, so its stack trace points at the day's code. */
-    fun solve(part: Part, input: String): Any? = try {
-        function(part).invoke(null, input)
-    } catch (e: InvocationTargetException) {
-        throw e.cause ?: e
+    /**
+     * Calls the part as a new run, so every memo starts empty (see [Memos]). What the part throws
+     * comes out unwrapped, so its stack trace points at the day's code.
+     */
+    fun solve(part: Part, input: String): Any? {
+        Memos.newRun()
+        return try {
+            function(part).invoke(null, input)
+        } catch (e: InvocationTargetException) {
+            throw e.cause ?: e
+        }
     }
 
     /** Whether the part carries [Slow], which keeps it out of `aoc bench all`. */
     fun isSlow(part: Part): Boolean = function(part).isAnnotationPresent(Slow::class.java)
 
-    /** Whether the file times phases with `section`, so `aoc bench` should measure their shares. */
-    val usesSections get() = "section(" in source.readText()
+    /**
+     * Whether any Kotlin file of this version's package calls `section`, so `aoc bench` should
+     * measure the shares. Comment lines do not count.
+     */
+    val usesSections: Boolean
+        get() = source.parentFile.listFiles { file: File -> file.isFile && file.extension == "kt" }.orEmpty()
+            .any { file -> file.readLines().any { line -> !line.trimStart().startsWith("//") && "section(" in line } }
 }
 
 /** Runs [block] on a thread with a 1 GiB stack, so plain deep recursion in a solution works too. */

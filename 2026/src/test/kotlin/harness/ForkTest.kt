@@ -1,5 +1,6 @@
 package harness
 
+import aoc.harness.Fork
 import aoc.harness.Job
 import aoc.harness.Part
 import aoc.harness.Report
@@ -39,8 +40,14 @@ class ForkTest {
 
     @Test
     fun jobsSurviveTheTripThroughArguments() {
-        for (job in listOf(Job.Measure(1, Part.Two, 3), Job.Sections(4, Part.One, 1), Job.Profile(12, Part.Two, 2))) {
+        for (kind in Job.Kind.entries) {
+            val job = Job(kind, 12, Part.Two, 3)
             assertEquals(job, Job.parse(job.args()))
         }
+    }
+
+    @Test
+    fun childJvmsStartTheRealMainClass() {
+        Class.forName(Fork.MAIN_CLASS).getMethod("main", Array<String>::class.java)
     }
 }

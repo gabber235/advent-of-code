@@ -5,6 +5,7 @@ import aoc.harness.bar
 import aoc.harness.padEndVisible
 import aoc.harness.padStartVisible
 import aoc.harness.pretty
+import aoc.harness.shortCount
 import aoc.harness.styled
 import aoc.harness.visibleLength
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -50,5 +51,15 @@ class TermTest {
         assertEquals("1.23 ms", 1234.microseconds.pretty())
         assertEquals("48.0 ms", 48.milliseconds.pretty())
         assertEquals("2.50 s", 2.5.seconds.pretty())
+    }
+
+    @Test
+    fun roundingNeverShowsAFourthDigit() {
+        assertEquals("1.00 ms", 999_600.nanoseconds.pretty())
+        assertEquals("10.0 µs", 9_996.nanoseconds.pretty())
+        assertEquals("100 µs", 99_960.nanoseconds.pretty())
+        assertEquals("1.00 s", 999_600.microseconds.pretty())
+        assertEquals("1.0M", shortCount(999_600.0))
+        assertEquals("1k", shortCount(999.6))
     }
 }

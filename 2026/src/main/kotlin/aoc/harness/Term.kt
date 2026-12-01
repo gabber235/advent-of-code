@@ -1,5 +1,7 @@
 package aoc.harness
 
+import java.io.OutputStream
+import java.io.PrintStream
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
@@ -54,20 +56,24 @@ fun bar(fraction: Double, cells: Int): String {
     return "█".repeat(eighths / 8) + PARTIAL_BLOCKS[eighths % 8]
 }
 
-/** Three significant digits and a unit: 450 ns, 89.0 µs, 412 µs, 1.23 ms, 2.50 s. */
+/**
+ * Three significant digits and a unit: 450 ns, 89.0 µs, 412 µs, 1.23 ms, 2.50 s. The unit is chosen
+ * after rounding, so 999.6 µs shows as 1.00 ms, not 1000 µs.
+ */
 fun Duration.pretty(): String {
     val nanos = inWholeNanoseconds
     return when {
         nanos < 1_000 -> "$nanos ns"
-        nanos < 1_000_000 -> "${significant(nanos / 1e3)} µs"
-        nanos < 1_000_000_000 -> "${significant(nanos / 1e6)} ms"
+        nanos < 999_500 -> "${significant(nanos / 1e3)} µs"
+        nanos < 999_500_000 -> "${significant(nanos / 1e6)} ms"
         else -> "${significant(nanos / 1e9)} s"
     }
 }
 
+/** Three significant digits for a value from 1 to 999.5; the cut-offs sit where rounding would add a digit. */
 private fun significant(value: Double) = when {
-    value < 10 -> "%.2f".format(Locale.ROOT, value)
-    value < 100 -> "%.1f".format(Locale.ROOT, value)
+    value < 9.995 -> "%.2f".format(Locale.ROOT, value)
+    value < 99.95 -> "%.1f".format(Locale.ROOT, value)
     else -> "%.0f".format(Locale.ROOT, value)
 }
 
@@ -90,8 +96,8 @@ fun bytes(count: Long): String = when {
 
 /** A count in short form: 950, 12k, 3.4M. */
 fun shortCount(value: Double): String = when {
-    value < 1_000 -> "%.0f".format(Locale.ROOT, value)
-    value < 1_000_000 -> "%.0fk".format(Locale.ROOT, value / 1e3)
+    value < 999.5 -> "%.0f".format(Locale.ROOT, value)
+    value < 999_500 -> "%.0fk".format(Locale.ROOT, value / 1e3)
     else -> "%.1fM".format(Locale.ROOT, value / 1e6)
 }
 
@@ -111,21 +117,40 @@ fun printFailure(error: HarnessError, indent: String = "    ") {
 /**
  * A spinner with a status after [prefix], redrawn in place while work runs and erased when it is
  * done, so the result can take its place. On anything but a real terminal it prints nothing.
+ *
+ * While it runs it owns stdout and stderr: other output, such as a solution's debug prints or a
+ * child JVM's errors, first erases the spinner, and the spinner waits while such a line is unfinished.
  */
 class Progress(private val prefix: String, status: String) : AutoCloseable {
     private val clock = TimeSource.Monotonic
+    private val lock = Any()
+    private val out = System.out
+    private val err = System.err
 
     @Volatile private var status = status
     @Volatile private var seconds: Double? = null
     @Volatile private var since = clock.markNow()
     @Volatile private var running = true
 
-    private val painter = if (!LIVE) null else thread(isDaemon = true, name = "progress") {
-        var frame = 0
-        while (running) {
-            print("\r\u001b[2K$prefix${SPINNER[frame++ % SPINNER.size].cyan()} ${describe().cyan()}")
-            System.out.flush()
-            Thread.sleep(80)
+    /** Guarded by [lock]: whether the spinner is on screen, and whether other output left a line unfinished. */
+    private var drawn = false
+    private var lineOpen = false
+
+    private val painter = if (!LIVE) null else {
+        System.setOut(PrintStream(Guard(out), true, Charsets.UTF_8))
+        System.setErr(PrintStream(Guard(err), true, Charsets.UTF_8))
+        thread(isDaemon = true, name = "progress") {
+            var frame = 0
+            while (running) {
+                synchronized(lock) {
+                    if (!lineOpen) {
+                        out.print("\r\u001b[2K$prefix${SPINNER[frame++ % SPINNER.size].cyan()} ${describe().cyan()}")
+                        out.flush()
+                        drawn = true
+                    }
+                }
+                Thread.sleep(80)
+            }
         }
     }
 
@@ -142,12 +167,35 @@ class Progress(private val prefix: String, status: String) : AutoCloseable {
         return "%s  %.1fs / %.0fs".format(Locale.ROOT, status, elapsed.coerceAtMost(total), total)
     }
 
+    private fun erase() {
+        if (!drawn) return
+        out.print("\r\u001b[2K")
+        out.flush()
+        drawn = false
+    }
+
+    /** Passes output on to [target] after erasing the spinner. */
+    private inner class Guard(private val target: PrintStream) : OutputStream() {
+        override fun write(byte: Int) = write(byteArrayOf(byte.toByte()), 0, 1)
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            if (length == 0) return
+            synchronized(lock) {
+                erase()
+                target.write(bytes, offset, length)
+                target.flush()
+                lineOpen = bytes[offset + length - 1] != '\n'.code.toByte()
+            }
+        }
+    }
+
     override fun close() {
         running = false
         painter?.join()
-        if (LIVE) {
-            print("\r\u001b[2K")
-            System.out.flush()
+        if (painter != null) {
+            synchronized(lock) { erase() }
+            System.setOut(out)
+            System.setErr(err)
         }
     }
 

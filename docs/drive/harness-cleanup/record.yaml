@@ -25,6 +25,12 @@ decided:
     what: "Full plan", including the direct launch for live progress
   - id: colors
     what: colors stay on everywhere (the IntelliJ console renders them) unless NO_COLOR is set; live redraw only on a real terminal
+  - id: detail-flag
+    what: min, max, and the run count move behind a --detail flag; the row shows the spread
+    why: part of the approved bench mockup
+  - id: own-harness-over-jmh
+    what: keep the own fresh-JVM harness instead of JMH
+    why: shown on the design page before building (JMH needs generated classes per day and version and is slow by default); the look and section shares depend on owning the output
 
 open: []
 
@@ -39,7 +45,7 @@ slices:
     tests: [TermTest]
     status: done
   - id: fork-protocol
-    tests: [ReportTest]
+    tests: [ForkTest]
     status: done
   - id: direct-launch
     tests: [manual run of every command on a throwaway day]
@@ -49,4 +55,22 @@ evidence:
   - tests: CommandTest, AnswersTest, TermTest, ForkTest, DaysTest, ArraysTest all green (aoc test)
   - manual: every command run through devenv in a pseudo terminal on a throwaway day 12; bench drew 391 spinner frames across starting, warming up, measuring, timing sections
 
-next: code health review of the change, then check in with the developer
+review:
+  round: 1 of 1 (5 slices)
+  critics: [defects, think-bigger, rules, conformance]
+  fixed:
+    - memo caches belong to a run (generation counter), reset inside Solution.solve, so aoc test no longer leaks a memo from the example into the real input and caches made inside a part are not kept alive
+    - the spinner owns stdout and stderr while it runs, so solution prints and child stderr no longer garble it
+    - crashes of any Throwable show on their row with at most 24 frames
+    - Solution checks its version exists; aoc version no longer builds one for a missing file
+    - example and real input are separate calls; bench all resolves inputs before any child JVM
+    - Job is one class with a kind; Fork returns a typed Outcome, so callers lose the unexpected report branches
+    - one command table drives parsing and help; the devenv description points at aoc help
+    - bench all streams a row per day with log scale bars
+    - durations and counts pick their unit after rounding
+    - the bench median is speed colored; ForkTest checks the child main class; AGENTS.md records the package split
+  contested:
+    - detail flag outside the record: approved in the bench mockup (decided: detail-flag)
+    - JMH instead of the own harness: shown and passed over before building (decided: own-harness-over-jmh)
+
+next: check in with the developer for review of the pull request

@@ -15,12 +15,12 @@ import arrow.core.MemoizedDeepRecursiveFunction
  * ```
  *
  * Arrow keeps the recursion on the heap; the cache counts hits and misses so a run can show them.
- * The harness clears every cache before each run, so a memo defined at the top level of a day never
- * leaks answers from the example into the real input.
+ * Every call of a part starts with empty caches, so a memo defined at the top level of a day never
+ * leaks answers from the example into the real input, in runs, tests, and benchmarks alike.
  *
  * The cache is a plain HashMap: do not call one memo from several threads at once.
  */
 fun <K, V> memo(
     name: String = "memo",
     block: suspend DeepRecursiveScope<K, V>.(K) -> V,
-): DeepRecursiveFunction<K, V> = MemoizedDeepRecursiveFunction(CountingCache<K, V>(name).also(Memos::register), block)
+): DeepRecursiveFunction<K, V> = MemoizedDeepRecursiveFunction(CountingCache<K, V>(name), block)

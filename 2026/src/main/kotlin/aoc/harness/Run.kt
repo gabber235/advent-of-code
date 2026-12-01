@@ -4,6 +4,9 @@ import kotlin.time.measureTimedValue
 
 private const val ANSWER_WIDTH = 16
 
+/** A crash shows at most this many stack frames; a stack overflow repeats the same few frames thousands of times. */
+private const val MAX_FRAMES = 24
+
 /**
  * Runs a solution: for each part, the example first and then the real input, each checked against
  * expected.toml and timed once, cold. A part that still calls `TODO()`, or that crashes, ends
@@ -33,13 +36,12 @@ fun runSolution(solution: Solution, parts: List<Part>, examplesOnly: Boolean) {
 
 /** Solves one input and prints its row. Returns false when the part is not written yet or crashed. */
 private fun solveOnce(solution: Solution, part: Part, kind: InputKind, input: String, prefix: String): Boolean {
-    Memos.clear()
     val (answer, time) = try {
         withProgress(prefix, "solving") { measureTimedValue { withBigStack { solution.solve(part, input) } } }
     } catch (_: NotImplementedError) {
         println(prefix + "not written yet".dim())
         return false
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         printCrash(e, prefix)
         return false
     }
@@ -61,14 +63,14 @@ private fun solveOnce(solution: Solution, part: Part, kind: InputKind, input: St
 
 /**
  * Shows a crash on its row, then the stack frames of the solution: everything above the reflective
- * call into the day's code. IntelliJ turns each `at` line into a link.
+ * call into the day's code, at most [MAX_FRAMES]. IntelliJ turns each `at` line into a link.
  */
 private fun printCrash(error: Throwable, prefix: String) {
     println(prefix + "✗ ${error::class.simpleName}".red() + (error.message?.let { ": $it" } ?: ""))
     val indent = " ".repeat(prefix.visibleLength() + 2)
-    error.stackTrace
-        .takeWhile { !it.className.startsWith("jdk.internal.reflect.") && !it.className.startsWith("java.lang.reflect.") }
-        .forEach { println("${indent}at $it".dim()) }
+    val frames = error.stackTrace.takeWhile { !it.className.startsWith("jdk.internal.reflect.") && !it.className.startsWith("java.lang.reflect.") }
+    frames.take(MAX_FRAMES).forEach { println("${indent}at $it".dim()) }
+    if (frames.size > MAX_FRAMES) println(indent + "… ${frames.size - MAX_FRAMES} more frames".dim())
     error.cause?.let { println(indent + "caused by ${it::class.simpleName}: ${it.message}".dim()) }
 }
 

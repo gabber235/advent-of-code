@@ -1,6 +1,7 @@
 package aoc.harness
 
 import java.lang.management.ManagementFactory
+import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -9,49 +10,29 @@ import kotlin.time.Duration.Companion.nanoseconds
  * its own JVM so the JIT tunes the code for that run only; in a shared JVM, whatever ran first
  * shapes how shared code (Grid, Point, lambdas) is compiled for everything after it.
  */
-sealed interface Job {
-    val day: Int
-    val part: Part
-    val version: Int
+data class Job(val kind: Kind, val day: Int, val part: Part, val version: Int) {
+    enum class Kind(val jvmOptions: List<String>) {
+        /** Times the part; ends with [Report.Timed]. */
+        Measure(emptyList()),
 
-    /** Times the part (see [measure]). */
-    data class Measure(override val day: Int, override val part: Part, override val version: Int) : Job
+        /** Runs the part with `section` timing on; ends with [Report.Sectioned]. A static final switch, so the JIT folds every check to a constant. */
+        Sections(listOf("-D${aoc.harness.Sections.PROPERTY}")),
 
-    /** Runs the part with `section` timing on (see [measureSections]). */
-    data class Sections(override val day: Int, override val part: Part, override val version: Int) : Job
-
-    /** Warms up, reports [Report.Ready], then runs the part until stopped, for a profiler to sample. */
-    data class Profile(override val day: Int, override val part: Part, override val version: Int) : Job
-
-    fun args(): List<String> = listOf(kind(), "$day", "${part.number}", "$version")
-
-    private fun kind() = when (this) {
-        is Measure -> "measure"
-        is Sections -> "sections"
-        is Profile -> "profile"
+        /**
+         * Warms up, sends [Report.Ready], then runs the part until stopped, for a profiler to
+         * sample. async-profiler attaches to the running JVM; without the option, JDK 21+ warns.
+         */
+        Profile(listOf("-XX:+EnableDynamicAgentLoading")),
     }
 
-    /** The JVM options this job's JVM starts with. */
-    val jvmOptions: List<String>
-        get() = when (this) {
-            is Measure -> emptyList()
-            // A static final switch, so the JIT folds every section check to a constant.
-            is Sections -> listOf("-D${aoc.harness.Sections.PROPERTY}")
-            // async-profiler attaches to the running JVM; without this, JDK 21+ warns about it.
-            is Profile -> listOf("-XX:+EnableDynamicAgentLoading")
-        }
+    fun args(): List<String> = listOf(kind.name.lowercase(), "$day", "${part.number}", "$version")
 
     companion object {
         fun parse(args: List<String>): Job {
-            val (kind, day, part, version) = args.takeIf { it.size == 4 } ?: throw HarnessError("A child job needs: kind day part version")
-            val numbers = listOf(day, part, version).map { it.toIntOrNull() ?: throw HarnessError("Not a number in a child job: $it") }
-            val (d, p, v) = numbers
-            return when (kind) {
-                "measure" -> Measure(d, Part.of(p), v)
-                "sections" -> Sections(d, Part.of(p), v)
-                "profile" -> Profile(d, Part.of(p), v)
-                else -> throw HarnessError("Unknown child job: $kind")
-            }
+            if (args.size != 4) throw HarnessError("A child job needs: kind day part version")
+            val kind = Kind.entries.find { it.name.lowercase() == args[0] } ?: throw HarnessError("Unknown child job: ${args[0]}")
+            val (day, part, version) = args.drop(1).map { it.toIntOrNull() ?: throw HarnessError("Not a number in a child job: $it") }
+            return Job(kind, day, Part.of(part), version)
         }
     }
 }
@@ -134,33 +115,62 @@ sealed interface Report {
     }
 }
 
+/** How a child job ended: with its result, or why there is none. */
+sealed interface Outcome<out T> {
+    data class Done<T>(val value: T) : Outcome<T>
+    data object NotWritten : Outcome<Nothing>
+    data class Failed(val message: String) : Outcome<Nothing>
+}
+
 /** Starts and talks to child JVMs. */
 object Fork {
-    private const val MAIN_CLASS = "aoc.harness.MainKt"
+    /** Must match `application.mainClass` in build.gradle.kts; ForkTest checks it exists. */
+    const val MAIN_CLASS = "aoc.harness.MainKt"
 
-    /** Starts this program in a new JVM, with the same JVM options and classpath, to run [job]. */
+    /**
+     * Starts this program in a new JVM, with the same JVM options and classpath, to run [job]. The
+     * child's stderr is passed on through [System.err], so a live progress line can make room for it.
+     */
     fun start(job: Job): Process {
         val java = ProcessHandle.current().info().command().orElse("java")
         // Leave out debugger and IDE agents and earlier switches; the child should run as plain as possible.
         val inherited = ManagementFactory.getRuntimeMXBean().inputArguments
             .filterNot { it.startsWith("-agentlib") || it.startsWith("-javaagent") || it.startsWith("-Daoc.") }
-        val command = listOf(java) + inherited + job.jvmOptions +
+        val command = listOf(java) + inherited + job.kind.jvmOptions +
             listOf("-cp", System.getProperty("java.class.path"), MAIN_CLASS, "child") + job.args()
-        return ProcessBuilder(command).directory(Puzzle.root).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val process = ProcessBuilder(command).directory(Puzzle.root).start()
+        thread(isDaemon = true, name = "child-stderr") {
+            process.errorStream.bufferedReader().forEachLine { System.err.println(it) }
+        }
+        return process
     }
 
-    /** Runs [job] to the end, passing each phase to [onPhase] as it starts, and returns the final report. */
-    fun run(job: Job, onPhase: (Report.Phase) -> Unit = {}): Report {
+    /**
+     * Runs [job] to the end, passing each phase to [onPhase] as it starts. [result] picks the job's
+     * own final report out of the stream.
+     */
+    fun <T> run(job: Job, onPhase: (Report.Phase) -> Unit = {}, result: (Report) -> T?): Outcome<T> {
         val process = start(job)
-        var result: Report? = null
+        var outcome: Outcome<T>? = null
         process.inputStream.bufferedReader().useLines { lines ->
             for (report in lines.mapNotNull(Report::decode)) {
-                if (report is Report.Phase) onPhase(report) else result = report
+                when (report) {
+                    is Report.Phase -> onPhase(report)
+                    Report.NotWritten -> outcome = Outcome.NotWritten
+                    is Report.Failed -> outcome = Outcome.Failed(report.message)
+                    else -> result(report)?.let { outcome = Outcome.Done(it) }
+                }
             }
         }
         val exit = process.waitFor()
-        return result ?: Report.Failed("the measuring JVM stopped without a result (exit code $exit)")
+        return outcome ?: Outcome.Failed("the measuring JVM stopped without a result (exit code $exit)")
     }
+
+    fun measure(day: Int, part: Part, version: Int, onPhase: (Report.Phase) -> Unit): Outcome<Timing> =
+        run(Job(Job.Kind.Measure, day, part, version), onPhase) { (it as? Report.Timed)?.timing }
+
+    fun sections(day: Int, part: Part, version: Int): Outcome<Report.Sectioned> =
+        run(Job(Job.Kind.Sections, day, part, version)) { it as? Report.Sectioned }
 
     /** Called in the child: sends one report to the parent. */
     fun send(report: Report) {

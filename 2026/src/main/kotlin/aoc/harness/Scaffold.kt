@@ -73,12 +73,12 @@ fun splitExample(puzzle: Puzzle) {
  */
 fun newVersion(puzzle: Puzzle) {
     val from = puzzle.solution()
-    val next = Solution(puzzle, from.version + 1)
-    header("Day ${puzzle.day}", "new version v${next.version}")
+    val next = from.version + 1
+    header("Day ${puzzle.day}", "new version v$next")
     val code = from.source.readText()
-        .replaceFirst(Regex("""^package .*$""", RegexOption.MULTILINE), "package ${next.packageName}")
-        .replaceFirst(Regex("""^fun main\(\).*$""", RegexOption.MULTILINE), "fun main() = solve(${puzzle.day}, version = ${next.version})")
-    create(next.source, code).print()
+        .replaceFirst(Regex("""^package .*$""", RegexOption.MULTILINE), "package ${puzzle.packageOf(next)}")
+        .replaceFirst(Regex("""^fun main\(\).*$""", RegexOption.MULTILINE), "fun main() = solve(${puzzle.day}, version = $next)")
+    create(puzzle.sourceOf(next), code).print()
     println("      " + "copied from v${from.version}".dim())
     println()
 }

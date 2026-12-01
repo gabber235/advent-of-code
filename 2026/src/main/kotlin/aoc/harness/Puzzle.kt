@@ -54,6 +54,8 @@ class Puzzle(val day: Int) {
 
     fun sourceOf(version: Int): File = if (version == 1) File(dir, fileName) else File(dir, "v$version/$fileName")
 
+    fun packageOf(version: Int): String = if (version == 1) name else "$name.v$version"
+
     /** The versions that exist, oldest first: 1, 2, and so on until the first missing one. */
     val versions: List<Int> by lazy { generateSequence(1) { it + 1 }.takeWhile { sourceOf(it).exists() }.toList() }
 
@@ -71,16 +73,19 @@ class Puzzle(val day: Int) {
 
     fun exampleFile(part: Part): File = File(dir, "example_${part.number}.txt").takeIf { it.exists() } ?: File(dir, "example.txt")
 
-    /**
-     * The input text without trailing newlines. The example is null while it is missing or blank;
-     * the real input downloads on first use.
-     */
+    /** The part's example without trailing newlines, or null while it is missing or blank. */
+    fun example(part: Part): String? =
+        exampleFile(part).takeIf { it.exists() }?.readText()?.trimEnd('\n', '\r')?.takeIf { it.isNotBlank() }
+
+    /** The real input without trailing newlines. Downloads it on first use; see [downloadInput] for the failures. */
+    fun realInput(): String {
+        if (!inputFile.exists()) downloadInput(this)
+        return inputFile.readText().trimEnd('\n', '\r')
+    }
+
     fun input(part: Part, kind: InputKind): String? = when (kind) {
-        InputKind.Example -> exampleFile(part).takeIf { it.exists() }?.readText()?.trimEnd('\n', '\r')?.takeIf { it.isNotBlank() }
-        InputKind.Real -> {
-            if (!inputFile.exists()) downloadInput(this)
-            inputFile.readText().trimEnd('\n', '\r')
-        }
+        InputKind.Example -> example(part)
+        InputKind.Real -> realInput()
     }
 
     val answers: Answers by lazy { Answers.read(answersFile) }
