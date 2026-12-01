@@ -1,0 +1,84 @@
+package aoc.harness
+
+import kotlin.time.measureTimedValue
+
+private const val ANSWER_WIDTH = 16
+
+/**
+ * Runs a solution: for each part, the example first and then the real input, each checked against
+ * expected.toml and timed once, cold. A part that still calls `TODO()`, or that crashes, ends
+ * the run; a crash shows the stack trace of the day's code.
+ */
+fun runSolution(solution: Solution, parts: List<Part>, examplesOnly: Boolean) {
+    header("Day ${solution.puzzle.day}", solution.label)
+    val kinds = if (examplesOnly) listOf(InputKind.Example) else InputKind.entries
+    for (part in parts) {
+        var partShown = false
+        for (kind in kinds) {
+            val prefix = "    " + (if (partShown) "" else part.label.dim()).padEndVisible(9) + kind.label.dim().padEndVisible(10)
+            val input = try {
+                solution.puzzle.input(part, kind) ?: continue
+            } catch (e: HarnessError) {
+                println(prefix + "✗ ${e.message}".red())
+                e.hint?.let { println(" ".repeat(prefix.visibleLength() + 2) + it.dim()) }
+                return println()
+            }
+            partShown = true
+            if (!solveOnce(solution, part, kind, input, prefix)) return println()
+        }
+        if (!partShown) println("    " + part.label.dim().padEndVisible(9) + "no example yet".dim())
+    }
+    println()
+}
+
+/** Solves one input and prints its row. Returns false when the part is not written yet or crashed. */
+private fun solveOnce(solution: Solution, part: Part, kind: InputKind, input: String, prefix: String): Boolean {
+    Memos.clear()
+    val (answer, time) = try {
+        withProgress(prefix, "solving") { measureTimedValue { withBigStack { solution.solve(part, input) } } }
+    } catch (_: NotImplementedError) {
+        println(prefix + "not written yet".dim())
+        return false
+    } catch (e: Exception) {
+        printCrash(e, prefix)
+        return false
+    }
+    val expected = solution.puzzle.answers[kind, part]
+    val text = answer.toString()
+    val verdict = when (expected) {
+        null -> "?".yellow()
+        text -> "✓".green()
+        else -> "✗".red()
+    }
+    val note = if (expected != null && expected != text) "   expected $expected".red() else ""
+    println(prefix + text.bold().padEndVisible(ANSWER_WIDTH) + "  " + verdict + "  " + time.prettyColored().padStartVisible(9) + note)
+    for (cache in Memos.used()) {
+        val stats = "memo ${cache.name} · ${shortCount(cache.hits.toDouble())} hits · ${shortCount(cache.misses.toDouble())} misses · ${shortCount(cache.size.toDouble())} cached"
+        println(" ".repeat(13) + stats.dim())
+    }
+    return true
+}
+
+/**
+ * Shows a crash on its row, then the stack frames of the solution: everything above the reflective
+ * call into the day's code. IntelliJ turns each `at` line into a link.
+ */
+private fun printCrash(error: Throwable, prefix: String) {
+    println(prefix + "✗ ${error::class.simpleName}".red() + (error.message?.let { ": $it" } ?: ""))
+    val indent = " ".repeat(prefix.visibleLength() + 2)
+    error.stackTrace
+        .takeWhile { !it.className.startsWith("jdk.internal.reflect.") && !it.className.startsWith("java.lang.reflect.") }
+        .forEach { println("${indent}at $it".dim()) }
+    error.cause?.let { println(indent + "caused by ${it::class.simpleName}: ${it.message}".dim()) }
+}
+
+/** What the play button next to `fun main()` in a day file does: run every part of that version. */
+fun play(day: Int, version: Int?) {
+    try {
+        runSolution(Puzzle(day).solution(version), Part.entries, examplesOnly = false)
+    } catch (e: HarnessError) {
+        println()
+        printFailure(e)
+        println()
+    }
+}

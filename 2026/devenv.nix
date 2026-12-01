@@ -15,13 +15,16 @@
   ];
 
   scripts.aoc = {
-    description = "aoc new [day] | aoc run [day] [-p 1|2] [-v N] [-e] | aoc split [day] | aoc version [day] | aoc bench [day|all] | aoc profile [day] [-p 1|2] [-v N] | aoc test";
+    description = "aoc help | new | run | split | version | bench | profile | test";
+    # Builds through Gradle, then runs the program directly, so it talks to the real terminal:
+    # `gradle run` pipes the output, which rules out redrawing progress in place.
     exec = ''
       cd "$DEVENV_ROOT"
       if [ "''${1:-}" = test ]; then
         exec ./gradlew -q test --console=plain
       fi
-      exec ./gradlew -q run --console=plain --args="''${*:-help}"
+      ./gradlew -q installDist --console=plain || exit 1
+      exec build/install/advent-of-code-2026/bin/advent-of-code-2026 "$@"
     '';
   };
 }

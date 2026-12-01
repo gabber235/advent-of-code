@@ -15,7 +15,7 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Rewrite a solved day | `aoc version 3`, then edit `days/day03/v2/Day03.kt` |
 | Run an older version | `aoc run 3 -v 1` |
 | Check every day | `aoc test` |
-| Benchmark | `aoc bench 3`, or `aoc bench all` for every day plus a total |
+| Benchmark | `aoc bench 3` (`-d` adds min, max, runs), or `aoc bench all` for a table of every day plus a total |
 | Time a phase | `section("parse") { ... }` in the code; `aoc bench` shows its share |
 | Flame graph | `aoc profile 3 -p 2`, no code changes |
 
@@ -25,8 +25,9 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 
 - Each part and version runs in its **own fresh JVM**, so the JIT tunes the code for that run only and the order of runs does not change the results.
 - It warms up for at least 1 second and 3 runs, then times the real input again and again for 3 seconds, with empty memo caches each time. Very fast parts are timed in batches, since the clock only ticks every 42ns on Apple Silicon.
-- It prints the median, min, max, and **memory allocated per run**, and checks every answer against `expected.toml`.
-- A later version shows how much faster or slower it is than version 1, or **about the same** when the middle halves of their timings overlap.
+- Each row shows the median with a bar, the spread (±, half the middle 50% of runs), and **memory allocated per run**; `-d` adds min, max, and the number of runs. Every answer is checked against `expected.toml`.
+- A later version's bar is drawn against version 1, with how much faster or slower it is, or **≈ same** when the middle halves of their timings overlap.
+- While a row is measured, a spinner shows the phase (warming up, measuring) in its place.
 
 `section("name") { ... }` marks a phase of a solution, such as parsing or a search. The timed runs keep sections off, and the JIT then removes them completely. A second JVM runs the part with sections on and prints each section's time, its share, and its calls per run below the timing line. A clock read costs about 13ns, so wrap whole phases, not the body of a hot loop; `aoc bench` warns when sections slow a part down.
 
@@ -80,6 +81,7 @@ fun main() = solve(3)
 
 ## Setup
 
-- `devenv shell` gives the JDK and the `aoc` command.
+- `devenv shell` gives the JDK and the `aoc` command. `aoc` builds with Gradle, then runs the program directly so it can redraw progress in the terminal; `NO_COLOR=1` turns colors off.
+- The harness lives in `src/main/kotlin/aoc/harness`; `src/main/kotlin/aoc` holds what a day uses (`solve`, `section`, `memo`, `@Slow`, and the helpers).
 - Input downloads need the adventofcode.com `session` cookie: in 1Password, vault **HomeLabbing**, item **Advent of Code**, field **session** (see `secretspec.toml`). Without it, paste the input into `input.txt`.
 - In IntelliJ, open this `2026` folder as the project.

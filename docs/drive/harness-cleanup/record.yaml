@@ -1,0 +1,52 @@
+# docs/drive/harness-cleanup/record.yaml: the working state of one piece of work.
+goal: clean up the 2026 harness according to our coding principles, and make it look 100x nicer
+
+pieces:
+  - id: look
+    status: done
+    tries:
+      - id: aligned-columns-bars-live
+        what: aligned columns, speed colored times, bars per version, nested section bars, live progress, file action lists
+        taught: shown as terminal mockups (hyperfine, criterion, cargo nextest as precedent)
+        state: picked
+        why: approved by the developer
+  - id: structure
+    status: done
+    tries:
+      - id: six-step-plan
+        what: one terminal module, typed Command parsing, Part and InputKind types with a checked Solution, Puzzle split (layout, answers, download), typed fresh-JVM messages with one warm-up loop, direct launch
+        state: picked
+        why: approved by the developer as the full plan
+
+decided:
+  - id: look
+    what: "Yes, build it"
+  - id: plan
+    what: "Full plan", including the direct launch for live progress
+  - id: colors
+    what: colors stay on everywhere (the IntelliJ console renders them) unless NO_COLOR is set; live redraw only on a real terminal
+
+open: []
+
+slices:
+  - id: types-and-puzzle
+    tests: [AnswersTest, DaysTest]
+    status: done
+  - id: command-parsing
+    tests: [CommandTest]
+    status: done
+  - id: terminal-and-output
+    tests: [TermTest]
+    status: done
+  - id: fork-protocol
+    tests: [ReportTest]
+    status: done
+  - id: direct-launch
+    tests: [manual run of every command on a throwaway day]
+    status: done
+
+evidence:
+  - tests: CommandTest, AnswersTest, TermTest, ForkTest, DaysTest, ArraysTest all green (aoc test)
+  - manual: every command run through devenv in a pseudo terminal on a throwaway day 12; bench drew 391 spinner frames across starting, warming up, measuring, timing sections
+
+next: code health review of the change, then check in with the developer
