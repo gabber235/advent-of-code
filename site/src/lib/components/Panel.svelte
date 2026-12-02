@@ -55,8 +55,10 @@
 		min-height: 0;
 	}
 	/* A row whose rules line up with the box's top edge; it spans the side borders too. */
+	/* Above the panel's content, so a door swinging out of its frame never hides the title. */
 	.top {
 		position: absolute;
+		z-index: 5;
 		left: -1px;
 		right: -1px;
 		top: 0;

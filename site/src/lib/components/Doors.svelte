@@ -26,6 +26,15 @@
 		return `in ${Math.max(1, Math.ceil(ms / 60_000))}m`;
 	}
 	const padded = (day: number) => String(day).padStart(2, '0');
+
+	/** A shut door that was just knocked on: it rattles against its latch for a moment. */
+	let knocked: number | null = $state(null);
+	let knocks = $state(0);
+	function knock(day: number) {
+		knocked = day;
+		const mine = ++knocks;
+		setTimeout(() => mine === knocks && (knocked = null), 600);
+	}
 	/** The order solved doors open in, so they swing one after another. */
 	const openOrder = $derived(new Map(days.filter((d) => d.languages.length).map((d, i) => [d.day, i])));
 	/** The next door to unlock: it stands ajar with light behind it and counts down. */
@@ -35,7 +44,7 @@
 <ol class="doors" class:many={days.length > 12}>
 	{#each days as day (day.day)}
 		{@const state = doorState(year, day.day, day.languages.length > 0, now)}
-		<li class="door {state}" class:next={day.day === next} style:--order={openOrder.get(day.day) ?? 0}>
+		<li class="door {state}" class:next={day.day === next} class:knocked={knocked === day.day} style:--order={openOrder.get(day.day) ?? 0}>
 			{#if day.day === next}<span class="glow" aria-hidden="true"></span>{/if}
 			{#if state === 'open'}
 				<a class="inside" href="/{year}/{day.day}" aria-label="Day {day.day}, {day.stars} of 2 stars">
@@ -48,6 +57,8 @@
 						{/each}
 					</span>
 				</a>
+			{:else}
+				<button class="knock" onclick={() => knock(day.day)} aria-label={state === 'missed' ? `Day ${day.day}, not solved` : `Day ${day.day}, opens ${countdown(day.day)}`}></button>
 			{/if}
 			<span class="hinge">
 			<span class="lid" aria-hidden={state === 'open'}>
@@ -92,7 +103,7 @@
 		position: relative;
 		aspect-ratio: 0.86;
 		border: 1px solid var(--line);
-		perspective: 900px;
+		perspective: 1300px;
 		/* The frame is a recess: dark at its walls, so an open door shows depth behind it. */
 		background: #020a07;
 		box-shadow: inset 0 0 0 3px #03100b, inset 0 0 22px rgba(0, 0, 0, 0.8);
@@ -146,6 +157,60 @@
 	.open:hover .hinge,
 	.open:focus-within .hinge {
 		transform: rotateY(-20deg);
+	}
+	/* A shut door answers a hover with a tug that the latch stops, and a click with a rattle. */
+	.knock {
+		all: unset;
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		cursor: pointer;
+	}
+	.knock:focus-visible {
+		outline: 1px dashed var(--cool-b);
+		outline-offset: -4px;
+	}
+	.door:not(.open):hover .hinge {
+		transform: rotateY(-4deg);
+		transition-duration: 0.25s;
+	}
+	.next:hover .hinge {
+		transform: rotateY(-9deg);
+	}
+	.knocked .hinge {
+		animation: rattle 0.55s var(--ease-out) both;
+	}
+	.knocked .lid-number {
+		animation: refuse 0.55s steps(1) both;
+	}
+	@keyframes rattle {
+		0% {
+			transform: rotateY(0);
+		}
+		15% {
+			transform: rotateY(-7deg);
+		}
+		30% {
+			transform: rotateY(1deg);
+		}
+		45% {
+			transform: rotateY(-5deg);
+		}
+		60% {
+			transform: rotateY(0.5deg);
+		}
+		75% {
+			transform: rotateY(-2deg);
+		}
+		100% {
+			transform: rotateY(0);
+		}
+	}
+	@keyframes refuse {
+		0%,
+		40% {
+			filter: drop-shadow(0 0 6px var(--red-a)) brightness(1.4);
+		}
 	}
 	.open:hover,
 	.open:focus-within {
@@ -281,6 +346,10 @@
 	.glow {
 		position: absolute;
 		inset: 0;
+		animation:
+			glow-in 2.8s ease-out 0.4s both,
+			glow-breathe 3.2s ease-in-out 3.2s infinite;
+		transition: filter 0.4s var(--ease-out);
 		background:
 			linear-gradient(90deg, transparent 60%, rgba(255, 226, 122, 0.3) 85%, rgba(255, 236, 170, 0.55)),
 			radial-gradient(circle at 85% 50%, rgba(255, 226, 122, 0.45), rgba(255, 159, 90, 0.1) 50%, transparent 75%);
@@ -322,6 +391,28 @@
 			box-shadow: 0 0 14px rgba(255, 210, 120, 0.22);
 		}
 	}
+	.next:hover .glow {
+		filter: brightness(1.5);
+	}
+	/* Fades in to where the breathing starts, a whole peek after load, so the two stay in step. */
+	@keyframes glow-in {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 0.75;
+		}
+	}
+	/* In step with the peek: the light swells as the door opens wider. */
+	@keyframes glow-breathe {
+		0%,
+		100% {
+			opacity: 0.75;
+		}
+		50% {
+			opacity: 1;
+		}
+	}
 	@keyframes peek {
 		50% {
 			transform: rotateY(-17deg);
@@ -336,7 +427,10 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.next,
-		.next .lid {
+		.next .lid,
+		.glow,
+		.knocked .hinge,
+		.knocked .lid-number {
 			animation: none;
 		}
 		.open .lid {

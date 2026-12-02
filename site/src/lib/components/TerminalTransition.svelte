@@ -14,6 +14,7 @@
 	const UP_MS = 380;
 	const TYPE_MS = 420;
 	const LINE_MS = 170;
+	const HOLD_MS = 1100;
 	const DOWN_MS = 420;
 
 	const NONSENSE = [
@@ -57,7 +58,8 @@
 			wait(busy).then(() => {
 				resolve();
 				navigation.complete.then(async () => {
-					await wait(120);
+					// Stay up a moment over the new page, so the lines can be read.
+					await wait(HOLD_MS);
 					if (mine !== turn) return;
 					leaving = true;
 					await wait(DOWN_MS);
@@ -89,7 +91,7 @@
 				<p><span class="prompt">gabber235@aoc:~$</span> <span class="command">{shown.command}</span></p>
 				{#each shown.lines as line, i (i)}
 					<p class="line" style:--n={i}>
-						<span class="dim">{line} ...</span>
+						<span class="said">{line} ...</span>
 						<span class="ok">ok</span>
 					</p>
 				{/each}
@@ -109,9 +111,14 @@
 		height: min(240px, 40dvh);
 		display: flex;
 		flex-direction: column;
-		background: #020806;
-		border-top: 1px solid var(--line);
-		box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.6);
+		/* Glass over the page rather than a wall: the page shows through, blurred. */
+		background: rgba(4, 22, 16, 0.7);
+		backdrop-filter: blur(6px) saturate(1.2);
+		-webkit-backdrop-filter: blur(6px) saturate(1.2);
+		border-top: 1px solid var(--cool-mid);
+		box-shadow:
+			0 -1px 12px rgba(79, 227, 208, 0.35),
+			0 -12px 32px rgba(0, 0, 0, 0.35);
 		font-size: 1.15rem;
 		animation: up var(--up) var(--ease-out) both;
 	}
@@ -123,7 +130,7 @@
 		content: '';
 		position: absolute;
 		inset: 0;
-		background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.25) 0 1px, transparent 1px 3px);
+		background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
 		pointer-events: none;
 	}
 	.tabs {
@@ -154,6 +161,10 @@
 	}
 	p {
 		margin: 0 0 3px;
+	}
+	.said {
+		color: #b9ffd6;
+		opacity: 0.85;
 	}
 	.prompt {
 		color: var(--dim);
