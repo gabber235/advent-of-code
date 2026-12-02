@@ -207,7 +207,8 @@ pieces:
     evidence: [commit 457a69b, .worktreeinclude]
     note: "one worktree per piece across rounds, the workflow moves the piece branch itself, worktree setup provides results/, a pieces arg to redo only some pieces"
   - id: default-unwrap-phone
-    status: open
+    status: done
+    evidence: [/tmp/extras-frames/unwrap-grow/report.txt, the snow is the site wide Crt snowfall, not the unwrap]
     note: "found by extras-frames: on a 390 px phone the code panel jumps about 65% in height between 1600 and 1700 ms as the default unwrap ends (present height to full code height in one frame); snow flakes still drift over the code after it opens. Ask before fixing."
   - id: day1-redo
     status: open
