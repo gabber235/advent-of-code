@@ -133,7 +133,12 @@ pieces:
     status: figuring-out
     open: "how the local AI step is split into agents (shared house rules plus a brief per role), how they are orchestrated, what the replay kit holds, the day bundle contract, and how a trace of my input stays lossy enough that the input cannot be rebuilt"
     precedent: "algorithm-visualizer tracers: calls record commands, a step is everything between two delay() calls, an env var turns recording on and writes JSON at exit, the player replays it; generic tracers alone look samey (why we keep a custom replay per day on a kit). Q2NSViz: a JSON trace file as the contract between producer and viewer. Trace players index key frames so scrubbing stays fast."
-    tries: []
+    survey: "87 days 2022 to 2025 tagged by shape: grid2d 32, graph 11, simulation 11, strings 11, agents 7, dfs 7, sort 7, geometry 7; top pairs grid+agents, grid+simulation, grid+bfs (summarized in docs/extras/kit.md)"
+    tries:
+      - id: kit-grammar
+        what: "timeline, surfaces, spaces, marks, meters, motion, recipes (docs/extras/kit.md)"
+        state: trying
+        evidence: [docs/extras/kit.md]
   - id: year-adapters
     status: figuring-out
     open: one bench command per year emitting results.json

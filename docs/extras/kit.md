@@ -1,0 +1,137 @@
+# Replay kit design
+
+A replay is composed, not written from scratch. The kit is a small grammar: a **timeline** of steps,
+one or more **spaces** that place data on screen, **marks** drawn into those spaces, **meters** at the
+side, and **motion** that every part shares. **Recipes** combine these for the shapes Advent of Code
+keeps coming back to. A day's replay picks a recipe or two, sets them in the puzzle's world (sprites,
+colours, words from the story), and adds only what is truly unique to that day.
+
+## Why these parts
+
+A survey of 87 solved days (2022 to 2025) tagged what each day's code is about:
+
+| Shape | Days |
+| --- | --- |
+| 2D grid | 32 |
+| graph | 11 |
+| tick by tick simulation | 11 |
+| string matching | 11 |
+| agents moving | 7 |
+| depth first search, backtracking | 7 |
+| sorting, ranking | 7 |
+| polygons, geometry | 7 |
+| breadth first search | 6 |
+| hash buckets | 6 |
+| ranges on a number line | 5 |
+| cycle detection | 5 |
+| memoized recursion | 5 |
+| Dijkstra, A* | 4 |
+| falling under gravity | 4 |
+| trees | 4 |
+| a tape (1D list) | 4 |
+| flood fill | 4 |
+| equation solving | 4 |
+| bit operations | 4 |
+| interpreters, registers | 3 |
+| stacks, queues | 3 |
+| DP tables, matrices, 3D voxels, rings | 2 each |
+
+The most common pairs are grid with moving agents, grid with simulation, grid with BFS, grid with
+geometry, and grid with Dijkstra.
+
+## Layers
+
+### 1. Timeline (`timeline/`)
+
+- `loadTrace(day, input)`: the trace for an input, with key frames every N steps so seeking is fast.
+- `player`: play, pause, step, scrub, speed, loop; keyboard (space, arrows, home, end); a step can
+  carry a hold time so important moments linger.
+- `codeLink`: the current step lights its line in the code panel; a click on a line seeks to its
+  first step. Several lines (a call and its body) can light at once.
+- `inputSwitch`: example, example 2, the developer's input.
+- `redact`: the style for hidden input lines and answers (a scrambled glyph block that shimmers), and
+  helpers that apply it.
+
+### 2. Surfaces (`surface/`)
+
+How things are drawn. Every space can render on any surface that fits its size.
+
+- `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps.
+- `SvgLayer`: shapes, paths, and lines for smaller scenes and geometry.
+- `AsciiGrid`: character cells in VT323, for text maps and the year story.
+- `Html`: chips and labels laid over the others.
+
+### 3. Spaces (`space/`)
+
+Each maps a data position to a screen position and knows its own bounds, zoom, and pan.
+
+| Space | For |
+| --- | --- |
+| `Grid2D` | maps, mazes, sand, robots; sparse or dense, fixed or growing, optional wrap |
+| `Voxels` | 3D cubes in an isometric view |
+| `Tape` | a 1D list, a stream with a sliding window, a disk |
+| `Ring` | a circular list, a dial |
+| `NumberLine` | ranges, splits, merges, huge numbers on a log axis |
+| `Stacks` | columns of crates, queues |
+| `Tree` | directory trees, expression trees, call trees (tidy layout) |
+| `Graph` | nodes and edges with a seeded, stable layout (layered or force) |
+| `Table` | DP tables, matrices, worksheets |
+| `Buckets` | hash maps, counters by key |
+| `Plane` | continuous geometry: polygons, lines, intersections |
+| `Machine` | registers, a program counter, memory, an output screen |
+
+### 4. Marks (`mark/`)
+
+Drawn into any space, by position.
+
+- `fill` and `heat`: a cell or node coloured by state or value.
+- `sprite`: a pixel sprite (an elf, a crate, a robot) with facing and a walk cycle.
+- `agent`: a sprite that moves between positions with a fading `trail`.
+- `path`: a route, drawn as it is found or all at once.
+- `frontier`: the edge of a search, glowing as it advances; `visited` behind it, dimmed.
+- `beam`: a ray that travels, splits, and bounces.
+- `region`: an outlined area with its perimeter.
+- `span`: an interval bar on a number line.
+- `pulse`: a signal moving along an edge.
+- `cursor` and `highlight`: what the code is looking at now.
+- `ghost`: the previous state, fading, so change is visible.
+- `particles`: sparks, snow, scraps, for secondary action.
+
+### 5. Meters (`meter/`)
+
+At the side of a scene: `counter` (rolling digits, redactable), `plot` and `sparkline`, `progress`,
+`gauge`, `tally` (stars, marks), `result` (the running answer; redacted on the developer's input).
+
+### 6. Motion (`motion/`)
+
+Shared by all parts, built from the craft guide: easing tokens, `tween`, `spring`, `arc` (thrown
+things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a beam drawing rows),
+`type` (typewriter), `squash`. Each respects reduced motion.
+
+### 7. Recipes (`recipe/`)
+
+Ready combinations a day can start from and dress up:
+
+| Recipe | Parts | Fits |
+| --- | --- | --- |
+| `search` | Grid2D or Graph, frontier, visited, path, counter | BFS, Dijkstra, A*, longest path |
+| `simulation` | Grid2D, agents with trails, ghost, tick meter | robots, rope, elves, guards |
+| `gravity` | Grid2D or Voxels, falling sprites that settle with squash | sand, rocks, bricks |
+| `flood` | Grid2D, region, frontier | flood fill, regions, inside and outside |
+| `beams` | Grid2D, beam, heat | light, tachyons, rays |
+| `cycle` | any space plus a Ring of seen states and a period brace | repeating states, LCM of loops |
+| `ranges` | NumberLine, spans that split and merge | seed maps, intervals, ID ranges |
+| `machine` | Machine, Tape for memory, cursor on the program | interpreters, VMs, circuits |
+| `memo` | Tree of calls, cache hits that collapse branches | memoized counts, DP by recursion |
+| `table` | Table filling cell by cell with arrows to its sources | DP tables |
+| `rank` | bars or cards that swap into order | sorting, ranking, top N |
+| `stacks` | Stacks, crates that lift, arc, and drop | crate moves, queues |
+| `merge` | Graph or Plane, clusters joining | union find, nearest pairs |
+| `window` | Tape with a sliding window | streams, unique runs |
+| `solve` | Plane, lines or equations meeting | linear systems, intersections |
+
+## Rules for growing the kit
+
+- A day adds to the kit only what another day could use, with a line in this file.
+- Parts take data and positions, never puzzle specific names.
+- Every part has a still state for reduced motion and works at phone width.
