@@ -52,6 +52,8 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+		/* The blocks share the width they are given; they have none of their own to shrink-wrap. */
+		width: 100%;
 		font-family: var(--pixel);
 	}
 	.label {
@@ -66,9 +68,9 @@
 		min-width: 0;
 	}
 	.block {
-		flex: 1;
+		flex: 0 1 12px;
+		min-width: 2px;
 		height: 12px;
-		max-width: 12px;
 		background: rgba(27, 80, 71, 0.4);
 	}
 	.block.on {

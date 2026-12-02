@@ -1,5 +1,6 @@
 <script lang="ts" generics="K">
 	import { easeIn, easeOut, glowLevel, DURATION } from '../motion/motion';
+	import { SizeTween } from '../motion/size.svelte';
 	import type { Tone } from '../surface/ascii';
 	import { parents, tidy, type TreeNode } from './tree';
 	import { phase } from './structural-motion';
@@ -9,7 +10,8 @@
 	 * A tree in a tidy layout: directories, expressions, call trees. New nodes sprout from their parent,
 	 * a level at a time, as branches grow; nodes folded away (a collapsed node, a cache hit) are drawn
 	 * back into the node that hides them, which flashes as it takes them in and then shows a folded
-	 * stack behind it. Everything else glides to its new place.
+	 * stack behind it. Everything else glides to its new place, and the tree's box glides to its new
+	 * size with it (`SizeTween`), so a new level or a folded branch never makes the picture jump.
 	 */
 	let {
 		root,
@@ -105,8 +107,18 @@
 		return out;
 	});
 
-	const width = $derived(Math.max(move.to.layout.width, move.from.layout.width) * UNIT + UNIT);
-	const height = $derived(Math.max(move.to.layout.depth, move.from.layout.depth) * LEVEL + NODE_H + 10);
+	const size = {
+		w: new SizeTween(
+			() => state.layout.width * UNIT + UNIT,
+			() => duration
+		),
+		h: new SizeTween(
+			() => state.layout.depth * LEVEL + NODE_H + 10,
+			() => duration
+		)
+	};
+	const width = $derived(size.w.value);
+	const height = $derived(size.h.value);
 	const boxW = UNIT - 8;
 </script>
 

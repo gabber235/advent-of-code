@@ -122,6 +122,12 @@ things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a 
   carrier one trip at a time. `Stacks` flies its crates with it.
 - `sweepOverlaps`: a test helper that samples a move and lists every moment a moving box overlaps a
   resting box it does not belong to, the craft rule as a test.
+- `Grow` and `SizeTween`: a part whose size follows its content (a counter gaining a digit, a tally
+  starting a group, a tree gaining a level) glides to its new size with the craft easing instead of
+  jumping; a change mid move carries on from the size shown and never moves back. `Grow` measures and
+  wraps any content; `SizeTween` tweens a size a part computes itself.
+- `SoftGlow` (in `mark/`): glows on SVG marks with no box edge, a blur over the whole picture or a
+  round gradient, in the emitter's colour; never a CSS `drop-shadow` on a thin SVG shape.
 - `cellArc`: a throw on a character grid that raises its peak until it clears an obstacle mask, steps
   at most one cell per axis per frame and changes column on at least two thirds of its frames.
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Grow from '../motion/Grow.svelte';
 	import { glowLevel, steps, DURATION } from '../motion/motion';
 	import { Transit } from '../space/transit.svelte';
 	import { phase } from '../space/structural-motion';
@@ -7,7 +8,8 @@
 	/**
 	 * A count kept by hand. `marks`: strokes in groups of five, each new stroke scratched in from top to
 	 * bottom and the fifth struck across the four. `stars`: a row of `max` pixel stars that light one
-	 * after another, each flaring with four short rays before it settles.
+	 * after another, each flaring with four short rays before it settles. When a group of five starts or
+	 * goes, the tally's box glides to its new width (`Grow`) instead of jumping.
 	 */
 	let {
 		count,
@@ -35,43 +37,47 @@
 
 <span class="tally" role="img" aria-label="{label ?? 'count'}: {count}">
 	{#if label}<span class="label">{label}</span>{/if}
-	{#if kind === 'marks'}
-		{#each groups as size, g (g)}
-			<svg class="group" viewBox="0 0 22 16" width="28" height="20">
-				{#each { length: size } as _, s (s)}
-					{@const d = steps(4)(drawn(g * 5 + s) + 1e-9)}
-					{#if d > 0}
-						{#if s < 4}
-							<line x1={2 + s * 5} y1={1} x2={2 + s * 5} y2={1 + 14 * d} />
-						{:else}
-							<line x1={0} y1={12} x2={0 + 22 * d} y2={12 - 9 * d} class="strike" />
+	<Grow {duration}>
+		<span class="marks">
+			{#if kind === 'marks'}
+				{#each groups as size, g (g)}
+					<svg class="group" viewBox="0 0 22 16" width="28" height="20">
+						{#each { length: size } as _, s (s)}
+							{@const d = steps(4)(drawn(g * 5 + s) + 1e-9)}
+							{#if d > 0}
+								{#if s < 4}
+									<line x1={2 + s * 5} y1={1} x2={2 + s * 5} y2={1 + 14 * d} />
+								{:else}
+									<line x1={0} y1={12} x2={0 + 22 * d} y2={12 - 9 * d} class="strike" />
+								{/if}
+							{/if}
+						{/each}
+					</svg>
+				{/each}
+			{:else}
+				{#each { length: max } as _, i (i)}
+					{@const d = drawn(i)}
+					{@const flare = d > 0 && d < 1 ? glowLevel(d) : d >= 1 ? 1 : 0}
+					<svg class="star" class:on={d > 0} viewBox="-2 -2 9 9" width="22" height="22" style:filter={flare > 1 ? `brightness(${flare}) drop-shadow(0 0 3px var(--warm-a))` : null}>
+						{#each STAR as row, y (y)}
+							{#each row as c, x (x)}
+								{#if c === '#'}<rect {x} {y} width="1" height="1" />{/if}
+							{/each}
+						{/each}
+						{#if d > 0 && d < 1}
+							{@const r = 1 + 2 * Math.sin(Math.PI * d)}
+							<g class="rays" opacity={1 - d}>
+								<rect x="2" y={-r} width="1" height="1" />
+								<rect x="2" y={4 + r} width="1" height="1" />
+								<rect x={-r} y="2" width="1" height="1" />
+								<rect x={4 + r} y="2" width="1" height="1" />
+							</g>
 						{/if}
-					{/if}
+					</svg>
 				{/each}
-			</svg>
-		{/each}
-	{:else}
-		{#each { length: max } as _, i (i)}
-			{@const d = drawn(i)}
-			{@const flare = d > 0 && d < 1 ? glowLevel(d) : d >= 1 ? 1 : 0}
-			<svg class="star" class:on={d > 0} viewBox="-2 -2 9 9" width="22" height="22" style:filter={flare > 1 ? `brightness(${flare}) drop-shadow(0 0 3px var(--warm-a))` : null}>
-				{#each STAR as row, y (y)}
-					{#each row as c, x (x)}
-						{#if c === '#'}<rect {x} {y} width="1" height="1" />{/if}
-					{/each}
-				{/each}
-				{#if d > 0 && d < 1}
-					{@const r = 1 + 2 * Math.sin(Math.PI * d)}
-					<g class="rays" opacity={1 - d}>
-						<rect x="2" y={-r} width="1" height="1" />
-						<rect x="2" y={4 + r} width="1" height="1" />
-						<rect x={-r} y="2" width="1" height="1" />
-						<rect x={4 + r} y="2" width="1" height="1" />
-					</g>
-				{/if}
-			</svg>
-		{/each}
-	{/if}
+			{/if}
+		</span>
+	</Grow>
 </span>
 
 <style>
@@ -80,6 +86,11 @@
 		align-items: center;
 		gap: 6px;
 		font-family: var(--pixel);
+	}
+	.marks {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.label {
 		font-size: 16px;

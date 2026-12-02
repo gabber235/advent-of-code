@@ -14,5 +14,6 @@ Import from `#lib/replay/mark/index.js`. Marks go inside a space and take data p
 - `Highlight.svelte`: brackets that lock on around cells like a reticle.
 - `Ghost.svelte` and `ghost.ts`: the previous state fading like phosphor afterglow (`ghostLevel`).
 - `Particles.svelte` and `particles.ts`: sparks and scraps thrown on arcs (`burst`) and snow that drifts and settles flat (`snowfall`), seeded.
+- `SoftGlow.svelte`: soft light for SVG marks without the hard box a CSS `drop-shadow` leaves on an SVG shape (its filter stops at the shape's bounding box): a blur `filter` whose region is the whole picture, and a round `light` gradient that fades to nothing, both in the current colour. Beam, Span and Pulse glow with it.
 - `clock.svelte.ts`: `Clock`, a frame clock for things that move between steps; `frozen` is the page's one frozen time and `installFreeze` puts the `window.frames` freeze hook on the page (see docs/extras/tools.md).
 - `tone.ts`: `token` and `css` turn an `Ink` into a canvas colour or a CSS value.

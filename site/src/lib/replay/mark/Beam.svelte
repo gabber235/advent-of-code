@@ -1,18 +1,22 @@
 <script lang="ts">
-	import { easeOut } from '../motion/motion';
+	import { easeOut, glowLevel } from '../motion/motion';
 	import { useSpace } from '../space/space';
 	import type { BeamCell } from './beam';
+	import SoftGlow from './SoftGlow.svelte';
 	import { pathD } from './path';
 	import { css, type Ink } from './tone';
 
 	/**
 	 * Light travelling through the space: the cells from `traceBeams`, revealed up to `step` (fractional
 	 * while a head moves between cells). Each beam is one glowing line that bends where it bounced; a
-	 * bright head leads it, and where a beam splits a flash of light bursts from the splitter.
+	 * bright head leads it, and where a beam splits a flash of light bursts from the splitter. All light
+	 * is soft (`SoftGlow`): a blurred halo along the line and round gradients at the head and the splits,
+	 * with no box edge.
 	 */
 	let { cells, step = Infinity, tone = 'warm' }: { cells: readonly BeamCell[]; step?: number; tone?: Ink } = $props();
 
 	const space = useSpace();
+	const uid = $props.id();
 	const now = $derived(space.reduced ? Infinity : step);
 
 	interface Track {
@@ -63,27 +67,23 @@
 </script>
 
 <g class="beams" style:color={css(tone)}>
+	<SoftGlow filter="{uid}-glow" light="{uid}-light" spread={space.unit * 0.3} />
 	{#each tracks as track, i (i)}
 		{@const s = shown(track)}
 		{#if s.line.length > 1}
-			<path class="core" d={pathD(s.line)} stroke-width={space.unit * 0.16} />
+			<path class="core" d={pathD(s.line)} stroke-width={space.unit * 0.14} filter="url(#{uid}-glow)" />
 		{/if}
 		{#if s.head}
-			<rect class="head" x={s.head.x - space.unit * 0.22} y={s.head.y - space.unit * 0.22} width={space.unit * 0.44} height={space.unit * 0.44} />
+			<circle cx={s.head.x} cy={s.head.y} r={space.unit * 0.9} fill="url(#{uid}-light)" />
+			<rect class="head" x={s.head.x - space.unit * 0.2} y={s.head.y - space.unit * 0.2} width={space.unit * 0.4} height={space.unit * 0.4} />
 		{/if}
 		{#if track.split}
 			{@const age = now - track.pts[0].at}
 			{#if age >= 0 && age < 1.2}
 				{@const p = space.place(track.pts[0])}
 				{@const k = easeOut(age / 1.2)}
-				<rect
-					class="flash"
-					x={p.x - space.unit * (0.3 + 0.5 * k)}
-					y={p.y - space.unit * (0.3 + 0.5 * k)}
-					width={space.unit * (0.6 + k)}
-					height={space.unit * (0.6 + k)}
-					opacity={1 - k}
-				/>
+				<!-- A burst of light from the splitter: it swells fast and fades out, round and soft. -->
+				<circle cx={p.x} cy={p.y} r={space.unit * (0.5 + 1.3 * k)} fill="url(#{uid}-light)" opacity={glowLevel(Math.min(1, age / 0.35)) * (1 - k)} />
 			{/if}
 		{/if}
 	{/each}
@@ -95,18 +95,9 @@
 		stroke: currentColor;
 		stroke-linecap: square;
 		stroke-linejoin: miter;
-		filter: drop-shadow(0 0 0.15px currentColor) drop-shadow(0 0 0.35px currentColor);
 	}
 	.head {
 		fill: white;
-		filter: drop-shadow(0 0 0.4px currentColor);
-		shape-rendering: crispEdges;
-	}
-	.flash {
-		fill: none;
-		stroke: white;
-		stroke-width: 0.12;
-		filter: drop-shadow(0 0 0.4px currentColor);
 		shape-rendering: crispEdges;
 	}
 </style>

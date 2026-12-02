@@ -38,3 +38,9 @@ export function pulseTrail(path: readonly Pt[], t: number, { length = 0.2, dots 
 	}
 	return out;
 }
+
+/** How bright a pulse is at `t`: it fades in over the first `edge` of its way and out over the last. */
+export function pulseFade(t: number, edge = 0.1): number {
+	if (t <= 0 || t >= 1) return 0;
+	return Math.min(1, t / edge, (1 - t) / edge);
+}

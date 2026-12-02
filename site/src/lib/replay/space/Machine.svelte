@@ -131,6 +131,9 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
 		gap: 12px 16px;
+		/* A size container has no width of its own from its content, so it fills its parent instead:
+		   in a centring parent (a grid with place-items: center) it would otherwise shrink to nothing. */
+		width: 100%;
 		font-family: var(--pixel);
 		container-type: inline-size;
 	}

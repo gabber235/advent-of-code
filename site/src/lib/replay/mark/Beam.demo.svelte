@@ -4,10 +4,9 @@
 	import { mirrorOptics, traceBeams } from './beam';
 	import { Clock } from './clock.svelte';
 	import { crt, loop } from './demo';
-	import Fill from './Fill.svelte';
 
-	// Light entering a box of mirrors and splitters: it bounces and splits, and every tile it crosses
-	// is left warm behind it.
+	// Light entering a box of mirrors and splitters: it bounces and splits, and the path it lit keeps
+	// glowing behind it.
 	const map = [
 		'.|...\\....',
 		'|.-.\\.....',
@@ -30,16 +29,10 @@
 
 	const t = $derived(loop(clock.now, PERIOD).t);
 	const step = $derived(((t - 300) / 1000) * RATE - 0.5);
-	const warm = $derived.by(() => {
-		const seen = new Map<string, { x: number; y: number; value: number }>();
-		for (const c of cells) if (c.step <= step) seen.set(`${c.x},${c.y}`, { x: c.x, y: c.y, value: 1 });
-		return [...seen.values()];
-	});
 </script>
 
 <div class="tube" style={crt(t, PERIOD)}>
 	<Grid2D cols={N} rows={N} label="A beam bouncing and splitting through mirrors">
-		<Fill cells={warm} tone="line" />
 		{#each mirrors as m, i (i)}
 			{@const d =
 				m.ch === '/' ? `M${m.x + 0.85} ${m.y + 0.15}L${m.x + 0.15} ${m.y + 0.85}` :

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { along, pulseTrail } from './pulse';
+import { along, pulseFade, pulseTrail } from './pulse';
 import { spanBox } from './span';
 import { linearAxis } from '../space/numberLine';
 
@@ -30,6 +30,16 @@ describe('pulse', () => {
 			expect(trail[i].alpha).toBeLessThan(trail[i - 1].alpha);
 		}
 		expect(pulseTrail(path, 0.05, { length: 0.2, dots: 5 }).every((d) => d.x >= 0)).toBe(true);
+	});
+
+	it('fades in as it leaves and out as it arrives, never popping', () => {
+		expect(pulseFade(0)).toBe(0);
+		expect(pulseFade(1)).toBe(0);
+		expect(pulseFade(0.05)).toBeCloseTo(0.5);
+		expect(pulseFade(0.5)).toBe(1);
+		expect(pulseFade(0.95)).toBeCloseTo(0.5);
+		// Small steps in t make small steps in brightness at both ends.
+		for (let t = 0; t <= 1; t += 0.01) expect(Math.abs(pulseFade(t + 0.01) - pulseFade(t))).toBeLessThanOrEqual(0.11);
 	});
 });
 

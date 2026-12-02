@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Redact from '../timeline/Redact.svelte';
 	import { isHidden, type Hidden } from '../timeline/redact';
+	import Grow from '../motion/Grow.svelte';
 	import { DURATION } from '../motion/motion';
 	import { Transit } from '../space/transit.svelte';
 	import { digitsOf, rollDigits } from './meter';
@@ -9,7 +10,9 @@
 	 * A count on the wheels of a mechanical odometer. A small change rolls through every value with
 	 * the carries turning the wheels above; a big jump rolls each wheel to its digit, units first and
 	 * the rest following like a ripple, blurring while a wheel spins fast. Leading zeros stay on the
-	 * wheels, dim, as on a real counter. A hidden value (see `hide`) shows as redacted noise instead.
+	 * wheels, dim, as on a real counter. A wheel gained or lost slides in or out at the left while the
+	 * counter's box glides to its new width (`Grow`), so what sits beside it never jumps. A hidden value
+	 * (see `hide`) shows as redacted noise instead.
 	 */
 	let {
 		value,
@@ -51,17 +54,19 @@
 	{#if isHidden(value)}
 		<span class="redacted"><Redact {value} width={Math.max(4, digits)} /></span>
 	{:else}
-		<span class="wheels" role="img" aria-label={String(value)}>
-			{#if to < 0}<span class="sign">-</span>{/if}
-			{#each wheels as w, i (count - i)}
-				{@const turn = ((w % 10) + 10) % 10}
-				<span class="wheel" class:lead={i < lead}>
-					<span class="strip" style:transform="translateY({-turn * size}px)" style:filter={speed[i] > 8 ? `blur(${Math.min(2, speed[i] / 25)}px)` : null}>
-						{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as d, j (j)}<span>{d}</span>{/each}
+		<Grow anchor="end" {duration}>
+			<span class="wheels" role="img" aria-label={String(value)}>
+				{#if to < 0}<span class="sign">-</span>{/if}
+				{#each wheels as w, i (count - i)}
+					{@const turn = ((w % 10) + 10) % 10}
+					<span class="wheel" class:lead={i < lead}>
+						<span class="strip" style:transform="translateY({-turn * size}px)" style:filter={speed[i] > 8 ? `blur(${Math.min(2, speed[i] / 25)}px)` : null}>
+							{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as d, j (j)}<span>{d}</span>{/each}
+						</span>
 					</span>
-				</span>
-			{/each}
-		</span>
+				{/each}
+			</span>
+		</Grow>
 	{/if}
 </span>
 

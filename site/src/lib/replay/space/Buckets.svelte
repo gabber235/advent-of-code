@@ -2,6 +2,7 @@
 	import Redact from '../timeline/Redact.svelte';
 	import { isHidden, type Hidden } from '../timeline/redact';
 	import { arc, easeIn, easeOut, DURATION } from '../motion/motion';
+	import { SizeTween } from '../motion/size.svelte';
 	import type { Tone } from '../surface/ascii';
 	import { slot, type BucketItem } from './buckets';
 	import { phase } from './structural-motion';
@@ -11,7 +12,8 @@
 	 * Hash map boxes in a row of bins. An item put in drops into its box under its own weight and the box
 	 * shudders as it lands; an item taken out is lifted up and away; the items above slide down to close
 	 * the gap one after another. An item whose text changed flips over like a split flap sign. An item
-	 * moving to another box is thrown across in an arc.
+	 * moving to another box is thrown across in an arc. When the fullest bin gains or loses a row, every
+	 * bin deepens or shallows smoothly (`SizeTween`).
 	 */
 	let {
 		buckets,
@@ -44,8 +46,12 @@
 
 	const boxW = $derived(chip * perRow + PAD * 2);
 	const perLine = $derived(Math.max(1, Math.floor((width + GAP) / (boxW + GAP))));
-	const deepest = $derived(Math.max(2, ...move.to.map((b) => Math.ceil(b.length / perRow)), ...move.from.map((b) => Math.ceil(b.length / perRow))));
-	const boxH = $derived(deepest * (H + 2) + PAD * 2 + 2);
+	/** The bins' depth follows the fullest bin, gliding (not jumping) when it gains or loses a row. */
+	const depth = new SizeTween(
+		() => Math.max(2, ...buckets.map((b) => Math.ceil(b.length / perRow))) * (H + 2) + PAD * 2 + 2,
+		() => duration
+	);
+	const boxH = $derived(depth.value);
 	const lineH = $derived(boxH + 22 + GAP);
 	const offsetX = $derived((width - (Math.min(perLine, buckets.length) * (boxW + GAP) - GAP)) / 2);
 
