@@ -14,7 +14,7 @@
 	const UP_MS = 380;
 	const TYPE_MS = 420;
 	const LINE_MS = 170;
-	const HOLD_MS = 1100;
+	const HOLD_MS = 2600;
 	const DOWN_MS = 420;
 
 	const NONSENSE = [
@@ -111,10 +111,9 @@
 		height: min(240px, 40dvh);
 		display: flex;
 		flex-direction: column;
-		/* Glass over the page rather than a wall: the page shows through, blurred. */
-		background: rgba(4, 22, 16, 0.7);
-		backdrop-filter: blur(6px) saturate(1.2);
-		-webkit-backdrop-filter: blur(6px) saturate(1.2);
+		/* A solid panel, lighter than the page so it reads as something laid over it. */
+		background: linear-gradient(#0b2c22, #072018);
+		pointer-events: none;
 		border-top: 1px solid var(--cool-mid);
 		box-shadow:
 			0 -1px 12px rgba(79, 227, 208, 0.35),

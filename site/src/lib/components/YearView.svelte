@@ -14,7 +14,7 @@
 <div class="year">
 <h1 class="heading"><span class="dim">$</span> cal <span class="gt-cool">{year.year}</span><span class="cursor">_</span></h1>
 
-<Panel title="calendar" icon="tree">
+<Panel title="calendar" icon="tree" class="calendar">
 	<Doors year={year.year} days={year.days} />
 </Panel>
 
@@ -25,10 +25,10 @@
 
 <style>
 	.year {
-		flex: 1;
+		flex: 1 0 auto;
 		display: flex;
 		flex-direction: column;
-		gap: 28px;
+		gap: 20px;
 	}
 	.heading {
 		font-size: 2.2rem;
@@ -47,6 +47,10 @@
 		.cursor {
 			animation: none;
 		}
+	}
+	/* Head room, so a door swinging toward the viewer stays clear of the panel's title and border. */
+	.year :global(.calendar) {
+		padding-top: 34px;
 	}
 	/* The totals take the rest of the window, so a short year has no empty floor. */
 	.year :global(.grow) {

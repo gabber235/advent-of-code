@@ -50,7 +50,7 @@
 						<span class="empty"></span>
 					{/if}
 				</span>
-				<span class="day dim">{day.day}</span>
+				<span class="daynum dim">{day.day}</span>
 			</a>
 		{/each}
 	</div>
@@ -102,7 +102,7 @@
 	}
 	.chart {
 		flex: 1;
-		min-height: 90px;
+		min-height: 56px;
 		display: flex;
 		gap: 6px;
 	}
@@ -157,7 +157,7 @@
 		border: 1px dashed var(--line);
 		border-bottom: none;
 	}
-	.day {
+	.daynum {
 		text-align: center;
 		font-size: 0.85rem;
 	}

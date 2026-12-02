@@ -33,7 +33,7 @@
 	function knock(day: number) {
 		knocked = day;
 		const mine = ++knocks;
-		setTimeout(() => mine === knocks && (knocked = null), 600);
+		setTimeout(() => mine === knocks && (knocked = null), 950);
 	}
 	/** The order solved doors open in, so they swing one after another. */
 	const openOrder = $derived(new Map(days.filter((d) => d.languages.length).map((d, i) => [d.day, i])));
@@ -180,8 +180,13 @@
 	.knocked .hinge {
 		animation: rattle 0.55s var(--ease-out) both;
 	}
+	/* The knock lights the number in the door's own colour, fading in and out with the rattle. */
 	.knocked .lid-number {
-		animation: refuse 0.55s steps(1) both;
+		--flash: var(--cool-mid);
+		animation: refuse 0.9s ease-in-out both;
+	}
+	.next.knocked .lid-number {
+		--flash: var(--red-a);
 	}
 	@keyframes rattle {
 		0% {
@@ -208,10 +213,14 @@
 	}
 	@keyframes refuse {
 		0%,
-		40% {
-			filter: drop-shadow(0 0 6px var(--red-a)) brightness(1.4);
+		100% {
+			filter: none;
+		}
+		30% {
+			filter: drop-shadow(0 0 7px var(--flash)) brightness(1.5);
 		}
 	}
+
 	.open:hover,
 	.open:focus-within {
 		z-index: 3;
