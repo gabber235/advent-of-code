@@ -163,8 +163,9 @@ pieces:
     status: open
     note: "the local AI step makes each day its own unwrap animation, following the craft guide; the default unwrap stays as the fallback"
   - id: harness-trace
-    status: building
-    note: "trace(line, every) in package aoc, aoc trace <day>, strip check, privacy check; tests first"
+    status: done
+    tests: [harness.TracesTest, harness.TraceCommandTest]
+    note: "trace(line, every) in package aoc, aoc trace <day>; checks in order: strip (byte for byte), answer (a trace call never changes the answer), privacy (no input line of 8+ chars, no 4+ input lines or tokens in order, no answers); a failed check writes nothing"
   - id: kit-core
     status: done
     tests: [site/src/lib/replay (8 files, 77 tests)]
