@@ -248,6 +248,9 @@ decided:
     why: "user: the first tear animation was not polished; we don't want stuff like that to happen"
   - id: kit-composable
     what: "a much more complete replay kit, built from composable parts informed by the kinds of puzzles in past years, so the agent composes instead of reinventing the wheel every day"
+  - id: extras-analyst
+    what: "a piece that still fails review gets an analyst agent that dissects why it failed and recommends changes, so the system improves; the failing piece does not land (the site keeps its default), its postmortem does"
+    why: "user: if it fails, start another agent to analyze why so that we can improve it, with recommendations and a dissection"
   - id: replay-traces
     what: "the replay artist traces the code itself (no separate tracer); the harness keeps the strip and privacy checks"
     why: "user picked it: the day 1 test showed a separate tracer and replay artist would stall agreeing on the trace shape"

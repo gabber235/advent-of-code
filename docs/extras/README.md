@@ -25,6 +25,9 @@ A workflow script runs once both parts of a day pass:
    beat to the thread.
 3. A **critic** per piece records it in a headless browser, checks it against the craft guide and
    sends it back with notes (at most two rounds).
+   An **analyst** dissects every piece that still fails and recommends changes to the briefs, the
+   craft guide, the kit, the tools, or the workflow, so the next day goes better. A failing piece
+   does not land (the site keeps its default); its postmortem in `docs/extras/postmortems/` does.
 4. The result lands on a branch `extras/<year>-<day>` with a pull request and a preview.
 
 ## What every agent reads
