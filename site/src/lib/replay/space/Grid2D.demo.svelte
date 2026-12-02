@@ -27,7 +27,8 @@
 	const STEP = PERIOD / route.length;
 
 	const now = $derived(clock.now % PERIOD);
-	const index = $derived(Math.floor(now / STEP));
+	// STEP is fractional, so the floor can land on route.length just before the period wraps.
+	const index = $derived(Math.floor(now / STEP) % route.length);
 	const from = $derived(route[index]);
 	const to = $derived(route[(index + 1) % route.length]);
 	const t = $derived((now % STEP) / STEP);
@@ -45,7 +46,7 @@
 	// over a short window, so it starts and stops softly. A pure function of time, so frames can be stepped.
 	const at = (ms: number) => {
 		const m = ((ms % PERIOD) + PERIOD) % PERIOD;
-		const i = Math.floor(m / STEP);
+		const i = Math.floor(m / STEP) % route.length;
 		const a = route[i];
 		const b = route[(i + 1) % route.length];
 		const f = (m % STEP) / STEP;

@@ -31,7 +31,8 @@ export class Clock {
 			let frame = 0;
 			const start = performance.now();
 			const tick = (now: number) => {
-				this.#now = now - start;
+				// A frame's timestamp is when the frame began, which can be just before `start`.
+				this.#now = Math.max(0, now - start);
 				frame = requestAnimationFrame(tick);
 			};
 			frame = requestAnimationFrame(tick);

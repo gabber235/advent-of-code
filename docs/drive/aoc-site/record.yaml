@@ -175,7 +175,8 @@ pieces:
     tests: [site/src/lib/extras.test.ts]
     note: "replay view first in the stage, lit lines in the code panel (glow through the wrapping paper), per day Unwrap and emblem picked up when present"
   - id: kit-spaces
-    status: open
+    status: building
+    progress: "spatial half done (Grid2D, Voxels, Plane, 12 marks, /kit gallery; 57 tests); structural half building"
     note: "spaces, marks, meters and recipes from kit.md, grown as days need them"
   - id: extras-workflow-script
     status: done
