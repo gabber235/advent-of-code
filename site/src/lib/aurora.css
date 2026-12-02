@@ -97,34 +97,109 @@ a:hover {
 	transition-duration: 0.2s;
 }
 
-/* Page changes, behind the transition terminal: the old page's blocks power down one after another,
-   and the new page's blocks power on in turn. TerminalTransition sets data-page on the root. */
-main > * > :nth-child(2) {
-	--block: 1;
+/* Page changes, behind the transition terminal, as a CRT would do them. Leaving: the old page
+   switches off like a picture tube (it collapses to a bright line, the line to a dot), and the dot
+   lingers as a twinkling star. Entering: the new page is drawn top to bottom in rows by a scanning
+   beam, phosphor bright at first and settling. TerminalTransition sets data-page on the root. */
+main {
+	position: relative;
 }
-main > * > :nth-child(3) {
-	--block: 2;
+:root[data-page='leaving'] main > * {
+	animation: tube-off 0.55s 0.15s both;
 }
-main > * > :nth-child(n + 4) {
-	--block: 3;
-}
-:root[data-page='leaving'] main > * > * {
-	animation: page-out 0.45s cubic-bezier(0.55, 0, 0.75, 0.2) calc(150ms + var(--block, 0) * 60ms) both;
-}
-:root[data-page='entering'] main > * > * {
-	animation: page-in 0.7s var(--ease-out) calc(var(--block, 0) * 110ms) both;
-}
-@keyframes page-out {
-	to {
+@keyframes tube-off {
+	0% {
+		animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+	}
+	45% {
+		transform: scale(1, 0.004);
+		filter: brightness(5) saturate(0.6);
+		animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+	}
+	80% {
+		transform: scale(0.004, 0.004);
+		filter: brightness(6);
+		opacity: 1;
+	}
+	100% {
+		transform: scale(0, 0);
 		opacity: 0;
-		transform: translateY(-10px) scale(0.99);
-		filter: blur(3px) brightness(1.8);
 	}
 }
-@keyframes page-in {
+:root[data-page='leaving'] main::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 3px;
+	height: 3px;
+	translate: -50% -50%;
+	background: #f4fff8;
+	box-shadow:
+		0 0 6px 2px var(--cool-a),
+		0 0 18px 6px var(--glow);
+	animation:
+		dot 0.4s var(--ease-out) 0.55s both,
+		twinkle-dot 1.2s ease-in-out 0.95s infinite;
+}
+/* The dot opens into a little four point star, then breathes. */
+@keyframes dot {
 	from {
 		opacity: 0;
-		transform: translateY(14px);
-		filter: blur(3px) brightness(1.8);
+		clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%);
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes twinkle-dot {
+	50% {
+		scale: 2.4 0.6;
+		opacity: 0.6;
+	}
+}
+:root[data-page='entering'] main > * {
+	animation: draw 0.8s steps(18, end) both, phosphor 1.1s var(--ease-out) both;
+}
+@keyframes draw {
+	from {
+		clip-path: inset(0 0 100% 0);
+	}
+	to {
+		clip-path: inset(0 0 0 0);
+	}
+}
+@keyframes phosphor {
+	from {
+		filter: brightness(2.2) blur(0.6px);
+	}
+}
+/* The beam: a bright line at the drawing edge, moving in the same rows. */
+:root[data-page='entering'] main::after {
+	content: '';
+	position: absolute;
+	left: -16px;
+	right: -16px;
+	top: 0;
+	height: 2px;
+	background: var(--cool-a);
+	box-shadow:
+		0 0 8px 2px var(--glow),
+		0 -6px 24px rgba(125, 255, 168, 0.25);
+	animation:
+		beam 0.8s steps(18, end) both,
+		beam-out 0.25s linear 0.8s both;
+}
+@keyframes beam {
+	from {
+		top: 0;
+	}
+	to {
+		top: 100%;
+	}
+}
+@keyframes beam-out {
+	to {
+		opacity: 0;
 	}
 }
