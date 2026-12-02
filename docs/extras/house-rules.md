@@ -15,13 +15,15 @@ it looks.
 
 The Advent of Code author asks that inputs and answers are not shared.
 
-- Never put the developer's input text, any part of it, or an answer into a published file: traces,
-  components, comments, alt text, commit messages, pull request text.
-- The puzzle examples are public and may be shown in full.
-- A trace of the developer's input (`trace-mine.json`) keeps only **shape**: sizes, counts, how far
-  along the run is, which branch ran, relative magnitudes, positions on a grid normalized or bucketed
-  so the input cannot be rebuilt. A checker rejects a trace when input tokens or answers appear in it.
-- When in doubt, show less of the developer's input. Show the example in full instead.
+- The puzzle examples are public: a replay shows them in full, input and answer included.
+- A replay on the developer's input still shows what happened: the structures the code builds, how
+  they change, counts, sizes, intermediate values, progress, which branch ran.
+- What never appears in a published file (traces, components, comments, alt text, commit messages,
+  pull request text): the raw input (its lines, or long runs of its tokens in order) and the answers.
+  Where a replay on the developer's input would show those, it hides them with the kit's redaction
+  style. A checker rejects a trace that contains input lines or an answer.
+- The puzzle text is not republished either. Agents read it from the local cache; published work
+  retells the story in its own words or, better, in pictures.
 
 ## The site's look
 

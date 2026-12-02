@@ -203,6 +203,16 @@ decided:
   - id: extras-workflow
     what: "the AI step is a workflow script: tracer first, then the replay, emblem, unwrap and story artists in parallel, then a critic per piece"
     why: "user picked it over one session that calls the agents itself: same order every time, can resume"
+  - id: extras-story
+    what: "a storyteller collects the day's actual story first; the story, emblem and unwrap artists build on it"
+  - id: extras-privacy
+    what: "a replay visualizes what happened, also on my input; for my input it hides the raw input and the answers and shows the overall things, but numbers may show up"
+    why: "user: the idea behind it is that it will visualize what happened (replaces shape-only traces)"
+  - id: extras-craft
+    what: "the craft guide stresses the twelve principles of animation and a real polish pass"
+    why: "user: the first tear animation was not polished; we don't want stuff like that to happen"
+  - id: kit-composable
+    what: "a much more complete replay kit, built from composable parts informed by the kinds of puzzles in past years, so the agent composes instead of reinventing the wheel every day"
   - id: extras-pr
     what: "each day's extras land on a branch with a pull request and a preview, reviewed before they go live"
   - id: solutions-by-hand

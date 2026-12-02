@@ -19,6 +19,39 @@ Good sources of motion:
 Before animating, write one sentence naming the physical thing the motion imitates. If there is
 none, find one.
 
+## The twelve principles of animation
+
+Every animation is checked against them. Most cheap looking motion breaks two or three at once.
+
+| Principle | On this site |
+| --- | --- |
+| Squash and stretch | Soft things deform when they move or land (a bow squashes as it hops off, snow flattens as it lands); hard things (doors, crates, text) do not. |
+| Anticipation | A small move the other way before the big one (the present jiggles before it opens, a door tugs before it swings). |
+| Staging | One thing happens at a time and the eye knows where to look; dim or still everything else. |
+| Straight ahead and pose to pose | Plan key poses first (start, peak, rest), then fill in; use straight ahead (a simulation) only for chaos like scraps or sparks. |
+| Follow through and overlapping action | Parts stop at different times: the ribbon settles after the box, a door overshoots and swings back. |
+| Slow in and slow out | Nothing starts or stops at full speed, except things hitting a wall (see Easing). |
+| Arcs | Living and thrown things move on curves, not straight lines. |
+| Secondary action | A small extra that supports the main move (scraps fly as the paper rips, the glow flickers as the door opens). |
+| Timing | The number of frames gives weight and mood (see Timing). |
+| Exaggeration | Push poses a bit past real, so they read at a glance and small. |
+| Solid drawing | Things have volume and stay consistent: 3D doors have edges and a back, light comes from one side. |
+| Appeal | It should be fun to look at; if it is not charming, it is not done. |
+
+## Polish is a pass, not a hope
+
+A first version of an animation is always rough. Before handing in:
+
+1. **Step through it frame by frame.** Pause the animations and set their time (for example with
+   `document.getAnimations()` and `currentTime`) at a dozen points; save the frames as a strip.
+2. **Look at each frame** against the principles above: does anything pop, clip, move in a straight
+   line when it should arc, stop dead, or happen at the same moment as something else that competes
+   for the eye?
+3. **Watch it at full speed** at least three times, and once at a quarter speed.
+4. **Fix and repeat.** Expect two or three rounds. Hand in the final frame strip with the work.
+
+A rough version handed in as finished is the worst outcome: the developer would rather wait.
+
 ## Timing
 
 | Kind | Duration |

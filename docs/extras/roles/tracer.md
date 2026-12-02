@@ -32,8 +32,9 @@ code the trace call sits next to (the strip check makes this exact).
 - Enough for a replay to show the idea of the algorithm, not every variable.
 - Keep a trace small: aim for under 2,000 steps and 1 MB per input. Sample long loops (every Nth
   pass, or only passes that change something) and say in the trace's `meta` how it was sampled.
-- For `mine`, record shape only (see the house rules): counts, sizes, progress, which branch ran,
-  values normalized to 0..1 or bucketed. Never an input token, never an answer.
+- For `mine`, record what happened (structures, counts, intermediate values), but never the raw
+  input lines and never the answers (see the house rules). Where a step would carry them, record a
+  redaction marker instead, so the replay can show that something is hidden.
 
 ## Trace file
 
