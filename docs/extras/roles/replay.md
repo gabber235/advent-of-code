@@ -21,7 +21,8 @@ Write two sentences before any code:
 
 - what the replay shows of this solution's idea, in the puzzle's own world (a dial turning, elves
   walking a grid, crates lifting), not a generic table of variables;
-- which kit recipe or recipes it starts from, and what physical thing its motion imitates.
+- which kit recipe or recipes it starts from, and what physical thing its motion imitates. That thing
+  is on screen: if the motion copies a crane, draw the crane and its hook.
 
 ## 2. Trace
 
@@ -73,10 +74,12 @@ The trace files are `site/src/extras/<year>/<day>/trace-<input>.json`, one per i
 
 ## 4. Polish
 
-Do the polish pass in the craft guide: a frame strip, the twelve principles, full speed and quarter
-speed, two or three rounds of fixes.
+Do the polish pass in the craft guide with `extras-frames`: open exact steps with
+`?input=&step=`, strip every kind of move inside the move on each input, record a real clock strip,
+check the twelve principles and the Paths rules, and expect two or three rounds of fixes.
 
 ## Hand back
 
 The component, the traced copies, the `aoc trace` output (both checks), kit changes, frame strips at
-a wide and a phone size, and the two sentences from step 1.
+a wide and a phone size, and the two sentences from step 1. List the kit parts used, and every motion
+or layout written by hand instead of a kit part, with why the kit part did not fit.

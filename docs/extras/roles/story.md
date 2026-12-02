@@ -17,16 +17,39 @@ Read [the house rules](../house-rules.md) and [the craft guide](../craft.md) fir
 
 ## Contract
 
-`site/src/extras/<year>/story/<day>.svelte`, drawn on a 72 by 18 character grid by default (the panel
-scales it). It receives `{ playing: boolean }` and shows its still frame when `playing` is false or
-under reduced motion. The year page shows the newest beat, with a way to play earlier beats in order.
+`site/src/extras/<year>/story/<day>.ts`, a plain module whose exports form a `Beat`
+(`site/src/lib/replay/surface/beat.ts`):
+
+```ts
+export const cols = 72;
+export const rows = 18;
+export const PERIOD = 24000; // one loop in ms; frame(PERIOD) matches frame(0)
+export const STILL = 5900;   // the frame that stands for the beat when it is not playing
+export function frame(t: number): AsciiFrame { ... } // { lines, tones? }, pure: same t, same frame
+```
+
+- `frame` is pure: no clock, no randomness that is not seeded, no state between calls. That lets a
+  test, the frames tool and the panel all draw the same frame for the same time.
+- The panel (`AsciiBeat`, in the year page's story tab) scales the grid to its width, plays the loop,
+  and shows `STILL` when paused or under reduced motion. You write no Svelte.
+- Watch it alone at `/kit/story?year=<year>&day=<day>`, playing and still, at both sizes with
+  `extras-frames --text pre` (a text dump per frame lets you measure paths and footprints).
+- Earlier beats' characters and places: reuse their drawings (copy the sprite rows) so they look
+  the same.
 
 ## How
 
 1. Name today's beat in one sentence, and what changed since yesterday's.
 2. Sketch the still frame first; it must read on its own.
-3. Animate a short loop; check it at full speed for a minute, to make sure it does not get tiring.
+3. Block the stage: where the cast stands relative to the scenery, and in front of or behind what
+   each action passes. Then write a choreography sheet, one line per motion with start and end in ms;
+   no two lines overlap unless one is a quiet secondary action (steam while nobody moves is fine;
+   steam while the hero walks competes).
+4. Animate it, then check it against "On a character grid" in the craft guide with the text dumps:
+   arcs change column most frames, sprites keep their footprint, scenery keeps its shape.
+5. Watch it at full speed for a minute, to make sure it does not get tiring.
 
 ## Hand back
 
-The beat, the sentence from step 1, the still, and a frame strip.
+The beat, the sentence from step 1, the choreography sheet, the still, and frame strips from
+`extras-frames` at both sizes.

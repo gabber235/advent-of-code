@@ -8,11 +8,15 @@ and `story.md`. You did not make the piece; judge it as a stranger.
 
 ## How
 
-1. Build the site and open the piece in a headless browser at 1440 by 900 and 390 by 844.
-2. Make a frame strip: pause the animations and set their time at a dozen points; for a replay, also
-   at a dozen steps on each input.
-3. Watch it at full speed.
-4. Check, in this order:
+1. Build the site and serve it, then use `extras-frames` ([the tools](../tools.md)) at 1440 by 900
+   and 390 by 844. Do not write your own capture script; if the tool lacks something, say so in your
+   verdict.
+2. Make frame strips: a dozen frozen points across the piece, and for every kind of move (each phase
+   a replay has, each beat of an unwrap) a dozen points inside the move, not only its ends. For a
+   replay, also a dozen steps on each input.
+3. Watch it at full speed, with one real clock strip (`--real`), and read the tool's report.
+4. Under reduced motion, hover, focus and click everything; nothing may animate.
+5. Check, in this order:
    - **House rules:** no raw input or answers on the developer's input; solution files untouched; the
      strip and privacy checks pass; Aurora tokens only; square corners; reduced motion works.
    - **Story:** does it come from the day's story and the puzzle's world?
@@ -24,8 +28,14 @@ and `story.md`. You did not make the piece; judge it as a stranger.
 ## Verdict
 
 - **Pass**, with the frame strip.
-- **Send back**, with at most five notes, most important first. Each note names the frame or step, what
-  is wrong, and which rule it breaks. No vague notes ("make it nicer").
+- **Send back**, with at most five must fix notes, most important first. Each note names the frame or
+  step, what is wrong, and which rule it breaks. No vague notes ("make it nicer").
+- Then an **also seen** list: every other problem you found, one line each. A problem you saw goes to
+  the maker now, not in the last round.
+- A fix you propose is marked **suggestion**, and only after you checked it against the piece's
+  layout, camera and time budget. The rule is the note; the fix is the maker's.
+- **Round 2** first checks every round 1 note (fixed or not), then reviews what changed and any
+  regression. A problem round 1 could have seen but missed is noted and marked as such.
 
 At most two rounds. If the second round still fails, hand back to the workflow with the notes, so
 the developer can decide.

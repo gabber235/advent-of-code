@@ -42,12 +42,15 @@ Every animation is checked against them. Most cheap looking motion breaks two or
 
 A first version of an animation is always rough. Before handing in:
 
-1. **Step through it frame by frame.** Pause the animations and set their time (for example with
-   `document.getAnimations()` and `currentTime`) at a dozen points; save the frames as a strip.
+1. **Step through it frame by frame** with `extras-frames` ([the tools](tools.md)): a frozen strip at
+   a dozen points, and for every kind of move a dozen points inside the move, at 1440 by 900 and 390 by
+   844. Read its report: anything that vanishes and comes back, jumps in size, leaves its box, or
+   moves too fast is listed there.
 2. **Look at each frame** against the principles above: does anything pop, clip, move in a straight
    line when it should arc, stop dead, or happen at the same moment as something else that competes
    for the eye?
-3. **Watch it at full speed** at least three times, and once at a quarter speed.
+3. **Watch it at full speed** at least three times, and once at a quarter speed; record one real clock
+   strip (`extras-frames --real`) so the timing is the one a viewer gets, not a fake clock's.
 4. **Fix and repeat.** Expect two or three rounds. Hand in the final frame strip with the work.
 
 A rough version handed in as finished is the worst outcome: the developer would rather wait.
@@ -62,6 +65,21 @@ A rough version handed in as finished is the worst outcome: the developer would 
 | Text that must be read | at least 2.5 s on screen, or until dismissed |
 
 - Stagger a group 40 to 110 ms per item, in the order the eye should read.
+- One carrier makes one trip at a time; repeated trips (crates on one crane) never overlap, and each
+  trip takes a small part's 200 to 400 ms.
+
+### Beat budget
+
+A scene is a few beats: anticipation, main action, follow through, settle. Write them as a table
+(beat, start ms, end ms) before you animate, and keep it true while fixing.
+
+- The **main action** gets the largest share: at least 40% of the scene.
+- **Anticipation** in total takes at most a third; follow through and settle at most a quarter.
+- Nothing after the last visible change.
+- Time a move by what the viewer sees (its projected size or position), not by the property you
+  animate. A rotation toward edge on reads only between about 10 and 70 deg, so that range takes most
+  of the swing: ease out toward the edge, not ease in out.
+- Two beats overlap only when one is a quiet secondary action.
 - Do not hurry what the reader should notice, and do not make them wait for what they already saw.
 
 ## Easing
@@ -81,6 +99,19 @@ A rough version handed in as finished is the worst outcome: the developer would 
 - **Weight:** heavy things start slowly; light things (paper scraps, snow) drift.
 - **Light:** glows fade in and out, never pop. A glow takes the colour of what emits it.
 - **Nothing clips** on a frame edge unless it is meant to leave the frame.
+- **The cause is on screen:** if a crane moves the crates, draw the hook; things do not move by
+  themselves.
+
+### 3D swings
+
+Doors, lids, flaps and page turns rotate in 3D, and three rules meet there: follow through, solid
+drawing, and nothing pops.
+
+- Put the perspective origin in from the hinge, toward the middle of the frame, so the face stays
+  readable through the swing.
+- A swing that ends edge on keeps its overshoot under 90 deg (for example 84, back to 70, then out),
+  unless the part has a drawn back face and a visible edge.
+- Never let a face pass edge on with `backface-visibility: hidden` and come back: that is a blink.
 
 ## Pixel art
 
@@ -98,6 +129,19 @@ A replay can have thousands of steps. Hold the moments that matter (a first matc
 result) for longer, and speed through stretches where nothing new happens. The viewer should always
 know what changed since the last moment.
 
+## On a character grid
+
+The year story and other ASCII scenes move in whole cells, so the principles need numbers:
+
+- A thrown thing travels at least 8 columns and rises at least 3 rows, and changes column on at least
+  two thirds of its flight frames (an arc, not up, across, down).
+- A moving or turning sprite keeps its cell footprint: a turn is drawn frames of the same size, never
+  a different glyph count or a one cell stand in.
+- A held thing is drawn above the carrier's head row and never on scenery rows.
+- Scenery keeps its shape: a building or a train car reads as one object in every frame; never cut a
+  shape to make room for a path; move the path.
+- A glow steps along a tone ramp (`dim`, `mid`, `warm`, `hot`) with a halo, never a jump.
+
 ## Polish checklist
 
 - Nothing pops in or out; everything enters and leaves with a motion that fits.
@@ -105,7 +149,9 @@ know what changed since the last moment.
 - One focus at a time; competing motion is staggered or dimmed.
 - Every resting state is aligned to the grid and evenly spaced.
 - Sizes suit the frame: nothing tiny in a big stage, nothing crammed in a small one.
-- The reduced motion version is a good still, not a broken frame.
+- The reduced motion version is a good still, not a broken frame, and hovering, focusing or clicking
+  under reduced motion starts no animation.
+- No moving thing crosses a resting thing it does not belong to, at any moment of any move.
 
 ## Clarity
 
@@ -113,6 +159,15 @@ know what changed since the last moment.
   much.
 - Labels are a word or two. A number that the picture already shows is clutter.
 - Overlapping marks are a bug: offset, merge, or drop them.
+
+### Paths
+
+- A moving mark's path clears every mark and label it passes: it lifts above the tallest thing
+  between its rests (the kit's `clearance` gives that height), or it moves in its own lane.
+- Nothing hides behind another thing mid move. A thing that must pass behind is drawn dimmed, not
+  covered.
+- A thing that leaves a place leaves a trace of where it was (a dent, a ghost) for a moment.
+- Tone changes fade like glows.
 - Leave room. Crowded edges feel cheap; even padding feels built.
 
 ## Performance

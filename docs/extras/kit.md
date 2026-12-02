@@ -59,6 +59,8 @@ How things are drawn. Every space can render on any surface that fits its size.
 - `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps.
 - `SvgLayer`: shapes, paths, and lines for smaller scenes and geometry.
 - `AsciiGrid`: character cells in VT323, for text maps and the year story.
+- `AsciiBeat`: plays a `Beat` (a pure `frame(t)` with `PERIOD` and `STILL`, in `beat.ts`) on an
+  `AsciiGrid` scaled to its box; the year story's beats use it.
 - `Html`: chips and labels laid over the others.
 
 ### 3. Spaces (`space/`)
@@ -110,7 +112,8 @@ things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a 
 
 ### 7. Recipes (`recipe/`)
 
-Ready combinations a day can start from and dress up:
+Ready combinations a day can start from and dress up. **Not built yet:** until `recipe/` exists, compose
+the parts below by hand and list that in the hand back.
 
 | Recipe | Parts | Fits |
 | --- | --- | --- |

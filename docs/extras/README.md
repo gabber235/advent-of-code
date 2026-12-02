@@ -34,7 +34,14 @@ A workflow script runs once both parts of a day pass:
 
 - [house-rules.md](house-rules.md): the rules nobody breaks.
 - [craft.md](craft.md): how motion and pixel art should feel on this site.
+- [tools.md](tools.md): `extras-frames`, the one way makers and critics watch a piece.
 - Its own brief in [roles/](roles/).
+
+Every maker, on a fix round, answers each critic note with the check that proves the fix against the
+note's **rule**, not only its symptom, and lists every change made beyond the notes. When a suggested
+fix would break another rule, say so and fix the rule's problem another way; never ship a fix that
+trades one broken rule for another. A known problem that breaks a craft rule is fixed, not reported
+as imperfect.
 
 ## Where things live
 
