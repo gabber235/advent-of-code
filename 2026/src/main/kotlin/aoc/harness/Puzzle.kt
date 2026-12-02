@@ -34,12 +34,25 @@ enum class InputKind(val label: String) {
     Real("real"),
 }
 
+/** One input a part runs on, such as `example 2` or `real`, with the answer expected.toml gives for it. */
+class Case(val label: String, val input: String, val expected: String?)
+
+/** The line between two examples in one example file. */
+const val EXAMPLE_SEPARATOR = "---"
+
+private val separatorLine = Regex("""^[ \t]*$EXAMPLE_SEPARATOR[ \t]*\r?$""", RegexOption.MULTILINE)
+
+/** Splits an example file at lines of [EXAMPLE_SEPARATOR]; see [Puzzle.examples]. */
+fun splitExamples(text: String): List<String?> =
+    text.split(separatorLine).map { it.trim('\n', '\r').takeIf { example -> example.isNotBlank() } }
+
 /**
  * One day's folder: `days/dayNN/` with its solution versions, inputs, and expected answers.
  *
  * Version 1 is `DayNN.kt` in package `dayNN`. A rewrite is version 2 in `v2/DayNN.kt` with package
  * `dayNN.v2`, and so on. Part 2 reads `example_2.txt` when it exists, part 1 `example_1.txt`, and
- * both fall back to `example.txt`.
+ * both fall back to `example.txt`. An example file may hold several examples, each on its own
+ * lines between lines of `---`.
  */
 class Puzzle(val day: Int) {
     init {
@@ -73,9 +86,14 @@ class Puzzle(val day: Int) {
 
     fun exampleFile(part: Part): File = File(dir, "example_${part.number}.txt").takeIf { it.exists() } ?: File(dir, "example.txt")
 
-    /** The part's example without trailing newlines, or null while it is missing or blank. */
-    fun example(part: Part): String? =
-        exampleFile(part).takeIf { it.exists() }?.readText()?.trimEnd('\n', '\r')?.takeIf { it.isNotBlank() }
+    /**
+     * The examples in the part's example file, split at lines of `---`, without surrounding
+     * newlines. A blank example is null, so the others keep their place for their answers.
+     */
+    fun examples(part: Part): List<String?> {
+        val file = exampleFile(part).takeIf { it.exists() } ?: return emptyList()
+        return splitExamples(file.readText())
+    }
 
     /** The real input without trailing newlines. Downloads it on first use; see [downloadInput] for the failures. */
     fun realInput(): String {
@@ -83,9 +101,19 @@ class Puzzle(val day: Int) {
         return inputFile.readText().trimEnd('\n', '\r')
     }
 
-    fun input(part: Part, kind: InputKind): String? = when (kind) {
-        InputKind.Example -> example(part)
-        InputKind.Real -> realInput()
+    /**
+     * What the part runs on for [kind], each with its expected answer: every non-blank example, or
+     * the real input. Fails when the real input cannot be downloaded.
+     */
+    fun cases(part: Part, kind: InputKind): List<Case> = when (kind) {
+        InputKind.Example -> {
+            val examples = examples(part)
+            examples.mapIndexedNotNull { index, input ->
+                val label = if (examples.size > 1) "${kind.label} ${index + 1}" else kind.label
+                input?.let { Case(label, it, answers[kind, part, index]) }
+            }
+        }
+        InputKind.Real -> listOf(Case(kind.label, realInput(), answers[kind, part]))
     }
 
     val answers: Answers by lazy { Answers.read(answersFile) }

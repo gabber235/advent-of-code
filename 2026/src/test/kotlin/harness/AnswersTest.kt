@@ -40,4 +40,19 @@ class AnswersTest {
     fun anEmptyFileHasNoAnswers() {
         assertNull(Answers.parse("")[InputKind.Real, Part.One])
     }
+
+    @Test
+    fun readsOneAnswerPerExampleFromAList() {
+        val answers = Answers.parse(
+            """
+            [example]
+            part1 = ["16", 11, "", "35"]
+            """.trimIndent(),
+        )
+        assertEquals("16", answers[InputKind.Example, Part.One, 0])
+        assertEquals("11", answers[InputKind.Example, Part.One, 1])
+        assertNull(answers[InputKind.Example, Part.One, 2])
+        assertEquals("35", answers[InputKind.Example, Part.One, 3])
+        assertEquals(4, answers.count(InputKind.Example, Part.One))
+    }
 }

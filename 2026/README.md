@@ -11,6 +11,7 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Run | play button next to `fun main()`, or `aoc run 3` |
 | Examples only | `aoc run 3 -e` |
 | One part | `aoc run 3 -p 2` |
+| Several examples | put a line `---` between them in `example.txt`, answers as a list: `part1 = ["16", "11"]` |
 | Part 2 has a new example | `aoc split 3`, then paste it into `example_2.txt` |
 | Rewrite a solved day | `aoc version 3`, then edit `days/day03/v2/Day03.kt` |
 | Run an older version | `aoc run 3 -v 1` |
@@ -39,6 +40,8 @@ A part that takes too long to benchmark gets `@Slow` above its function. `aoc be
 
 The input downloads on `aoc new` or on the first run, once the puzzle has unlocked.
 When part 2 brings a different example, `aoc split` moves `example.txt` to `example_1.txt` and creates an empty `example_2.txt`. Each part then reads its own file; both answers stay under `[example]` in `expected.toml`.
+
+An example file can hold several examples, with a line of `---` between them. Give that part a list of answers, one per example in order (`part1 = ["16", "11", "30"]`, `""` for one without an answer yet). `aoc run` shows a row per example (`example 1`, `example 2`, ...) and `aoc test` checks each one.
 
 ## A day
 

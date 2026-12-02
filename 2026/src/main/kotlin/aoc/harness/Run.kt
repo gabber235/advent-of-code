@@ -18,26 +18,32 @@ fun runSolution(solution: Solution, parts: List<Part>, examplesOnly: Boolean) {
     for (part in parts) {
         var partShown = false
         for (kind in kinds) {
-            val prefix = "    " + (if (partShown) "" else part.label.dim()).padEndVisible(9) + kind.label.dim().padEndVisible(10)
-            val input = try {
-                solution.puzzle.input(part, kind) ?: continue
+            val cases = try {
+                solution.puzzle.cases(part, kind)
             } catch (e: HarnessError) {
+                val prefix = prefix(part.label.takeUnless { partShown }, kind.label)
                 println(prefix + "✗ ${e.message}".red())
                 e.hint?.let { println(" ".repeat(prefix.visibleLength() + 2) + it.dim()) }
                 return println()
             }
-            partShown = true
-            if (!solveOnce(solution, part, kind, input, prefix)) return println()
+            for (case in cases) {
+                val prefix = prefix(part.label.takeUnless { partShown }, case.label)
+                partShown = true
+                if (!solveOnce(solution, part, case, prefix)) return println()
+            }
         }
         if (!partShown) println("    " + part.label.dim().padEndVisible(9) + "no example yet".dim())
     }
     println()
 }
 
+/** The start of a row: the part on its first row only, then the input such as `example 2`. */
+private fun prefix(part: String?, input: String) = "    " + (part ?: "").dim().padEndVisible(9) + input.dim().padEndVisible(12)
+
 /** Solves one input and prints its row. Returns false when the part is not written yet or crashed. */
-private fun solveOnce(solution: Solution, part: Part, kind: InputKind, input: String, prefix: String): Boolean {
+private fun solveOnce(solution: Solution, part: Part, case: Case, prefix: String): Boolean {
     val (answer, time) = try {
-        withProgress(prefix, "solving") { measureTimedValue { withBigStack { solution.solve(part, input) } } }
+        withProgress(prefix, "solving") { measureTimedValue { withBigStack { solution.solve(part, case.input) } } }
     } catch (_: NotImplementedError) {
         println(prefix + "not written yet".dim())
         return false
@@ -45,7 +51,7 @@ private fun solveOnce(solution: Solution, part: Part, kind: InputKind, input: St
         printCrash(e, prefix)
         return false
     }
-    val expected = solution.puzzle.answers[kind, part]
+    val expected = case.expected
     val text = answer.toString()
     val verdict = when (expected) {
         null -> "?".yellow()
