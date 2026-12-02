@@ -82,7 +82,6 @@
 		position: relative;
 		aspect-ratio: 0.86;
 		border: 1px solid var(--line);
-		border-radius: 6px;
 		overflow: hidden;
 		perspective: 600px;
 		background: #020a07;

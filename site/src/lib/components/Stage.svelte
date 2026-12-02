@@ -65,7 +65,6 @@
 		all: unset;
 		cursor: pointer;
 		padding: 0 8px;
-		border-radius: 3px;
 		color: var(--dim);
 		transition:
 			color 0.3s var(--ease-out),

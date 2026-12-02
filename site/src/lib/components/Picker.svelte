@@ -38,7 +38,6 @@
 		position: relative;
 		display: flex;
 		border: 1px solid var(--line);
-		border-radius: 5px;
 		overflow: hidden;
 	}
 	.knob {

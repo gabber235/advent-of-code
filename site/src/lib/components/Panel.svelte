@@ -43,7 +43,6 @@
 	.panel {
 		position: relative;
 		border: 1px solid var(--line);
-		border-radius: 6px;
 		padding: 18px 16px 12px;
 		background: rgba(6, 23, 18, 0.55);
 		min-width: 0;

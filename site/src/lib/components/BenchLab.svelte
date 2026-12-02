@@ -43,7 +43,7 @@
 								<linearGradient id="mid-{n}" x1="0" x2="1"><stop offset="0" stop-color="#4fe3d0" /><stop offset="1" stop-color="#9ad8ff" /></linearGradient>
 							</defs>
 							<line x1="0" x2="200" y1="13" y2="13" stroke="var(--line)" stroke-width="2" />
-							<rect class="box" x={x(s, s.p25)} y="4" width={Math.max(1, x(s, s.p75) - x(s, s.p25))} height="18" rx="2" fill="url(#mid-{n})" />
+							<rect class="box" x={x(s, s.p25)} y="4" width={Math.max(1, x(s, s.p75) - x(s, s.p25))} height="18" fill="url(#mid-{n})" />
 							<line x1={x(s, s.median)} x2={x(s, s.median)} y1="0" y2="26" stroke="var(--warm-a)" stroke-width="1.5" />
 						</svg>
 						<p class="row dim"><span>{formatDuration(s.from)} fastest</span><span>{formatDuration(s.to)}</span></p>
@@ -133,7 +133,6 @@
 			flex: 0 0 86%;
 			scroll-snap-align: start;
 			border: 1px solid var(--line);
-			border-radius: 6px;
 			padding: 8px 10px;
 		}
 	}
@@ -176,7 +175,6 @@
 		display: flex;
 		height: 9px;
 		gap: 1px;
-		border-radius: 2px;
 		overflow: hidden;
 		background: #0b2a22;
 		margin-top: 6px;
@@ -214,14 +212,12 @@
 	}
 	.track {
 		height: 8px;
-		border-radius: 2px;
 		background: #0b2a22;
 		overflow: hidden;
 	}
 	.track i {
 		display: block;
 		height: 100%;
-		border-radius: 2px;
 		background: #1f5a49;
 		transform-origin: left;
 		animation: grow 0.9s var(--ease-out) 0.25s both;

@@ -161,7 +161,6 @@
 	}
 	.chip {
 		border: 1px solid var(--line);
-		border-radius: 4px;
 		padding: 0 8px;
 	}
 	.run {
