@@ -114,7 +114,8 @@
 			'head head'
 			'stage code';
 		gap: 24px 16px;
-		height: clamp(560px, calc(100dvh - 150px), 960px);
+		flex: 1;
+		min-height: 0;
 	}
 	.head {
 		grid-area: head;

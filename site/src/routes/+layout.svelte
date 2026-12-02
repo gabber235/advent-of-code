@@ -35,6 +35,25 @@
 		margin: 0 auto;
 		padding: 24px 16px 48px;
 	}
+	/* A day page on a wide screen is one window: no page scroll, its panels scroll inside. */
+	@media (min-width: 900px) {
+		.page:has(:global(.day)) {
+			height: 100dvh;
+			min-height: 600px;
+			display: flex;
+			flex-direction: column;
+			padding-bottom: 12px;
+		}
+		.page:has(:global(.day)) main {
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+		}
+		.page:has(:global(.day)) footer {
+			margin-top: 12px;
+		}
+	}
 	.top {
 		display: flex;
 		flex-wrap: wrap;
