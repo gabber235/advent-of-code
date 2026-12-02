@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '#lib/aurora.css';
 	import Crt from '#lib/components/Crt.svelte';
+	import TerminalTransition from '#lib/components/TerminalTransition.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
@@ -14,6 +15,7 @@
 </svelte:head>
 
 <Crt />
+<TerminalTransition />
 <div class="page">
 	<header class="top">
 		<a class="home" href="/"><Icon name="tree" size={18} /> <span class="gt-cool">aoc</span><span class="dim">.gabber235.dev</span></a>
@@ -30,22 +32,26 @@
 </div>
 
 <style>
+	/* The footer always sits at the bottom of the window, however short the page. */
 	.page {
 		max-width: 1280px;
+		min-height: 100dvh;
 		margin: 0 auto;
-		padding: 24px 16px 48px;
+		padding: 24px 16px 16px;
+		display: flex;
+		flex-direction: column;
+	}
+	main {
+		flex: 1;
 	}
 	/* A day page on a wide screen is one window: no page scroll, its panels scroll inside. */
 	@media (min-width: 900px) {
 		.page:has(:global(.day)) {
 			height: 100dvh;
 			min-height: 600px;
-			display: flex;
-			flex-direction: column;
 			padding-bottom: 12px;
 		}
 		.page:has(:global(.day)) main {
-			flex: 1;
 			min-height: 0;
 			display: flex;
 			flex-direction: column;
@@ -84,7 +90,7 @@
 		text-shadow: 0 0 6px var(--glow);
 	}
 	footer {
-		margin-top: 48px;
+		margin-top: 32px;
 		font-size: 0.85rem;
 	}
 </style>

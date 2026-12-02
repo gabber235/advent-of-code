@@ -213,6 +213,10 @@ slices:
     status: done
     note: "solved doors swing open one after another to an emblem slot (a tree until the AI step draws one) and stars; unsolved days keep a red knob; future days stay dark with a countdown the browser keeps current"
     evidence: [/tmp/aoc-proto/shots/doors.png]
+  - id: polish-round-1
+    status: done
+    note: "user feedback on the built pages: panel titles now sit in a gap in the border (no solid box), thin themed scrollbars, footer always at the bottom, doors fill the width, the next door stands ajar with warm light and a countdown, 25 day years in three rows of nine, terminal typing page transitions, a default unwrap (bow pops, ribbon snaps, paper tears, code powers on), square corners everywhere"
+    evidence: [/tmp/aoc-proto/shots/doors2.png, /tmp/aoc-proto/shots/year-25.png, /tmp/aoc-proto/shots/present-strip.png]
   - id: ci-deploy
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"

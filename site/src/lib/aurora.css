@@ -79,3 +79,24 @@ a:hover {
 	outline: 1px dashed var(--cool-b);
 	outline-offset: 2px;
 }
+
+/* Scrollbars: a thin phosphor thumb on no track, brighter while in use. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: #1f5a49 transparent;
+}
+::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+::-webkit-scrollbar-thumb {
+	background: #1f5a49;
+}
+::-webkit-scrollbar-thumb:hover {
+	background: var(--cool-mid);
+	box-shadow: 0 0 6px var(--glow);
+}

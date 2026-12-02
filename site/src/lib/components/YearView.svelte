@@ -31,7 +31,6 @@
 
 <style>
 	.year {
-		max-width: 960px;
 		display: flex;
 		flex-direction: column;
 		gap: 28px;
