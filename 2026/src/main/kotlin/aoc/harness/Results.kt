@@ -59,7 +59,13 @@ private fun PartResult.json(part: Part): Json.Object {
             "sections" to sections?.stats.orEmpty().map { stat ->
                 obj("name" to stat.name, "share" to stat.time / sections!!.total, "calls_per_run" to stat.calls.toDouble() / sections.runs)
             },
-        )
+        ) + timing.distribution?.let { d ->
+            listOf(
+                "median_ci_ns" to listOf(d.medianLow, d.medianHigh),
+                "histogram" to obj("from_ns" to d.histogram.from, "to_ns" to d.histogram.to, "counts" to d.histogram.counts, "above" to d.histogram.above),
+                "warmup_ns" to d.warmup,
+            )
+        }.orEmpty()
         PartResult.Slow -> listOf("status" to "slow")
         PartResult.NotWritten -> listOf("status" to "todo")
         is PartResult.Failed -> listOf("status" to "failed", "message" to message)

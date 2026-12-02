@@ -28,9 +28,9 @@ class Workload(val solution: Solution, val part: Part, val input: String) {
 
     /**
      * Runs for at least [WARMUP] and [MIN_WARMUP_RUNS] times, so the JIT compiles the hot code,
-     * passing each answer to [check]. Returns the median time of one run in nanoseconds.
+     * passing each answer to [check]. Returns each run's time in nanoseconds, in order.
      */
-    fun warmUp(check: (Any?) -> Unit = {}): Long {
+    fun warmUp(check: (Any?) -> Unit = {}): List<Long> {
         val times = mutableListOf<Long>()
         val end = clock.markNow() + WARMUP
         while (times.size < MIN_WARMUP_RUNS || end.hasNotPassedNow()) {
@@ -38,7 +38,7 @@ class Workload(val solution: Solution, val part: Part, val input: String) {
             check(run())
             times += System.nanoTime() - start
         }
-        return times.sorted()[times.size / 2]
+        return times
     }
 }
 
@@ -81,7 +81,8 @@ private fun measure(workload: Workload): Timing {
     val checkAnswer = { answer: Any? -> check(answer == reference) { "answered $answer after first answering $reference" } }
 
     Fork.send(Report.Phase("warming up", null))
-    val single = workload.warmUp(checkAnswer)
+    val warmup = workload.warmUp(checkAnswer)
+    val single = warmup.sorted()[warmup.size / 2]
     val batch = (MIN_SAMPLE.inWholeNanoseconds / single.coerceAtLeast(1)).coerceAtLeast(1)
 
     Fork.send(Report.Phase("measuring", MEASURE.inWholeMilliseconds / 1000.0))
@@ -98,7 +99,10 @@ private fun measure(workload: Workload): Timing {
 
     val sorted = samples.sorted()
     fun at(fraction: Double) = sorted[((sorted.size - 1) * fraction).toInt()].nanoseconds
-    return Timing(at(0.5), at(0.25), at(0.75), sorted.first().nanoseconds, sorted.last().nanoseconds, runs, allocated)
+    // With batches, each sample is the mean run time of one batch, so the histogram shows batch means.
+    val (low, high) = medianInterval(sorted)
+    val distribution = Distribution(histogram(sorted), low, high, downsample(warmup))
+    return Timing(at(0.5), at(0.25), at(0.75), sorted.first().nanoseconds, sorted.last().nanoseconds, runs, allocated, distribution)
 }
 
 /** Runs a workload with section timing on and totals each section's time and calls. */

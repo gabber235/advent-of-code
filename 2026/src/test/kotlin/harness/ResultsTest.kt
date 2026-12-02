@@ -1,6 +1,8 @@
 package harness
 
 import aoc.harness.DayResult
+import aoc.harness.Distribution
+import aoc.harness.Histogram
 import aoc.harness.Part
 import aoc.harness.PartResult
 import aoc.harness.Report
@@ -42,6 +44,17 @@ class ResultsTest {
                 """{"part":2,"status":"timed","median_ns":48100,"p25_ns":47000,"p75_ns":49000,"min_ns":45000,"max_ns":130000,"runs":4200,"alloc_bytes":null,"sections":[]}""" +
                 """]}]}]}""",
             result.json(),
+        )
+    }
+
+    @Test
+    fun aTimingWithItsDistributionCarriesTheIntervalHistogramAndWarmup() {
+        val distribution = Distribution(Histogram(45_000, 60_000, listOf(4, 1), 1), 48_000, 48_300, listOf(900_000, 50_000))
+        val result = day(VersionResult(1, "2026/days/day02/Day02.kt", mapOf(Part.One to PartResult.Timed(timing.copy(distribution = distribution), null))))
+
+        assertEquals(
+            """alloc_bytes":1200,"sections":[],"median_ci_ns":[48000,48300],"histogram":{"from_ns":45000,"to_ns":60000,"counts":[4,1],"above":1},"warmup_ns":[900000,50000]}""",
+            result.json().substringAfter(""""runs":4200,"""").substringBefore("]}]}]}") + "]}",
         )
     }
 
