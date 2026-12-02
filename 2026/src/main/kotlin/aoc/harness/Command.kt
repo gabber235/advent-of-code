@@ -20,6 +20,8 @@ sealed interface Command {
 
     data class Profile(val day: Int, val parts: List<Part>, val version: Int?) : Command
 
+    data class Trace(val day: Int) : Command
+
     /** Started by bench and profile to run one [Job] in a fresh JVM. */
     data class Child(val job: Job) : Command
 
@@ -45,6 +47,7 @@ sealed interface Command {
                     CommandSpec.BenchAll -> BenchAll
                     CommandSpec.Export -> Export
                     CommandSpec.Profile -> Profile(day(today), parts(), version())
+                    CommandSpec.Trace -> Trace(day(today))
                     CommandSpec.Test -> throw HarnessError("aoc test runs the Gradle tests", "Run it through devenv: aoc test")
                 }
             }
@@ -71,6 +74,7 @@ enum class CommandSpec(val command: String, val positional: String, val flags: L
     BenchAll("bench all", "", emptyList(), "time the newest version of every day, with a total"),
     Export("export", "", emptyList(), "benchmark every version of every day into results/ for the site"),
     Profile("profile", "[day]", listOf(Flag.Part, Flag.Version), "open a flame graph of where a part spends its time"),
+    Trace("trace", "[day]", emptyList(), "trace the copies in extras/ for the site's replay, then check them"),
     Test("test", "", emptyList(), "check every day against its expected.toml");
 
     val arguments get() = (listOf(positional) + flags.map { it.usage }).filter { it.isNotEmpty() }.joinToString(" ")

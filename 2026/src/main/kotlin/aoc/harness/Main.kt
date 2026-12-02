@@ -16,6 +16,7 @@ fun main(args: Array<String>) {
             Command.Export -> export()
             is Command.Profile -> profile(Puzzle(command.day).solution(command.version), command.parts)
             is Command.Child -> runJob(command.job)
+            is Command.Trace -> traceDay(Puzzle(command.day))
         }
     } catch (e: HarnessError) {
         println()

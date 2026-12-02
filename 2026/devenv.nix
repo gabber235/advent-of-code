@@ -23,6 +23,12 @@
       if [ "''${1:-}" = test ]; then
         exec ./gradlew -q test --console=plain
       fi
+      # The traced copies compile in their own source set, and only this run turns tracing on
+      # (-Daoc.traces is aoc.harness.Traces.PROPERTY).
+      if [ "''${1:-}" = trace ]; then
+        ./gradlew -q installTraced --console=plain || exit 1
+        exec java --enable-native-access=ALL-UNNAMED -Daoc.traces -cp "$(cat build/traced.classpath)" aoc.harness.MainKt "$@"
+      fi
       ./gradlew -q installDist --console=plain || exit 1
       exec build/install/advent-of-code-2026/bin/advent-of-code-2026 "$@"
     '';

@@ -108,10 +108,10 @@ fun header(title: String, subtitle: String? = null) {
     println()
 }
 
-/** A failure the developer can act on, with its hint below it. */
+/** A failure the developer can act on, with its hint below it, each line of the hint indented. */
 fun printFailure(error: HarnessError, indent: String = "    ") {
     println("$indent${"✗ ${error.message}".red()}")
-    error.hint?.let { println("$indent  ${it.dim()}") }
+    error.hint?.lines()?.forEach { println("$indent  ${it.dim()}") }
 }
 
 /**
