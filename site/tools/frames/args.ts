@@ -23,17 +23,44 @@ export interface Options {
 	viewports: Viewport[];
 	reduced: boolean;
 	crop: string | null;
+	/** The box the picture rules judge (sparse, hard edge); default the crop. */
+	stage: string | null;
 	text: string | null;
 	watch: string | null;
 	within: string | null;
 	settle: number;
 	jump: number;
 	speed: number;
+	/** Frozen passes: the step of the dense probe between pictures, in ms. */
+	probeEvery: number;
+	/** Real passes: also write a WebM of the run. */
+	video: boolean;
+	/** Real passes: also compare frozen frames with the playing ones. */
+	seek: boolean;
 	name: string;
 	out: string;
 }
 
+/** `extras-frames kit`: every demo on /kit, with lint, at every viewport. */
+export interface KitOptions {
+	base: string;
+	serve: boolean;
+	viewports: Viewport[];
+	/** Demo names to run, or null for all. */
+	only: string[] | null;
+	span: number;
+	every: number;
+	settle: number;
+	video: boolean;
+	seek: boolean;
+	/** Demos run side by side. */
+	parallel: number;
+	out: string;
+}
+
 export const USAGE = `extras-frames <frozen|real> <path> [flags]
+extras-frames kit [--only Name,Name] [--for <ms>] [--every <ms>] [--viewports ..] [--video] [--no-seek]
+                  [--parallel <n>] [--base <url>] [--serve] [--out <dir>]
 
   --base <url>          running preview (default http://localhost:4179)
   --serve               start vite preview on the base port for this run, stop it after
@@ -45,12 +72,16 @@ export const USAGE = `extras-frames <frozen|real> <path> [flags]
   --viewports <WxH,..>  default 1440x900,390x844
   --reduced             also capture under prefers-reduced-motion and report what still moves
   --crop <sel>          capture one element
+  --stage <sel>         the box the picture rules (sparse, hard-edge) judge (default: the crop)
   --text <sel>          also dump the element's innerText per frame
   --watch <sel>         elements to report on (default: every element with an animation)
   --within <sel>        report watched elements that leave this box (default: the viewport)
   --settle <ms>         wait after the page loads, before actions (default 800)
-  --jump <ratio>        size change between neighbouring frames to report (default 0.5)
+  --jump <px>           smallest one frame change that can be a jump (default 3)
   --speed <px/ms>       movement speed to report (default 3)
+  --probe-every <ms>    frozen: probe step between pictures, for jump and jerk (default 16)
+  --video               real: also write the run as a WebM
+  --seek                real: also compare frozen frames with playing ones (seek equals play)
   --name <name>         output folder name (default from the path and mode)
   --out <dir>           output folder (default /tmp/extras-frames/<name>)`;
 
@@ -102,17 +133,13 @@ export function spaced(every: number, span: number): number[] {
 	return times;
 }
 
-export function parseArgs(argv: string[]): Options {
-	const [mode, path, ...rest] = argv;
-	if (mode !== 'frozen' && mode !== 'real') throw new Error(`the first word is the mode, frozen or real\n\n${USAGE}`);
-	if (!path || path.startsWith('--')) throw new Error(`missing the page path, such as /2026/1\n\n${USAGE}`);
-
+/** Flags into a map of their values; switches get one empty value. */
+function readFlags(rest: string[], switches: Set<string>, known: Set<string>): Map<string, string[]> {
 	const flags = new Map<string, string[]>();
-	const SWITCHES = new Set(['--serve', '--reduced']);
 	for (let i = 0; i < rest.length; i++) {
 		const flag = rest[i];
 		if (!flag.startsWith('--')) throw new Error(`unexpected "${flag}"\n\n${USAGE}`);
-		if (SWITCHES.has(flag)) {
+		if (switches.has(flag)) {
 			flags.set(flag, ['']);
 			continue;
 		}
@@ -120,8 +147,39 @@ export function parseArgs(argv: string[]): Options {
 		if (value === undefined) throw new Error(`${flag} needs a value`);
 		flags.set(flag, [...(flags.get(flag) ?? []), value]);
 	}
-	const KNOWN = new Set([...SWITCHES, '--base', '--do', '--at', '--every', '--for', '--viewports', '--crop', '--text', '--watch', '--within', '--settle', '--jump', '--speed', '--name', '--out']);
-	for (const flag of flags.keys()) if (!KNOWN.has(flag)) throw new Error(`unknown flag ${flag}\n\n${USAGE}`);
+	for (const flag of flags.keys()) if (!known.has(flag) && !switches.has(flag)) throw new Error(`unknown flag ${flag}\n\n${USAGE}`);
+	return flags;
+}
+
+export function parseKit(argv: string[]): KitOptions {
+	const flags = readFlags(argv, new Set(['--serve', '--video', '--no-seek']), new Set(['--only', '--for', '--every', '--viewports', '--settle', '--parallel', '--base', '--out']));
+	const one = (flag: string) => flags.get(flag)?.at(-1) ?? null;
+	const num = (flag: string, fallback: number) => (one(flag) === null ? fallback : numbers(one(flag)!, flag)[0]);
+	return {
+		base: one('--base') ?? 'http://localhost:4179',
+		serve: flags.has('--serve'),
+		viewports: viewports(one('--viewports') ?? '1440x900,390x844'),
+		only: one('--only')?.split(',').map((n) => n.trim()).filter(Boolean) ?? null,
+		span: num('--for', 6000),
+		every: num('--every', 100),
+		settle: num('--settle', 800),
+		video: flags.has('--video'),
+		seek: !flags.has('--no-seek'),
+		parallel: Math.max(1, num('--parallel', 3)),
+		out: one('--out') ?? '/tmp/extras-frames/kit'
+	};
+}
+
+export function parseArgs(argv: string[]): Options {
+	const [mode, path, ...rest] = argv;
+	if (mode !== 'frozen' && mode !== 'real') throw new Error(`the first word is the mode, frozen or real\n\n${USAGE}`);
+	if (!path || path.startsWith('--')) throw new Error(`missing the page path, such as /2026/1\n\n${USAGE}`);
+
+	const flags = readFlags(
+		rest,
+		new Set(['--serve', '--reduced', '--video', '--seek']),
+		new Set(['--base', '--do', '--at', '--every', '--for', '--viewports', '--crop', '--stage', '--text', '--watch', '--within', '--settle', '--jump', '--speed', '--probe-every', '--name', '--out'])
+	);
 	const one = (flag: string) => flags.get(flag)?.at(-1) ?? null;
 
 	const span = one('--for') === null ? (mode === 'frozen' ? 1600 : 2000) : numbers(one('--for')!, '--for')[0];
@@ -139,12 +197,16 @@ export function parseArgs(argv: string[]): Options {
 		viewports: viewports(one('--viewports') ?? '1440x900,390x844'),
 		reduced: flags.has('--reduced'),
 		crop: one('--crop'),
+		stage: one('--stage'),
 		text: one('--text'),
 		watch: one('--watch'),
 		within: one('--within'),
 		settle: one('--settle') === null ? 800 : numbers(one('--settle')!, '--settle')[0],
-		jump: one('--jump') === null ? 0.5 : numbers(one('--jump')!, '--jump')[0],
+		jump: one('--jump') === null ? 3 : numbers(one('--jump')!, '--jump')[0],
 		speed: one('--speed') === null ? 3 : numbers(one('--speed')!, '--speed')[0],
+		probeEvery: one('--probe-every') === null ? 16 : numbers(one('--probe-every')!, '--probe-every')[0],
+		video: flags.has('--video'),
+		seek: flags.has('--seek'),
 		name,
 		out: one('--out') ?? `/tmp/extras-frames/${name}`
 	};
