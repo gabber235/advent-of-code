@@ -1,10 +1,20 @@
 <script lang="ts">
 	import type { Year } from '#lib/server/results.js';
 	import Doors from './Doors.svelte';
+	import { story } from '#lib/story.js';
 	import Panel from './Panel.svelte';
+	import Stage, { type View } from './Stage.svelte';
+	import StoryPanel from './StoryPanel.svelte';
 	import YearTotals from './YearTotals.svelte';
 
 	let { year }: { year: Year } = $props();
+
+	// The story of the year leads once it has a beat; the totals are a tab beside it.
+	const beats = $derived(story(year.year));
+	const views: View[] = $derived([
+		...(beats.length ? [{ id: 'story', label: 'story', body: storyView }] : []),
+		{ id: 'totals', label: 'totals', body: totals }
+	]);
 </script>
 
 <svelte:head>
@@ -18,10 +28,15 @@
 	<Doors year={year.year} days={year.days} />
 </Panel>
 
-<Panel title="totals" icon="clock" tone="warm" class="grow">
-	<YearTotals year={year.year} days={year.days} />
-</Panel>
+<Stage class="grow" {views} />
 </div>
+
+{#snippet storyView()}
+	<StoryPanel year={year.year} {beats} />
+{/snippet}
+{#snippet totals()}
+	<YearTotals year={year.year} days={year.days} />
+{/snippet}
 
 <style>
 	.year {
