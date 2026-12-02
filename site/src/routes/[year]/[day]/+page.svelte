@@ -1,5 +1,6 @@
 <script lang="ts">
 	import BenchLab from '#lib/components/BenchLab.svelte';
+	import LanguageMark from '#lib/components/LanguageMark.svelte';
 	import Code from '#lib/components/Code.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Panel from '#lib/components/Panel.svelte';
@@ -85,7 +86,7 @@
 				bind:value={() => solution.id, (id) => (chosenSolution = { ...chosenSolution, [key]: id })}
 			/>
 		{:else}
-			<span class="chip dim">{solution.language}</span>
+			<span class="chip"><LanguageMark language={solution.language} /> <span class="dim">{solution.language}</span></span>
 		{/if}
 		{#if solution.versions.length > 1}
 			<Picker
@@ -159,6 +160,9 @@
 		flex: 1;
 	}
 	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		border: 1px solid var(--line);
 		padding: 0 8px;
 	}

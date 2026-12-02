@@ -49,11 +49,17 @@
 					</span>
 				</a>
 			{/if}
+			<span class="hinge">
 			<span class="lid" aria-hidden={state === 'open'}>
+				<span class="back"></span>
+				<span class="edge"></span>
+				<span class="face">
 				<span class="field"><span class="lid-number">{padded(day.day)}</span></span>
 				<span class="field">{#if state === 'locked'}<span class="when" class:dim={day.day !== next}>{day.day === next ? `opens ${countdown(day.day)}` : countdown(day.day)}</span>{/if}</span>
 				{#if state === 'missed'}<span class="sr">not solved</span>{/if}
 				<span class="knob"></span>
+				</span>
+			</span>
 			</span>
 		</li>
 	{/each}
@@ -86,8 +92,10 @@
 		position: relative;
 		aspect-ratio: 0.86;
 		border: 1px solid var(--line);
-		perspective: 600px;
+		perspective: 900px;
+		/* The frame is a recess: dark at its walls, so an open door shows depth behind it. */
 		background: #020a07;
+		box-shadow: inset 0 0 0 3px #03100b, inset 0 0 22px rgba(0, 0, 0, 0.8);
 		container-type: inline-size;
 	}
 	.inside {
@@ -125,19 +133,62 @@
 		opacity: 0.2;
 		filter: grayscale(1);
 	}
+	/* A lid is a solid slab: a front face, a back face a few pixels behind it, and the edge between. */
+	/* The hinge adds the hover's extra swing on top of the lid's own, around the same edge. */
+	.hinge {
+		position: absolute;
+		inset: 0;
+		transform-origin: left center;
+		transform-style: preserve-3d;
+		pointer-events: none;
+		transition: transform 0.6s var(--ease-out);
+	}
+	.open:hover .hinge,
+	.open:focus-within .hinge {
+		transform: rotateY(-20deg);
+	}
+	.open:hover,
+	.open:focus-within {
+		z-index: 3;
+	}
 	.lid {
 		position: absolute;
 		inset: 0;
+		transform-origin: left center;
+		transform-style: preserve-3d;
+		pointer-events: none;
+		--thick: 7px;
+	}
+	.face,
+	.back {
+		position: absolute;
+		inset: 0;
+		backface-visibility: hidden;
+	}
+	.back {
+		transform: translateZ(calc(var(--thick) * -1)) rotateY(180deg);
+		background: linear-gradient(210deg, #0a2e23, #041510);
+		box-shadow: inset 0 0 0 1px #0f3a2d;
+	}
+	.edge {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 100%;
+		width: var(--thick);
+		transform-origin: left center;
+		transform: rotateY(90deg);
+		background: linear-gradient(#0c3326, #06180f);
+		box-shadow: inset 0 0 0 1px #135240;
+	}
+	.face {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
 		padding: 9% 13%;
-		transform-origin: left center;
 		background: linear-gradient(150deg, #0f4031, #071d16);
-		border-right: 2px solid #0a2a20;
-		backface-visibility: hidden;
-		pointer-events: none;
+		box-shadow: inset 0 0 0 1px #145a44;
 	}
 	.field {
 		flex: 1;
@@ -169,7 +220,7 @@
 		box-shadow: 0 0 6px var(--warm-a);
 	}
 		/* A door panel: two raised fields and hinges, so a lid reads as a door at a glance. */
-	.lid::before {
+	.face::before {
 		content: '';
 		position: absolute;
 		inset: 9% 13%;
@@ -177,7 +228,7 @@
 		background: linear-gradient(transparent calc(50% - 4px), rgba(125, 255, 168, 0.1) calc(50% - 4px) calc(50% - 3px), transparent calc(50% - 3px) calc(50% + 3px), rgba(125, 255, 168, 0.1) calc(50% + 3px) calc(50% + 4px), transparent calc(50% + 4px));
 		box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35);
 	}
-	.lid::after {
+	.face::after {
 		content: '';
 		position: absolute;
 		left: 0;
@@ -200,18 +251,19 @@
 		24% {
 			transform: rotateY(2deg);
 		}
+		/* It rests open but inside its frame; a hover swings it a little past, over the neighbour. */
 		100% {
-			transform: rotateY(-108deg);
+			transform: rotateY(-78deg);
 		}
 	}
-	.missed .lid {
+	.missed .face {
 		background: linear-gradient(150deg, #2a1420, #140a10);
 	}
 	.missed .knob {
 		background: var(--red-a);
 		box-shadow: 0 0 6px var(--red-a);
 	}
-	.locked .lid {
+	.locked .face {
 		background: linear-gradient(150deg, #0a231c, #05130f);
 	}
 	.locked .lid-number {
@@ -234,17 +286,23 @@
 			radial-gradient(circle at 85% 50%, rgba(255, 226, 122, 0.45), rgba(255, 159, 90, 0.1) 50%, transparent 75%);
 	}
 	.next {
-		perspective: 420px;
 		z-index: 2;
 	}
 	.open {
 		z-index: 1;
 	}
 	.next .lid {
-		transform: rotateY(-22deg);
-		background: linear-gradient(150deg, #134a38, #082219);
-		box-shadow: 6px 0 18px rgba(255, 210, 120, 0.25);
+		transform: rotateY(-11deg);
 		animation: peek 3.2s ease-in-out infinite;
+	}
+	.next .face {
+		background: linear-gradient(150deg, #134a38, #082219);
+		box-shadow:
+			inset 0 0 0 1px #1d6b52,
+			6px 0 18px rgba(255, 210, 120, 0.25);
+	}
+	.next .edge {
+		background: linear-gradient(#5a4a22, #2a2410);
 	}
 	.next .lid-number {
 		background: linear-gradient(90deg, var(--warm-a), var(--warm-b));
@@ -266,7 +324,7 @@
 	}
 	@keyframes peek {
 		50% {
-			transform: rotateY(-30deg);
+			transform: rotateY(-17deg);
 		}
 	}
 	.sr {
@@ -283,7 +341,10 @@
 		}
 		.open .lid {
 			animation: none;
-			transform: rotateY(-108deg);
+			transform: rotateY(-78deg);
+		}
+		.hinge {
+			transition: none;
 		}
 		.inside,
 		.emblem {

@@ -167,8 +167,10 @@
 </div>
 
 <style>
+	/* The lab fills the stage: charts grow into the height, sections get room to breathe. */
 	.lab {
 		container-type: inline-size;
+		min-height: 100%;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -179,9 +181,10 @@
 		font-size: 1.15rem;
 	}
 	.parts {
+		flex: 1;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 18px 28px;
+		gap: 18px 36px;
 	}
 	/* Narrow (a phone): the part columns sit side by side and swipe. */
 	@container (max-width: 520px) {
@@ -207,9 +210,19 @@
 	p {
 		margin: 0;
 	}
+	/* A section heading: a word on a rule, like the panel titles but quieter. */
 	.label {
-		margin-top: 8px;
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin-top: 22px;
 		font-size: 0.95rem;
+	}
+	.label::after {
+		content: '';
+		flex: 1;
+		align-self: center;
+		border-top: 1px dashed var(--line);
 	}
 	.part > .label:first-child {
 		margin-top: 0;
@@ -239,8 +252,13 @@
 		width: 100%;
 		overflow: visible;
 	}
+	.chart.hist {
+		flex: 1 1 120px;
+		min-height: 90px;
+		max-height: 280px;
+	}
 	.hist svg {
-		height: 120px;
+		height: 100%;
 	}
 	.bin {
 		fill: #1f5a49;
@@ -365,7 +383,9 @@
 	.warm {
 		display: block;
 		width: 100%;
-		height: 96px;
+		flex: 1 1 90px;
+		min-height: 60px;
+		max-height: 200px;
 		overflow: visible;
 		animation: wipe 1.4s var(--ease-out) 0.3s both;
 	}
