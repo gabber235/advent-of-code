@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
 	import type { CodeLink } from '#lib/replay/index.js';
 	import type { DayExtras } from '#lib/extras.js';
@@ -37,7 +38,28 @@
 		}
 		phase = 'opening';
 		// A day's own unwrap says when it is done; the default one takes OPEN_MS.
-		if (!custom) setTimeout(() => (phase = 'open'), OPEN_MS);
+		if (!custom) setTimeout(opened, OPEN_MS);
+	}
+
+	const GROW_MS = 420;
+	/**
+	 * On a narrow screen the present is capped (see the styles), so the code grows to its full height
+	 * instead of snapping to it in one frame. On a wide screen the height does not change.
+	 */
+	async function opened() {
+		const from = box?.offsetHeight ?? 0;
+		phase = 'open';
+		await tick();
+		if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const to = box.offsetHeight;
+		if (Math.abs(to - from) < 2) return;
+		box.animate(
+			[
+				{ height: `${from}px`, overflow: 'hidden' },
+				{ height: `${to}px`, overflow: 'hidden' }
+			],
+			{ duration: GROW_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+		);
 	}
 
 	// The replay beside the code lights the lines of its current step; a click on a lit able line
@@ -86,7 +108,7 @@
 	{#if phase !== 'open' && custom}
 		<button class="present custom" onclick={unwrap} disabled={phase === 'opening'} aria-label="Unwrap the code (spoilers inside)">
 			{#await custom() then { default: Unwrap }}
-				<Unwrap opening={phase === 'opening'} onopened={() => (phase = 'open')} />
+				<Unwrap opening={phase === 'opening'} onopened={opened} />
 			{/await}
 		</button>
 	{:else if phase !== 'open'}
