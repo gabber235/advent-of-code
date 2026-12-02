@@ -96,6 +96,9 @@ decided:
     what: aoc.gabber235.dev on Cloudflare
   - id: stack
     what: Svelte (SvelteKit), site lives in this repo under /site
+  - id: static-adapter
+    what: every page prerendered with adapter-static; Cloudflare serves plain files, no Worker
+    why: simplest; the card prototype showed prerendered routes never ship to the Worker anyway
   - id: bench-where
     what: benchmarks run in CI
     why: chosen over local runs; inputs go in a secret
@@ -125,10 +128,12 @@ slices:
     tests: [harness.ResultsTest, harness.CommandTest.exportTakesNoArguments]
     status: done
   - id: site-skeleton
-    status: todo
+    tests: [site/src/lib/server/results.test.ts]
+    status: done
+    evidence: [/tmp/aoc-proto/shots/site-day1b.png, /tmp/aoc-proto/shots/site-phone.png, /tmp/aoc-proto/shots/site-year.png]
   - id: og-cards
     status: todo
   - id: ci-deploy
     status: todo
 
-next: build slice site-skeleton (SvelteKit in /site, Aurora, calendar and day page from results/2026)
+next: build slice og-cards (Satori prerendered PNG per day plus og meta tags)

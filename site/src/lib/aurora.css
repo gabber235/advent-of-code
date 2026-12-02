@@ -1,0 +1,79 @@
+/* Aurora: a phosphor CRT with northern-lights gradients. */
+@import '@fontsource/vt323';
+@import '@fontsource/ibm-plex-mono/400.css';
+
+:root {
+	--bg: #04110a;
+	--text: #8dffc0;
+	--dim: #2f7a63;
+	--line: #1b5047;
+	--glow: rgba(110, 255, 190, 0.55);
+	--cool-a: #7dffa8;
+	--cool-mid: #4fe3d0;
+	--cool-b: #9ad8ff;
+	--warm-a: #ffe27a;
+	--warm-b: #ff9f5a;
+	--red-a: #ff7a7a;
+	--red-b: #ff4f8b;
+	--pixel: 'VT323', ui-monospace, monospace;
+	--mono: 'IBM Plex Mono', ui-monospace, monospace;
+	color-scheme: dark;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html {
+	background: #020806;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	background: radial-gradient(120% 90% at 30% 0%, #0b2a2a 0%, var(--bg) 55%, #020806 100%) fixed;
+	color: var(--text);
+	font-family: var(--pixel);
+	font-size: 20px;
+	line-height: 1.3;
+	text-shadow: 0 0 6px var(--glow);
+}
+
+a {
+	color: inherit;
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+.dim {
+	color: var(--dim);
+	text-shadow: none;
+}
+
+/* Gradient text keeps its glow through a drop shadow, since text-shadow would show through the clip. */
+.gt-cool,
+.gt-warm,
+.gt-red {
+	background-clip: text;
+	-webkit-background-clip: text;
+	color: transparent;
+	text-shadow: none;
+	filter: drop-shadow(0 0 4px var(--glow));
+}
+.gt-cool {
+	background-image: linear-gradient(90deg, var(--cool-a), var(--cool-mid), var(--cool-b));
+}
+.gt-warm {
+	background-image: linear-gradient(90deg, var(--warm-a), var(--warm-b));
+}
+.gt-red {
+	background-image: linear-gradient(90deg, var(--red-a), var(--red-b));
+}
+
+:focus-visible {
+	outline: 1px dashed var(--cool-b);
+	outline-offset: 2px;
+}

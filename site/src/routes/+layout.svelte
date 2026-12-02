@@ -1,0 +1,71 @@
+<script lang="ts">
+	import '#lib/aurora.css';
+	import Crt from '#lib/components/Crt.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import { page } from '$app/state';
+	import type { LayoutProps } from './$types';
+
+	let { data, children }: LayoutProps = $props();
+	const current = $derived(Number(page.params.year) || data.years[0]);
+</script>
+
+<svelte:head>
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath fill='%237dffa8' d='M4 0h1v1H4zM3 1h3v1H3zM2 2h5v1H2zM3 3h3v1H3zM2 4h5v1H2zM1 5h7v1H1zM0 6h9v1H0zM4 7h1v1H4zM3 8h3v1H3z'/%3E%3C/svg%3E" />
+</svelte:head>
+
+<Crt />
+<div class="page">
+	<header class="top">
+		<a class="home" href="/"><Icon name="tree" size={18} /> <span class="gt-cool">aoc</span><span class="dim">.gabber235.dev</span></a>
+		<nav class="years" aria-label="Years">
+			{#each data.years as year (year)}
+				<a href="/{year}" class:active={year === current} aria-current={year === current ? 'page' : undefined}>{year}</a>
+			{/each}
+		</nav>
+	</header>
+	<main>
+		{@render children()}
+	</main>
+	<footer class="dim">Puzzles by Eric Wastl at adventofcode.com · solutions and benchmarks by gabber235</footer>
+</div>
+
+<style>
+	.page {
+		max-width: 960px;
+		margin: 0 auto;
+		padding: 24px 16px 48px;
+	}
+	.top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 24px;
+	}
+	.home {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 1.3rem;
+	}
+	.years {
+		display: flex;
+		gap: 4px;
+	}
+	.years a {
+		padding: 0 8px;
+		border: 1px solid transparent;
+		color: var(--dim);
+		text-shadow: none;
+	}
+	.years a.active {
+		border-color: var(--line);
+		color: var(--text);
+		text-shadow: 0 0 6px var(--glow);
+	}
+	footer {
+		margin-top: 48px;
+		font-size: 0.85rem;
+	}
+</style>
