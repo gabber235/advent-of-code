@@ -24,9 +24,11 @@ unwrap is judged mostly on motion), then `story.md`.
 { opening: boolean; onopened: () => void }
 ```
 
-- While `opening` is false it shows the wrapped present, filling the panel, as a button that sets
-  the reader's choice through the code panel.
+- While `opening` is false it shows the wrapped present, filling the panel. The code panel puts it
+  inside its own button and handles the click; the component has no buttons of its own.
 - When `opening` turns true it plays, then calls `onopened` once. The code panel then removes it.
+- The replay's current line glows through the paper (the panel draws that above the present); keep
+  the paper dark enough for the glow to show.
 - It owns no timers past `onopened`, and under reduced motion it calls `onopened` at once.
 - The default unwrap in `site/src/lib/components/Code.svelte` shows the expected quality bar.
 

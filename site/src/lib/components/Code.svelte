@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
+	import type { CodeLink } from '#lib/replay/index.js';
+	import type { DayExtras } from '#lib/extras.js';
 
 	/**
 	 * One version's source, wrapped like a present so it does not spoil the puzzle at a glance.
@@ -8,8 +10,8 @@
 	 * on behind them. It stays unwrapped while the reader switches versions; the day page wraps it
 	 * again for another day. This is the default unwrap; a day can bring its own.
 	 */
-	let { html }: { html: string } = $props();
-	let state: 'wrapped' | 'opening' | 'open' = $state('wrapped');
+	let { html, link, unwrap: custom }: { html: string; link?: CodeLink; unwrap?: DayExtras['unwrap'] } = $props();
+	let phase: 'wrapped' | 'opening' | 'open' = $state('wrapped');
 
 	const OPEN_MS = 1700;
 	/** Wide enough for the largest line number, so the gutter takes no more room than it needs. */
@@ -28,21 +30,67 @@
 	];
 
 	function unwrap() {
-		if (state !== 'wrapped') return;
+		if (phase !== 'wrapped') return;
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			state = 'open';
+			phase = 'open';
 			return;
 		}
-		state = 'opening';
-		setTimeout(() => (state = 'open'), OPEN_MS);
+		phase = 'opening';
+		// A day's own unwrap says when it is done; the default one takes OPEN_MS.
+		if (!custom) setTimeout(() => (phase = 'open'), OPEN_MS);
+	}
+
+	// The replay beside the code lights the lines of its current step; a click on a lit able line
+	// jumps the replay there. Lines are the `.line` spans of the highlighted source, in order.
+	let source: HTMLElement | undefined = $state();
+	let box: HTMLElement | undefined = $state();
+	/** Where the first lit line sits, for the glow that seeps through the wrapping paper. */
+	let seep: { top: number; height: number } | null = $state(null);
+	$effect(() => {
+		void html;
+		const lines = source?.querySelectorAll<HTMLElement>('.line');
+		if (!lines || !box) return;
+		const lit = new Set(link?.lit ?? []);
+		const pickable = link?.live ? link.lines : new Set<number>();
+		lines.forEach((line, i) => {
+			line.classList.toggle('lit', lit.has(i + 1));
+			line.classList.toggle('pickable', pickable.has(i + 1));
+		});
+		const first = link?.lit[0] ? lines[link.lit[0] - 1] : undefined;
+		if (!first) {
+			seep = null;
+			return;
+		}
+		if (phase === 'open') {
+			const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			first.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+		}
+		seep = { top: first.offsetTop - box.scrollTop, height: first.offsetHeight };
+	});
+
+	function pick(event: MouseEvent) {
+		const line = (event.target as HTMLElement).closest('.line');
+		if (!line || !source || !link) return;
+		link.pick([...source.querySelectorAll('.line')].indexOf(line) + 1);
 	}
 </script>
 
-<div class="code {state}" style:--digits={digits}>
+<div class="code {phase}" style:--digits={digits} bind:this={box}>
 	<!-- eslint-disable-next-line svelte/no-at-html-tags: shiki output from our own repository's source -->
-	<div class="source" inert={state === 'wrapped'}>{@html html}</div>
-	{#if state !== 'open'}
-		<button class="present" onclick={unwrap} disabled={state === 'opening'} aria-label="Unwrap the code (spoilers inside)">
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the replay's own controls step it by keyboard -->
+	<div class="source" inert={phase === 'wrapped'} bind:this={source} onclick={pick}>{@html html}</div>
+	{#if phase !== 'open' && seep}
+		<!-- The replay's line glows through the paper, so it shows where without spoiling what. -->
+		<span class="seep" style:top="{seep.top}px" style:height="{seep.height}px" aria-hidden="true"></span>
+	{/if}
+	{#if phase !== 'open' && custom}
+		<button class="present custom" onclick={unwrap} disabled={phase === 'opening'} aria-label="Unwrap the code (spoilers inside)">
+			{#await custom() then { default: Unwrap }}
+				<Unwrap opening={phase === 'opening'} onopened={() => (phase = 'open')} />
+			{/await}
+		</button>
+	{:else if phase !== 'open'}
+		<button class="present" onclick={unwrap} disabled={phase === 'opening'} aria-label="Unwrap the code (spoilers inside)">
 			<span class="box">
 				<span class="paper left"></span>
 				<span class="paper right"></span>
@@ -51,7 +99,7 @@
 				<span class="bow"><Icon name="gift" size={44} tone="warm" /></span>
 				<span class="label"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span>
 			</span>
-			{#if state === 'opening'}
+			{#if phase === 'opening'}
 				{#each scraps as scrap, i (i)}
 					<span class="scrap" style:--y="{scrap.y}%" style:--dx="{scrap.dx}px" style:--up="{scrap.up}px" style:--r="{scrap.r}deg" style:--s="{scrap.s}px">
 						<i></i>
@@ -105,6 +153,39 @@
 	}
 	.wrapped .source {
 		visibility: hidden;
+	}
+	/* Lines the replay is on: a phosphor bar behind the text, fading as the replay moves on. */
+	.source :global(.line) {
+		display: inline-block;
+		min-width: 100%;
+		transition:
+			background-color 0.35s var(--ease-out),
+			box-shadow 0.35s var(--ease-out);
+	}
+	.source :global(.line.lit) {
+		background-color: rgba(79, 227, 208, 0.12);
+		box-shadow: inset 2px 0 0 var(--cool-a), 0 0 12px rgba(79, 227, 208, 0.12);
+		transition-duration: 0.12s;
+	}
+	.source :global(.line.pickable) {
+		cursor: pointer;
+	}
+	.source :global(.line.pickable:hover) {
+		background-color: rgba(79, 227, 208, 0.06);
+	}
+	.seep {
+		position: absolute;
+		z-index: 2;
+		left: 0;
+		right: 0;
+		pointer-events: none;
+		background: linear-gradient(90deg, transparent, rgba(125, 255, 168, 0.22) 20%, rgba(125, 255, 168, 0.22) 80%, transparent);
+		box-shadow: 0 0 18px rgba(125, 255, 168, 0.25);
+		mix-blend-mode: screen;
+		transition: top 0.3s var(--ease-out);
+	}
+	.custom {
+		z-index: 1;
 	}
 	/* The code powers on as the paper rips, so the tear already glows. */
 	.opening .source {

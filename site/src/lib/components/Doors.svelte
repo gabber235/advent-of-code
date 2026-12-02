@@ -3,6 +3,8 @@
 	import type { DaySummary } from '#lib/server/results.js';
 	import { doorState, unlocksAt } from '#lib/doors.js';
 	import Icon from './Icon.svelte';
+	import Emblem from './Emblem.svelte';
+	import { extras } from '#lib/extras.js';
 
 	/**
 	 * A year as an advent calendar. Solved doors swing open one after another to show the day's
@@ -26,6 +28,8 @@
 		return `in ${Math.max(1, Math.ceil(ms / 60_000))}m`;
 	}
 	const padded = (day: number) => String(day).padStart(2, '0');
+	/** The open door under the pointer, whose emblem plays its little loop. */
+	let hovered: number | null = $state(null);
 
 	/** A shut door that was just knocked on: it rattles against its latch for a moment. */
 	let knocked: number | null = $state(null);
@@ -47,10 +51,19 @@
 		<li class="door {state}" class:next={day.day === next} class:knocked={knocked === day.day} style:--order={openOrder.get(day.day) ?? 0}>
 			{#if day.day === next}<span class="glow" aria-hidden="true"></span>{/if}
 			{#if state === 'open'}
-				<a class="inside" href="/{year}/{day.day}" aria-label="Day {day.day}, {day.stars} of 2 stars">
+				{@const emblem = extras(year, day.day).emblem}
+				<a
+					class="inside"
+					href="/{year}/{day.day}"
+					aria-label="Day {day.day}, {day.stars} of 2 stars"
+					onpointerenter={() => (hovered = day.day)}
+					onpointerleave={() => hovered === day.day && (hovered = null)}
+				>
 					<span class="number dim">{padded(day.day)}</span>
 					<!-- The day's emblem; until the AI step draws one, a tree stands in. -->
-					<span class="emblem"><Icon name="tree" size={44} /></span>
+					<span class="emblem">
+						{#if emblem}<Emblem {emblem} size={48} playing={hovered === day.day} />{:else}<Icon name="tree" size={44} />{/if}
+					</span>
 					<span class="stars">
 						{#each { length: 2 } as _, i (i)}
 							<span class:unlit={i >= day.stars}><Icon name="star" size={14} tone="warm" /></span>

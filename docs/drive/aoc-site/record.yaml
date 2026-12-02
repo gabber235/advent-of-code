@@ -170,7 +170,8 @@ pieces:
     tests: [site/src/lib/replay (8 files, 77 tests)]
     note: "timeline (trace loading, pacing schedule, player, keyframes, code link, redaction, input switch, controls), motion basics, PixelCanvas and AsciiGrid surfaces; tests first"
   - id: day-wiring
-    status: open
+    status: done
+    tests: [site/src/lib/extras.test.ts]
     note: "replay view first in the stage, lit lines in the code panel (glow through the wrapping paper), per day Unwrap and emblem picked up when present"
   - id: kit-spaces
     status: open

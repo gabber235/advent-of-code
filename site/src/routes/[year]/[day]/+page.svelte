@@ -9,6 +9,8 @@
 	import { fastestVersion } from '#lib/bench.js';
 	import { origin } from '#lib/site.js';
 	import { formatDuration } from '#lib/format.js';
+	import { extras } from '#lib/extras.js';
+	import { CodeLink } from '#lib/replay/index.js';
 	import type { PageProps } from './$types';
 
 	/**
@@ -33,7 +35,21 @@
 	const previous = $derived(withPage.findLast((d) => d < day.day) ?? null);
 	const next = $derived(withPage.find((d) => d > day.day) ?? null);
 
-	const views: View[] = [{ id: 'bench', label: 'bench', body: bench }];
+	// The day's extras, when the agents have made them: a replay first in the stage, its own unwrap.
+	const dayExtras = $derived(extras(day.year, day.day));
+	/** Ties the replay to the code panel; a new one per day. */
+	const link = $derived.by(() => {
+		void key;
+		return new CodeLink();
+	});
+	$effect(() => {
+		link.shown = version.version;
+		link.onShow = (v) => (chosen = { ...chosen, [`${key}/${solution.id}`]: v });
+	});
+	const views: View[] = $derived([
+		...(dayExtras.replay ? [{ id: 'replay', label: 'replay', body: replay }] : []),
+		{ id: 'bench', label: 'bench', body: bench }
+	]);
 
 	/** The code can take the whole width, hiding the stage, for reading long lines. */
 	let wide = $state(false);
@@ -48,6 +64,12 @@
 			.join(', ')
 	);
 </script>
+
+{#snippet replay()}
+	{#await dayExtras.replay!() then { default: Replay }}
+		<Replay {link} />
+	{/await}
+{/snippet}
 
 {#snippet bench()}
 	<BenchLab versions={solution.versions} selected={version.version} measured="benchmarked {day.run.at.slice(0, 10)} on {day.run.runtime}, median of many runs after warm-up" />
@@ -116,7 +138,7 @@
 	<Panel class="area-code" title={solution.versions.length > 1 ? `code · v${version.version}` : 'code'} icon="gift" tone="warm" aside={codeAside}>
 		<!-- Another day is another present: it comes wrapped again. -->
 		{#key key}
-			<Code html={version.html} />
+			<Code html={version.html} {link} unwrap={dayExtras.unwrap} />
 		{/key}
 	</Panel>
 </div>
