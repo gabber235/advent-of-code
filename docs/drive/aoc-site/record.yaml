@@ -271,4 +271,4 @@ slices:
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
 
-next: user's verdict on the new unwrap and code panel; then the replay kit, craft guide and the local AI step (per day replay, emblem, unwrap, year story)
+next: build slices: harness tracing (port from the day 1 test, with tests), kit core layers, then the workflow script; rerun day 1 through the full workflow as the proof
