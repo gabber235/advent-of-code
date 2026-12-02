@@ -178,8 +178,9 @@ pieces:
     status: open
     note: "spaces, marks, meters and recipes from kit.md, grown as days need them"
   - id: extras-workflow-script
-    status: building
-    note: "script written at .claude/workflows/day-extras.js (each piece on its own branch and worktree, critic rounds, ship agent merges and opens the PR); the aoc trigger is still to do; the workflow script (storyteller, then four artists in parallel, a critic per piece, branch and PR) and aoc starting it once both parts pass"
+    status: done
+    tests: [harness.ExtrasTest]
+    note: "script at .claude/workflows/day-extras.js (each piece on its own branch and worktree, critic rounds, ship agent merges and opens the PR); aoc extras <day> starts it in a background claude session (--bg, auto permissions), aoc run starts it the first time both real answers are right unless AOC_EXTRAS=off; the workflow script (storyteller, then four artists in parallel, a critic per piece, branch and PR) and aoc starting it once both parts pass"
   - id: day1-proof
     status: open
     note: "run day 1 through the full workflow as the proof"
