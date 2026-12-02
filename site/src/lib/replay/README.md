@@ -22,3 +22,11 @@ contract a replay meets is in `docs/extras/roles/replay.md`. Import everything f
 
 - `PixelCanvas.svelte`: crisp square cells at the largest whole size that fits, with a phosphor bloom and scanlines; `paint(p)` draws in cells (`cell`, `rect`, `grid` for a dense grid through a palette, `alpha`) and reruns when what it reads changes. Colours may be Aurora tokens such as `--cool-a`.
 - `AsciiGrid.svelte`: text cells in VT323, coloured per character by `tone` (`dim`, `cool`, `mid`, `ice`, `warm`, `hot`, `red`, ...), with an optional blinking block `cursor`.
+
+## Spaces, marks and meters
+
+- `space/README.md`: Grid2D, Voxels, Plane and the plane shapes, plus the shared position interface.
+- `space/STRUCTURAL.md`: Tape, Ring, NumberLine, Stacks, Tree, Graph, Table, Buckets, Machine. From the root barrel, the tape's `follow` is `followTape`, the number line's `Span` type is `SpanData` and the table's `Cell` is `TableCell`.
+- `mark/README.md` and `mark-structural/index.ts`: everything drawn into a space, including `Span` and `Pulse`.
+- `meter/README.md`: Counter, Plot, Sparkline, Progress, Gauge, Tally, Result.
+- `/kit` shows every part's demo; `/kit?t=<ms>` freezes them for frame strips.

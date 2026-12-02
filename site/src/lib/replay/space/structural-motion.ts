@@ -21,6 +21,9 @@ export const anticipate: Ease = (t) => {
 	return overshoot((t - 0.18) / 0.82);
 };
 
+/** Gathers speed, travels steadily, and eases into its stop: a signal running down a wire. */
+export const travel: Ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
 /** Where `t` is within the slice `from` to `to` of a timeline, as 0 to 1. */
 export function phase(t: number, from: number, to: number): number {
 	if (t <= from) return 0;

@@ -1,4 +1,14 @@
 /** Hash map boxes: a stable hash for a replay that has no hash of its own, and where items sit. */
+import type { Tone } from '../surface/ascii';
+import type { Hidden } from '../timeline/redact';
+
+/** An item in a Buckets box. */
+export interface BucketItem {
+	/** Unique across all buckets, so an item can be followed from one box to another. */
+	key: string | number;
+	text?: string | Hidden;
+	tone?: Tone;
+}
 
 /** A 32 bit hash of a key's text (FNV-1a with a final mix), the same on every machine. */
 export function hashKey(key: string | number): number {

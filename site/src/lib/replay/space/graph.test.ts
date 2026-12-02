@@ -63,6 +63,14 @@ describe('graph layout', () => {
 		expect(minDistance(positions)).toBeGreaterThanOrEqual(1);
 	});
 
+	it('turns a force layout so its long side runs across the stage', () => {
+		const chain: GraphInput<number> = { nodes: [0, 1, 2, 3, 4, 5, 6, 7], edges: [0, 1, 2, 3, 4, 5, 6].map((i) => [i, i + 1] as const) };
+		for (const seed of [1, 2, 3, 4, 5]) {
+			const { width, height } = layout(chain, { seed });
+			expect(width).toBeGreaterThanOrEqual(height);
+		}
+	});
+
 	it('places everything inside its reported bounds, starting at 0', () => {
 		for (const g of [loose, dag]) {
 			const { positions, width, height } = layout(g, { seed: 1 });

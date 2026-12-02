@@ -22,3 +22,9 @@ export { fitCells } from './surface/canvas';
 export type { Painter } from './surface/canvas';
 export { toneRuns } from './surface/ascii';
 export type { Tone, ToneOf, ToneRun } from './surface/ascii';
+// Spaces, marks and meters (see their READMEs and docs/extras/kit.md).
+export * from './space/index';
+export * from './space/structural';
+export * from './mark/index';
+export * from './mark-structural/index';
+export * from './meter/index';

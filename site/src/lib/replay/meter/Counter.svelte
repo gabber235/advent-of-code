@@ -1,0 +1,123 @@
+<script lang="ts">
+	import Redact from '../timeline/Redact.svelte';
+	import { isHidden, type Hidden } from '../timeline/redact';
+	import { DURATION } from '../motion/motion';
+	import { Transit } from '../space/transit.svelte';
+	import { digitsOf, rollDigits } from './meter';
+
+	/**
+	 * A count on the wheels of a mechanical odometer. A small change rolls through every value with
+	 * the carries turning the wheels above; a big jump rolls each wheel to its digit, units first and
+	 * the rest following like a ripple, blurring while a wheel spins fast. Leading zeros stay on the
+	 * wheels, dim, as on a real counter. A hidden value (see `hide`) shows as redacted noise instead.
+	 */
+	let {
+		value,
+		digits = 1,
+		label,
+		tone = 'cool',
+		size = 28,
+		duration = DURATION.small * 2
+	}: {
+		/** A whole number, or a hidden one on the developer's input. */
+		value: number | Hidden;
+		/** At least this many wheels. */
+		digits?: number;
+		label?: string;
+		tone?: 'cool' | 'warm' | 'ice';
+		/** Digit height in px. */
+		size?: number;
+		duration?: number;
+	} = $props();
+
+	const move = new Transit(
+		() => value,
+		() => duration
+	);
+
+	const numeric = (v: number | Hidden) => (isHidden(v) ? 0 : Math.round(v));
+	const from = $derived(numeric(move.from));
+	const to = $derived(numeric(move.to));
+	const count = $derived(Math.max(digits, digitsOf(from), digitsOf(to)));
+	const wheels = $derived(rollDigits(Math.abs(from), Math.abs(to), move.t, count));
+	/** How fast each wheel turns now, for its blur. */
+	const speed = $derived(move.t >= 1 ? wheels.map(() => 0) : rollDigits(Math.abs(from), Math.abs(to), Math.min(1, move.t + 0.03), count).map((w, i) => Math.abs(w - wheels[i]) / 0.03));
+	const lead = $derived(count - digitsOf(Math.max(Math.abs(from), Math.abs(to))));
+	const color = $derived(tone === 'warm' ? 'var(--warm-a)' : tone === 'ice' ? 'var(--cool-b)' : 'var(--cool-a)');
+</script>
+
+<span class="counter" style:--size="{size}px" style:--c={color}>
+	{#if label}<span class="name">{label}</span>{/if}
+	{#if isHidden(value)}
+		<span class="redacted"><Redact {value} width={Math.max(4, digits)} /></span>
+	{:else}
+		<span class="wheels" role="img" aria-label={String(value)}>
+			{#if to < 0}<span class="sign">-</span>{/if}
+			{#each wheels as w, i (count - i)}
+				{@const turn = ((w % 10) + 10) % 10}
+				<span class="wheel" class:lead={i < lead}>
+					<span class="strip" style:transform="translateY({-turn * size}px)" style:filter={speed[i] > 8 ? `blur(${Math.min(2, speed[i] / 25)}px)` : null}>
+						{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as d, j (j)}<span>{d}</span>{/each}
+					</span>
+				</span>
+			{/each}
+		</span>
+	{/if}
+</span>
+
+<style>
+	.counter {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
+		font-family: var(--pixel);
+		line-height: 1;
+	}
+	.name {
+		font-size: calc(var(--size) * 0.6);
+		color: var(--dim);
+		text-shadow: none;
+	}
+	.redacted {
+		font-size: var(--size);
+	}
+	.wheels {
+		display: inline-flex;
+		gap: 1px;
+	}
+	.sign {
+		font-size: var(--size);
+		color: var(--c);
+	}
+	/* A wheel's window: one digit tall, the drum shaded top and bottom so it reads as round. */
+	.wheel {
+		position: relative;
+		height: var(--size);
+		width: calc(var(--size) * 0.55);
+		overflow: hidden;
+		background: rgba(27, 80, 71, 0.22);
+		color: var(--c);
+	}
+	.wheel::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(rgba(2, 8, 6, 0.75), transparent 30%, transparent 70%, rgba(2, 8, 6, 0.75));
+		pointer-events: none;
+	}
+	.wheel.lead {
+		color: var(--dim);
+		text-shadow: none;
+	}
+	.strip {
+		display: flex;
+		flex-direction: column;
+		will-change: transform;
+	}
+	.strip span {
+		height: var(--size);
+		font-size: var(--size);
+		text-align: center;
+		line-height: var(--size);
+	}
+</style>

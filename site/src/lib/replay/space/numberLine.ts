@@ -1,4 +1,5 @@
 /** Axes for a number line, and the interval operations that ranges puzzles keep doing. */
+import type { Tone } from '../surface/ascii';
 
 export interface Axis {
 	readonly domain: readonly [number, number];
@@ -92,6 +93,17 @@ export interface Span {
 	from: number;
 	to: number;
 	key?: string;
+}
+
+/** A span as a NumberLine draws it: a tone, a row (`lane`) and a short label. */
+export type LineSpan = Span & { tone?: Tone; lane?: number; label?: string };
+
+/** A marked value on a NumberLine. */
+export interface LinePoint {
+	at: number;
+	key?: string;
+	tone?: Tone;
+	label?: string;
 }
 
 /** A span cut at `at` into two, keyed `key.0` and `key.1`; whole when `at` is not strictly inside. */

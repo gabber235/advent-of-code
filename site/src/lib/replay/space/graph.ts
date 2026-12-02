@@ -186,8 +186,33 @@ function force<K>(g: GraphInput<K>, seed: number): GraphLayout<K> {
 			}
 		if (!moved) break;
 	}
+	// Turn the picture so its long axis (the principal axis of the nodes) runs across the stage,
+	// since stages are wider than they are tall. A rotation keeps every distance.
+	let mx = 0;
+	let my = 0;
+	for (let i = 0; i < n; i++) {
+		mx += xs[i] / n;
+		my += ys[i] / n;
+	}
+	let sxx = 0;
+	let syy = 0;
+	let sxy = 0;
+	for (let i = 0; i < n; i++) {
+		const x = xs[i] - mx;
+		const y = ys[i] - my;
+		sxx += x * x;
+		syy += y * y;
+		sxy += x * y;
+	}
+	const turn = -0.5 * Math.atan2(2 * sxy, sxx - syy);
+	const cos = Math.cos(turn);
+	const sin = Math.sin(turn);
 	const positions = new Map<K, { x: number; y: number }>();
-	g.nodes.forEach((k, i) => positions.set(k, { x: xs[i], y: ys[i] }));
+	g.nodes.forEach((k, i) => {
+		const x = xs[i] - mx;
+		const y = ys[i] - my;
+		positions.set(k, { x: x * cos - y * sin, y: x * sin + y * cos });
+	});
 	return normalise('force', positions);
 }
 
