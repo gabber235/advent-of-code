@@ -39,6 +39,14 @@ pieces:
         state: dropped
         why: user picked aurora
         evidence: [/tmp/aoc-proto/a-variants.html]
+  - id: layout
+    status: figuring-out
+    open: "page layout and motion were never decided (user: we did style but never how it's going to look or what types of animations; you just went for it); the built pages are a first pass only"
+    tries:
+      - id: built-first-pass
+        what: calendar strip, big day number, stacked titled panels (bench, phases, code), bar grow and snow animations
+        state: trying
+        evidence: [/tmp/aoc-proto/shots/site-day1b.png]
   - id: og-card
     status: figuring-out
     open: what the card shows (renderer settled)
@@ -136,6 +144,7 @@ slices:
     status: done
     evidence: [site/build/og/2026/2.png]
   - id: ci-deploy
-    status: todo
+    status: building
+    note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
 
-next: build slice ci-deploy (GitHub Actions: aoc export, site build, Cloudflare deploy); needs a Cloudflare token and the domain setup from the developer
+next: step back on layout; prototype layout and motion directions for the year and day pages before more page work

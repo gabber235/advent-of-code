@@ -1,0 +1,12 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// The site is plain prerendered files, served as Workers static assets with no Worker code.
+	"name": "aoc-gabber235",
+	"account_id": "3536c89846518852c052cc1a739b5c86",
+	"compatibility_date": "2026-11-01",
+	"assets": {
+		"directory": "./build",
+		"not_found_handling": "404-page"
+	},
+	"routes": [{ "pattern": "aoc.gabber235.dev", "custom_domain": true }]
+}
