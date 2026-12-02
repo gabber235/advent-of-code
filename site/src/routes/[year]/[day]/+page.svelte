@@ -46,8 +46,7 @@
 </script>
 
 {#snippet bench()}
-	<BenchLab versions={solution.versions} selected={version.version} />
-	<p class="run dim">benchmarked {day.run.at.slice(0, 10)} on {day.run.runtime}, median of many runs after warm-up</p>
+	<BenchLab versions={solution.versions} selected={version.version} measured="benchmarked {day.run.at.slice(0, 10)} on {day.run.runtime}, median of many runs after warm-up" />
 {/snippet}
 
 <svelte:head>
@@ -162,10 +161,6 @@
 	.chip {
 		border: 1px solid var(--line);
 		padding: 0 8px;
-	}
-	.run {
-		margin: 18px 0 0;
-		font-size: 0.85rem;
 	}
 	/* A phone: the swap area pins to the top while the code scrolls under it. */
 	@media (max-width: 899px) {

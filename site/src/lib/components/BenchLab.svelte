@@ -1,80 +1,94 @@
 <script lang="ts">
 	import type { PartNumber, VersionResult } from '#lib/server/results.js';
-	import { lightKm, logTicks, partStats, rewrites, type PartStats } from '#lib/bench.js';
+	import { lightKm, partStats, rewrites, type PartStats } from '#lib/bench.js';
 	import { formatDuration } from '#lib/format.js';
 
 	/**
-	 * Everything the benchmark measured for the chosen version, drawn the way a lab report would:
-	 * each part's distribution of runs with the median and its 95% confidence interval, every
-	 * rewrite on a log axis with error bars, and the JIT warm-up. Shapes are SVG stretched to fit;
-	 * labels are HTML placed by percentage, so text never stretches.
+	 * Everything the benchmark measured for the chosen version, one column per part: the median, the
+	 * distribution of runs with the median's 95% confidence interval as a band, every rewrite of that
+	 * part on a log axis with error bars, and the JIT warm-up. The graphs carry the story; text only
+	 * says what a graph cannot, and the fine print sits in tooltips. Shapes are SVG stretched to fit;
+	 * labels are HTML, so text never stretches.
 	 */
-	let { versions, selected }: { versions: VersionResult[]; selected: number } = $props();
+	let { versions, selected, measured }: { versions: VersionResult[]; selected: number; measured?: string } = $props();
 
 	const version = $derived(versions.find((v) => v.version === selected) ?? versions.at(-1)!);
-	const parts: PartNumber[] = [1, 2];
-	const stats = $derived(parts.map((n) => ({ n, result: version.parts.find((p) => p.part === n), stats: null as PartStats | null })).map((p) => ({ ...p, stats: p.result ? partStats(p.result) : null })));
 	const compare = $derived(rewrites(versions));
 	const own = $derived(compare.rows.find((r) => r.version === version.version));
 	const phaseColors = ['var(--cool-a)', 'var(--warm-a)', 'var(--red-a)', 'var(--cool-b)', 'var(--warm-b)', 'var(--red-b)'];
-	const partColor: Record<PartNumber, string> = { 1: 'var(--cool-a)', 2: 'var(--warm-a)' };
+
+	const columns = $derived(
+		([1, 2] as PartNumber[]).map((n) => {
+			const result = version.parts.find((p) => p.part === n);
+			const stats = result ? partStats(result) : null;
+			return { n, result, stats, rows: rowsFor(n), warm: stats ? warmFor(stats) : null };
+		})
+	);
 
 	const pct = (value: number, from: number, to: number) => ((value - from) / (to - from || 1)) * 100;
-	function distance(ns: number) {
-		const km = lightKm(ns);
-		return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`;
+
+	/** This part in every version, on a log axis of its own. */
+	function rowsFor(part: PartNumber) {
+		const rows = compare.rows.map((r) => ({ version: r.version, ...r.parts.find((p) => p.part === part)! }));
+		const values = rows.flatMap((r) => (r.median === null ? [] : [r.median, ...(r.ci ?? [])]));
+		if (values.length < 2) return null;
+		const lo = Math.log(Math.min(...values) * 0.85);
+		const hi = Math.log(Math.max(...values) * 1.15);
+		const x = (ns: number) => ((Math.log(ns) - lo) / (hi - lo)) * 100;
+		return { rows, x };
 	}
+
+	/** The warm-up as a log scale curve with the steady state, and how much faster warm is. */
+	function warmFor(s: PartStats) {
+		if (s.warmup.length < 2) return null;
+		const all = [...s.warmup, s.median];
+		const lo = Math.log(Math.min(...all) * 0.9);
+		const hi = Math.log(Math.max(...all) * 1.05);
+		const y = (ns: number) => 100 - ((Math.log(ns) - lo) / (hi - lo)) * 100;
+		const d = s.warmup.map((v, i) => `${i ? 'L' : 'M'}${((i / (s.warmup.length - 1)) * 100).toFixed(2)} ${y(v).toFixed(2)}`).join(' ');
+		return { d, steady: y(s.median), speedup: s.warmup[0] / s.median };
+	}
+
+	function verdict(ratio: number | null, tie: boolean) {
+		if (ratio === null) return '·';
+		if (ratio < 1.005) return 'fastest';
+		return tie ? 'tie' : `${ratio.toFixed(1)}x`;
+	}
+
+	function fine(s: PartStats) {
+		const km = lightKm(s.median);
+		const light = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`;
+		const ci = s.medianCi ? `95% confidence interval ${formatDuration(s.medianCi[0])} to ${formatDuration(s.medianCi[1])}` : null;
+		return [s.runs ? `${s.runs.toLocaleString('en')} runs` : null, ci, `light travels ${light} meanwhile`, measured].filter(Boolean).join('\n');
+	}
+
 	function bytes(n: number) {
 		return n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
 	}
-	function ciText(s: PartStats) {
-		if (!s.medianCi) return null;
-		const half = (s.medianCi[1] - s.medianCi[0]) / 2 / s.median;
-		return `±${(half * 100).toFixed(half < 0.001 ? 2 : 1)}%`;
-	}
-
-	// The rewrites plot: one log axis shared by every version and both parts.
-	const plot = $derived.by(() => {
-		const values = compare.rows.flatMap((r) => r.parts.flatMap((p) => (p.median === null ? [] : [p.median, ...(p.ci ?? [])])));
-		if (!values.length) return null;
-		const lo = Math.min(...values) * 0.8;
-		const hi = Math.max(...values) * 1.25;
-		const x = (ns: number) => ((Math.log(ns) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * 100;
-		return { x, ticks: logTicks(lo, hi) };
-	});
-
-	// The warm-up plot: both parts on one log time axis.
-	const warm = $derived.by(() => {
-		const series = stats.filter((p) => p.stats && p.stats.warmup.length > 1).map((p) => ({ n: p.n, points: p.stats!.warmup, median: p.stats!.median }));
-		if (!series.length) return null;
-		const all = series.flatMap((s) => [...s.points, s.median]);
-		const lo = Math.min(...all) * 0.85;
-		const hi = Math.max(...all) * 1.1;
-		const y = (ns: number) => 100 - ((Math.log(ns) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * 100;
-		const path = (points: number[]) => points.map((v, i) => `${i ? 'L' : 'M'}${((i / (points.length - 1)) * 100).toFixed(2)} ${y(v).toFixed(2)}`).join(' ');
-		return { series: series.map((s) => ({ ...s, d: path(s.points), steady: y(s.median), speedup: s.points[0] / s.median })), y, ticks: logTicks(lo, hi) };
-	});
 </script>
 
 <div class="lab">
+	{#if own}
+		{@const fastest = own.parts.every((p) => p.ratio === null || p.ratio < 1.005)}
+		{@const tied = own.parts.every((p) => p.ratio === null || p.ratio < 1.005 || p.tie)}
+		{@const slowest = Math.max(...own.parts.map((p) => p.ratio ?? 1))}
+		<p class="verdict {tied ? 'gt-cool' : slowest > 2 ? 'gt-red' : 'gt-warm'}">
+			v{own.version} {fastest ? 'is the fastest' : tied ? 'ties the fastest' : `is up to ${slowest.toFixed(1)}x slower`}
+		</p>
+	{/if}
 	<div class="parts">
-		{#each stats as { n, result, stats: s } (n)}
+		{#each columns as { n, result, stats: s, rows, warm } (n)}
 			<article class="part">
-				<header class="row">
-					<span class="dim">part {n}</span>
-					{#if s?.runs}<span class="dim">n = {s.runs.toLocaleString('en')} runs</span>{/if}
-				</header>
+				<p class="label dim">part {n}</p>
 				{#if s}
-					<p class="median">
-						<span class="gt-warm">{formatDuration(s.median)}</span>
-						{#if ciText(s)}<span class="ci dim">{ciText(s)} <abbr title="95% confidence interval of the median">95% CI</abbr></span>{/if}
-					</p>
+					<p class="median gt-warm" title={fine(s)}>{formatDuration(s.median)}</p>
+
 					{#if s.histogram}
 						{@const h = s.histogram}
 						{@const top = Math.max(...h.counts)}
 						{@const width = (h.to - h.from) / h.counts.length}
-						<figure class="chart hist">
-							<svg viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="Distribution of {s.runs ?? ''} runs from {formatDuration(h.from)} to {formatDuration(h.to)}, median {formatDuration(s.median)}">
+						<figure class="chart hist" title={fine(s)}>
+							<svg viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="Distribution of runs from {formatDuration(h.from)} to {formatDuration(h.to)}, median {formatDuration(s.median)}">
 								{#if s.medianCi}
 									<rect class="band" x={pct(s.medianCi[0], h.from, h.to)} width={Math.max(0.4, pct(s.medianCi[1], h.from, h.to) - pct(s.medianCi[0], h.from, h.to))} y="0" height="60" />
 								{/if}
@@ -85,13 +99,11 @@
 								{/each}
 								<line class="median-line" x1={pct(s.median, h.from, h.to)} x2={pct(s.median, h.from, h.to)} y1="0" y2="60" vector-effect="non-scaling-stroke" />
 							</svg>
-							<figcaption class="axis dim">
+							<figcaption class="axis faint">
 								<span style:left="0%">{formatDuration(h.from)}</span>
-								<span class="mid" style:left="{pct(s.median, h.from, h.to)}%">median</span>
 								<span class="end" style:left="100%">{formatDuration(h.to)}</span>
 							</figcaption>
 						</figure>
-						<p class="note dim"><i class="key inner"></i>middle half{#if h.above} · {h.above.toLocaleString('en')} runs past p99 not shown{/if}</p>
 					{:else if s.strip}
 						{@const st = s.strip}
 						<svg class="strip" viewBox="0 0 100 26" preserveAspectRatio="none" role="img" aria-label="Middle half of runs {formatDuration(st.p25)} to {formatDuration(st.p75)}">
@@ -100,94 +112,58 @@
 							<line class="median-line" x1={pct(st.median, st.from, st.to)} x2={pct(st.median, st.from, st.to)} y1="0" y2="26" vector-effect="non-scaling-stroke" />
 						</svg>
 					{/if}
-					{#if s.sections.length}
+
+					{#if s.sections.length > 1}
 						<div class="phases" role="img" aria-label="Where the time goes: {s.sections.map((p) => `${p.name} ${Math.round(p.share * 100)}%`).join(', ')}">
 							{#each s.sections as phase, i (phase.name)}
-								<span style:width="{phase.share * 100}%" style:background={phaseColors[i % phaseColors.length]}></span>
+								<span style:width="{phase.share * 100}%" style:background={phaseColors[i % phaseColors.length]} title="{phase.name} {Math.round(phase.share * 100)}%"></span>
 							{/each}
 						</div>
-						<p class="legend dim">
+						<p class="legend faint">
 							{#each s.sections as phase, i (phase.name)}
-								<span><i class="key" style:background={phaseColors[i % phaseColors.length]}></i>{phase.name} {Math.round(phase.share * 100)}%{phase.callsPerRun > 1.5 ? `, ${Math.round(phase.callsPerRun)} calls` : ''}</span>
+								<span><i class="key" style:background={phaseColors[i % phaseColors.length]}></i>{phase.name}</span>
 							{/each}
 						</p>
 					{/if}
-					<p class="row dim small">
-						{#if s.allocBytes != null}<span>{bytes(s.allocBytes)} allocated per run</span>{/if}
-						<span>light travels {distance(s.median)} meanwhile</span>
-					</p>
 				{:else if result?.status === 'slow'}
 					<p class="median dim">slow</p>
-					<p class="dim">too slow to benchmark; it runs once to check the answer</p>
+					<p class="faint">too slow to benchmark; run once to check the answer</p>
 				{:else if result?.status === 'failed'}
 					<p class="median gt-red">failed</p>
-					<p class="dim">{result.message}</p>
+					<p class="faint">{result.message}</p>
 				{:else}
 					<p class="median dim">not solved yet</p>
 				{/if}
+
+				{#if rows}
+					<p class="label dim">rewrites</p>
+					<div class="dots">
+						{#each rows.rows as row (row.version)}
+							{@const on = row.version === version.version}
+							<span class="vlabel" class:dim={!on}>v{row.version}</span>
+							<div class="track" class:on>
+								{#if row.median !== null}
+									{#if row.ci}<i class="whisker" style:left="{rows.x(row.ci[0])}%" style:width="{rows.x(row.ci[1]) - rows.x(row.ci[0])}%"></i>{/if}
+									<i class="dot" class:slow={(row.ratio ?? 1) > 2 && !row.tie} class:best={(row.ratio ?? 2) < 1.005 || row.tie} style:left="{rows.x(row.median)}%" title="v{row.version}: {formatDuration(row.median)}"></i>
+								{/if}
+							</div>
+							<span class="ratio" class:dim={!on}>{verdict(row.ratio, row.tie)}</span>
+						{/each}
+					</div>
+				{/if}
+
+				{#if warm}
+					<p class="label dim" title="run time from the first run until the JIT has compiled everything, log scale">warm-up <span class="faint">{warm.speedup.toFixed(1)}x faster once warm</span></p>
+					<svg class="warm" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Warm-up: {warm.speedup.toFixed(1)} times faster once warm">
+						<line class="steady" x1="0" x2="100" y1={warm.steady} y2={warm.steady} vector-effect="non-scaling-stroke" />
+						<path class="curve" d={warm.d} vector-effect="non-scaling-stroke" />
+					</svg>
+				{/if}
+
+				{#if s?.allocBytes != null}<p class="faint">{bytes(s.allocBytes)} allocated per run</p>{/if}
 			</article>
 		{/each}
 	</div>
-
-	{#if compare.rows.length && plot}
-		<section class="wide">
-			<header class="row">
-				<span class="dim">rewrites, median with 95% CI, log scale</span>
-				{#if own?.parts[0].ratio != null}
-					<span class={own.parts[0].tie ? 'gt-cool' : own.parts[0].ratio > 2 ? 'gt-red' : 'gt-warm'}>
-						v{own.version}
-						{own.parts[0].ratio < 1.005 ? 'is the fastest' : own.parts[0].tie ? 'ties the fastest within noise' : `is ${own.parts[0].ratio.toFixed(1)}x slower than the fastest`}
-					</span>
-				{/if}
-			</header>
-			<div class="dots">
-				{#each compare.rows as row (row.version)}
-					{@const on = row.version === version.version}
-					<span class="vlabel" class:dim={!on}>v{row.version}</span>
-					<div class="track" class:on>
-						{#each plot.ticks as tick (tick)}<i class="grid" style:left="{plot.x(tick)}%"></i>{/each}
-						{#each row.parts as p (p.part)}
-							{#if p.median !== null}
-								{#if p.ci}<i class="whisker" style:left="{plot.x(p.ci[0])}%" style:width="{plot.x(p.ci[1]) - plot.x(p.ci[0])}%" style:--c={partColor[p.part]}></i>{/if}
-								<i class="dot p{p.part}" class:slow={(p.ratio ?? 1) > 2 && !p.tie} style:left="{plot.x(p.median)}%" title="part {p.part}: {formatDuration(p.median)}"></i>
-							{/if}
-						{/each}
-					</div>
-					<span class="ratio" class:dim={!on}>
-						{row.parts.map((p) => (p.median === null ? '·' : p.ratio! < 1.005 ? 'fastest' : p.tie ? 'tie' : `${p.ratio!.toFixed(1)}x`)).join(' / ')}
-					</span>
-				{/each}
-				<span></span>
-				<div class="ticks dim">
-					{#each plot.ticks as tick (tick)}<span style:left="{plot.x(tick)}%">{formatDuration(tick)}</span>{/each}
-				</div>
-				<span></span>
-			</div>
-			<p class="note dim"><i class="key round" style:background={partColor[1]}></i>part 1 <i class="key diamond" style:background={partColor[2]}></i>part 2 · a tie means the confidence intervals overlap</p>
-		</section>
-	{/if}
-
-	{#if warm}
-		<section class="wide">
-			<header class="row">
-				<span class="dim">warm-up: run time while the JIT compiles, log scale</span>
-				<span class="dim">{warm.series.map((s) => `part ${s.n} ${s.speedup.toFixed(1)}x faster once warm`).join(' · ')}</span>
-			</header>
-			<figure class="chart warm">
-				<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Warm-up curves">
-					{#each warm.ticks as tick (tick)}<line class="gridline" x1="0" x2="100" y1={warm.y(tick)} y2={warm.y(tick)} vector-effect="non-scaling-stroke" />{/each}
-					{#each warm.series as s (s.n)}
-						<line class="steady" x1="0" x2="100" y1={s.steady} y2={s.steady} stroke={partColor[s.n]} vector-effect="non-scaling-stroke" />
-						<path class="curve" d={s.d} stroke={partColor[s.n]} vector-effect="non-scaling-stroke" />
-					{/each}
-				</svg>
-				<div class="yticks dim">
-					{#each warm.ticks as tick (tick)}<span style:top="{warm.y(tick)}%">{formatDuration(tick)}</span>{/each}
-				</div>
-				<figcaption class="axis dim"><span style:left="0%">first run</span><span class="end" style:left="100%">warm</span></figcaption>
-			</figure>
-		</section>
-	{/if}
 </div>
 
 <style>
@@ -195,14 +171,19 @@
 		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
-		gap: 20px;
+		gap: 10px;
+	}
+	.verdict {
+		margin: 0;
+		align-self: flex-start;
+		font-size: 1.15rem;
 	}
 	.parts {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 18px 24px;
+		gap: 18px 28px;
 	}
-	/* Narrow (a phone): the part cards sit side by side and swipe. */
+	/* Narrow (a phone): the part columns sit side by side and swipe. */
 	@container (max-width: 520px) {
 		.parts {
 			display: flex;
@@ -217,8 +198,7 @@
 			padding: 8px 10px;
 		}
 	}
-	.part,
-	.wide {
+	.part {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
@@ -227,33 +207,32 @@
 	p {
 		margin: 0;
 	}
-	.row {
-		display: flex;
-		justify-content: space-between;
-		gap: 4px 12px;
-		flex-wrap: wrap;
-	}
-	.small,
-	.note,
-	.legend {
-		font-size: 0.85rem;
-	}
-	.median {
-		display: flex;
-		align-items: baseline;
-		gap: 10px;
-		font-size: 2.1rem;
-		line-height: 1;
-	}
-	.ci {
+	.label {
+		margin-top: 8px;
 		font-size: 0.95rem;
 	}
-	abbr {
-		text-decoration: none;
+	.part > .label:first-child {
+		margin-top: 0;
+	}
+	/* Fine print: present for who looks for it, quiet for who does not. */
+	.faint {
+		color: var(--dim);
+		opacity: 0.7;
+		text-shadow: none;
+		font-size: 0.8rem;
+	}
+	.label .faint {
+		margin-left: 6px;
+	}
+	.median {
+		font-size: 2.1rem;
+		line-height: 1;
+		align-self: flex-start;
+		cursor: help;
 	}
 	.chart {
 		position: relative;
-		margin: 4px 0 18px;
+		margin: 2px 0 16px;
 	}
 	.chart svg {
 		display: block;
@@ -261,7 +240,7 @@
 		overflow: visible;
 	}
 	.hist svg {
-		height: 70px;
+		height: 120px;
 	}
 	.bin {
 		fill: #1f5a49;
@@ -296,43 +275,23 @@
 		top: 100%;
 		margin-top: 2px;
 		height: 1em;
-		font-size: 0.8rem;
 	}
-	.axis span,
-	.ticks span {
+	.axis span {
 		position: absolute;
 		white-space: nowrap;
-	}
-	.axis .mid,
-	.ticks span {
-		transform: translateX(-50%);
 	}
 	.axis .end {
 		transform: translateX(-100%);
 	}
-	.axis .mid {
-		color: var(--warm-a);
-	}
 	.key {
 		display: inline-block;
-		width: 8px;
-		height: 8px;
-		margin-right: 5px;
-		vertical-align: baseline;
-	}
-	.key.inner {
-		background: #4fe3d0;
-	}
-	.key.round {
-		border-radius: 50%;
-	}
-	.key.diamond {
-		transform: rotate(45deg) scale(0.85);
-		margin-left: 8px;
+		width: 7px;
+		height: 7px;
+		margin-right: 4px;
 	}
 	.phases {
 		display: flex;
-		height: 9px;
+		height: 7px;
 		gap: 1px;
 		background: #0b2a22;
 	}
@@ -342,44 +301,41 @@
 	.legend {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 2px 14px;
+		gap: 2px 12px;
 	}
 
 	.dots {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
-		gap: 8px 12px;
+		gap: 4px 10px;
 		align-items: center;
-		margin-top: 4px;
 	}
 	.vlabel,
 	.ratio {
 		white-space: nowrap;
+		font-size: 0.95rem;
+	}
+	.ratio {
+		min-width: 3.6em;
+		text-align: right;
 	}
 	.track {
 		position: relative;
-		height: 22px;
+		height: 24px;
 		border-bottom: 1px dashed var(--line);
 	}
 	.track.on {
-		background: linear-gradient(90deg, rgba(125, 255, 168, 0.06), rgba(154, 216, 255, 0.06));
-	}
-	.grid {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		width: 1px;
-		background: rgba(27, 80, 71, 0.6);
+		background: linear-gradient(90deg, rgba(125, 255, 168, 0.07), rgba(154, 216, 255, 0.07));
 	}
 	.whisker {
 		position: absolute;
 		top: 50%;
-		height: 10px;
+		height: 9px;
 		min-width: 2px;
 		transform: translateY(-50%);
-		border-left: 1px solid var(--c);
-		border-right: 1px solid var(--c);
-		background: linear-gradient(var(--c), var(--c)) center / 100% 1px no-repeat;
+		border-left: 1px solid var(--warm-a);
+		border-right: 1px solid var(--warm-a);
+		background: linear-gradient(var(--warm-a), var(--warm-a)) center / 100% 1px no-repeat;
 		opacity: 0.8;
 	}
 	.dot {
@@ -387,17 +343,14 @@
 		top: 50%;
 		width: 9px;
 		height: 9px;
+		border-radius: 50%;
 		transform: translate(-50%, -50%);
+		background: var(--warm-a);
 		box-shadow: 0 0 6px var(--glow);
 		animation: drop 0.7s var(--ease-out) 0.3s both;
 	}
-	.dot.p1 {
-		border-radius: 50%;
+	.dot.best {
 		background: var(--cool-a);
-	}
-	.dot.p2 {
-		background: var(--warm-a);
-		transform: translate(-50%, -50%) rotate(45deg) scale(0.85);
 	}
 	.dot.slow {
 		background: var(--red-a);
@@ -408,18 +361,12 @@
 			top: 0;
 		}
 	}
-	.ticks {
-		position: relative;
-		height: 1em;
-		font-size: 0.8rem;
-	}
 
 	.warm {
-		display: grid;
-		margin-left: 52px;
-	}
-	.warm svg {
-		height: 84px;
+		display: block;
+		width: 100%;
+		height: 96px;
+		overflow: visible;
 		animation: wipe 1.4s var(--ease-out) 0.3s both;
 	}
 	@keyframes wipe {
@@ -427,38 +374,22 @@
 			clip-path: inset(0 100% 0 0);
 		}
 	}
-	.gridline {
-		stroke: rgba(27, 80, 71, 0.6);
-		stroke-width: 1;
-	}
 	.steady {
+		stroke: var(--warm-a);
 		stroke-width: 1;
 		stroke-dasharray: 3 3;
 		opacity: 0.6;
 	}
 	.curve {
 		fill: none;
+		stroke: var(--cool-a);
 		stroke-width: 1.8;
 		filter: drop-shadow(0 0 3px var(--glow));
-	}
-	.yticks {
-		position: absolute;
-		left: -52px;
-		top: 0;
-		bottom: 0;
-		width: 48px;
-		font-size: 0.8rem;
-	}
-	.yticks span {
-		position: absolute;
-		right: 0;
-		transform: translateY(-50%);
-		white-space: nowrap;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.bin,
 		.dot,
-		.warm svg {
+		.warm {
 			animation: none;
 		}
 	}
