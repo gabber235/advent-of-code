@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Year } from '#lib/server/results.js';
 	import { formatDuration } from '#lib/format.js';
-	import Calendar from './Calendar.svelte';
+	import Doors from './Doors.svelte';
 	import Panel from './Panel.svelte';
 
 	let { year }: { year: Year } = $props();
@@ -18,7 +18,7 @@
 <h1 class="heading"><span class="dim">$</span> cal <span class="gt-cool">{year.year}</span><span class="cursor">_</span></h1>
 
 <Panel title="calendar" icon="tree">
-	<Calendar year={year.year} days={year.days} />
+	<Doors year={year.year} days={year.days} />
 </Panel>
 
 <Panel title="totals" icon="clock" tone="warm">

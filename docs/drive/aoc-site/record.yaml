@@ -208,6 +208,11 @@ slices:
     status: done
     note: "code always visible, stage swaps views (bench only until replays exist), bench lab from real data (strip, phases, runs, alloc, rewrites); histogram and warm-up wait for harness data; per day emblem and unwrap wait for the AI step"
     evidence: [/tmp/aoc-proto/shots/day1-desk.png, /tmp/aoc-proto/shots/day-phone.png]
+  - id: year-doors
+    tests: [site/src/lib/doors.test.ts]
+    status: done
+    note: "solved doors swing open one after another to an emblem slot (a tree until the AI step draws one) and stars; unsolved days keep a red knob; future days stay dark with a countdown the browser keeps current"
+    evidence: [/tmp/aoc-proto/shots/doors.png]
   - id: ci-deploy
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
