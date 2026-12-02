@@ -5,8 +5,9 @@
 	 * The page transition, as a joke: a terminal slides up over the bottom of the screen, the way an
 	 * editor's terminal does. It types the command for where you are going, prints a little festive
 	 * nonsense in boot log style, and its prompt lands in the new directory. It stays a few seconds
-	 * over the new page so it can be read; a click or Escape sends it away sooner. Off under reduced
-	 * motion.
+	 * over the new page so it can be read; a click or Escape sends it away sooner. Behind it the old
+	 * page powers down and the new one powers on, block by block (`data-page` on the root element
+	 * drives that, see aurora.css). Off under reduced motion.
 	 */
 	type Session = { from: string; to: string; command: string; lines: string[] };
 	let shown: Session | null = $state(null);
@@ -60,6 +61,14 @@
 
 	const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+	/** How long the new page takes to power on, its last block included. */
+	const ENTER_MS = 1100;
+
+	function setPage(phase: 'leaving' | 'entering' | null) {
+		if (phase) document.documentElement.dataset.page = phase;
+		else delete document.documentElement.dataset.page;
+	}
+
 	function dismiss() {
 		dismissHold?.();
 	}
@@ -71,11 +80,15 @@
 		const mine = ++turn;
 		shown = describe(navigation.from?.url.pathname ?? '/', to.pathname);
 		leaving = false;
+		setPage('leaving');
 		const busy = UP_MS + TYPE_MS + shown.lines.length * LINE_MS + 200;
 		return new Promise<void>((resolve) => {
 			wait(busy).then(() => {
 				resolve();
+				navigation.complete.catch(() => mine === turn && setPage(null));
 				navigation.complete.then(async () => {
+					if (mine === turn) setPage('entering');
+					wait(ENTER_MS).then(() => mine === turn && setPage(null));
 					// Stay up over the new page so the lines can be read, unless sent away sooner.
 					await Promise.race([wait(HOLD_MS), new Promise<void>((done) => (dismissHold = done))]);
 					dismissHold = null;

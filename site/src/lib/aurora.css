@@ -96,3 +96,35 @@ a:hover {
 	--thumb: #1f5a49;
 	transition-duration: 0.2s;
 }
+
+/* Page changes, behind the transition terminal: the old page's blocks power down one after another,
+   and the new page's blocks power on in turn. TerminalTransition sets data-page on the root. */
+main > * > :nth-child(2) {
+	--block: 1;
+}
+main > * > :nth-child(3) {
+	--block: 2;
+}
+main > * > :nth-child(n + 4) {
+	--block: 3;
+}
+:root[data-page='leaving'] main > * > * {
+	animation: page-out 0.45s cubic-bezier(0.55, 0, 0.75, 0.2) calc(150ms + var(--block, 0) * 60ms) both;
+}
+:root[data-page='entering'] main > * > * {
+	animation: page-in 0.7s var(--ease-out) calc(var(--block, 0) * 110ms) both;
+}
+@keyframes page-out {
+	to {
+		opacity: 0;
+		transform: translateY(-10px) scale(0.99);
+		filter: blur(3px) brightness(1.8);
+	}
+}
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(14px);
+		filter: blur(3px) brightness(1.8);
+	}
+}
