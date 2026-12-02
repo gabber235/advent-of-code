@@ -184,8 +184,9 @@ pieces:
     tests: [harness.ExtrasTest]
     note: "script at .claude/workflows/day-extras.js (each piece on its own branch and worktree, critic rounds, ship agent merges and opens the PR); aoc extras <day> starts it in a background claude session (--bg, auto permissions), aoc run starts it the first time both real answers are right unless AOC_EXTRAS=off; the workflow script (storyteller, then four artists in parallel, a critic per piece, branch and PR) and aoc starting it once both parts pass"
   - id: day1-proof
-    status: open
-    note: "run day 1 through the full workflow as the proof"
+    status: done
+    note: "first run: 18 agents, 77 minutes, 1.7M tokens; storyteller fine; emblem passed after 1 fix round; replay, unwrap and story beat failed after 2 rounds on polish (too fast, things passing through each other, a door blinking past 90 degrees, straight line arcs); no route renders story beats; every agent wrote its own frame capture scripts under /tmp; push failed (SSH agent did not sign), branch extras/2026-01 local only"
+    evidence: [/tmp/aoc-proto/proof/, branch extras/2026-01, workflow run wf_85e7ac6b-424]
   - id: ci-deploy
     status: figuring-out
     open: CI benchmarks with inputs from a secret, then build and deploy to Cloudflare
@@ -295,4 +296,4 @@ slices:
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
 
-next: ask the user to start the day 1 proof run of the day-extras workflow; then code health review and the review check-in
+next: user decides how failing pieces land (fallback vs more rounds); build the year story panel and a shared frame capture task; push extras/2026-01 once the SSH agent signs
