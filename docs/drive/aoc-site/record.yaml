@@ -196,7 +196,8 @@ pieces:
     evidence: [commit eb90dd8, /kit/story, demo beat fills its box at 371 of 371 px]
     note: "year page panel shows the newest beat by default with totals as a tab, plus a dev route that mounts one beat; a beat exports a pure frame(t) with PERIOD and STILL"
   - id: kit-motion-paths
-    status: building
+    status: done
+    evidence: [commit 4d2c6a6, AsciiBeat demo craft numbers in the hand back]
     note: "lift the stacks flight into a shared hoist and clearance helper, a grid aware arc, AsciiScene (layers and masks) and AsciiSprite (multi row sprites with poses); build the recipes kit.md promises or stop promising them"
   - id: briefs-round-2
     status: done
@@ -210,6 +211,12 @@ pieces:
     status: done
     evidence: [/tmp/extras-frames/unwrap-grow/report.txt, the snow is the site wide Crt snowfall, not the unwrap]
     note: "found by extras-frames: on a 390 px phone the code panel jumps about 65% in height between 1600 and 1700 ms as the default unwrap ends (present height to full code height in one frame); snow flakes still drift over the code after it opens. Ask before fixing."
+  - id: kit-review-fixes
+    status: building
+    note: "developer review of /kit: Machine layout wrong, Tree size jumps and jerks, Beam glow hard square, Counter Result Tally width jerks, Progress broken, Span third stripe idle. Fix in the parts, one shared size animation helper, audit every demo. Branch kit-fixes."
+  - id: frames-lint
+    status: building
+    note: "the frames tool missed most of the developer's kit issues. Round 2 after Presentor (lint.dart, probe, take, scrub tests): jump and jerk, sparse, hard edge, idle, overlap, cut, contrast, escape; seek equals play; readable sheets, diff strips, motion charts, a film; a kit sweep. Branch frames-lint."
   - id: day1-redo
     status: open
     note: "rerun the replay, unwrap and story beat for day 1 with the improvements"
