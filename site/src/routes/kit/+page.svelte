@@ -1,9 +1,10 @@
 <script lang="ts">
-	import type { Component } from 'svelte';
+	import { onMount, type Component } from 'svelte';
+	import { installFreeze } from '#lib/replay/mark/index.js';
 	import Panel from '#lib/components/Panel.svelte';
-	import { freezeClocks, type Frozen } from '#lib/replay/mark/index.js';
 
-	// Every demo in the kit, found by name so parts added later show up without a list to keep.
+	// Every demo in the kit, found by name so parts added later show up without a list to keep. Each panel has the
+	// class `demo-<Name>`, so a capture can crop one: `--crop .demo-Particles`.
 	const modules = import.meta.glob<{ default: Component }>('/src/lib/replay/**/*.demo.svelte', { eager: true });
 	const ORDER = ['timeline', 'surface', 'space', 'mark', 'meter', 'motion', 'recipe'];
 	const demos = Object.entries(modules)
@@ -17,14 +18,11 @@
 			return ga - gb || a.group.localeCompare(b.group) || a.path.localeCompare(b.path);
 		});
 
-	// `?t=<ms>` freezes every demo clock at that time, and `window.kitClock` steps it, for frame strips.
-	const frozen: Frozen = $state({ time: null });
-	freezeClocks(frozen);
-	$effect(() => {
-		const t = new URL(location.href).searchParams.get('t');
-		if (t === null) return;
-		frozen.time = Number(t) || 0;
-		Object.assign(window, { kitClock: frozen });
+	// `/kit?t=<ms>` is short for `/kit?frames&t=<ms>`: the page's freeze hook (see the root layout and
+	// docs/extras/tools.md) holds every demo at that time, and `window.frames.freeze` steps it.
+	onMount(() => {
+		const t = new URLSearchParams(location.search).get('t');
+		if (t !== null) installFreeze().freeze(Number(t) || 0);
 	});
 </script>
 
@@ -33,7 +31,7 @@
 <h1 class="gt-cool">replay kit</h1>
 <div class="gallery">
 	{#each demos as { path, group, title, Demo } (path)}
-		<Panel {title} class="demo">
+		<Panel {title} class="demo demo-{title}">
 			{#snippet aside()}<span class="dim">{group}</span>{/snippet}
 			<div class="stage"><Demo /></div>
 		</Panel>

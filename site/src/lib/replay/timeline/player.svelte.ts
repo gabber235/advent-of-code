@@ -1,5 +1,7 @@
 import type { Attachment } from 'svelte/attachments';
 import { prefersReducedMotion } from 'svelte/motion';
+import { frozen } from '../mark/clock.svelte';
+import { pageDeepLink } from './deepLink';
 import type { Schedule } from './schedule';
 
 export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8] as const;
@@ -17,6 +19,11 @@ export interface PlayerOptions {
 	reduced?: () => boolean;
 	/** The frame clock; `null` drives the player only through `advance`, as tests do. */
 	frames?: Frames | null;
+	/**
+	 * A step to open on, paused: every run loaded shows it until the reader plays or steps. Read from
+	 * the page's `?step=N` by default (see `deepLink.ts`).
+	 */
+	start?: number | null;
 }
 
 export type KeyAction = { type: 'toggle' } | { type: 'step'; by: number } | { type: 'start' } | { type: 'end' };
@@ -65,7 +72,8 @@ const browserFrames: Frames | null =
 /**
  * The timeline of a replay: which step shows, and whether it plays by itself. Each step stays for
  * its time in the loaded schedule, divided by the speed. Under reduced motion it never starts by
- * itself; play, step and scrub still work.
+ * itself; play, step and scrub still work. A deep link (`?step=N`) opens every run on that step,
+ * paused, until the reader plays or steps.
  */
 export class Player {
 	index = $state(0);
@@ -80,11 +88,13 @@ export class Player {
 	#frames: Frames | null;
 	#frame = 0;
 	#last = 0;
+	#start: number | null;
 
 	constructor(options: PlayerOptions = {}) {
 		this.speeds = options.speeds ?? SPEEDS;
 		this.#reduced = options.reduced ?? (() => prefersReducedMotion.current);
 		this.#frames = options.frames === undefined ? browserFrames : options.frames;
+		this.#start = options.start === undefined ? pageDeepLink().step : options.start;
 	}
 
 	get count() {
@@ -99,26 +109,32 @@ export class Player {
 		return this.index >= this.count - 1;
 	}
 
-	/** How far through the current step, from 0 to 1. */
+	/** How far through the current step, from 0 to 1; while the page is frozen, the frozen time into it. */
 	get progress() {
 		const d = this.#schedule.durations[this.index];
-		return d ? Math.min(1, this.elapsed / d) : 1;
+		const elapsed = typeof frozen.time === 'number' ? frozen.time : this.elapsed;
+		return d ? Math.min(1, elapsed / d) : 1;
 	}
 
-	/** Shows a new run from its first step; keeps playing if it was. */
+	/** Shows a new run from its first step (or the deep link's); keeps playing if it was. */
 	load(schedule: Schedule) {
 		this.#schedule = schedule;
-		this.index = 0;
 		this.elapsed = 0;
+		if (this.#start === null) this.index = 0;
+		else {
+			this.pause();
+			this.seek(this.#start);
+		}
 		if (this.count === 0) this.pause();
 	}
 
-	/** Starts playing unless the reader asked for calm motion. */
+	/** Starts playing unless the reader asked for calm motion or a deep link holds a step. */
 	autoplay() {
-		if (!this.#reduced()) this.play();
+		if (!this.#reduced() && this.#start === null) this.play();
 	}
 
 	play() {
+		this.#start = null;
 		if (this.count === 0) return;
 		if (this.atEnd && !this.playing) this.seek(0);
 		if (this.playing) return;
@@ -141,6 +157,7 @@ export class Player {
 
 	/** Moves by `by` steps and pauses, as a reader stepping by hand. */
 	step(by: number) {
+		this.#start = null;
 		this.pause();
 		this.seek(this.index + by);
 	}
@@ -202,7 +219,8 @@ export class Player {
 
 	#tick = (now: number) => {
 		if (!this.playing) return;
-		this.advance(now - this.#last);
+		// A frozen page holds its step: time passing while frozen is not played.
+		if (frozen.time === null) this.advance(now - this.#last);
 		this.#last = now;
 		if (this.playing) this.#frame = this.#frames!.request(this.#tick);
 	};

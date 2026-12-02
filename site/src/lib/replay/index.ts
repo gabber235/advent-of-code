@@ -5,6 +5,8 @@ export { schedule, indexAt, PACE } from './timeline/schedule';
 export type { Schedule, PaceHints } from './timeline/schedule';
 export { Player, keyAction, SPEEDS } from './timeline/player.svelte';
 export type { PlayerOptions, Frames, KeyAction } from './timeline/player.svelte';
+export { readDeepLink, pageDeepLink } from './timeline/deepLink';
+export type { DeepLink } from './timeline/deepLink';
 export { keyframes } from './timeline/keyframes';
 export type { Keyframes, KeyframeOptions } from './timeline/keyframes';
 export { CodeLink, firstStepByLine } from './timeline/codeLink.svelte';
