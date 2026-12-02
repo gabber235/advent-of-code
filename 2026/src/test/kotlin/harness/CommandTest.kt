@@ -32,6 +32,12 @@ class CommandTest {
     }
 
     @Test
+    fun exportTakesNoArguments() {
+        assertEquals(Command.Export, parse("export"))
+        assertThrows<HarnessError> { parse("export", "3") }
+    }
+
+    @Test
     fun benchAllIsItsOwnCommand() {
         assertEquals(Command.BenchAll, parse("bench", "all"))
         assertEquals(Command.Bench(2, Part.entries, detail = true), parse("bench", "2", "--detail"))

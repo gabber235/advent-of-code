@@ -1,0 +1,120 @@
+# Working state for the AoC showcase site.
+goal: "A nice AoC site on aoc.gabber235.dev with all my solutions from every year, benchmarked and added automatically, run in CI, with rich Discord link cards and visualizations. Terminal retro with Christmas vibes, very flexible so we can do many cool things."
+
+pieces:
+  - id: style
+    status: done
+    open: null
+    tries:
+      - id: phosphor-tree
+        what: green CRT, glow, scanlines, red and gold ornaments, falling ascii snow
+        state: working
+        taught: "user loves it; wants more gradient-ish colors and CRT-ified semi icons, blended with C"
+        evidence: [/tmp/aoc-proto/styles.html]
+      - id: amber-mainframe
+        what: amber terminal, framed panels, quiet and grown up
+        state: dropped
+        why: user preferred A
+        evidence: [/tmp/aoc-proto/styles.html]
+      - id: festive-tui
+        what: modern TUI look (btop, lazygit), pine, cranberry, gold
+        state: working
+        taught: user wants a blend of A and C (C's panel layout, A's CRT feel)
+        evidence: [/tmp/aoc-proto/styles.html]
+      - id: aurora
+        parent: phosphor-tree
+        what: A + C panels, green to teal to ice gradients, pixel icons
+        state: picked
+        why: user picked A1 Aurora
+        evidence: [/tmp/aoc-proto/a-variants.html, /tmp/aoc-proto/gen.py]
+      - id: candy-tube
+        parent: phosphor-tree
+        what: A + C panels, red gold green gradients, color fringe
+        state: dropped
+        why: user picked aurora
+        evidence: [/tmp/aoc-proto/a-variants.html]
+      - id: midnight
+        parent: phosphor-tree
+        what: A + C panels, night sky background, gold to red bars, curved glass
+        state: dropped
+        why: user picked aurora
+        evidence: [/tmp/aoc-proto/a-variants.html]
+  - id: og-card
+    status: figuring-out
+    open: what the card shows (renderer settled)
+    tries:
+      - id: satori-prerender
+        what: Satori + native resvg in a prerendered SvelteKit endpoint, adapter-cloudflare
+        state: picked
+        why: within 1.5% RMSE of the Chrome reference; no browser in CI; renderer stays out of the Worker (417 KiB bundle)
+        taught: "only glow on gradient text is dropped; fix is a solid shadow copy under the gradient copy; icons as inline SVG with gradient and blur; ~370 ms per card, 184 KB PNG; every card must be a prerender entry; a non prerendered import of native resvg would break deploy"
+        evidence: [worktree t3-ea4662f0-3e6aeb10deed1540 proto/card/out/satori.png, proto/card/out/reference.png]
+  - id: data-model
+    status: figuring-out
+    open: shared results schema covering many languages per year, versions, sections, and per day extras
+    tries: []
+  - id: extensibility
+    status: figuring-out
+    open: how extras get made automatically (harness auto capture + AI augmentation of a copy of the code) and where they live
+    tries:
+      - id: blocks-in-data
+        what: bench output lists block types, site maps type to component
+        state: dropped
+        why: user wants automation but this alone cannot make visualizations
+      - id: svelte-per-day
+        what: hand written Svelte component per day
+        state: dropped
+        why: too much manual work
+      - id: notes-with-blocks
+        what: auto blocks every day plus optional hand written notes.md
+        state: dropped
+        why: "user: I often don't have time to write stuff myself; wants as much as possible automated"
+      - id: auto-pipeline
+        what: harness captures more by itself; once a day is solved an AI step reads the code, writes a short summary and builds a visualization from an augmented copy, never touching the solution
+        state: working
+        taught: "an agent built a working replay of all three day 1 versions in about 9 minutes: version cards, input tape, live state, the source with the current line lit, scrubber; hooks go in a copy, end in // viz, and build.py strips them and checks the copy equals the original byte for byte; a harness trace(event){state} that records only when tracing is on would make most of it automatic; renderer is mostly generic over state key names; snags: inline fun line numbers, library internals (eachCount) cannot be traced, unused imports pull deps"
+        evidence: [worktree t3-fbe5d224-c8ea39bdde4d4a12 proto/viz/day01.html, /tmp/aoc-proto/day01.png, /tmp/aoc-proto/mid.png]
+  - id: year-adapters
+    status: figuring-out
+    open: one bench command per year emitting results.json
+    tries: []
+    survey: "2022 cargo per day crate, no harness; 2023 criterion bench exists (2023/src/main.rs:156); 2024 single timed run (2024/main.go:65), day20 has sleeps; 2025 single performance.now run (2025/src/runner.ts); 2026 full bench, Timing record (2026 harness/Fork.kt:41) needs only a --json serializer"
+  - id: input-store
+    status: figuring-out
+    open: private hosted input store (likely Cloudflare R2) that every harness reads from when an input is missing; then history scrub
+    tries: []
+  - id: ci-deploy
+    status: figuring-out
+    open: CI benchmarks with inputs from a secret, then build and deploy to Cloudflare
+    tries: []
+
+decided:
+  - id: domain
+    what: aoc.gabber235.dev on Cloudflare
+  - id: stack
+    what: Svelte (SvelteKit), site lives in this repo under /site
+  - id: bench-where
+    what: benchmarks run in CI
+    why: chosen over local runs; inputs go in a secret
+  - id: look
+    what: A1 Aurora (CRT glow, scanlines, snow, green to teal to ice gradients, gradient pixel icons, C style titled panels)
+  - id: vibe
+    what: kinda terminal retro but with Christmas vibes
+  - id: automate
+    what: "as automatic as possible; I don't want to do too much manually; enhance the 2026 harness; maybe Claude augments my code to make a visualization while my code stays mine"
+  - id: inputs-in-cloud
+    what: "harnesses store a downloaded input in our hosted storage and git ignore it; locally and in CI a missing input is fetched from the cloud; once all of that works, scrub the history"
+    why: about 100 inputs are committed in public repos
+  - id: visuals-blocks
+    what: shared view blocks (tape, array, grid, map, graph, code) that the AI arranges per day; a custom block only when nothing fits
+  - id: ai-local
+    what: "the AI step runs locally: aoc starts Claude on my machine once both parts pass (changed from CI opening a PR)"
+    why: uses own Claude plan, no API key in CI
+  - id: no-answers
+    what: inputs and answers are never published (AoC rule)
+  - id: solutions-by-hand
+    what: agents never write puzzle solution code (2026/AGENTS.md); site and harness work only
+
+open:
+
+next: running the Discord card test (Satori PNG from a minimal SvelteKit site) in a throwaway worktree

@@ -13,6 +13,7 @@ fun main(args: Array<String>) {
             is Command.Version -> newVersion(Puzzle(command.day))
             is Command.Bench -> bench(Puzzle(command.day), command.parts, command.detail)
             Command.BenchAll -> benchAll()
+            Command.Export -> export()
             is Command.Profile -> profile(Puzzle(command.day).solution(command.version), command.parts)
             is Command.Child -> runJob(command.job)
         }
