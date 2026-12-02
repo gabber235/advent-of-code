@@ -162,6 +162,24 @@ pieces:
   - id: unwrap-per-day
     status: open
     note: "the local AI step makes each day its own unwrap animation, following the craft guide; the default unwrap stays as the fallback"
+  - id: harness-trace
+    status: building
+    note: "trace(line, every) in package aoc, aoc trace <day>, strip check, privacy check; tests first"
+  - id: kit-core
+    status: building
+    note: "timeline (trace loading, pacing schedule, player, keyframes, code link, redaction, input switch, controls), motion basics, PixelCanvas and AsciiGrid surfaces; tests first"
+  - id: day-wiring
+    status: open
+    note: "replay view first in the stage, lit lines in the code panel (glow through the wrapping paper), per day Unwrap and emblem picked up when present"
+  - id: kit-spaces
+    status: open
+    note: "spaces, marks, meters and recipes from kit.md, grown as days need them"
+  - id: extras-workflow-script
+    status: open
+    note: "the workflow script (storyteller, then four artists in parallel, a critic per piece, branch and PR) and aoc starting it once both parts pass"
+  - id: day1-proof
+    status: open
+    note: "run day 1 through the full workflow as the proof"
   - id: ci-deploy
     status: figuring-out
     open: CI benchmarks with inputs from a secret, then build and deploy to Cloudflare
