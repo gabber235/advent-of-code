@@ -212,7 +212,8 @@ pieces:
     evidence: [/tmp/extras-frames/unwrap-grow/report.txt, the snow is the site wide Crt snowfall, not the unwrap]
     note: "found by extras-frames: on a 390 px phone the code panel jumps about 65% in height between 1600 and 1700 ms as the default unwrap ends (present height to full code height in one frame); snow flakes still drift over the code after it opens. Ask before fixing."
   - id: kit-review-fixes
-    status: building
+    status: done
+    evidence: [commit 28782f3, /tmp/extras-frames/fix-<Name>, /tmp/extras-frames/real-fix-<Name>, shared Grow and SoftGlow parts]
     note: "developer review of /kit: Machine layout wrong, Tree size jumps and jerks, Beam glow hard square, Counter Result Tally width jerks, Progress broken, Span third stripe idle. Fix in the parts, one shared size animation helper, audit every demo. Branch kit-fixes."
   - id: frames-lint
     status: building
