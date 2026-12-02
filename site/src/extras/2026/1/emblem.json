@@ -1,0 +1,61 @@
+{
+  "size": 16,
+  "palette": {"a": "--cool-a", "m": "--cool-mid", "b": "--cool-b", "d": "--dim", "w": "--warm-a"},
+  "frames": [
+    [
+      "................",
+      "....bbbb........",
+      "...bbbb....bb...",
+      "..........aamm..",
+      "aaaaaaa....am...",
+      ".ammmd.....am...",
+      ".awwmd..aa.am...",
+      ".awwmdaaaaaaaaw.",
+      ".ammmdmmmmmmmmd.",
+      ".mmmmdmmmmmmmdd.",
+      ".dddddddddddddd.",
+      "..am...am...am..",
+      ".a..mda..mda..m.",
+      ".m..d.m..d.m..d.",
+      "..md...md...md..",
+      "dddddddddddddddd"
+    ],
+    [
+      "................",
+      "..bbb.....bb....",
+      ".bbb.....bbbb...",
+      "..........aamm..",
+      "aaaaaaa....am...",
+      ".ammmd.....am...",
+      ".awwmd..aa.am...",
+      ".awwmdaaaaaaaaw.",
+      ".ammmdmmmmmmmmd.",
+      ".mmmmdmmmmmmmdd.",
+      ".dddddddddddddd.",
+      "..am...am...am..",
+      ".a..mda..mda..m.",
+      ".m..d.m..d.m..d.",
+      "..md...md...md..",
+      "dddddddddddddddd"
+    ],
+    [
+      "................",
+      "bb.....bbbb.....",
+      "......bbbb......",
+      "..........aamm..",
+      "aaaaaaa....am...",
+      ".ammmd.....am...",
+      ".awwmd..aa.am...",
+      ".awwmdaaaaaaaaw.",
+      ".ammmdmmmmmmmmd.",
+      ".mmmmdmmmmmmmdd.",
+      ".dddddddddddddd.",
+      "..am...am...am..",
+      ".a..mda..mda..m.",
+      ".m..d.m..d.m..d.",
+      "..md...md...md..",
+      "dddddddddddddddd"
+    ]
+  ],
+  "fps": 4
+}
