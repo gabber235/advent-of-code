@@ -14,7 +14,7 @@ import {
 	wrapPos
 } from './grid';
 import { depthOrder, isoBounds, isoProject, voxelFaces } from './iso';
-import { fitView, lineIntersection, polygonArea, segmentIntersection } from './plane';
+import { fitView, lineIntersection, niceStep, polygonArea, segmentIntersection } from './plane';
 
 describe('grid mapping', () => {
 	it('keys and unkeys a cell', () => {
@@ -187,6 +187,13 @@ describe('plane', () => {
 		const hit = lineIntersection({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 5, y: -3 }, { x: 0, y: 1 });
 		expect(hit).toMatchObject({ x: 5, y: 0, t: 5, u: 3 });
 		expect(lineIntersection({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 0 }, { x: 2, y: 2 })).toBeNull();
+	});
+
+	it('spaces graticule lines at a round step', () => {
+		expect(niceStep(100, 8)).toBe(10);
+		expect(niceStep(37, 8)).toBe(5);
+		expect(niceStep(1.7, 8)).toBe(0.2);
+		expect(niceStep(0, 8)).toBe(1);
 	});
 
 	it('measures a polygon by the shoelace', () => {

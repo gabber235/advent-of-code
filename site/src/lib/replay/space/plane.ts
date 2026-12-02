@@ -67,6 +67,16 @@ export function segmentIntersection(a: Point, b: Point, c: Point, d: Point): Hit
 	return hit;
 }
 
+/** A round spacing (1, 2 or 5 times a power of ten) giving about `target` graticule lines over `span`. */
+export function niceStep(span: number, target = 8): number {
+	if (!(span > 0)) return 1;
+	const raw = span / target;
+	const mag = 10 ** Math.floor(Math.log10(raw));
+	const norm = raw / mag;
+	const m = norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10;
+	return +(m * mag).toPrecision(12);
+}
+
 /** A polygon's area by the shoelace formula, whichever way it winds. */
 export function polygonArea(points: readonly Point[]): number {
 	let sum = 0;
