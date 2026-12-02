@@ -11,7 +11,7 @@ export { default as Cursor } from './Cursor.svelte';
 export { default as Highlight } from './Highlight.svelte';
 export { default as Ghost } from './Ghost.svelte';
 export { default as Particles } from './Particles.svelte';
-export { Clock, freezeClocks } from './clock.svelte';
+export { Clock, frozen, createFreeze, installFreeze, type FreezeHook } from './clock.svelte';
 export type { Frozen } from './clock.svelte';
 export { token, css } from './tone';
 export type { Ink } from './tone';

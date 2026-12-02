@@ -14,5 +14,5 @@ Import from `#lib/replay/mark/index.js`. Marks go inside a space and take data p
 - `Highlight.svelte`: brackets that lock on around cells like a reticle.
 - `Ghost.svelte` and `ghost.ts`: the previous state fading like phosphor afterglow (`ghostLevel`).
 - `Particles.svelte` and `particles.ts`: sparks and scraps thrown on arcs (`burst`) and snow that drifts and settles flat (`snowfall`), seeded.
-- `clock.svelte.ts`: `Clock`, a frame clock for things that move between steps; `freezeClocks` stops every clock below at one time for stepping frames.
+- `clock.svelte.ts`: `Clock`, a frame clock for things that move between steps; `frozen` is the page's one frozen time and `installFreeze` puts the `window.frames` freeze hook on the page (see docs/extras/tools.md).
 - `tone.ts`: `token` and `css` turn an `Ink` into a canvas colour or a CSS value.

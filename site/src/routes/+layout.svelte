@@ -4,10 +4,22 @@
 	import TerminalTransition from '#lib/components/TerminalTransition.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+	import { installFreeze } from '#lib/replay/mark/clock.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	const current = $derived(Number(page.params.year) || data.years[0]);
+
+	// `?frames` puts the freeze hook on `window.frames` for the capture tool (docs/extras/tools.md);
+	// `?t=<ms>` with it opens the page frozen at that time.
+	onMount(() => {
+		const params = new URLSearchParams(location.search);
+		if (!params.has('frames')) return;
+		const frames = installFreeze();
+		const t = params.get('t');
+		if (t !== null) frames.freeze(Number(t) || 0);
+	});
 
 	// Marks whatever is scrolling for a moment, so its scrollbar can fade in (see aurora.css).
 	const resting = new WeakMap<Element, ReturnType<typeof setTimeout>>();
