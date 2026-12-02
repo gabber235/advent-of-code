@@ -50,9 +50,12 @@ pieces:
         taught: "only glow on gradient text is dropped; fix is a solid shadow copy under the gradient copy; icons as inline SVG with gradient and blur; ~370 ms per card, 184 KB PNG; every card must be a prerender entry; a non prerendered import of native resvg would break deploy"
         evidence: [worktree t3-ea4662f0-3e6aeb10deed1540 proto/card/out/satori.png, proto/card/out/reference.png]
   - id: data-model
-    status: figuring-out
-    open: shared results schema covering many languages per year, versions, sections, and per day extras
-    tries: []
+    status: building
+    tries:
+      - id: per-day-json
+        what: "results/<year>/dayNN.json, schema 1: run info, solutions[] (one per language) with versions[] with parts[] (status timed|slow|todo|failed, median/p25/p75/min/max ns, runs, alloc, section shares)"
+        state: picked
+        why: covers many languages per year and rewrites; older years fill only what they have
   - id: extensibility
     status: figuring-out
     open: how extras get made automatically (harness auto capture + AI augmentation of a copy of the code) and where they live
@@ -117,4 +120,15 @@ decided:
 
 open:
 
-next: running the Discord card test (Satori PNG from a minimal SvelteKit site) in a throwaway worktree
+slices:
+  - id: harness-json
+    tests: [harness.ResultsTest, harness.CommandTest.exportTakesNoArguments]
+    status: done
+  - id: site-skeleton
+    status: todo
+  - id: og-cards
+    status: todo
+  - id: ci-deploy
+    status: todo
+
+next: build slice site-skeleton (SvelteKit in /site, Aurora, calendar and day page from results/2026)
