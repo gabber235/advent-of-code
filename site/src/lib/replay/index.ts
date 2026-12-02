@@ -1,0 +1,24 @@
+// The replay kit: import parts from here. See README.md for what each one is for.
+export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, INPUTS } from './timeline/trace';
+export type { Trace, Run, Step, InputName, TraceModules } from './timeline/trace';
+export { schedule, indexAt, PACE } from './timeline/schedule';
+export type { Schedule, PaceHints } from './timeline/schedule';
+export { Player, keyAction, SPEEDS } from './timeline/player.svelte';
+export type { PlayerOptions, Frames, KeyAction } from './timeline/player.svelte';
+export { keyframes } from './timeline/keyframes';
+export type { Keyframes, KeyframeOptions } from './timeline/keyframes';
+export { CodeLink, firstStepByLine } from './timeline/codeLink.svelte';
+export type { LinkedRun } from './timeline/codeLink.svelte';
+export { hide, isHidden, scramble, GLYPHS, HIDDEN_WIDTH } from './timeline/redact';
+export type { Hidden } from './timeline/redact';
+export { default as Controls } from './timeline/Controls.svelte';
+export { default as InputSwitch } from './timeline/InputSwitch.svelte';
+export { default as Redact } from './timeline/Redact.svelte';
+export * from './motion/motion';
+export { prefersReducedMotion } from 'svelte/motion';
+export { default as PixelCanvas } from './surface/PixelCanvas.svelte';
+export { default as AsciiGrid } from './surface/AsciiGrid.svelte';
+export { fitCells } from './surface/canvas';
+export type { Painter } from './surface/canvas';
+export { toneRuns } from './surface/ascii';
+export type { Tone, ToneOf, ToneRun } from './surface/ascii';
