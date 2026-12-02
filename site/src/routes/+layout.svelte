@@ -43,6 +43,8 @@
 	}
 	main {
 		flex: 1;
+		display: flex;
+		flex-direction: column;
 	}
 	/* A day page on a wide screen is one window: no page scroll, its panels scroll inside. */
 	@media (min-width: 900px) {
@@ -53,8 +55,6 @@
 		}
 		.page:has(:global(.day)) main {
 			min-height: 0;
-			display: flex;
-			flex-direction: column;
 		}
 		.page:has(:global(.day)) footer {
 			margin-top: 12px;

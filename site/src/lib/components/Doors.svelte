@@ -12,8 +12,27 @@
 
 	// The build fixes a first guess; the browser corrects it, and a locked door opens on its day.
 	let now = $state(new Date());
+	/**
+	 * Solved doors this browser has already watched swing open. Null until the page runs, so the
+	 * build renders every door shut; a door then swings open once, slowly, and stays open after.
+	 */
+	let seen: Set<number> | null = $state(null);
+	const SEEN_KEY = 'aoc-doors-opened';
 	onMount(() => {
 		now = new Date();
+		let stored: string[] = [];
+		try {
+			stored = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]');
+		} catch {
+			stored = [];
+		}
+		seen = new Set(stored.filter((key) => key.startsWith(`${year}/`)).map((key) => Number(key.split('/')[1])));
+		try {
+			const solved = days.filter((d) => d.languages.length).map((d) => `${year}/${d.day}`);
+			localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...stored, ...solved])]));
+		} catch {
+			// Private windows may refuse storage; the doors then swing on every visit.
+		}
 		const timer = setInterval(() => (now = new Date()), 60_000);
 		return () => clearInterval(timer);
 	});
@@ -26,8 +45,8 @@
 		return `in ${Math.max(1, Math.ceil(ms / 60_000))}m`;
 	}
 	const padded = (day: number) => String(day).padStart(2, '0');
-	/** The order solved doors open in, so they swing one after another. */
-	const openOrder = $derived(new Map(days.filter((d) => d.languages.length).map((d, i) => [d.day, i])));
+	/** The order new doors open in, so they swing one after another. */
+	const openOrder = $derived(new Map(days.filter((d) => d.languages.length && !seen?.has(d.day)).map((d, i) => [d.day, i])));
 	/** The next door to unlock: it stands ajar with light behind it and counts down. */
 	const next = $derived(days.find((d) => doorState(year, d.day, d.languages.length > 0, now) === 'locked')?.day ?? null);
 </script>
@@ -35,7 +54,7 @@
 <ol class="doors" class:many={days.length > 12}>
 	{#each days as day (day.day)}
 		{@const state = doorState(year, day.day, day.languages.length > 0, now)}
-		<li class="door {state}" class:next={day.day === next} style:--order={openOrder.get(day.day) ?? 0}>
+		<li class="door {state}" class:next={day.day === next} class:swing={seen && !seen.has(day.day)} class:opened={seen?.has(day.day)} style:--order={openOrder.get(day.day) ?? 0}>
 			{#if day.day === next}<span class="glow" aria-hidden="true"></span>{/if}
 			{#if state === 'open'}
 				<a class="inside" href="/{year}/{day.day}" aria-label="Day {day.day}, {day.stars} of 2 stars">
@@ -161,15 +180,40 @@
 		background: var(--warm-a);
 		box-shadow: 0 0 6px var(--warm-a);
 	}
-	.open .lid {
-		animation: swing 1.1s var(--ease-out) calc(0.25s + var(--order) * 0.12s) both;
+		/* A door panel: two raised fields and hinges, so a lid reads as a door at a glance. */
+	.lid::before {
+		content: '';
+		position: absolute;
+		inset: 9% 13%;
+		border: 1px solid rgba(125, 255, 168, 0.1);
+		background: linear-gradient(transparent calc(50% - 4px), rgba(125, 255, 168, 0.1) calc(50% - 4px) calc(50% - 3px), transparent calc(50% - 3px) calc(50% + 3px), rgba(125, 255, 168, 0.1) calc(50% + 3px) calc(50% + 4px), transparent calc(50% + 4px));
+		box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35);
+	}
+	.lid::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 16%;
+		bottom: 16%;
+		width: 3px;
+		background: linear-gradient(var(--line) 0 10%, transparent 10% 90%, var(--line) 90%);
+	}
+	.open.opened .lid {
+		transform: rotateY(-108deg);
+	}
+	/* A new door: a beat to look, a nudge against the latch, then a slow swing on its hinges. */
+	.open.swing .lid {
+		animation: swing 1.7s var(--ease-out) calc(0.7s + var(--order) * 0.32s) both;
 	}
 	@keyframes swing {
 		0% {
 			transform: rotateY(0);
 		}
-		18% {
-			transform: rotateY(8deg);
+		14% {
+			transform: rotateY(9deg);
+		}
+		24% {
+			transform: rotateY(2deg);
 		}
 		100% {
 			transform: rotateY(-108deg);
@@ -200,10 +244,15 @@
 	.glow {
 		position: absolute;
 		inset: 0;
-		background: radial-gradient(circle at 30% 50%, rgba(255, 226, 122, 0.35), rgba(255, 159, 90, 0.08) 45%, transparent 70%);
+		background:
+			linear-gradient(90deg, transparent 60%, rgba(255, 226, 122, 0.3) 85%, rgba(255, 236, 170, 0.55)),
+			radial-gradient(circle at 85% 50%, rgba(255, 226, 122, 0.45), rgba(255, 159, 90, 0.1) 50%, transparent 75%);
+	}
+	.next {
+		perspective: 420px;
 	}
 	.next .lid {
-		transform: rotateY(-16deg);
+		transform: rotateY(-30deg);
 		background: linear-gradient(150deg, #134a38, #082219);
 		box-shadow: 6px 0 18px rgba(255, 210, 120, 0.25);
 		animation: peek 3.2s ease-in-out infinite;
@@ -228,7 +277,7 @@
 	}
 	@keyframes peek {
 		50% {
-			transform: rotateY(-22deg);
+			transform: rotateY(-40deg);
 		}
 	}
 	.sr {
@@ -243,7 +292,8 @@
 		.next .lid {
 			animation: none;
 		}
-		.open .lid {
+		.open .lid,
+		.open.swing .lid {
 			animation: none;
 			transform: rotateY(-108deg);
 		}

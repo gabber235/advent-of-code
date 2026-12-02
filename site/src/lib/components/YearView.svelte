@@ -1,13 +1,10 @@
 <script lang="ts">
 	import type { Year } from '#lib/server/results.js';
-	import { formatDuration } from '#lib/format.js';
 	import Doors from './Doors.svelte';
 	import Panel from './Panel.svelte';
+	import YearTotals from './YearTotals.svelte';
 
 	let { year }: { year: Year } = $props();
-	const stars = $derived(year.days.reduce((sum, d) => sum + d.stars, 0));
-	const timed = $derived(year.days.filter((d) => d.totalNs !== null));
-	const total = $derived(timed.reduce((sum, d) => sum + (d.totalNs ?? 0), 0));
 </script>
 
 <svelte:head>
@@ -21,16 +18,14 @@
 	<Doors year={year.year} days={year.days} />
 </Panel>
 
-<Panel title="totals" icon="clock" tone="warm">
-	<p class="totals">
-		<span><span class="gt-warm">{stars}</span> <span class="dim">of {year.days.length * 2} stars</span></span>
-		{#if timed.length}<span><span class="gt-warm">{formatDuration(total)}</span> <span class="dim">for {timed.length} fully timed days</span></span>{/if}
-	</p>
+<Panel title="totals" icon="clock" tone="warm" class="grow">
+	<YearTotals year={year.year} days={year.days} />
 </Panel>
 </div>
 
 <style>
 	.year {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 28px;
@@ -53,11 +48,10 @@
 			animation: none;
 		}
 	}
-	.totals {
+	/* The totals take the rest of the window, so a short year has no empty floor. */
+	.year :global(.grow) {
+		flex: 1 0 auto;
 		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 32px;
-		margin: 0;
-		font-size: 1.3rem;
+		flex-direction: column;
 	}
 </style>
