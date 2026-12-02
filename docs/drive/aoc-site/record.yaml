@@ -175,8 +175,9 @@ pieces:
     tests: [site/src/lib/extras.test.ts]
     note: "replay view first in the stage, lit lines in the code panel (glow through the wrapping paper), per day Unwrap and emblem picked up when present"
   - id: kit-spaces
-    status: building
-    progress: "spatial half done (Grid2D, Voxels, Plane, 12 marks, /kit gallery; 57 tests); structural half building"
+    status: done
+    tests: [site/src/lib/replay/space, site/src/lib/replay/mark, site/src/lib/replay/meter (236 site tests in all)]
+    progress: "Grid2D, Voxels, Plane, Tape, Ring, NumberLine, Stacks, Tree, Graph, Table, Buckets, Machine; 14 marks; 7 meters; /kit gallery with 32 demos"
     note: "spaces, marks, meters and recipes from kit.md, grown as days need them"
   - id: extras-workflow-script
     status: done
@@ -294,4 +295,4 @@ slices:
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
 
-next: build slices: harness tracing (port from the day 1 test, with tests), kit core layers, then the workflow script; rerun day 1 through the full workflow as the proof
+next: ask the user to start the day 1 proof run of the day-extras workflow; then code health review and the review check-in
