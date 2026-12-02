@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
-	import { page } from '$app/state';
 	import Panel from '#lib/components/Panel.svelte';
 	import AsciiBeat from '#lib/replay/surface/AsciiBeat.svelte';
 	import { story } from '#lib/story.js';
@@ -11,7 +9,10 @@
 	const years = Object.keys(import.meta.glob('/src/extras/*/story/*.ts'))
 		.map((path) => Number(path.split('/')[3]))
 		.filter((y, i, all) => all.indexOf(y) === i);
-	const query = $derived(browser ? page.url.searchParams : new URLSearchParams());
+	let query = $state(new URLSearchParams());
+	$effect(() => {
+		query = new URL(location.href).searchParams;
+	});
 	const shown = $derived(
 		years
 			.filter((y) => !query.get('year') || String(y) === query.get('year'))
