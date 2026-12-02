@@ -186,7 +186,25 @@ pieces:
   - id: day1-proof
     status: done
     note: "first run: 18 agents, 77 minutes, 1.7M tokens; storyteller fine; emblem passed after 1 fix round; replay, unwrap and story beat failed after 2 rounds on polish (too fast, things passing through each other, a door blinking past 90 degrees, straight line arcs); no route renders story beats; every agent wrote its own frame capture scripts under /tmp; push failed (SSH agent did not sign), branch extras/2026-01 local only"
-    evidence: [/tmp/aoc-proto/proof/, branch extras/2026-01, workflow run wf_85e7ac6b-424]
+    evidence: [/tmp/aoc-proto/proof/, docs/extras/postmortems/2026-01-*.md, branch extras/2026-01 (story and emblem only), workflow run wf_85e7ac6b-424]
+  - id: frames-tool
+    status: open
+    note: "from all three postmortems: one shared extras-frames devenv task for makers and critics (freeze hooks ?step=&t= on day pages, /kit?t=, a story dev route; strips at 1440x900 and 390x844; real clock capture; a report of elements that vanish or jump in size; a path overlap sweep; text frame dumps for ASCII)"
+  - id: story-panel
+    status: open
+    note: "year page panel shows the newest beat by default with totals as a tab, plus a dev route that mounts one beat; a beat exports a pure frame(t) with PERIOD and STILL"
+  - id: kit-motion-paths
+    status: open
+    note: "lift the stacks flight into a shared hoist and clearance helper, a grid aware arc, AsciiScene (layers and masks) and AsciiSprite (multi row sprites with poses); build the recipes kit.md promises or stop promising them"
+  - id: briefs-round-2
+    status: open
+    note: "craft: 3D swings, beat budget, paths clear what they pass, character grid; critic: sample mid move, an also seen list past the 5 notes, recheck earlier notes, mark suggested fixes; unwrap: a beat table; replay: list hand written motion; story: the frame(t) contract"
+  - id: workflow-round-2
+    status: open
+    note: "one worktree per piece across rounds, the workflow moves the piece branch itself, worktree setup provides results/, a pieces arg to redo only some pieces"
+  - id: day1-redo
+    status: open
+    note: "rerun the replay, unwrap and story beat for day 1 with the improvements"
   - id: ci-deploy
     status: figuring-out
     open: CI benchmarks with inputs from a secret, then build and deploy to Cloudflare
@@ -299,4 +317,4 @@ slices:
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
 
-next: user decides how failing pieces land (fallback vs more rounds); build the year story panel and a shared frame capture task; push extras/2026-01 once the SSH agent signs
+next: build the postmortem improvements (frames tool, story panel, kit motion and ASCII parts, briefs and workflow round 2), then redo day 1's replay, unwrap and story beat; push once the SSH agent signs
