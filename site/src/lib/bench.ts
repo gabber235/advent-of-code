@@ -74,13 +74,14 @@ export interface Rewrites {
 
 const PARTS: PartNumber[] = [1, 2];
 
+function medianOf(version: VersionResult, part: PartNumber): number | null {
+	const result = version.parts.find((p) => p.part === part);
+	return result?.status === 'timed' ? result.median_ns : null;
+}
+
 /** Every version against the fastest one, per part. Empty when there is only one version. */
 export function rewrites(versions: VersionResult[]): Rewrites {
 	if (versions.length < 2) return { rows: [], slowest: 0 };
-	const medianOf = (v: VersionResult, part: PartNumber) => {
-		const result = v.parts.find((p) => p.part === part);
-		return result?.status === 'timed' ? result.median_ns : null;
-	};
 	const fastest = Object.fromEntries(
 		PARTS.map((part) => {
 			const medians = versions.map((v) => medianOf(v, part)).filter((m): m is number => m !== null);
@@ -104,4 +105,24 @@ const LIGHT_KM_PER_NS = 299_792.458 / 1e9;
 /** How far light travels in that many nanoseconds, in kilometres: a sense of scale for tiny times. */
 export function lightKm(ns: number): number {
 	return ns * LIGHT_KM_PER_NS;
+}
+
+/**
+ * The version a day page opens on: the lowest total over both parts. Without one that timed both
+ * parts, the fastest part 1; without any timing, the newest version.
+ */
+export function fastestVersion(versions: VersionResult[]): number {
+	const lowest = (score: (v: VersionResult) => number | null) => {
+		let best: { version: number; score: number } | null = null;
+		for (const v of versions) {
+			const s = score(v);
+			if (s !== null && (best === null || s < best.score)) best = { version: v.version, score: s };
+		}
+		return best?.version ?? null;
+	};
+	const total = (v: VersionResult) => {
+		const [a, b] = PARTS.map((part) => medianOf(v, part));
+		return a === null || b === null ? null : a + b;
+	};
+	return lowest(total) ?? lowest((v) => medianOf(v, 1)) ?? Math.max(...versions.map((v) => v.version));
 }

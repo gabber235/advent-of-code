@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lightKm, partStats, rewrites } from './bench';
+import { fastestVersion, lightKm, partStats, rewrites } from './bench';
 import type { PartResult, VersionResult } from './server/results';
 
 const timed = (part: 1 | 2, median: number, extra: Partial<Extract<PartResult, { status: 'timed' }>> = {}): PartResult => ({
@@ -58,5 +58,22 @@ describe('rewrites', () => {
 describe('lightKm', () => {
 	it('is how far light travels in that time', () => {
 		expect(lightKm(79_708)).toBeCloseTo(23.9, 1);
+	});
+});
+
+describe('fastestVersion', () => {
+	it('picks the lowest total over both parts', () => {
+		const versions = [version(1, [timed(1, 85), timed(2, 84)]), version(2, [timed(1, 80), timed(2, 90)]), version(3, [timed(1, 435), timed(2, 422)])];
+		expect(fastestVersion(versions)).toBe(1);
+	});
+
+	it('prefers a version with both parts timed over a faster one missing a part', () => {
+		const versions = [version(1, [timed(1, 100), timed(2, 100)]), version(2, [timed(1, 10), { part: 2, status: 'slow' }])];
+		expect(fastestVersion(versions)).toBe(1);
+	});
+
+	it('falls back to the fastest part 1, then to the newest version', () => {
+		expect(fastestVersion([version(1, [timed(1, 50)]), version(2, [timed(1, 40)])])).toBe(2);
+		expect(fastestVersion([version(1, [{ part: 1, status: 'todo' }]), version(2, [{ part: 1, status: 'todo' }])])).toBe(2);
 	});
 });

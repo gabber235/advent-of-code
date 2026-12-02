@@ -5,6 +5,7 @@
 	import Panel from '#lib/components/Panel.svelte';
 	import Picker from '#lib/components/Picker.svelte';
 	import Stage, { type View } from '#lib/components/Stage.svelte';
+	import { fastestVersion } from '#lib/bench.js';
 	import { origin } from '#lib/site.js';
 	import { formatDuration } from '#lib/format.js';
 	import type { PageProps } from './$types';
@@ -22,7 +23,8 @@
 	let chosenSolution = $state<Record<string, string>>({});
 	let chosen = $state<Record<string, number>>({});
 	const solution = $derived(day.solutions.find((s) => s.id === chosenSolution[key]) ?? day.solutions[0]);
-	const versionNumber = $derived(chosen[`${key}/${solution.id}`] ?? solution.versions.at(-1)!.version);
+	// Opens on the fastest version until the reader picks another.
+	const versionNumber = $derived(chosen[`${key}/${solution.id}`] ?? fastestVersion(solution.versions));
 	const version = $derived(solution.versions.find((v) => v.version === versionNumber) ?? solution.versions.at(-1)!);
 
 	// The nearest days that have a page, skipping days without results.
