@@ -5,6 +5,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Panel from '#lib/components/Panel.svelte';
 	import Phases from '#lib/components/Phases.svelte';
+	import { origin } from '#lib/site.js';
+	import { formatDuration } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -15,10 +17,30 @@
 		day.solutions.filter((s) => s.versions.at(-1)!.parts.some((p) => p.status === 'timed' && p.sections?.length))
 	);
 	const benchedAt = $derived(new Date(day.run.at).toISOString().slice(0, 10));
+	const pageTitle = $derived(`Day ${day.day} (${day.year}) · Advent of Code · gabber235`);
+	const description = $derived(
+		[
+			`${summary.stars} of 2 stars in ${day.solutions.map((s) => s.language).join(' and ')}`,
+			summary.totalNs === null ? null : `both parts in ${formatDuration(summary.totalNs)}`
+		]
+			.filter(Boolean)
+			.join(', ')
+	);
 </script>
 
 <svelte:head>
-	<title>Day {day.day} ({day.year}) · Advent of Code · gabber235</title>
+	<title>{pageTitle}</title>
+	<meta name="description" content={description} />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="aoc.gabber235.dev" />
+	<meta property="og:title" content="Day {day.day} · Advent of Code {day.year}" />
+	<meta property="og:description" content={description} />
+	<meta property="og:url" content="{origin}/{day.year}/{day.day}" />
+	<meta property="og:image" content="{origin}/og/{day.year}/{day.day}.png" />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="theme-color" content="#7dffa8" />
 </svelte:head>
 
 <p class="crumbs"><a href="/{day.year}"><span class="gt-cool">aoc</span> <span class="dim">›</span> {day.year}</a> <span class="dim">›</span> <span class="gt-warm">day {padded}</span><span class="cursor">_</span></p>

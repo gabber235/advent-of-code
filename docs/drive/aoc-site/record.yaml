@@ -132,8 +132,10 @@ slices:
     status: done
     evidence: [/tmp/aoc-proto/shots/site-day1b.png, /tmp/aoc-proto/shots/site-phone.png, /tmp/aoc-proto/shots/site-year.png]
   - id: og-cards
-    status: todo
+    tests: [site/src/lib/server/card.test.ts]
+    status: done
+    evidence: [site/build/og/2026/2.png]
   - id: ci-deploy
     status: todo
 
-next: build slice og-cards (Satori prerendered PNG per day plus og meta tags)
+next: build slice ci-deploy (GitHub Actions: aoc export, site build, Cloudflare deploy); needs a Cloudflare token and the domain setup from the developer
