@@ -1,4 +1,5 @@
 <script lang="ts" generics="V">
+	import { clearance, trip, type Box } from '../motion/hoist';
 	import { DURATION } from '../motion/motion';
 	import type { Tone } from '../surface/ascii';
 	import { flightPose, flights, type Flight, type StackMove } from './stacks';
@@ -9,8 +10,8 @@
 	 * Columns of crates on a floor. Given the `move` that led to the current `stacks`, a crane lowers its
 	 * hook, each crate dips as the cable takes its weight, lifts clear of every stack in between, swings
 	 * across and drops onto its place gaining speed; crates are hard, so they do not squash, but they
-	 * land with a small jolt and kick up dust. One at a time for a `single` grip, all together for a
-	 * `stack` grip.
+	 * land with a small jolt and kick up dust. One crane makes one trip at a time: crate by crate for a
+	 * `single` grip, the whole pile in one trip for a `stack` grip.
 	 */
 	let {
 		stacks,
@@ -20,7 +21,7 @@
 		labels,
 		maxCrate = 30,
 		maxHeight = 360,
-		duration = 700,
+		duration = 400,
 		label
 	}: {
 		/** Each column bottom first. */
@@ -32,13 +33,14 @@
 		labels?: readonly string[];
 		maxCrate?: number;
 		maxHeight?: number;
-		/** One crate's flight in ms; a move of many crates overlaps them. */
+		/** One trip in ms; a move of many crates makes its trips one after another. */
 		duration?: number;
 		label: string;
 	} = $props();
 
 	let width = $state(320);
-	const SPREAD = 0.55;
+	/** At most this many trips' time for one move; longer moves make quicker trips. */
+	const MAX_TRIPS = 4;
 
 	const launches = (fs: readonly Flight<V>[]) => (fs.length ? fs[fs.length - 1].launch + 1 : 0);
 
@@ -47,7 +49,7 @@
 		() => {
 			if (!move) return DURATION.small;
 			const count = move.grip === 'single' ? move.count : 1;
-			return Math.min(4, 1 + SPREAD * (count - 1)) * duration;
+			return Math.min(MAX_TRIPS, count) * duration;
 		}
 	);
 	const t = $derived(transit.t);
@@ -66,17 +68,28 @@
 	const crate = $derived(Math.max(8, Math.min(maxCrate, Math.floor((width - 8) / (stacks.length * 1.3)), Math.floor((maxHeight - 40) / (tallest + 2.4)))));
 	const pitch = $derived(crate * 1.3);
 	const left = $derived((width - pitch * stacks.length) / 2 + (pitch - crate) / 2);
-	const floor = $derived(crate * (tallest + 2.2));
-	const clear = $derived(tallest + 0.6);
+	/** Room above the floor for the highest crate in flight, so a tall grip never leaves the frame. */
+	const headroom = $derived(Math.max(tallest + 2.2, ...plan.map((f) => clearFor(f) + 1.4)));
+	const floor = $derived(crate * headroom);
 
 	const x = (col: number) => left + col * pitch;
 	const y = (row: number) => floor - (row + 1) * crate;
 
-	/** The slice of the move one launch takes: its flights overlap the next by a little. */
-	function window(launch: number) {
-		const n = Math.max(1, launches(plan));
-		const w = 1 / (1 + SPREAD * (n - 1));
-		return [launch * w * SPREAD, launch * w * SPREAD + w] as const;
+	/** Crates that stay put during the move, as boxes in columns and rows counted up from the floor. */
+	const resting = $derived.by(() => {
+		const moving = new Set(plan.map((f) => `${f.to.col}:${f.to.row}`));
+		const out: Box[] = [];
+		transit.to.stacks.forEach((column, col) => column.forEach((_, row) => moving.has(`${col}:${row}`) || out.push({ x: col, y: row, w: 1, h: 1 })));
+		return out;
+	});
+
+	/**
+	 * The row a flight's crate travels at: a little above every resting crate it passes. A crate higher
+	 * in a `stack` grip keeps its place in the pile, so the grip travels as one block.
+	 */
+	function clearFor(f: Flight<V>) {
+		const base = Math.min(...plan.filter((g) => g.launch === f.launch).map((g) => g.to.row));
+		return clearance(resting, f.from.col, f.to.col, { margin: 0.6, yUp: true }) + (f.to.row - base);
 	}
 
 	type Drawn = { key: string; v: V; col: number; row: number; dx: number; dy: number; lifted: boolean; cable: boolean; dust: number };
@@ -92,11 +105,10 @@
 					out.push({ key: `${col}:${row}`, v, col, row, dx: 0, dy: 0, lifted: false, cable: false, dust: 0 });
 					return;
 				}
-				const [a, b] = window(f.launch);
-				const local = phase(t, a, b);
+				const local = trip(t, f.launch, launches(plan));
 				// The first tenth is the dip as the cable takes the weight; the last fifth the landing.
 				const flight = phase(local, 0.1, 0.85);
-				const p = flightPose(f, flight, clear);
+				const p = flightPose(f, flight, clearFor(f));
 				const dip = local < 0.1 ? 0.06 * Math.sin((Math.PI * local) / 0.1) : 0;
 				const land = phase(local, 0.85, 1);
 				const jolt = land > 0 ? 0.05 * Math.sin(Math.PI * land) * (1 - land) : 0;

@@ -60,7 +60,14 @@ How things are drawn. Every space can render on any surface that fits its size.
 - `SvgLayer`: shapes, paths, and lines for smaller scenes and geometry.
 - `AsciiGrid`: character cells in VT323, for text maps and the year story.
 - `AsciiBeat`: plays a `Beat` (a pure `frame(t)` with `PERIOD` and `STILL`, in `beat.ts`) on an
-  `AsciiGrid` scaled to its box; the year story's beats use it.
+  `AsciiGrid` scaled to its box; the year story's beats use it. Its demo is the quality bar for beats.
+- `AsciiScene`: composes a beat's frame from layers (`back`, `scenery`, `inside`, `front`, `fx`) with
+  per sprite masks of walls and windows, so a thing sits inside a box or passes behind scenery, dimmed,
+  by design; its `mask()` is the obstacle mask for `cellArc`, and `glow()` draws a light with a halo.
+- `AsciiSprite`: multi row text sprites with named poses that keep one footprint, `flipX`, tumble
+  cycles, and a tone per glyph or per sprite.
+- `toneRamp`: a glow level to a tone along `dim`, `mid`, `warm`, `hot` with halo rings, so lights fade
+  the same way in every beat.
 - `Html`: chips and labels laid over the others.
 
 ### 3. Spaces (`space/`)
@@ -109,6 +116,14 @@ At the side of a scene: `counter` (rolling digits, redactable), `plot` and `spar
 Shared by all parts, built from the craft guide: easing tokens, `tween`, `spring`, `arc` (thrown
 things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a beam drawing rows),
 `type` (typewriter), `squash`. Each respects reduced motion.
+
+- `hoist` and `clearance`: a carried thing lifts straight up above the tallest thing between its two
+  rests (plus a margin), travels, and lowers, in cells or pixels on any surface; `trip` gives one
+  carrier one trip at a time. `Stacks` flies its crates with it.
+- `sweepOverlaps`: a test helper that samples a move and lists every moment a moving box overlaps a
+  resting box it does not belong to, the craft rule as a test.
+- `cellArc`: a throw on a character grid that raises its peak until it clears an obstacle mask, steps
+  at most one cell per axis per frame and changes column on at least two thirds of its frames.
 
 ### 7. Recipes (`recipe/`)
 
