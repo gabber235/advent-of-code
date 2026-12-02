@@ -174,4 +174,27 @@ class TracesTest {
     fun shortLinesAndAnswersAreOrdinaryValues() {
         assertTrue(traceOf("...", 12, 7).leaks(input, listOf("12", "7")).isEmpty())
     }
+
+    private val shortLines = "3\n41\n\n5\n6\n7"
+
+    @Test
+    fun aListOfShortInputLinesInOrderIsALeak() {
+        assertEquals(listOf("v1 part 1, line 3: input lines 1 to 5 in order"), traceOf(mapOf("xs" to listOf(0, 3, 41, 5, 6))).leaks(shortLines, emptyList()))
+    }
+
+    @Test
+    fun inputTokensInOrderAreALeak() {
+        assertEquals(listOf("v1 part 1, line 3: input tokens 2 to 5 in order"), traceOf(listOf("4", "5", "6", "7")).leaks("3   4,5\n6   7", emptyList()))
+    }
+
+    @Test
+    fun stepsThatWalkTheInputInOrderAreALeak() {
+        val walk = traceOf(*listOf(3, 41, 5, 6).map { mapOf("n" to it, "i" to 0) }.toTypedArray())
+        assertEquals(listOf("v1 part 1, line 3: input lines 1 to 5 in order"), walk.leaks(shortLines, emptyList()))
+    }
+
+    @Test
+    fun threeInARowOrOutOfOrderIsNotARun() {
+        assertTrue(traceOf(listOf(3, 41, 5), listOf(41, 3, 5, 6), mapOf("n" to 3), mapOf("n" to 41), mapOf("m" to 5), mapOf("n" to 6)).leaks(shortLines, emptyList()).isEmpty())
+    }
 }

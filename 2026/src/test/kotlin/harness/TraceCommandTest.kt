@@ -78,7 +78,15 @@ class TraceCommandTest {
             trace(12, "mine").readText(),
         )
         assertFalse(trace(12, "example-4").exists())
-        assertTrue("strip check" in output && "privacy check" in output, output)
+        assertTrue("strip check" in output && "answer check" in output && "privacy check" in output, output)
+    }
+
+    @Test
+    fun aTraceCallThatChangesTheAnswerFailsTheAnswerCheck() {
+        val (exit, output) = aoc("trace", "10")
+        assertEquals(1, exit, output)
+        assertTrue("Answer check failed" in output && "v1 Part 1 on mine" in output, output)
+        assertFalse(File(repo, "site").exists())
     }
 
     @Test

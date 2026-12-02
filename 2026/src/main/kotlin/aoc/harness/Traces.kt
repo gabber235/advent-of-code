@@ -280,20 +280,75 @@ private fun scalars(value: Any?): List<Scalar> = when (value) {
 }
 
 /**
+ * This many input lines or tokens in their order, however short, are the input itself: a list of
+ * them in a trace, or one value per step walking through them, would publish it piece by piece.
+ * Three in a row still turn up by chance (`1, 2, 3`); four rarely do.
+ */
+const val PRIVATE_RUN = 4
+
+/**
+ * The runs of [PRIVATE_RUN] input pieces in order, keyed by their text: consecutive non-blank
+ * lines (numbered as in the input), and tokens split at whitespace and commas (numbered from 1).
+ */
+private class InputRuns(input: String) {
+    private val lines = runs(input.lines().withIndex().filter { it.value.isNotBlank() }.map { IndexedValue(it.index + 1, it.value.trim()) }, "lines")
+    private val tokens = runs(input.split(Regex("""[\s,]+""")).filter { it.isNotEmpty() }.mapIndexed { index, token -> IndexedValue(index + 1, token) }, "tokens")
+
+    private fun runs(pieces: List<IndexedValue<String>>, noun: String): Map<List<String>, String> =
+        pieces.windowed(PRIVATE_RUN).reversed().associate { run -> run.map { it.value } to "input $noun ${run.first().index} to ${run.last().index} in order" }
+
+    /** Where [values] holds a run of input lines, else of tokens, in order; null breaks a run. */
+    fun findIn(values: List<String?>): String? {
+        val windows = values.windowed(PRIVATE_RUN).filter { window -> window.all { it != null } }
+        return windows.firstNotNullOfOrNull { lines[it] } ?: windows.firstNotNullOfOrNull { tokens[it] }
+    }
+}
+
+/** The text a value shows in a sequence, or null for a list or map, which breaks a run. */
+private fun scalarText(value: Any?): String? = when (value) {
+    null, is List<*>, is Map<*, *> -> null
+    is String -> value.trim()
+    else -> value.toString()
+}
+
+/** Every list inside [value], [value] included. */
+private fun lists(value: Any?): List<List<*>> = when (value) {
+    is List<*> -> listOf(value) + value.flatMap(::lists)
+    is Map<*, *> -> value.values.flatMap(::lists)
+    else -> emptyList()
+}
+
+/** The scalar leaves of [value] by their path, such as `n` or `pos.x`. */
+private fun leaves(value: Any?, path: String = ""): List<Pair<String, String>> = when (value) {
+    is List<*> -> value.flatMapIndexed { index, item -> leaves(item, "$path[$index]") }
+    is Map<*, *> -> value.entries.flatMap { (key, item) -> leaves(item, if (path.isEmpty()) "$key" else "$path.$key") }
+    else -> scalarText(value)?.let { listOf(path to it) }.orEmpty()
+}
+
+/**
  * The privacy check: each place where this trace shows a raw line of [input] (at least
- * [PRIVATE_LINE_LENGTH] characters) or one of the [answers] (at least [PRIVATE_ANSWER_LENGTH]),
- * such as `v1 part 1, line 9: input line 3`. Never names the secret itself.
+ * [PRIVATE_LINE_LENGTH] characters), one of the [answers] (at least [PRIVATE_ANSWER_LENGTH]), or
+ * [PRIVATE_RUN] input lines or tokens in their order, in one list or as the same value along the
+ * steps of a run. Each reads like `v1 part 1, line 9: input line 3`, and never names the secret.
  */
 fun TraceFile.leaks(input: String, answers: List<String>): List<String> {
     val lines = input.lines().map(String::trim).withIndex().filter { it.value.length >= PRIVATE_LINE_LENGTH }
     val secrets = answers.map(String::trim).filter { it.length >= PRIVATE_ANSWER_LENGTH }.distinct()
+    val inputRuns = InputRuns(input)
     return runs.flatMap { run ->
-        run.steps.flatMap { step ->
+        fun at(line: Int, found: String) = "v${run.version} part ${run.part.number}, line $line: $found"
+        val inSteps = run.steps.flatMap { step ->
             val values = scalars(step.data)
             val found = lines.filter { (_, line) -> values.any { it.shows(line) } }.map { "input line ${it.index + 1}" } +
-                listOfNotNull("an answer".takeIf { secrets.any { secret -> values.any { it.shows(secret) } } })
-            found.map { "v${run.version} part ${run.part.number}, line ${step.line}: $it" }
+                listOfNotNull("an answer".takeIf { secrets.any { secret -> values.any { it.shows(secret) } } }) +
+                lists(step.data).mapNotNull { list -> inputRuns.findIn(list.map(::scalarText)) }
+            found.map { at(step.line, it) }
         }
+        val leavesByPath = run.steps.flatMap { step -> leaves(step.data).map { (path, text) -> Triple(path, step.line, text) } }.groupBy { it.first }
+        val alongSteps = leavesByPath.values.mapNotNull { sequence ->
+            inputRuns.findIn(sequence.map { it.third })?.let { at(sequence.first().second, it) }
+        }
+        inSteps + alongSteps
     }.distinct()
 }
 
@@ -304,8 +359,8 @@ private const val BYTE_BUDGET = 1_000_000
 /** Where a day's trace files go for the site. */
 fun tracesDir(puzzle: Puzzle) = File(Puzzle.root.parentFile, "site/src/extras/$YEAR/${puzzle.day}")
 
-/** One input to trace on, and the parts that read it. */
-private class TraceInput(val name: String, val text: String, val parts: List<Part>)
+/** One input to trace on, the parts that read it, and whether it is an example or the developer's input. */
+private class TraceInput(val name: String, val text: String, val parts: List<Part>, val kind: InputKind = InputKind.Example)
 
 /**
  * The examples, each once, numbered `example-1`, `example-2`, … in the order the parts read them
@@ -317,11 +372,18 @@ private fun exampleInputs(puzzle: Puzzle): List<TraceInput> {
     return readers.entries.mapIndexed { index, (text, parts) -> TraceInput("example-${index + 1}", text, parts.toList()) }
 }
 
+/** Shows at most this many findings of a failed check, so a trace that fails everywhere stays readable. */
+private const val SHOWN_FINDINGS = 10
+
+private fun findings(found: List<String>, note: String) =
+    (found.take(SHOWN_FINDINGS) + listOfNotNull("… ${found.size - SHOWN_FINDINGS} more".takeIf { found.size > SHOWN_FINDINGS }) + note).joinToString("\n")
+
 /**
  * `aoc trace`: runs the traced copies of the day in `extras/` on every example and on the
- * developer's input, and writes one [TraceFile] per input to [tracesDir]. The strip check runs
- * first; the privacy check runs on the developer's trace before it is written. `every` applies
- * only to the developer's input; examples are traced in full.
+ * developer's input, and writes one [TraceFile] per input to [tracesDir]. Nothing is written
+ * unless three checks pass: the strip check first, then the answer check (every traced run answers
+ * like the solution, so no trace call changed what the code does), then the privacy check on the
+ * developer's trace. `every` applies only to the developer's input; examples are traced in full.
  */
 fun traceDay(puzzle: Puzzle) {
     header("Day ${puzzle.day}", "trace")
@@ -332,31 +394,47 @@ fun traceDay(puzzle: Puzzle) {
     checkStrip(copies)
     println("    " + "✓".green() + " strip check  " + copies.joinToString("  ") { it.name }.dim())
 
-    val solutions = copies.map { it.version }.distinct().map { Solution(puzzle, it, traced = true) }
+    val versions = copies.map { it.version }.distinct()
+    val mine = TraceInput("mine", puzzle.realInput(), Part.entries, InputKind.Real)
+    val inputs = exampleInputs(puzzle) + mine
+    val traced = inputs.flatMap { input -> versions.flatMap { version -> input.parts.mapNotNull { traceRun(Solution(puzzle, version, traced = true), it, input) } } }
+
+    val changed = traced.filter { it.answer != it.reference() }.map { "v${it.run.version} ${it.run.part.label} on ${it.input.name}" }
+    if (changed.isNotEmpty()) throw HarnessError("Answer check failed: a traced copy answers differently from the solution", findings(changed, "A trace call changed what the code does; trace data must only read."))
+    println("    " + "✓".green() + " answer check  " + "every traced run answers like the solution".dim())
+
+    val onMine = traced.filter { it.input == mine }
+    val answers = Part.entries.mapNotNull { puzzle.answers[InputKind.Real, it] } + onMine.map { it.answer }
+    val leaks = TraceFile(mine.name, onMine.map { it.run }).leaks(mine.text, answers)
+    if (leaks.isNotEmpty()) throw HarnessError("Privacy check failed: the trace of your input shows raw input or an answer", findings(leaks, "Nothing is written."))
+    println("    " + "✓".green() + " privacy check  " + "no input or answers in trace-mine.json".dim())
+
     val dir = tracesDir(puzzle)
     dir.listFiles { file: File -> file.name.matches(Regex("""trace-example-\d+\.json""")) }.orEmpty().forEach { it.delete() }
-    for (input in exampleInputs(puzzle)) {
-        write(dir, TraceFile(input.name, solutions.flatMap { solution -> input.parts.mapNotNull { traceRun(solution, it, input) } }.map { it.first }))
-    }
-
-    val mine = TraceInput("mine", puzzle.realInput(), Part.entries)
-    val recorded = solutions.flatMap { solution -> mine.parts.mapNotNull { traceRun(solution, it, mine) } }
-    val trace = TraceFile(mine.name, recorded.map { it.first })
-    val answers = Part.entries.mapNotNull { puzzle.answers[InputKind.Real, it] } + recorded.map { it.second }
-    val leaks = trace.leaks(mine.text, answers)
-    if (leaks.isNotEmpty()) {
-        val shown = leaks.take(10) + listOfNotNull("… ${leaks.size - 10} more".takeIf { leaks.size > 10 })
-        throw HarnessError("Privacy check failed: the trace of your input shows raw input or an answer", shown.joinToString("\n") + "\ntrace-mine.json is not written.")
-    }
-    println("    " + "✓".green() + " privacy check  " + "no input lines or answers in trace-mine.json".dim())
-    write(dir, trace)
+    for (input in inputs) write(dir, TraceFile(input.name, traced.filter { it.input == input }.map { it.run }))
     println()
 }
 
-/** Runs one part of a traced copy on [input], with what it answered; null when the part is not written yet. */
-private fun traceRun(solution: Solution, part: Part, input: TraceInput): Pair<TraceRun, String>? {
+/** One traced run with what it answered. */
+private class Traced(val input: TraceInput, val solution: Solution, val run: TraceRun, val answer: String) {
+    /**
+     * What the solution answers on the same input: the answer in expected.toml, or else the
+     * untraced solution's own answer, null when it is not written or crashes.
+     */
+    fun reference(): String? {
+        val puzzle = solution.puzzle
+        val expected = when (input.kind) {
+            InputKind.Real -> puzzle.answers[InputKind.Real, run.part]
+            InputKind.Example -> puzzle.cases(run.part, InputKind.Example).firstOrNull { it.input == input.text }?.expected
+        }
+        return expected ?: runCatching { withBigStack { Solution(puzzle, run.version).solve(run.part, input.text) }.toString() }.getOrNull()
+    }
+}
+
+/** Runs one part of a traced copy on [input]; null when the part is not written yet. */
+private fun traceRun(solution: Solution, part: Part, input: TraceInput): Traced? {
     val recorded = try {
-        Traces.record(sampling = input.name == "mine") { withBigStack { solution.solve(part, input.text) } }
+        Traces.record(sampling = input.kind == InputKind.Real) { withBigStack { solution.solve(part, input.text) } }
     } catch (_: NotImplementedError) {
         return null
     } catch (e: ClassNotFoundException) {
@@ -364,7 +442,7 @@ private fun traceRun(solution: Solution, part: Part, input: TraceInput): Pair<Tr
     } catch (e: Throwable) {
         throw HarnessError("v${solution.version} ${part.label} crashed on ${input.name}: $e")
     }
-    return TraceRun(solution.version, part, recorded.sampled, recorded.steps) to recorded.value.toString()
+    return Traced(input, solution, TraceRun(solution.version, part, recorded.sampled, recorded.steps), recorded.value.toString())
 }
 
 private fun write(dir: File, trace: TraceFile) {
