@@ -12,27 +12,8 @@
 
 	// The build fixes a first guess; the browser corrects it, and a locked door opens on its day.
 	let now = $state(new Date());
-	/**
-	 * Solved doors this browser has already watched swing open. Null until the page runs, so the
-	 * build renders every door shut; a door then swings open once, slowly, and stays open after.
-	 */
-	let seen: Set<number> | null = $state(null);
-	const SEEN_KEY = 'aoc-doors-opened';
 	onMount(() => {
 		now = new Date();
-		let stored: string[] = [];
-		try {
-			stored = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]');
-		} catch {
-			stored = [];
-		}
-		seen = new Set(stored.filter((key) => key.startsWith(`${year}/`)).map((key) => Number(key.split('/')[1])));
-		try {
-			const solved = days.filter((d) => d.languages.length).map((d) => `${year}/${d.day}`);
-			localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...stored, ...solved])]));
-		} catch {
-			// Private windows may refuse storage; the doors then swing on every visit.
-		}
 		const timer = setInterval(() => (now = new Date()), 60_000);
 		return () => clearInterval(timer);
 	});
@@ -45,8 +26,8 @@
 		return `in ${Math.max(1, Math.ceil(ms / 60_000))}m`;
 	}
 	const padded = (day: number) => String(day).padStart(2, '0');
-	/** The order new doors open in, so they swing one after another. */
-	const openOrder = $derived(new Map(days.filter((d) => d.languages.length && !seen?.has(d.day)).map((d, i) => [d.day, i])));
+	/** The order solved doors open in, so they swing one after another. */
+	const openOrder = $derived(new Map(days.filter((d) => d.languages.length).map((d, i) => [d.day, i])));
 	/** The next door to unlock: it stands ajar with light behind it and counts down. */
 	const next = $derived(days.find((d) => doorState(year, d.day, d.languages.length > 0, now) === 'locked')?.day ?? null);
 </script>
@@ -54,7 +35,7 @@
 <ol class="doors" class:many={days.length > 12}>
 	{#each days as day (day.day)}
 		{@const state = doorState(year, day.day, day.languages.length > 0, now)}
-		<li class="door {state}" class:next={day.day === next} class:swing={seen && !seen.has(day.day)} class:opened={seen?.has(day.day)} style:--order={openOrder.get(day.day) ?? 0}>
+		<li class="door {state}" class:next={day.day === next} style:--order={openOrder.get(day.day) ?? 0}>
 			{#if day.day === next}<span class="glow" aria-hidden="true"></span>{/if}
 			{#if state === 'open'}
 				<a class="inside" href="/{year}/{day.day}" aria-label="Day {day.day}, {day.stars} of 2 stars">
@@ -69,8 +50,8 @@
 				</a>
 			{/if}
 			<span class="lid" aria-hidden={state === 'open'}>
-				<span class="lid-number">{padded(day.day)}</span>
-				{#if state === 'locked'}<span class="when" class:dim={day.day !== next}>{day.day === next ? `opens ${countdown(day.day)}` : countdown(day.day)}</span>{/if}
+				<span class="field"><span class="lid-number">{padded(day.day)}</span></span>
+				<span class="field">{#if state === 'locked'}<span class="when" class:dim={day.day !== next}>{day.day === next ? `opens ${countdown(day.day)}` : countdown(day.day)}</span>{/if}</span>
 				{#if state === 'missed'}<span class="sr">not solved</span>{/if}
 				<span class="knob"></span>
 			</span>
@@ -105,9 +86,9 @@
 		position: relative;
 		aspect-ratio: 0.86;
 		border: 1px solid var(--line);
-		overflow: hidden;
 		perspective: 600px;
 		background: #020a07;
+		container-type: inline-size;
 	}
 	.inside {
 		position: absolute;
@@ -151,15 +132,22 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 4px;
+		padding: 9% 13%;
 		transform-origin: left center;
 		background: linear-gradient(150deg, #0f4031, #071d16);
 		border-right: 2px solid #0a2a20;
 		backface-visibility: hidden;
 		pointer-events: none;
 	}
+	.field {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		position: relative;
+	}
 	.lid-number {
-		font-size: 2.2rem;
+		font-size: clamp(1.4rem, 30cqw, 3.6rem);
 		line-height: 1;
 		background: linear-gradient(90deg, var(--cool-a), var(--cool-mid), var(--cool-b));
 		background-clip: text;
@@ -168,7 +156,7 @@
 		text-shadow: none;
 	}
 	.when {
-		font-size: 0.85rem;
+		font-size: clamp(0.7rem, 8cqw, 1.05rem);
 	}
 	.knob {
 		position: absolute;
@@ -198,11 +186,8 @@
 		width: 3px;
 		background: linear-gradient(var(--line) 0 10%, transparent 10% 90%, var(--line) 90%);
 	}
-	.open.opened .lid {
-		transform: rotateY(-108deg);
-	}
-	/* A new door: a beat to look, a nudge against the latch, then a slow swing on its hinges. */
-	.open.swing .lid {
+	/* A solved door: a beat to look, a nudge against the latch, then a slow swing on its hinges. */
+	.open .lid {
 		animation: swing 1.7s var(--ease-out) calc(0.7s + var(--order) * 0.32s) both;
 	}
 	@keyframes swing {
@@ -250,9 +235,13 @@
 	}
 	.next {
 		perspective: 420px;
+		z-index: 2;
+	}
+	.open {
+		z-index: 1;
 	}
 	.next .lid {
-		transform: rotateY(-30deg);
+		transform: rotateY(-22deg);
 		background: linear-gradient(150deg, #134a38, #082219);
 		box-shadow: 6px 0 18px rgba(255, 210, 120, 0.25);
 		animation: peek 3.2s ease-in-out infinite;
@@ -277,7 +266,7 @@
 	}
 	@keyframes peek {
 		50% {
-			transform: rotateY(-40deg);
+			transform: rotateY(-30deg);
 		}
 	}
 	.sr {
@@ -292,8 +281,7 @@
 		.next .lid {
 			animation: none;
 		}
-		.open .lid,
-		.open.swing .lid {
+		.open .lid {
 			animation: none;
 			transform: rotateY(-108deg);
 		}
