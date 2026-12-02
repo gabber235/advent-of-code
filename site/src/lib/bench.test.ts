@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fastestVersion, lightKm, partStats, rewrites } from './bench';
+import { fastestVersion, lightKm, logTicks, partStats, rewrites } from './bench';
 import type { PartResult, VersionResult } from './server/results';
 
 const timed = (part: 1 | 2, median: number, extra: Partial<Extract<PartResult, { status: 'timed' }>> = {}): PartResult => ({
@@ -28,6 +28,15 @@ describe('partStats', () => {
 		expect(stats.strip).toBeNull();
 	});
 
+	it('carries the histogram, the interval of the median, and the warm-up when the harness recorded them', () => {
+		const stats = partStats(
+			timed(1, 100, { median_ci_ns: [98, 103], histogram: { from_ns: 80, to_ns: 160, counts: [1, 5, 2], above: 1 }, warmup_ns: [900, 300, 110] })
+		)!;
+		expect(stats.medianCi).toEqual([98, 103]);
+		expect(stats.histogram).toEqual({ from: 80, to: 160, counts: [1, 5, 2], above: 1 });
+		expect(stats.warmup).toEqual([900, 300, 110]);
+	});
+
 	it('is null for a part that was not timed', () => {
 		expect(partStats({ part: 1, status: 'slow' })).toBeNull();
 	});
@@ -43,7 +52,17 @@ describe('rewrites', () => {
 	it('compares every version with the fastest of each part', () => {
 		const rows = rewrites(versions).rows;
 		expect(rows.map((r) => r.parts[0].ratio)).toEqual([85 / 80, 1, 435 / 80]);
-		expect(rows[2].parts[1]).toEqual({ part: 2, median: null, ratio: null });
+		expect(rows[2].parts[1]).toEqual({ part: 2, median: null, ratio: null, ci: null, tie: false });
+	});
+
+	it('calls a version as fast as the fastest when their intervals overlap', () => {
+		const rows = rewrites([
+			version(1, [timed(1, 100, { median_ci_ns: [97, 104] })]),
+			version(2, [timed(1, 98, { median_ci_ns: [95, 101] })]),
+			version(3, [timed(1, 300, { median_ci_ns: [290, 310] })])
+		]).rows;
+		expect(rows.map((r) => r.parts[0].tie)).toEqual([true, true, false]);
+		expect(rows[0].parts[0].ci).toEqual([97, 104]);
 	});
 
 	it('scales bars to the slowest median over both parts', () => {
@@ -75,5 +94,12 @@ describe('fastestVersion', () => {
 	it('falls back to the fastest part 1, then to the newest version', () => {
 		expect(fastestVersion([version(1, [timed(1, 50)]), version(2, [timed(1, 40)])])).toBe(2);
 		expect(fastestVersion([version(1, [{ part: 1, status: 'todo' }]), version(2, [{ part: 1, status: 'todo' }])])).toBe(2);
+	});
+});
+
+describe('logTicks', () => {
+	it('puts ticks at 1, 2 and 5 of each power of ten inside the range', () => {
+		expect(logTicks(60_000, 450_000)).toEqual([100_000, 200_000]);
+		expect(logTicks(800, 12_000)).toEqual([1_000, 2_000, 5_000, 10_000]);
 	});
 });

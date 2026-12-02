@@ -25,6 +25,11 @@ export interface PartStats {
 	runs: number | null;
 	allocBytes: number | null;
 	sections: { name: string; share: number; callsPerRun: number }[];
+	histogram: { from: number; to: number; counts: number[]; above: number } | null;
+	/** The 95% confidence interval of the median. */
+	medianCi: [number, number] | null;
+	/** Warm-up run times in order; empty when not recorded. */
+	warmup: number[];
 }
 
 export function partStats(result: PartResult): PartStats | null {
@@ -36,7 +41,12 @@ export function partStats(result: PartResult): PartStats | null {
 		strip: strip(result),
 		runs: result.runs ?? null,
 		allocBytes: result.alloc_bytes ?? null,
-		sections: (result.sections ?? []).map((s) => ({ name: s.name, share: s.share, callsPerRun: s.calls_per_run }))
+		sections: (result.sections ?? []).map((s) => ({ name: s.name, share: s.share, callsPerRun: s.calls_per_run })),
+		histogram: result.histogram
+			? { from: result.histogram.from_ns, to: result.histogram.to_ns, counts: result.histogram.counts, above: result.histogram.above }
+			: null,
+		medianCi: result.median_ci_ns ?? null,
+		warmup: result.warmup_ns ?? []
 	};
 }
 
@@ -64,6 +74,10 @@ export interface RewritePart {
 	median: number | null;
 	/** How many times slower than the fastest version of this part; 1 for the fastest. */
 	ratio: number | null;
+	/** The 95% confidence interval of the median, when recorded. */
+	ci: [number, number] | null;
+	/** As fast as the fastest version within measuring noise: the intervals overlap. */
+	tie: boolean;
 }
 
 export interface Rewrites {
@@ -82,18 +96,31 @@ function medianOf(version: VersionResult, part: PartNumber): number | null {
 /** Every version against the fastest one, per part. Empty when there is only one version. */
 export function rewrites(versions: VersionResult[]): Rewrites {
 	if (versions.length < 2) return { rows: [], slowest: 0 };
+	const ciOf = (v: VersionResult, part: PartNumber) => {
+		const result = v.parts.find((p) => p.part === part);
+		return result?.status === 'timed' ? (result.median_ci_ns ?? null) : null;
+	};
 	const fastest = Object.fromEntries(
 		PARTS.map((part) => {
-			const medians = versions.map((v) => medianOf(v, part)).filter((m): m is number => m !== null);
-			return [part, medians.length ? Math.min(...medians) : null];
+			let best: VersionResult | null = null;
+			for (const v of versions) {
+				const m = medianOf(v, part);
+				if (m !== null && (best === null || m < medianOf(best, part)!)) best = v;
+			}
+			return [part, best];
 		})
-	) as Record<PartNumber, number | null>;
+	) as Record<PartNumber, VersionResult | null>;
 	const rows = versions.map((v) => ({
 		version: v.version,
 		parts: PARTS.map((part) => {
 			const median = medianOf(v, part);
 			const best = fastest[part];
-			return { part, median, ratio: median === null || best === null ? null : median / best };
+			const bestMedian = best ? medianOf(best, part) : null;
+			const ci = ciOf(v, part);
+			const bestCi = best ? ciOf(best, part) : null;
+			const ratio = median === null || bestMedian === null ? null : median / bestMedian;
+			const tie = ratio !== null && (ci && bestCi ? ci[0] <= bestCi[1] && bestCi[0] <= ci[1] : ratio < 1.005);
+			return { part, median, ratio, ci, tie };
 		})
 	}));
 	const timed = rows.flatMap((r) => r.parts.map((p) => p.median)).filter((m): m is number => m !== null);
@@ -125,4 +152,16 @@ export function fastestVersion(versions: VersionResult[]): number {
 		return a === null || b === null ? null : a + b;
 	};
 	return lowest(total) ?? lowest((v) => medianOf(v, 1)) ?? Math.max(...versions.map((v) => v.version));
+}
+
+/** Tick values at 1, 2 and 5 of each power of ten between [min] and [max], for a log axis. */
+export function logTicks(min: number, max: number): number[] {
+	const ticks: number[] = [];
+	for (let power = 10 ** Math.floor(Math.log10(min)); power <= max; power *= 10) {
+		for (const step of [1, 2, 5]) {
+			const tick = step * power;
+			if (tick >= min && tick <= max) ticks.push(tick);
+		}
+	}
+	return ticks;
 }

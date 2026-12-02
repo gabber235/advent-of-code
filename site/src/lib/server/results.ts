@@ -24,6 +24,12 @@ export type PartResult = { part: PartNumber } & (
 			runs?: number;
 			alloc_bytes?: number | null;
 			sections?: { name: string; share: number; calls_per_run: number }[];
+			/** The 95% confidence interval of the median. */
+			median_ci_ns?: [number, number];
+			/** Run counts in equal buckets from the fastest run to the 99th percentile; `above` counts slower runs. */
+			histogram?: { from_ns: number; to_ns: number; counts: number[]; above: number };
+			/** Warm-up run times in order, averaged down to a few points. */
+			warmup_ns?: number[];
 	  }
 	| { status: 'slow' }
 	| { status: 'todo' }
