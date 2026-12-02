@@ -138,6 +138,15 @@ pieces:
     status: figuring-out
     open: private hosted input store (likely Cloudflare R2) that every harness reads from when an input is missing; then history scrub
     tries: []
+  - id: polish-round-3
+    status: done
+    note: "doors as solid 3D lids that swing every visit and stay open, hover and knock on every door, glow fades in the door's own colour; the transition is an editor style terminal at the bottom (zsh tab, boot log lines, 3.6s hold, click or Esc closes); code: gutter sized to the line count, file path on the panel's top border, a full width button (Esc returns); scrollbars only while hovered or scrolling; the code wraps again on another day; a new default unwrap (jiggle, bow and tag drop, ribbons slip, paper rips from the top and swings open like the doors, scraps fly)"
+  - id: year-story
+    status: open
+    note: "the year page's lower panel by default shows a wordless animated ASCII art story of the year so far, updated by the local AI step each day (what happened in recent days, or something it finds fun); totals move to a tab beside it"
+  - id: unwrap-per-day
+    status: open
+    note: "the local AI step makes each day its own unwrap animation, following the craft guide; the default unwrap stays as the fallback"
   - id: ci-deploy
     status: figuring-out
     open: CI benchmarks with inputs from a secret, then build and deploy to Cloudflare
@@ -229,4 +238,4 @@ slices:
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
 
-next: user's verdict on the swap layout (code always visible, replay and bench swap, bench lab charts), then rebuild the pages; histogram buckets and warm-up samples need new harness data
+next: user's verdict on the new unwrap and code panel; then the replay kit, craft guide and the local AI step (per day replay, emblem, unwrap, year story)

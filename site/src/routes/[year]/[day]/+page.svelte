@@ -35,6 +35,9 @@
 
 	const views: View[] = [{ id: 'bench', label: 'bench', body: bench }];
 
+	/** The code can take the whole width, hiding the stage, for reading long lines. */
+	let wide = $state(false);
+
 	const pageTitle = $derived(`Day ${day.day} (${day.year}) · Advent of Code · gabber235`);
 	const description = $derived(
 		[
@@ -65,7 +68,17 @@
 	<meta name="theme-color" content="#7dffa8" />
 </svelte:head>
 
-<div class="day">
+<svelte:window onkeydown={(event) => event.key === 'Escape' && (wide = false)} />
+
+{#snippet codeAside()}
+	<!-- Cut from the left when long, so the file name stays; bdo keeps the slashes in order. -->
+	<span class="path dim" title={version.source}><bdo dir="ltr">{version.source}</bdo></span>
+	<button class="widen" onclick={() => (wide = !wide)} aria-pressed={wide} aria-label={wide ? 'Show the bench again' : 'Give the code the full width'} title={wide ? 'back (esc)' : 'full width'}>
+		<Icon name={wide ? 'shrink' : 'grow'} size={13} tone="warm" />
+	</button>
+{/snippet}
+
+<div class="day" class:wide>
 	<header class="head">
 		<nav class="steps" aria-label="Other days">
 			{#if previous}<a href="/{day.year}/{previous}" aria-label="Day {previous}">‹</a>{:else}<span class="dim">‹</span>{/if}
@@ -100,8 +113,11 @@
 
 	<Stage class="area-stage" {views} />
 
-	<Panel class="area-code" title={solution.versions.length > 1 ? `code · v${version.version}` : 'code'} icon="gift" tone="warm">
-		<Code html={version.html} source={version.source} />
+	<Panel class="area-code" title={solution.versions.length > 1 ? `code · v${version.version}` : 'code'} icon="gift" tone="warm" aside={codeAside}>
+		<!-- Another day is another present: it comes wrapped again. -->
+		{#key key}
+			<Code html={version.html} />
+		{/key}
 	</Panel>
 </div>
 
@@ -116,6 +132,47 @@
 		gap: 24px 16px;
 		flex: 1;
 		min-height: 0;
+		transition:
+			grid-template-columns 0.55s var(--ease-out),
+			column-gap 0.55s var(--ease-out);
+	}
+	.wide {
+		grid-template-columns: minmax(0, 0fr) minmax(0, 1fr);
+		column-gap: 0;
+	}
+	.day :global(.area-stage) {
+		transition:
+			opacity 0.3s var(--ease-out),
+			visibility 0.3s;
+	}
+	.wide :global(.area-stage) {
+		opacity: 0;
+		visibility: hidden;
+		overflow: hidden;
+	}
+	.path {
+		max-width: 28ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: 0.85rem;
+		direction: rtl;
+	}
+	.widen {
+		all: unset;
+		display: inline-flex;
+		cursor: pointer;
+		padding: 2px;
+		opacity: 0.7;
+		transition:
+			opacity 0.2s var(--ease-out),
+			transform 0.2s var(--ease-out);
+	}
+	.widen:hover {
+		opacity: 1;
+		transform: scale(1.15);
+	}
+	.widen:focus-visible {
+		outline: 1px dashed var(--cool-b);
 	}
 	.head {
 		grid-area: head;
@@ -168,6 +225,9 @@
 	}
 	/* A phone: the swap area pins to the top while the code scrolls under it. */
 	@media (max-width: 899px) {
+		.widen {
+			display: none;
+		}
 		.day {
 			display: flex;
 			flex-direction: column;

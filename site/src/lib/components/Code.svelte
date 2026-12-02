@@ -3,14 +3,29 @@
 
 	/**
 	 * One version's source, wrapped like a present so it does not spoil the puzzle at a glance.
-	 * Unwrapping plays once: the bow pops, the ribbon snaps, the paper tears and flies apart, and the
-	 * code powers on. Once unwrapped it stays unwrapped while the reader switches versions. This is
-	 * the default unwrap; a day can bring its own.
+	 * Unwrapping plays once: the present jiggles, the bow and tag drop off, the ribbons slip away, the
+	 * paper rips from the top and both halves swing open like the calendar doors while the code powers
+	 * on behind them. It stays unwrapped while the reader switches versions; the day page wraps it
+	 * again for another day. This is the default unwrap; a day can bring its own.
 	 */
-	let { html, source }: { html: string; source: string } = $props();
+	let { html }: { html: string } = $props();
 	let state: 'wrapped' | 'opening' | 'open' = $state('wrapped');
 
-	const OPEN_MS = 1150;
+	const OPEN_MS = 1700;
+	/** Wide enough for the largest line number, so the gutter takes no more room than it needs. */
+	const digits = $derived(String(html.match(/class="line"/g)?.length ?? 1).length);
+
+	/** Scraps of paper thrown from the tear: where along it, how far sideways, how high, how much spin. */
+	const scraps = [
+		{ y: 4, dx: -90, up: -46, r: -220, s: 9 },
+		{ y: 8, dx: 70, up: -60, r: 260, s: 7 },
+		{ y: 14, dx: -40, up: -70, r: 160, s: 6 },
+		{ y: 20, dx: 120, up: -34, r: -300, s: 10 },
+		{ y: 27, dx: -130, up: -28, r: 200, s: 8 },
+		{ y: 35, dx: 30, up: -52, r: -140, s: 6 },
+		{ y: 44, dx: -70, up: -22, r: 320, s: 7 },
+		{ y: 52, dx: 95, up: -18, r: -180, s: 9 }
+	];
 
 	function unwrap() {
 		if (state !== 'wrapped') return;
@@ -23,21 +38,29 @@
 	}
 </script>
 
-<div class="code {state}">
+<div class="code {state}" style:--digits={digits}>
 	<!-- eslint-disable-next-line svelte/no-at-html-tags: shiki output from our own repository's source -->
 	<div class="source" inert={state === 'wrapped'}>{@html html}</div>
 	{#if state !== 'open'}
 		<button class="present" onclick={unwrap} disabled={state === 'opening'} aria-label="Unwrap the code (spoilers inside)">
-			<span class="paper left"></span>
-			<span class="paper right"></span>
-			<span class="ribbon across"></span>
-			<span class="ribbon down"></span>
-			<span class="bow"><Icon name="gift" size={44} tone="warm" /></span>
-			<span class="label"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span>
+			<span class="box">
+				<span class="paper left"></span>
+				<span class="paper right"></span>
+				<span class="ribbon across"></span>
+				<span class="ribbon down"></span>
+				<span class="bow"><Icon name="gift" size={44} tone="warm" /></span>
+				<span class="label"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span>
+			</span>
+			{#if state === 'opening'}
+				{#each scraps as scrap, i (i)}
+					<span class="scrap" style:--y="{scrap.y}%" style:--dx="{scrap.dx}px" style:--up="{scrap.up}px" style:--r="{scrap.r}deg" style:--s="{scrap.s}px">
+						<i></i>
+					</span>
+				{/each}
+			{/if}
 		</button>
 	{/if}
 </div>
-<p class="path dim">{source}</p>
 
 <style>
 	.code {
@@ -74,8 +97,8 @@
 		counter-increment: line;
 		content: counter(line);
 		display: inline-block;
-		width: 2.6em;
-		margin-right: 0.6em;
+		width: calc(var(--digits) * 1ch);
+		margin-right: 1.5ch;
 		text-align: right;
 		color: var(--dim);
 		text-shadow: none;
@@ -83,16 +106,16 @@
 	.wrapped .source {
 		visibility: hidden;
 	}
-	/* The code powers on behind the flying paper, like a CRT warming up. */
+	/* The code powers on as the paper rips, so the tear already glows. */
 	.opening .source {
-		animation: power 0.6s var(--ease-out) 0.5s both;
+		animation: power 0.7s var(--ease-out) 0.55s both;
 	}
 	@keyframes power {
 		from {
-			clip-path: inset(50% 0 50% 0);
+			clip-path: inset(0 45% 0 45%);
 			filter: brightness(2.4) blur(2px);
 		}
-		45% {
+		50% {
 			clip-path: inset(0 0 0 0);
 		}
 		to {
@@ -111,18 +134,31 @@
 		outline: 1px dashed var(--cool-b);
 		outline-offset: -6px;
 	}
+	.box {
+		position: absolute;
+		inset: 0;
+		transition: transform 0.25s var(--ease-out);
+	}
+	.present:active .box {
+		transform: scale(0.99);
+	}
 	.paper {
 		position: absolute;
 		inset: -2% 0;
 		background:
 			repeating-linear-gradient(45deg, transparent 0 18px, rgba(255, 226, 122, 0.16) 18px 20px),
 			repeating-linear-gradient(45deg, #0f3d2e 0 20px, #0b2f24 20px 40px);
+		backface-visibility: hidden;
 	}
-	/* Both halves cover the whole present and split along one shared tear, so no seam shows. */
+	/* Both halves cover the whole present and split along one shared tear, so no seam shows. Each
+	   turns on its outer bottom corner: first a small tilt that opens the tear from the top, then a
+	   swing out of the frame. */
 	.left {
+		transform-origin: 0 100%;
 		clip-path: polygon(0 0, 50% 0%, 47% 9%, 51% 18%, 46% 30%, 50% 41%, 47% 53%, 52% 64%, 47% 76%, 51% 88%, 48% 100%, 0 100%);
 	}
 	.right {
+		transform-origin: 100% 100%;
 		clip-path: polygon(100% 0, 50% 0%, 47% 9%, 51% 18%, 46% 30%, 50% 41%, 47% 53%, 52% 64%, 47% 76%, 51% 88%, 48% 100%, 100% 100%);
 	}
 	.ribbon {
@@ -160,6 +196,7 @@
 		left: 50%;
 		top: calc(42% + 34px);
 		transform: translateX(-50%) rotate(-3deg);
+		transform-origin: 50% 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -172,68 +209,143 @@
 		box-shadow: 0 0 12px rgba(255, 159, 90, 0.25);
 	}
 
-	/* Opening: bow pops, ribbons snap to the knot, the paper rips and falls away to each side. */
+	/* 1. A jiggle, as if the box were picked up. */
+	.opening .box {
+		animation: jiggle 0.3s ease-in-out both;
+	}
+	@keyframes jiggle {
+		30% {
+			transform: rotate(-1deg) scale(1.01);
+		}
+		65% {
+			transform: rotate(0.8deg) scale(1.01);
+		}
+	}
+	/* 2. The bow hops off and drops; the tag swings and follows it down. */
 	.opening .bow {
-		animation: pop 0.32s var(--ease-out) both;
+		animation: hop 0.75s 0.15s both;
+	}
+	@keyframes hop {
+		0% {
+			animation-timing-function: var(--ease-out);
+		}
+		25% {
+			transform: translate(-50%, -120%) rotate(-12deg);
+			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+		}
+		100% {
+			transform: translate(-30%, 380%) rotate(70deg);
+			opacity: 0;
+		}
 	}
 	.opening .label {
-		animation: fade 0.15s linear both;
+		animation: drop-tag 0.7s cubic-bezier(0.55, 0, 1, 0.45) 0.2s both;
+	}
+	@keyframes drop-tag {
+		30% {
+			transform: translateX(-50%) rotate(8deg);
+		}
+		100% {
+			transform: translate(-50%, 300%) rotate(-24deg);
+			opacity: 0;
+		}
+	}
+	/* 3. The ribbons, untied, slip off under their own weight. */
+	.opening .down {
+		animation: slip-down 0.5s cubic-bezier(0.55, 0, 1, 0.45) 0.3s both;
 	}
 	.opening .across {
-		animation: snap-x 0.28s cubic-bezier(0.6, 0, 0.9, 0.4) 0.12s both;
+		animation: slip-across 0.55s cubic-bezier(0.55, 0, 1, 0.45) 0.36s both;
 	}
-	.opening .down {
-		animation: snap-y 0.28s cubic-bezier(0.6, 0, 0.9, 0.4) 0.12s both;
+	@keyframes slip-down {
+		to {
+			transform: translateY(105%);
+		}
 	}
+	@keyframes slip-across {
+		to {
+			transform: translateY(800%) rotate(4deg);
+			opacity: 0;
+		}
+	}
+	/* 4. A quick rip opens the tear from the top, then 5. the halves swing out like doors. */
 	.opening .left {
-		animation: fly-left 0.8s cubic-bezier(0.5, -0.25, 0.75, 0.6) 0.32s both;
+		animation: rip-left 1.15s 0.55s both;
 	}
 	.opening .right {
-		animation: fly-right 0.8s cubic-bezier(0.5, -0.25, 0.75, 0.6) 0.36s both;
+		animation: rip-right 1.15s 0.58s both;
 	}
-	@keyframes pop {
-		40% {
-			transform: translate(-50%, -78%) scale(1.35);
+	@keyframes rip-left {
+		0% {
+			transform: perspective(900px) rotateY(0deg) rotate(0deg);
+			animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+		}
+		18% {
+			transform: perspective(900px) rotateY(0deg) rotate(-3deg);
+			animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+		}
+		100% {
+			transform: perspective(900px) rotateY(-92deg) rotate(-6deg);
+			filter: brightness(0.4);
+		}
+	}
+	@keyframes rip-right {
+		0% {
+			transform: perspective(900px) rotateY(0deg) rotate(0deg);
+			animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+		}
+		18% {
+			transform: perspective(900px) rotateY(0deg) rotate(3deg);
+			animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+		}
+		100% {
+			transform: perspective(900px) rotateY(92deg) rotate(6deg);
+			filter: brightness(0.4);
+		}
+	}
+	/* Scraps thrown from the tear: sideways at an easing speed, up and then down under gravity. */
+	.scrap {
+		position: absolute;
+		left: 50%;
+		top: var(--y);
+		animation: scrap-x 0.95s cubic-bezier(0.2, 0.6, 0.4, 1) 0.58s both;
+	}
+	.scrap i {
+		display: block;
+		width: var(--s);
+		height: calc(var(--s) * 0.7);
+		background: linear-gradient(45deg, #0f3d2e 0 60%, rgba(255, 226, 122, 0.5) 60% 70%, #0b2f24 70%);
+		box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+		animation: scrap-y 0.95s 0.58s both;
+	}
+	@keyframes scrap-x {
+		from {
+			transform: translateX(0);
 		}
 		to {
-			transform: translate(-50%, -78%) scale(0.2);
+			transform: translateX(var(--dx));
+		}
+	}
+	@keyframes scrap-y {
+		/* Hidden until the rip throws it. */
+		0% {
+			transform: translateY(0) rotate(0deg);
 			opacity: 0;
+			animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
 		}
-	}
-	@keyframes fade {
-		to {
-			opacity: 0;
+		3% {
+			opacity: 1;
 		}
-	}
-	@keyframes snap-x {
-		to {
-			transform: scaleX(0);
-			opacity: 0;
+		30% {
+			transform: translateY(var(--up)) rotate(calc(var(--r) * 0.3));
+			animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6);
 		}
-	}
-	@keyframes snap-y {
-		to {
-			transform: scaleY(0);
-			opacity: 0;
-		}
-	}
-	@keyframes fly-left {
-		to {
-			transform: translate(-75%, 40%) rotate(-24deg);
-			opacity: 0;
-		}
-	}
-	@keyframes fly-right {
-		to {
-			transform: translate(75%, 46%) rotate(20deg);
+		100% {
+			transform: translateY(260px) rotate(var(--r));
 			opacity: 0;
 		}
 	}
 
-	.path {
-		margin: 8px 0 0;
-		font-size: 0.85rem;
-	}
 	@media (max-width: 899px) {
 		.code {
 			overflow: visible;
@@ -245,7 +357,8 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.bow {
+		.bow,
+		.box {
 			transition: none;
 		}
 	}

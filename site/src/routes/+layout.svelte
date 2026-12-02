@@ -8,11 +8,22 @@
 
 	let { data, children }: LayoutProps = $props();
 	const current = $derived(Number(page.params.year) || data.years[0]);
+
+	// Marks whatever is scrolling for a moment, so its scrollbar can fade in (see aurora.css).
+	const resting = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+	function scrolled(event: Event) {
+		const target = event.target instanceof Element ? event.target : document.documentElement;
+		target.setAttribute('data-scrolling', '');
+		clearTimeout(resting.get(target));
+		resting.set(target, setTimeout(() => target.removeAttribute('data-scrolling'), 800));
+	}
 </script>
 
 <svelte:head>
 	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath fill='%237dffa8' d='M4 0h1v1H4zM3 1h3v1H3zM2 2h5v1H2zM3 3h3v1H3zM2 4h5v1H2zM1 5h7v1H1zM0 6h9v1H0zM4 7h1v1H4zM3 8h3v1H3z'/%3E%3C/svg%3E" />
 </svelte:head>
+
+<svelte:document onscrollcapture={scrolled} />
 
 <Crt />
 <TerminalTransition />
