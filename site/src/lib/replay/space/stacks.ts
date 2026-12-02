@@ -1,6 +1,5 @@
 /** Columns of crates, bottom first, and the flights a crane makes moving them. */
-import { easeIn, easeOut } from '../motion/motion';
-import { phase } from './structural-motion';
+import { hoist } from '../motion/hoist';
 
 export interface StackMove {
 	count: number;
@@ -57,23 +56,13 @@ export function flights<T>(stacks: readonly (readonly T[])[], move: StackMove): 
 }
 
 /**
- * Where a crate is `t` of the way through its flight, in (fractional) columns and rows: it lifts to
- * `clear` (a row above every stack it passes), crosses with a slow start and a soft stop, and drops
- * onto its spot gaining speed, as a crane hook would carry it.
+ * Where a crate is `t` of the way through its flight, in (fractional) columns and rows: the kit's
+ * `hoist`, counting rows up from the floor. It lifts to `clear` (a row above every stack it passes,
+ * from `clearance`), crosses with a slow start and a soft stop, and drops onto its spot gaining speed,
+ * as a crane hook would carry it.
  */
 export function flightPose(flight: Flight<unknown>, t: number, clear: number): Spot {
 	const { from, to } = flight;
-	const up = Math.max(clear, from.row, to.row) - from.row;
-	const top = from.row + up;
-	if (t <= 0) return { ...from };
-	if (t >= 1) return { ...to };
-	const rise = phase(t, 0, 0.3);
-	const cross = phase(t, 0.3, 0.7);
-	const drop = phase(t, 0.7, 1);
-	const col = from.col + (to.col - from.col) * (cross < 0.5 ? 2 * cross * cross : 1 - 2 * (1 - cross) ** 2);
-	let row: number;
-	if (t < 0.3) row = from.row + up * easeOut(rise);
-	else if (t < 0.7) row = top;
-	else row = top + (to.row - top) * easeIn(drop);
-	return { col, row };
+	const p = hoist({ x: from.col, y: from.row }, { x: to.col, y: to.row }, t, { clear, yUp: true });
+	return { col: p.x, row: p.y };
 }

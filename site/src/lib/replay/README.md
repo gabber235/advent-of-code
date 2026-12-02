@@ -18,11 +18,17 @@ contract a replay meets is in `docs/extras/roles/replay.md`. Import everything f
 ## Motion (`motion/`)
 
 - `motion.ts`: `EASE` and `DURATION` tokens from aurora.css and the craft guide, `easeOut`, `easeIn`, `steps`, `cubicBezier`, `tween`, `arc` (x eases out, y rises and falls), `stagger`, `glowLevel` and `glow`; each takes `reduced` and then gives the resting state. `prefersReducedMotion` is re-exported from `svelte/motion`.
+- `hoist.ts`: carrying, in cells or pixels (y down, or `yUp` for rows from the floor). `clearance(boxes, fromX, toX, { width, height, margin, yUp })` is the anchor y that keeps a carried box above everything between two rests; `hoist(from, to, t, { clear, yUp, lift, lower })` lifts straight up to it (ease out), travels (slow in and out) and lowers (ease in). `trip(t, i, n, gap)`, `tripWindow` and `tripAt` give one carrier one trip at a time. `sweepOverlaps(poseAt, resting, samples)` is a test helper: every sampled moment a moving `Box` overlaps a resting one of another `group`.
+- `cellArc.ts`: `cellArc(from, to, { peak, mask, width, height, top })` is a throw on a character grid: a parabola whose peak rises until the flyer's footprint clears `mask` (a `CellMask`, such as `AsciiScene.mask()`), stepping at most one cell per axis per frame and changing column on at least two thirds of its frames (it throws when the ends are too close for that). `at(t)` gives the cell; `cells` holds one per frame.
 
 ## Surfaces (`surface/`)
 
 - `PixelCanvas.svelte`: crisp square cells at the largest whole size that fits, with a phosphor bloom and scanlines; `paint(p)` draws in cells (`cell`, `rect`, `grid` for a dense grid through a palette, `alpha`) and reruns when what it reads changes. Colours may be Aurora tokens such as `--cool-a`.
 - `AsciiGrid.svelte`: text cells in VT323, coloured per character by `tone` (`dim`, `cool`, `mid`, `ice`, `warm`, `hot`, `red`, ...), with an optional blinking block `cursor`.
+- `beat.ts` and `AsciiBeat.svelte`: a `Beat` is a pure `frame(t)` with `PERIOD` and `STILL`; `AsciiBeat` plays one scaled to its box. `AsciiBeat.demo.svelte` is the quality bar for beats: it composes the three parts below with `cellArc` and `hoist`.
+- `scene.ts`: `AsciiScene(cols, rows, layers?)` composes a frame inside `frame(t)` from layers drawn in order (default `back`, `scenery`, `inside`, `front`, `fx`). `put(layer, x, y, text | rows | drawable, { tone, mask, behind, soft })`; a mask marks walls (`#`) and windows (any other mark), and a thing put with `behind: 'dim'` shows through windows dimmed; `soft` draws only on empty cells (snow, halos). `glow(layer, x, y, level, core)` draws a light with its halo, `mask(...layers)` gives an obstacle `CellMask`, and `frame()` the `AsciiFrame`.
+- `sprite.ts`: `AsciiSprite(poses, { tone, glyphs, solid, masks })` holds multi row poses that must share one footprint (it throws otherwise); `pose(name, { flipX })` mirrors with `/ \ ( ) < > [ ] { }` swapped, `cycle(names, t, { laps })` steps a tumble or a walk.
+- `ascii.ts`: `toneRamp(level)` turns a glow level (0 to 1) into a tone along `dim`, `mid`, `warm`, `hot` plus halo rings (`+`, then `·`), each a step dimmer, so every light fades the same way.
 
 ## Spaces, marks and meters
 
