@@ -129,6 +129,11 @@ pieces:
         state: working
         taught: "an agent built a working replay of all three day 1 versions in about 9 minutes: version cards, input tape, live state, the source with the current line lit, scrubber; hooks go in a copy, end in // viz, and build.py strips them and checks the copy equals the original byte for byte; a harness trace(event){state} that records only when tracing is on would make most of it automatic; renderer is mostly generic over state key names; snags: inline fun line numbers, library internals (eachCount) cannot be traced, unused imports pull deps"
         evidence: [worktree t3-fbe5d224-c8ea39bdde4d4a12 proto/viz/day01.html, /tmp/aoc-proto/day01.png, /tmp/aoc-proto/mid.png]
+  - id: extras-pipeline
+    status: figuring-out
+    open: "how the local AI step is split into agents (shared house rules plus a brief per role), how they are orchestrated, what the replay kit holds, the day bundle contract, and how a trace of my input stays lossy enough that the input cannot be rebuilt"
+    precedent: "algorithm-visualizer tracers: calls record commands, a step is everything between two delay() calls, an env var turns recording on and writes JSON at exit, the player replays it; generic tracers alone look samey (why we keep a custom replay per day on a kit). Q2NSViz: a JSON trace file as the contract between producer and viewer. Trace players index key frames so scrubbing stays fast."
+    tries: []
   - id: year-adapters
     status: figuring-out
     open: one bench command per year emitting results.json
@@ -195,6 +200,11 @@ decided:
     what: the AI step follows written motion and pixel art instructions (easing, timing, polish) so its work is not rough
   - id: always-code
     what: on the day page the code is always visible; replay and bench swap in the other area
+  - id: extras-workflow
+    what: "the AI step is a workflow script: tracer first, then the replay, emblem, unwrap and story artists in parallel, then a critic per piece"
+    why: "user picked it over one session that calls the agents itself: same order every time, can resume"
+  - id: extras-pr
+    what: "each day's extras land on a branch with a pull request and a preview, reviewed before they go live"
   - id: solutions-by-hand
     what: agents never write puzzle solution code (2026/AGENTS.md); site and harness work only
 
