@@ -17,6 +17,8 @@
 	--red-b: #ff4f8b;
 	--pixel: 'VT323', ui-monospace, monospace;
 	--mono: 'IBM Plex Mono', ui-monospace, monospace;
+	/* Fast start, long soft landing: every movement on the site eases with this. */
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 	color-scheme: dark;
 }
 

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { lightKm, partStats, rewrites } from './bench';
+import type { PartResult, VersionResult } from './server/results';
+
+const timed = (part: 1 | 2, median: number, extra: Partial<Extract<PartResult, { status: 'timed' }>> = {}): PartResult => ({
+	part,
+	status: 'timed',
+	median_ns: median,
+	...extra
+});
+
+const version = (n: number, parts: PartResult[]): VersionResult => ({ version: n, source: `v${n}.kt`, parts });
+
+describe('partStats', () => {
+	it('gives the spread as half the middle half, relative to the median', () => {
+		const stats = partStats(timed(1, 100, { p25_ns: 94, p75_ns: 106 }))!;
+		expect(stats.spread).toBeCloseTo(0.06);
+	});
+
+	it('places min, quartiles and median on a strip from the fastest run to a short tail', () => {
+		const stats = partStats(timed(1, 100, { min_ns: 80, p25_ns: 95, p75_ns: 110, max_ns: 9000 }))!;
+		expect(stats.strip).toEqual({ from: 80, to: 140, p25: 95, median: 100, p75: 110 });
+	});
+
+	it('has no spread or strip without quartiles', () => {
+		const stats = partStats(timed(2, 100))!;
+		expect(stats.spread).toBeNull();
+		expect(stats.strip).toBeNull();
+	});
+
+	it('is null for a part that was not timed', () => {
+		expect(partStats({ part: 1, status: 'slow' })).toBeNull();
+	});
+});
+
+describe('rewrites', () => {
+	const versions = [
+		version(1, [timed(1, 85), timed(2, 84)]),
+		version(2, [timed(1, 80), timed(2, 78)]),
+		version(3, [timed(1, 435), { part: 2, status: 'slow' }])
+	];
+
+	it('compares every version with the fastest of each part', () => {
+		const rows = rewrites(versions).rows;
+		expect(rows.map((r) => r.parts[0].ratio)).toEqual([85 / 80, 1, 435 / 80]);
+		expect(rows[2].parts[1]).toEqual({ part: 2, median: null, ratio: null });
+	});
+
+	it('scales bars to the slowest median over both parts', () => {
+		expect(rewrites(versions).slowest).toBe(435);
+	});
+
+	it('is empty with a single version, since there is nothing to compare', () => {
+		expect(rewrites([versions[0]]).rows).toEqual([]);
+	});
+});
+
+describe('lightKm', () => {
+	it('is how far light travels in that time', () => {
+		expect(lightKm(79_708)).toBeCloseTo(23.9, 1);
+	});
+});

@@ -1,22 +1,37 @@
 <script lang="ts">
-	import Bench from '#lib/components/Bench.svelte';
-	import Calendar from '#lib/components/Calendar.svelte';
+	import BenchLab from '#lib/components/BenchLab.svelte';
 	import Code from '#lib/components/Code.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Panel from '#lib/components/Panel.svelte';
-	import Phases from '#lib/components/Phases.svelte';
+	import Picker from '#lib/components/Picker.svelte';
+	import Stage, { type View } from '#lib/components/Stage.svelte';
 	import { origin } from '#lib/site.js';
 	import { formatDuration } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
+	/**
+	 * A day: the code always on one side, and beside it an area that swaps between the replay and the
+	 * bench. On a phone the swap area sits pinned above the code.
+	 */
 	let { data }: PageProps = $props();
 	const day = $derived(data.day);
 	const summary = $derived(data.year.days[day.day - 1]);
-	const padded = $derived(String(day.day).padStart(2, '0'));
-	const withSections = $derived(
-		day.solutions.filter((s) => s.versions.at(-1)!.parts.some((p) => p.status === 'timed' && p.sections?.length))
-	);
-	const benchedAt = $derived(new Date(day.run.at).toISOString().slice(0, 10));
+
+	// Choices are kept per day, so moving to another day starts on its newest version again.
+	const key = $derived(`${day.year}/${day.day}`);
+	let chosenSolution = $state<Record<string, string>>({});
+	let chosen = $state<Record<string, number>>({});
+	const solution = $derived(day.solutions.find((s) => s.id === chosenSolution[key]) ?? day.solutions[0]);
+	const versionNumber = $derived(chosen[`${key}/${solution.id}`] ?? solution.versions.at(-1)!.version);
+	const version = $derived(solution.versions.find((v) => v.version === versionNumber) ?? solution.versions.at(-1)!);
+
+	// The nearest days that have a page, skipping days without results.
+	const withPage = $derived(data.year.days.filter((d) => d.languages.length).map((d) => d.day));
+	const previous = $derived(withPage.findLast((d) => d < day.day) ?? null);
+	const next = $derived(withPage.find((d) => d > day.day) ?? null);
+
+	const views: View[] = [{ id: 'bench', label: 'bench', body: bench }];
+
 	const pageTitle = $derived(`Day ${day.day} (${day.year}) · Advent of Code · gabber235`);
 	const description = $derived(
 		[
@@ -27,6 +42,11 @@
 			.join(', ')
 	);
 </script>
+
+{#snippet bench()}
+	<BenchLab versions={solution.versions} selected={version.version} />
+	<p class="run dim">benchmarked {day.run.at.slice(0, 10)} on {day.run.runtime}, median of many runs after warm-up</p>
+{/snippet}
 
 <svelte:head>
 	<title>{pageTitle}</title>
@@ -43,92 +63,122 @@
 	<meta name="theme-color" content="#7dffa8" />
 </svelte:head>
 
-<p class="crumbs"><a href="/{day.year}"><span class="gt-cool">aoc</span> <span class="dim">›</span> {day.year}</a> <span class="dim">›</span> <span class="gt-warm">day {padded}</span><span class="cursor">_</span></p>
-
-<Calendar year={day.year} days={data.year.days} current={day.day} />
-
-<header class="title">
-	<span class="big gt-cool">{padded}</span>
-	<div>
-		<p class="stars">
+<div class="day">
+	<header class="head">
+		<nav class="steps" aria-label="Other days">
+			{#if previous}<a href="/{day.year}/{previous}" aria-label="Day {previous}">‹</a>{:else}<span class="dim">‹</span>{/if}
+			<a class="year dim" href="/{day.year}">{day.year}</a>
+			{#if next}<a href="/{day.year}/{next}" aria-label="Day {next}">›</a>{:else}<span class="dim">›</span>{/if}
+		</nav>
+		<h1 class="gt-cool">Day {day.day}</h1>
+		<p class="stars" aria-label="{summary.stars} of 2 stars">
 			{#each { length: 2 } as _, i (i)}
 				<span class:unlit={i >= summary.stars}><Icon name="star" size={20} tone="warm" /></span>
 			{/each}
 		</p>
-		<h1>Day {day.day}</h1>
-		<p class="meta dim">
-			{day.solutions.map((s) => s.language).join(' · ')} ·
-			<a href="https://adventofcode.com/{day.year}/day/{day.day}">puzzle ↗</a>
-		</p>
-	</div>
-</header>
+		<span class="grow"></span>
+		{#if day.solutions.length > 1}
+			<Picker
+				label="Language"
+				options={day.solutions.map((s) => ({ value: s.id, text: s.language }))}
+				bind:value={() => solution.id, (id) => (chosenSolution = { ...chosenSolution, [key]: id })}
+			/>
+		{:else}
+			<span class="chip dim">{solution.language}</span>
+		{/if}
+		{#if solution.versions.length > 1}
+			<Picker
+				label="Version"
+				options={solution.versions.map((v) => ({ value: v.version, text: `v${v.version}` }))}
+				bind:value={() => versionNumber, (v) => (chosen = { ...chosen, [`${key}/${solution.id}`]: v })}
+			/>
+		{/if}
+		<a class="puzzle dim" href="https://adventofcode.com/{day.year}/day/{day.day}">puzzle ↗</a>
+	</header>
 
-{#each day.solutions as solution (solution.id)}
-	<Panel title={day.solutions.length > 1 ? `bench · ${solution.language}` : 'bench'} icon="clock" tone="red">
-		<Bench {solution} />
+	<Stage class="area-stage" {views} />
+
+	<Panel class="area-code" title={solution.versions.length > 1 ? `code · v${version.version}` : 'code'} icon="gift" tone="warm">
+		<Code html={version.html} source={version.source} />
 	</Panel>
-{/each}
-
-{#each withSections as solution (solution.id)}
-	<Panel title="phases" icon="bolt">
-		<Phases parts={solution.versions.at(-1)!.parts} />
-	</Panel>
-{/each}
-
-{#each day.solutions as solution (solution.id)}
-	<Panel title={day.solutions.length > 1 ? `code · ${solution.language}` : 'code'} icon="gift" tone="warm">
-		<Code versions={solution.versions} language={solution.language} />
-	</Panel>
-{/each}
-
-<p class="run dim">benchmarked {benchedAt} on {day.run.runtime} · median of many runs after warmup</p>
+</div>
 
 <style>
-	.crumbs {
-		margin: 0 0 12px;
+	.day {
+		display: grid;
+		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-areas:
+			'head head'
+			'stage code';
+		gap: 24px 16px;
+		height: clamp(560px, calc(100dvh - 150px), 960px);
 	}
-	.cursor {
-		animation: blink 1s steps(1) infinite;
-	}
-	@keyframes blink {
-		50% {
-			opacity: 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.cursor {
-			animation: none;
-		}
-	}
-	.title {
+	.head {
+		grid-area: head;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 20px;
-		margin: 24px 0 8px;
+		gap: 10px 16px;
 	}
-	.big {
-		font-size: 7rem;
-		line-height: 0.8;
+	.day :global(.area-stage) {
+		grid-area: stage;
+	}
+	.day :global(.area-code) {
+		grid-area: code;
+		display: flex;
+		flex-direction: column;
+	}
+	.steps {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		font-size: 1.3rem;
+	}
+	.year {
+		font-size: 1rem;
+	}
+	h1 {
+		margin: 0;
+		font-size: 2.2rem;
+		font-weight: 400;
+		line-height: 1;
 	}
 	.stars {
 		display: flex;
-		gap: 6px;
+		gap: 4px;
 		margin: 0;
 	}
 	.unlit {
 		opacity: 0.2;
 		filter: grayscale(1);
 	}
-	h1 {
-		margin: 4px 0 0;
-		font-size: 2rem;
-		font-weight: 400;
+	.grow {
+		flex: 1;
 	}
-	.meta {
-		margin: 0;
+	.chip {
+		border: 1px solid var(--line);
+		border-radius: 4px;
+		padding: 0 8px;
 	}
 	.run {
-		margin-top: 24px;
+		margin: 18px 0 0;
 		font-size: 0.85rem;
+	}
+	/* A phone: the swap area pins to the top while the code scrolls under it. */
+	@media (max-width: 899px) {
+		.day {
+			display: flex;
+			flex-direction: column;
+			height: auto;
+			gap: 20px;
+		}
+		.day :global(.area-stage) {
+			position: sticky;
+			top: 8px;
+			z-index: 2;
+			height: min(50dvh, 400px);
+			background: #051510;
+		}
 	}
 </style>

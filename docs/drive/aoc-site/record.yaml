@@ -47,6 +47,50 @@ pieces:
         what: calendar strip, big day number, stacked titled panels (bench, phases, code), bar grow and snow animations
         state: trying
         evidence: [/tmp/aoc-proto/shots/site-day1b.png]
+      - id: terminal-session
+        what: one column; each section is a command that types itself then prints its output
+        state: dropped
+        why: "user: like it as a joke and for transitions, not to determine the layout"
+        evidence: [/tmp/aoc-proto/layouts.html]
+      - id: dashboard
+        what: btop style grid of panes, everything at once; bars sweep, numbers count up, trend line draws
+        state: dropped
+        why: user picked the advent calendar
+        evidence: [/tmp/aoc-proto/layouts.html]
+      - id: advent-doors
+        what: year as a wall of doors that swing open; day page as a top to bottom story with scroll reveals
+        state: picked
+        why: user picked C
+      - id: advent-details
+        parent: advent-doors
+        what: "door states (open solved, red knob unsolved, locked with unlock time); swing on load vs ajar plus hover; day story order rewrites, bench, phases, replay slot, code; terminal typing as page transition"
+        state: dropped
+        why: "user: drop language and speed under doors; day page was just a long list, too long and wide"
+        evidence: [/tmp/aoc-proto/advent.html, /tmp/aoc-proto/layouts.html]
+      - id: day-layouts
+        parent: advent-doors
+        what: "doors with an AI pixel emblem and stars; day page as 1 bento grid, 2 sidebar plus tabs, 3 stage plus drawer"
+        state: dropped
+        why: "user: bento has the most promise but is not detailed enough (two numbers hide the bench, version picker shown twice, contains a lot and nothing); sidebar hides replay, code and bench from each other; stage plus drawer gets everything wrong; no big day number"
+        evidence: [/tmp/aoc-proto/day-layouts.html]
+      - id: unwrap-set
+        parent: advent-doors
+        what: five unwrap animations (rip paper, lift lid, CRT power on, decode, melt snow)
+        state: dropped
+        why: "user: rough, easing not good; wants a different one for every day, made by the AI for that puzzle"
+        evidence: [/tmp/aoc-proto/unwrap.html]
+      - id: detailed-bento
+        parent: advent-doors
+        what: "one screen: header (emblem, title, stars, single version picker), replay and code side by side with the replay lighting the current code line, bench lab under the replay (histogram per part, spread, runs, alloc, phases, rewrites chart, a fun fact); phone: replay pinned on top, code and bench below"
+        state: trying
+        taught: "user: the code must always be visible; replay and bench do not need to show together and can swap in and out"
+        evidence: [/tmp/aoc-proto/bento2.html, /tmp/aoc-proto/bento2-rm.png]
+      - id: code-plus-swap
+        parent: advent-doors
+        what: "code column always visible; the other area swaps replay and bench with a CRT wipe; bench lab fills it (histogram per part, spread, min to tail, phases, runs, alloc, fun fact, rewrites for both parts, JVM warm-up curve); code lines and replay steps linked both ways; phone stacks the swap area pinned over the code"
+        state: picked
+        evidence: [/tmp/aoc-proto/bento3.html, /tmp/aoc-proto/bento3.png]
+        why: "user: yes, build it"
   - id: og-card
     status: figuring-out
     open: what the card shows (renderer settled)
@@ -110,6 +154,8 @@ decided:
   - id: bench-where
     what: benchmarks run in CI
     why: chosen over local runs; inputs go in a secret
+  - id: transitions
+    what: terminal typing as a fun page transition, a joke, never the layout
   - id: look
     what: A1 Aurora (CRT glow, scanlines, snow, green to teal to ice gradients, gradient pixel icons, C style titled panels)
   - id: vibe
@@ -119,13 +165,27 @@ decided:
   - id: inputs-in-cloud
     what: "harnesses store a downloaded input in our hosted storage and git ignore it; locally and in CI a missing input is fetched from the cloud; once all of that works, scrub the history"
     why: about 100 inputs are committed in public repos
-  - id: visuals-blocks
-    what: shared view blocks (tape, array, grid, map, graph, code) that the AI arranges per day; a custom block only when nothing fits
+  - id: replay-custom
+    what: "every day's replay is custom coded by the AI for that puzzle and that code, showing visually what the code does; it builds on a small kit of utilities for common AoC shapes (grids, tapes, graphs, playback, easing, code line links)"
+    why: "user: a custom replay per day does a much cooler job (replaces shared blocks the AI only arranges)"
+  - id: replay-inputs
+    what: "a replay runs on the puzzle's example input(s) and on my input; for my input it shows only what the code does, never the input text or the answer"
+  - id: replay-code-link
+    what: replay steps are linked to code lines both ways (the step lights its line; a line jumps the replay to its step)
   - id: ai-local
     what: "the AI step runs locally: aoc starts Claude on my machine once both parts pass (changed from CI opening a PR)"
     why: uses own Claude plan, no API key in CI
   - id: no-answers
     what: inputs and answers are never published (AoC rule)
+  - id: replay-everywhere
+    what: every day gets a replay; older days are backfilled
+  - id: per-day-art
+    what: "the AI step makes, per day, a pixel emblem and a code unwrap animation tailored to that puzzle"
+    why: "user: much more fun when it fits the day"
+  - id: craft-guide
+    what: the AI step follows written motion and pixel art instructions (easing, timing, polish) so its work is not rough
+  - id: always-code
+    what: on the day page the code is always visible; replay and bench swap in the other area
   - id: solutions-by-hand
     what: agents never write puzzle solution code (2026/AGENTS.md); site and harness work only
 
@@ -143,8 +203,13 @@ slices:
     tests: [site/src/lib/server/card.test.ts]
     status: done
     evidence: [site/build/og/2026/2.png]
+  - id: day-page
+    tests: [site/src/lib/bench.test.ts]
+    status: done
+    note: "code always visible, stage swaps views (bench only until replays exist), bench lab from real data (strip, phases, runs, alloc, rewrites); histogram and warm-up wait for harness data; per day emblem and unwrap wait for the AI step"
+    evidence: [/tmp/aoc-proto/shots/day1-desk.png, /tmp/aoc-proto/shots/day-phone.png]
   - id: ci-deploy
     status: building
     note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
 
-next: step back on layout; prototype layout and motion directions for the year and day pages before more page work
+next: user's verdict on the swap layout (code always visible, replay and bench swap, bench lab charts), then rebuild the pages; histogram buckets and warm-up samples need new harness data

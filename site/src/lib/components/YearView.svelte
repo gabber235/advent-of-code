@@ -14,6 +14,7 @@
 	<title>Advent of Code {year.year} · gabber235</title>
 </svelte:head>
 
+<div class="year">
 <h1 class="heading"><span class="dim">$</span> cal <span class="gt-cool">{year.year}</span><span class="cursor">_</span></h1>
 
 <Panel title="calendar" icon="tree">
@@ -26,8 +27,15 @@
 		{#if timed.length}<span><span class="gt-warm">{formatDuration(total)}</span> <span class="dim">for {timed.length} fully timed days</span></span>{/if}
 	</p>
 </Panel>
+</div>
 
 <style>
+	.year {
+		max-width: 960px;
+		display: flex;
+		flex-direction: column;
+		gap: 28px;
+	}
 	.heading {
 		font-size: 2.2rem;
 		font-weight: 400;
