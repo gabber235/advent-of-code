@@ -139,6 +139,11 @@ pieces:
         what: "timeline, surfaces, spaces, marks, meters, motion, recipes (docs/extras/kit.md)"
         state: trying
         evidence: [docs/extras/kit.md]
+      - id: briefs-day1
+        what: "a fresh agent built harness trace(), aoc trace, strip and privacy checks, kit v0 and a day 1 replay (tape feeds tally jars, jars climb a 3 step podium) from the briefs alone"
+        state: picked
+        taught: "pipeline works end to end in about 75 minutes; the visual is plain boxes and unpolished (no puzzle text, no polish pass asked clearly); briefs miss: multi part/version trace file, which line a step belongs to, harness spec, sampling, example naming, version link, wrapped code vs lit line, phone layout, Replay props contract, SSR, how tracer and replay artist agree on the trace shape (would stall as two agents), kit growth review"
+        evidence: [branch worktree-agent-a5ddf0b75ebe1a396 67e991b, /tmp/aoc-proto/replay/]
   - id: year-adapters
     status: figuring-out
     open: one bench command per year emitting results.json
@@ -218,6 +223,9 @@ decided:
     why: "user: the first tear animation was not polished; we don't want stuff like that to happen"
   - id: kit-composable
     what: "a much more complete replay kit, built from composable parts informed by the kinds of puzzles in past years, so the agent composes instead of reinventing the wheel every day"
+  - id: replay-traces
+    what: "the replay artist traces the code itself (no separate tracer); the harness keeps the strip and privacy checks"
+    why: "user picked it: the day 1 test showed a separate tracer and replay artist would stall agreeing on the trace shape"
   - id: extras-pr
     what: "each day's extras land on a branch with a pull request and a preview, reviewed before they go live"
   - id: solutions-by-hand

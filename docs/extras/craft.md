@@ -92,6 +92,21 @@ A rough version handed in as finished is the worst outcome: the developer would 
 - One pixel outlines only where the shape would otherwise melt into the background.
 - Check it at 1x before scaling up.
 
+## Pace over a long run
+
+A replay can have thousands of steps. Hold the moments that matter (a first match, a turn, the
+result) for longer, and speed through stretches where nothing new happens. The viewer should always
+know what changed since the last moment.
+
+## Polish checklist
+
+- Nothing pops in or out; everything enters and leaves with a motion that fits.
+- Nothing clips on an edge it should not leave.
+- One focus at a time; competing motion is staggered or dimmed.
+- Every resting state is aligned to the grid and evenly spaced.
+- Sizes suit the frame: nothing tiny in a big stage, nothing crammed in a small one.
+- The reduced motion version is a good still, not a broken frame.
+
 ## Clarity
 
 - One idea per visual. If a viewer cannot tell what a replay shows within three seconds, it shows too

@@ -17,16 +17,15 @@ A workflow script runs once both parts of a day pass:
    session, git ignored, never published) and writes `story.md`: the day's story retold in its own
    words, its title, the things and characters in it, its mood, and how it ties to earlier days.
    It also updates the year's `story-so-far.md`. Every artist reads both.
-2. **Tracer** copies the solution, adds trace calls to the copy, proves the copy without them is
-   byte for byte the original, and runs it on the examples and the developer's input. It writes one
-   trace per input.
-   The storyteller and the tracer run side by side.
-3. **Replay**, **emblem**, **unwrap** and **story** artists work in parallel from the story, the code
-   and the traces. The emblem is the day's story as one symbol; the unwrap plays out something from
-   the story; the year story adds the day's beat to the thread.
-4. A **critic** per piece records it in a headless browser, checks it against the craft guide and
+2. **Replay**, **emblem**, **unwrap** and **story** artists work in parallel from the story and the
+   code. The replay artist also traces the code: it copies the solution, adds the trace calls its
+   picture needs to the copy, and the harness proves the copy without them is byte for byte the
+   original and that the developer's trace holds no raw input or answers. The emblem is the day's
+   story as one symbol; the unwrap plays out something from the story; the year story adds the day's
+   beat to the thread.
+3. A **critic** per piece records it in a headless browser, checks it against the craft guide and
    sends it back with notes (at most two rounds).
-5. The result lands on a branch `extras/<year>-<day>` with a pull request and a preview.
+4. The result lands on a branch `extras/<year>-<day>` with a pull request and a preview.
 
 ## What every agent reads
 
@@ -43,6 +42,6 @@ A workflow script runs once both parts of a day pass:
 | The day's story, retold | `site/src/extras/<year>/<day>/story.md` |
 | The year's story so far | `site/src/extras/<year>/story-so-far.md` |
 | Puzzle text cache (git ignored) | `.cache/puzzles/<year>/<day>.html` |
-| Traces | `site/src/extras/<year>/<day>/trace-<input>.json` (`example`, `example2`, `mine`) |
+| Traces | `site/src/extras/<year>/<day>/trace-<input>.json` (`example-1`, `example-2`, `mine`) |
 | Replay component | `site/src/extras/<year>/<day>/Replay.svelte` |
 | Traced copy of the solution | `extras/<year>/day<NN>/` outside the solution folders, never published as code |

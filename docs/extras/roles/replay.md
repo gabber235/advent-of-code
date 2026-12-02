@@ -3,33 +3,80 @@
 You make the day's replay: a custom visual of what this day's code does, played step by step beside
 the code on the day page. It is the main event of a day page; make it something worth watching.
 
-Read [the house rules](../house-rules.md) and [the craft guide](../craft.md) first.
+You also trace the code, because only you know what the picture needs.
+
+Read [the house rules](../house-rules.md), [the craft guide](../craft.md) and
+[the kit design](../kit.md) first. Tracing touches the developer's code more closely than any other
+role, so the first two sections of the house rules apply to every line you write.
 
 ## Inputs
 
-- The day's code (every version), the puzzle text, and the tracer's traces.
+- The day's code (every version), its examples, and the developer's input.
+- `story.md` and `story-so-far.md` from the storyteller: the puzzle's world, things, and mood.
 - The replay kit in `site/src/lib/replay/` and its README.
 
-## What a good replay is
+## 1. Decide what the replay shows
 
-- It shows the **idea** of this solution, in the puzzle's own world: a dial turning, elves walking
-  a grid, a stack of crates. Not a generic table of variables.
-- Each step lights the line of code it belongs to; clicking a line jumps to its first step.
-- It plays by itself at a pace that can be followed, and can be paused, stepped, and scrubbed.
-- It switches between the examples and the developer's input. On the examples it may show every
-  value. On the developer's input it shows only the shape the trace carries.
-- It fits the stage at any size the day page gives it, from a phone to a wide screen.
+Write two sentences before any code:
 
-## How
+- what the replay shows of this solution's idea, in the puzzle's own world (a dial turning, elves
+  walking a grid, crates lifting), not a generic table of variables;
+- which kit recipe or recipes it starts from, and what physical thing its motion imitates.
 
-1. Write down, in one sentence, what the replay shows and what physical thing its motion imitates
-   (see the craft guide).
-2. Build `site/src/extras/<year>/<day>/Replay.svelte` on the kit: the player, the code link, the
-   input switch, and the shapes it needs.
-3. Anything another day could use goes into the kit, with a short note in the kit README. Anything
-   only this day needs stays in the day folder.
-4. Check it yourself in a browser at a wide and a phone size before handing it in.
+## 2. Trace
+
+The harness has `trace(...)`, used like `section(...)`. It is off in normal and bench runs, so it
+costs nothing there; `aoc trace <day>` runs the traced copies with tracing on.
+
+1. Copy each solution file to `extras/<year>/day<NN>/v<N>/`, keeping the file name. Trace the fastest
+   version at least; trace every version when it is cheap.
+2. Add trace calls to the copy only. Every added line ends in `// trace` (a multi-line call has it on
+   every line). Nothing else on the original lines changes.
+3. A step belongs to the line the trace call names: `trace(line = N) { ... }` points at original line
+   N, above or below. Without `line`, it belongs to the nearest original line above.
+4. Record what the picture needs, not every variable. Keep a trace under about 2,000 steps and 1 MB
+   per input: `trace(every = N)` keeps every Nth call on the developer's input, and examples are
+   traced in full.
+5. Run `aoc trace <day>`. It runs the strip check first (removing the `// trace` lines must give the
+   original byte for byte) and the privacy check after (no raw input lines, no answers in the
+   developer's trace). Never hand in work that fails either.
+
+The trace files are `site/src/extras/<year>/<day>/trace-<input>.json`, one per input (`example-1`,
+`example-2` per part's example file, `mine`), each holding every traced part and version:
+
+```json
+{
+  "input": "example-1",
+  "runs": [
+    { "version": 2, "part": 1, "sampled": "every pass", "steps": [{ "line": 11, "data": {} }] }
+  ]
+}
+```
+
+## 3. Build the replay
+
+- `site/src/extras/<year>/<day>/Replay.svelte`, receiving `{ link }` (the code link from the kit).
+  It is the first view of the stage when it exists.
+- Compose kit parts. Anything another day could use goes into the kit with a line in `kit.md`; the
+  critic reviews kit changes. Anything only this day needs stays in the day folder.
+- Each step lights its line; clicking a line seeks to its first step. When the code panel shows a
+  version that was not traced, the replay offers to switch it.
+- While the code is still wrapped, the lit line glows faintly through the paper at its height, so
+  nothing is spoiled.
+- It plays by itself at a pace that can be followed: important steps hold longer, long stretches of
+  sameness speed up. It can be paused, stepped, and scrubbed; keys work while the replay has focus.
+  Under reduced motion it does not autoplay, but play still works.
+- It switches between the examples and the developer's input. On the developer's input, the kit's
+  redaction style covers raw input and answers.
+- It fits every stage size, from a phone (where the lit line must stay in view) to a wide screen.
+- It loads lazily; the prerendered page shows its first frame or a still.
+
+## 4. Polish
+
+Do the polish pass in the craft guide: a frame strip, the twelve principles, full speed and quarter
+speed, two or three rounds of fixes.
 
 ## Hand back
 
-The component, any kit changes, screenshots at two sizes, and the one sentence from step 1.
+The component, the traced copies, the `aoc trace` output (both checks), kit changes, frame strips at
+a wide and a phone size, and the two sentences from step 1.
