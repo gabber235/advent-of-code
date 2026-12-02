@@ -166,7 +166,8 @@ pieces:
     status: building
     note: "trace(line, every) in package aoc, aoc trace <day>, strip check, privacy check; tests first"
   - id: kit-core
-    status: building
+    status: done
+    tests: [site/src/lib/replay (8 files, 77 tests)]
     note: "timeline (trace loading, pacing schedule, player, keyframes, code link, redaction, input switch, controls), motion basics, PixelCanvas and AsciiGrid surfaces; tests first"
   - id: day-wiring
     status: open
