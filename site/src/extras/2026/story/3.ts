@@ -346,12 +346,16 @@ export function frame(t: number): AsciiFrame {
 	if (tone) {
 		for (let i = 0; i < 4; i++) {
 			const [a, b] = [corners[i], corners[(i + 1) % 4]];
-			// Once the square turns, a line passes behind any tree that is not one of its own ends,
-			// leaving the cells beside, above and below it clear, so it never touches a tree it does not join.
-			const ends = [a, b].map((c) => key({ x: Math.round(c.x), y: Math.round(c.y) }));
+			// A line runs through any tree whose cell it crosses (its own corners, and the midpoints the
+			// square's edges start on). Once it has slid off a tree's cell it passes behind that tree,
+			// leaving the cells beside, above and below it clear. The gap follows where the line is drawn,
+			// so it opens only as the line visibly slides off, never because the turn has begun. A tree
+			// still beside one of the line's ends (the corner just leaving it, or overshooting it) is where
+			// the line starts, not something it passes, so its cells stay and the line keeps its corner.
 			const touches = (c: Cell, p: { x: number; y: number }) =>
 				(c.y === p.y && Math.abs(c.x - p.x) <= 1) || (c.x === p.x && Math.abs(c.y - p.y) <= 1);
-			const clear = (c: Cell) => u === 0 || TREES.every((p) => ends.includes(key(p)) || !touches(c, p));
+			const passes = (p: { x: number; y: number }) => !crossesCell(a, b, p) && dist(a, p) > 1.5 && dist(b, p) > 1.5;
+			const clear = (c: Cell) => TREES.every((p) => !touches(c, p) || !passes(p));
 			// While tracing, an edge shows from its start corner up to the beam, which glows hot.
 			const share = traced(t, i);
 			const ordered = edge(a, b).sort((p, q) => dist(p, a) - dist(q, a));
@@ -448,6 +452,28 @@ export function frame(t: number): AsciiFrame {
 	}
 
 	return scene.frame();
+}
+
+/**
+ * Whether the segment from `a` to `b` crosses the cell centred on `p`: it comes within half a cell of
+ * `p` on both axes at once (the segment clipped to the cell's box is not empty).
+ */
+function crossesCell(a: { x: number; y: number }, b: { x: number; y: number }, p: { x: number; y: number }) {
+	let lo = 0;
+	let hi = 1;
+	for (const [from, delta, centre] of [
+		[a.x, b.x - a.x, p.x],
+		[a.y, b.y - a.y, p.y]
+	]) {
+		if (delta === 0) {
+			if (Math.abs(from - centre) > 0.5) return false;
+			continue;
+		}
+		const [s, e] = [(centre - 0.5 - from) / delta, (centre + 0.5 - from) / delta].sort((m, n) => m - n);
+		lo = Math.max(lo, s);
+		hi = Math.min(hi, e);
+	}
+	return lo <= hi;
 }
 
 function dist(p: { x: number; y: number }, q: { x: number; y: number }) {
