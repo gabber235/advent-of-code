@@ -143,7 +143,7 @@
 	<Panel class="area-code" title={solution.versions.length > 1 ? `code · v${version.version}` : 'code'} icon="gift" tone="warm" aside={codeAside}>
 		<!-- Another day is another present: it comes wrapped again. -->
 		{#key key}
-			<Code html={version.html} {link} unwrap={dayExtras.unwrap} onopen={() => dayExtras.replay && (picked = 'replay')} />
+			<Code html={version.html} {link} unwrap={dayExtras.unwrap} onopen={() => dayExtras.replay && (picked = 'replay')} {wide} ontoggle={() => (wide = !wide)} />
 		{/key}
 	</Panel>
 </div>

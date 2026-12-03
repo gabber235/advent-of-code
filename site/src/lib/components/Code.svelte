@@ -11,7 +11,24 @@
 	 * on behind them. It stays unwrapped while the reader switches versions; the day page wraps it
 	 * again for another day. This is the default unwrap; a day can bring its own.
 	 */
-	let { html, link, unwrap: custom, onopen }: { html: string; link?: CodeLink; unwrap?: DayExtras['unwrap']; /** Called as the reader unwraps it. */ onopen?: () => void } = $props();
+	let {
+		html,
+		link,
+		unwrap: custom,
+		onopen,
+		wide = false,
+		ontoggle
+	}: {
+		html: string;
+		link?: CodeLink;
+		unwrap?: DayExtras['unwrap'];
+		/** Called as the reader unwraps it. */
+		onopen?: () => void;
+		/** Whether the code has the full width, for the cursor that says what a click does. */
+		wide?: boolean;
+		/** Called when the reader clicks the open code anywhere but a line the replay can jump to. */
+		ontoggle?: () => void;
+	} = $props();
 	let phase: 'wrapped' | 'opening' | 'open' = $state('wrapped');
 
 	const OPEN_MS = 1700;
@@ -91,17 +108,26 @@
 		seep = { top: first.offsetTop - box.scrollTop, height: first.offsetHeight };
 	});
 
+	/**
+	 * A click on a line the replay can jump to seeks there; any other click on the open code widens or
+	 * narrows it. Selecting text to copy is not a click.
+	 */
 	function pick(event: MouseEvent) {
+		if (phase !== 'open' || !source) return;
+		if (window.getSelection()?.toString()) return;
 		const line = (event.target as HTMLElement).closest('.line');
-		if (!line || !source || !link) return;
-		link.pick([...source.querySelectorAll('.line')].indexOf(line) + 1);
+		if (line?.classList.contains('pickable') && link) {
+			link.pick([...source.querySelectorAll('.line')].indexOf(line) + 1);
+			return;
+		}
+		ontoggle?.();
 	}
 </script>
 
 <div class="code {phase}" style:--digits={digits} bind:this={box}>
 	<!-- eslint-disable-next-line svelte/no-at-html-tags: shiki output from our own repository's source -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the replay's own controls step it by keyboard -->
-	<div class="source" inert={phase === 'wrapped'} bind:this={source} onclick={pick}>{@html html}</div>
+	<div class="source" class:toggles={ontoggle} class:wide inert={phase === 'wrapped'} bind:this={source} onclick={pick}>{@html html}</div>
 	{#if phase !== 'open' && seep}
 		<!-- The replay's line glows through the paper, so it shows where without spoiling what. -->
 		<span class="seep" style:top="{seep.top}px" style:height="{seep.height}px" aria-hidden="true"></span>
@@ -189,6 +215,12 @@
 		background-color: rgba(79, 227, 208, 0.12);
 		box-shadow: inset 2px 0 0 var(--cool-a), 0 0 12px rgba(79, 227, 208, 0.12);
 		transition-duration: 0.12s;
+	}
+	.open .source.toggles {
+		cursor: zoom-in;
+	}
+	.open .source.toggles.wide {
+		cursor: zoom-out;
 	}
 	.source :global(.line.pickable) {
 		cursor: pointer;
