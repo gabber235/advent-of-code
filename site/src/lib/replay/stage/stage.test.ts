@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advance, EMPTY, enter, leave, move, phase, phaseStarts, stageAt, staging, watchOf, type StageStep } from './stage';
-import { slotRects, NARROW } from './layout';
+import { advance, BEAT, EMPTY, enter, leave, move, phase, phaseStarts, stageAt, staging, watchOf, wave, type StageStep } from './stage';
+import { band, DEFAULT_SLOTS, fill, slot, slotRects, NARROW } from './layout';
 
 const script = staging({
 	phases: [
@@ -67,12 +67,12 @@ describe('stage', () => {
 		expect(stageAt(script, steps, 5).actors[0].value).toEqual({ a: 1, b: 1 });
 	});
 
-	it('watches the phase variables, resetting them when the part changes', () => {
+	it('watches the phase variables, each holding its value until the trace gives a new one', () => {
 		expect(watchOf(script, stageAt(script, steps, 2))).toEqual([
 			{ name: 'x', value: 2 },
 			{ name: 'sum', value: 1 }
 		]);
-		expect(stageAt(script, steps, 4).vars).toEqual({ list: { a: 2, b: 1 } });
+		expect(stageAt(script, steps, 4).vars).toEqual({ x: 3, sum: 3, list: { a: 2, b: 1 } });
 	});
 
 	it('seeks to the same stage however it got there', () => {
@@ -90,10 +90,20 @@ describe('stage', () => {
 		expect(before).toEqual(copy);
 	});
 
-	it('runs the cues of a phase that no step opened, so the stage stays whole', () => {
+	it('runs the cues of a phase that no step opened, so the stage stays whole, but never opens it', () => {
 		const skipping: StageStep[] = [steps[0], steps[4]];
-		expect(stageAt(script, skipping, 1).actors.map((a) => a.id)).toEqual(['piles']);
-		expect(phaseStarts(script, skipping)).toEqual([0, 1, 1]);
+		const at = stageAt(script, skipping, 1);
+		expect(at.actors.map((a) => a.id)).toEqual(['piles']);
+		// The ring came and went within the step: never seen, it plays no exit.
+		expect(at.left.map((a) => a.id)).toEqual(['input', 'list']);
+		expect(phaseStarts(script, skipping)).toEqual([0, null, 1]);
+	});
+
+	it('drops the origin of an actor born from one that was never seen', () => {
+		const only2 = stageAt(script, [steps[4]], 0);
+		expect(only2.actors.map((a) => a.id)).toEqual(['piles']);
+		expect(only2.left).toEqual([]);
+		expect(only2.actors[0].from).toBeUndefined();
 	});
 
 	it('finds where each phase starts, null when a run never reaches it', () => {
@@ -107,16 +117,72 @@ describe('stage', () => {
 	});
 });
 
+describe('sequencing', () => {
+	it('lets leavers go first, then moves, then entrances', () => {
+		const { beats, reflow } = stageAt(script, steps, 1);
+		expect(beats.input).toEqual({ start: 0, end: BEAT.leave });
+		expect(beats.list).toEqual({ start: BEAT.leave, end: BEAT.leave + BEAT.move });
+		expect(beats.ring).toEqual({ start: BEAT.leave + BEAT.move, end: 1 });
+		expect(reflow).toBe(BEAT.leave);
+	});
+
+	it('enters a born actor after its parent, and a parent that leaves goes as its child is born', () => {
+		expect(stageAt(script, steps, 0).beats).toEqual({ input: { start: 0, end: 0.5 }, list: { start: 0.5, end: 1 } });
+		const regroup = stageAt(script, steps, 4).beats;
+		expect(regroup.ring).toEqual({ start: 0, end: BEAT.leave });
+		expect(regroup.piles).toEqual({ start: BEAT.leave, end: 1 });
+		expect(regroup.list).toEqual(regroup.piles);
+	});
+
+	it('lets the actors that stay make room before an actor enters a slot that was empty', () => {
+		const growing = staging({
+			phases: [phase('a', { part: 1, lines: [1] }, [enter('ring', 'ring', 'main')]), phase('b', { part: 1, lines: [2] }, [enter('result', 'result', 'source')])]
+		});
+		const at = stageAt(growing, [{ part: 1, line: 1, data: {} }, { part: 1, line: 2, data: {} }], 1);
+		expect(at.beats).toEqual({ result: { start: BEAT.move, end: 1 } });
+	});
+
+	it('has no beats on a step that changes no phase', () => {
+		expect(stageAt(script, steps, 2).beats).toEqual({});
+		expect(stageAt(script, steps, 2).reflow).toBe(0);
+	});
+
+	it('spreads a wave of items over a beat', () => {
+		expect(wave(0, 0, 5)).toBe(0);
+		expect(wave(1, 4, 5)).toBe(1);
+		expect(wave(0.2, 0, 5)).toBeGreaterThan(wave(0.2, 1, 5));
+		expect(wave(0.5, 0, 1, { flight: 0.5 })).toBe(1);
+	});
+});
+
+describe('staging', () => {
+	it('refuses a cue to a slot the script does not declare', () => {
+		expect(() => staging({ phases: [phase('x', { part: 1, lines: [1] }, [enter('a', 'a', 'stage-left')])] })).toThrow(/stage-left, which is not a slot/);
+	});
+
+	it('takes a script that declares its own slots', () => {
+		const own = staging({ slots: [slot('log', band('left', 0.25, 100, 200)), fill('desk')], phases: [phase('x', { part: 1, lines: [1] }, [enter('a', 'a', 'log'), enter('b', 'b', 'desk')])] });
+		const r = slotRects(own.slots, ['log', 'desk'], 800, 400);
+		expect(r.log).toEqual({ x: 14, y: 14, w: 193, h: 372 });
+		expect(r.desk.x).toBe(14 + 193 + 14);
+		expect(r.desk.x + r.desk.w).toBe(786);
+	});
+
+	it('needs exactly one slot that fills the rest', () => {
+		expect(() => staging({ slots: [slot('a', band('top', 0.5, 0, 100))], phases: [] })).toThrow(/exactly one slot/);
+	});
+});
+
 describe('slots', () => {
 	it('gives the main slot everything when it is alone', () => {
-		const r = slotRects(['main'], 800, 400);
+		const r = slotRects(DEFAULT_SLOTS, ['main'], 800, 400);
 		expect(r.main).toEqual({ x: 14, y: 14, w: 772, h: 372 });
 		expect(r.source.h).toBe(0);
 		expect(r.side.w).toBe(0);
 	});
 
 	it('puts the source on top and the side at the right on a wide stage', () => {
-		const r = slotRects(['source', 'main', 'side'], 800, 400);
+		const r = slotRects(DEFAULT_SLOTS, ['source', 'main', 'side'], 800, 400);
 		expect(r.source.y).toBe(14);
 		expect(r.main.y).toBe(r.source.y + r.source.h + 14);
 		expect(r.side.x + r.side.w).toBe(786);
@@ -124,7 +190,7 @@ describe('slots', () => {
 	});
 
 	it('puts the side under the main slot on a narrow stage', () => {
-		const r = slotRects(['main', 'side'], NARROW - 1, 700);
+		const r = slotRects(DEFAULT_SLOTS, ['main', 'side'], NARROW - 1, 700);
 		expect(r.side.w).toBe(r.main.w);
 		expect(r.main.y + r.main.h + 14).toBe(r.side.y);
 	});

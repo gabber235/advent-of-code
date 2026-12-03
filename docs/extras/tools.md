@@ -198,7 +198,7 @@ frozen time, so it holds too.
 ### Replay deep links
 
 A replay opens on an exact moment with `?step=N` (counted from 0, paused, until the reader plays or
-steps) and `?input=example-1|example-2|mine`. With `?frames&t=<ms>` it is frozen `t` ms into the move
+steps) and `?input=example-N|mine` (every example `aoc trace` wrote). With `?frames&t=<ms>` it is frozen `t` ms into the move
 onto that step.
 
 ### Examples

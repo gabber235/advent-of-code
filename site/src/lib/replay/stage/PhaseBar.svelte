@@ -8,10 +8,20 @@
 	 */
 	let { phases, starts, current, onseek }: { phases: readonly PhaseDef[]; starts: readonly (number | null)[]; current: number; onseek: (index: number) => void } = $props();
 
+	// The current chapter always stays in view: the line scrolls sideways to it (never the page).
+	let bar = $state<HTMLOListElement>();
+	$effect(() => {
+		void current;
+		const el = bar?.querySelector<HTMLElement>('button.now');
+		if (!bar || !el) return;
+		const left = el.offsetLeft - bar.offsetLeft;
+		if (left < bar.scrollLeft || left + el.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: left - (bar.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' });
+	});
+
 	const lines = (p: PhaseDef) => (p.lines.length > 1 ? `${p.lines[0]}–${p.lines.at(-1)}` : `${p.lines[0]}`);
 </script>
 
-<ol class="phases" aria-label="Chapters">
+<ol class="phases" aria-label="Chapters" bind:this={bar}>
 	{#each phases as p, i (i)}
 		{@const start = starts[i]}
 		<li>
@@ -40,11 +50,12 @@
 		scrollbar-width: none;
 		max-width: 100%;
 		margin: 0;
-		padding: 0;
+		/* Room for the small line numbers' descent: the sideways scroll clips anything outside the box. */
+		padding: 0 0 3px;
 		list-style: none;
 		font-family: var(--pixel);
 		font-size: 18px;
-		line-height: 1;
+		line-height: 1.15;
 	}
 	button {
 		flex: none;
@@ -81,7 +92,15 @@
 		font-size: 14px;
 		opacity: 0.7;
 	}
+	/* On a phone the chapters not shown keep only their number, so the whole line fits beside the current one. */
+	@media (max-width: 560px) {
+		button:not(.now) .title,
+		button:not(.now) .line {
+			display: none;
+		}
+	}
 	.line {
+		white-space: nowrap;
 		font-family: var(--mono);
 		font-size: 11px;
 		opacity: 0.7;

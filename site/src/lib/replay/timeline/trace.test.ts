@@ -53,13 +53,21 @@ describe('traceSource', () => {
 		'/src/extras/2026/1/trace-example-2.json': file('2026/1/example-2', 'example-2'),
 		'/src/extras/2026/1/trace-example-1.json': file('2026/1/example-1', 'example-1'),
 		'/src/extras/2026/12/trace-example-1.json': file('2026/12/example-1', 'example-1'),
-		'/src/extras/2025/1/trace-weird.json': file('2025/1/weird', 'weird')
+		'/src/extras/2025/1/trace-weird.json': file('2025/1/weird', 'weird'),
+		'/src/extras/2026/2/trace-example-10.json': file('2026/2/example-10', 'example-10'),
+		'/src/extras/2026/2/trace-mine.json': file('2026/2/mine', 'mine'),
+		'/src/extras/2026/2/trace-example-9.json': file('2026/2/example-9', 'example-9'),
+		'/src/extras/2026/2/trace-example-0.json': file('2026/2/example-0', 'example-0')
 	});
 
 	it('lists the inputs of a day, examples first', () => {
 		expect(source.inputs(2026, 1)).toEqual(['example-1', 'example-2', 'mine']);
 		expect(source.inputs(2026, 12)).toEqual(['example-1']);
-		expect(source.inputs(2026, 2)).toEqual([]);
+		expect(source.inputs(2026, 3)).toEqual([]);
+	});
+
+	it('lists every example a day has, by number', () => {
+		expect(source.inputs(2026, 2)).toEqual(['example-9', 'example-10', 'mine']);
 	});
 
 	it('ignores files that are not a known input', () => {

@@ -11,7 +11,7 @@
 	import { Transit } from '../space/transit.svelte';
 	import PhaseBar from './PhaseBar.svelte';
 	import Stage from './Stage.svelte';
-	import Watch from './Watch.svelte';
+	import Watch, { type WatchEntry } from './Watch.svelte';
 	import { advance, EMPTY, phaseStarts, watchOf, type Staging, type StageStep } from './stage';
 	import type { Renderers } from './view';
 
@@ -36,7 +36,7 @@
 		script: Staging;
 		renderers: Renderers;
 		/** Draws a watched value its own way (see `Watch`). */
-		value?: Snippet<[{ name: string; value: unknown }]>;
+		value?: Snippet<[WatchEntry]>;
 		pace?: PaceHints<StageStep>;
 	} = $props();
 
@@ -63,7 +63,11 @@
 	const frames = $derived(keyframes(steps, EMPTY, (at, step, i) => advance(script, at, step, i), { every: 32 }));
 	const starts = $derived(phaseStarts(script, steps));
 	const marks = $derived(starts.filter((s): s is number => s !== null));
-	const plan = $derived(schedule(steps, { base: 620, hold: (_, i) => marks.includes(i) && 3400, ...pace }));
+	// A chapter's first step holds while its cues play; a run of steps on one line (a map over every
+	// letter) speeds up as it goes, so a long input passes quickly but its first items can be followed.
+	const plan = $derived(
+		schedule(steps, { base: 620, hold: (_, i) => marks.includes(i) && 3400, same: (a, b) => a.part === b.part && a.line === b.line, rush: 0.9, ...pace })
+	);
 
 	const player = new Player();
 	let ready = $state(false);
@@ -122,10 +126,10 @@
 		<InputSwitch {inputs} bind:value={input} />
 	</header>
 	<div class="floor">
-		<Stage {now} {prev} {t} {mine} {steps} {renderers} />
+		<Stage {script} {now} {prev} {t} {mine} {steps} {renderers} />
 	</div>
 	<footer>
-		<Watch entries={watchOf(script, now)} {value} />
+		<Watch entries={watchOf(script, now)} {value} {mine} />
 		<Controls {player} {marks} />
 	</footer>
 </div>
@@ -133,7 +137,9 @@
 <style>
 	.replay {
 		display: grid;
-		grid-template-rows: auto minmax(200px, 1fr) auto;
+		/* The stage takes what the chapter line, the watch and the transport leave, so all of it fits the
+		   panel on a phone (pinned at about 400 px) without scrolling. */
+		grid-template-rows: auto minmax(120px, 1fr) auto;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
 		height: 100%;
@@ -169,6 +175,12 @@
 	footer {
 		display: grid;
 		gap: 8px;
+	}
+	@media (max-width: 560px) {
+		.replay {
+			gap: 6px;
+			padding: 6px 8px 8px;
+		}
 	}
 	.follow {
 		all: unset;

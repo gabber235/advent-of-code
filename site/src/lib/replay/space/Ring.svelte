@@ -1,6 +1,6 @@
 <script lang="ts" generics="V">
 	import { compact } from './numberLine';
-	import { angleBetween, angleOf, arcPath, nearestTurn, pointAt, rimArc, turnTo } from './ring';
+	import { angleBetween, angleOf, arcPath, nearestTurn, pointAt, rimArc, turnTo, wrap } from './ring';
 	import { anticipate, overshoot, phase } from './structural-motion';
 	import { mix, toneVar, Transit } from './transit.svelte';
 	import { DURATION, easeInOut, easeOut, glowLevel } from '../motion/motion';
@@ -12,8 +12,11 @@
 	 * glow behind it and fade, like phosphor after the beam. With `items` (one per place, optional),
 	 * values sit on the rim; with `keyOf`, an item that jumps is lifted off the rim and carried round the
 	 * short way while its neighbours slide one place along, and a new one is struck onto the rim, flaring
-	 * and settling. An `arc` is a brace outside the rim over a run of places (a period, a window): drawn
-	 * in by the beam when it appears, gliding when its run changes, fading when it goes.
+	 * and settling. An `arc` is a brace outside the rim, clear of the items, over a run of places (a
+	 * period, a window): drawn in by the beam when it appears, gliding when its run changes, fading when
+	 * it goes. With `hops`, it is a count instead: it runs clockwise from the item at `from` to the item
+	 * at `to`, marking each place it passes with +1, +2, … as its head reaches it, and ends in an arrow
+	 * on `to`; `from` equal to `to` is a whole turn.
 	 */
 	let {
 		size,
@@ -43,8 +46,8 @@
 		/** Every `major`th tick is longer and numbered. */
 		major?: number;
 		tickTone?: (place: number) => Tone | undefined;
-		/** A brace over places `from` through `to`, clockwise, with an optional word beside it. */
-		arc?: { from: number; to: number; tone?: Tone; label?: string } | null;
+		/** A brace over places `from` through `to`, clockwise, with an optional word beside it; with `hops`, a count from `from` to `to`. */
+		arc?: { from: number; to: number; tone?: Tone; label?: string; hops?: boolean } | null;
 		duration?: number;
 		label: string;
 	} = $props();
@@ -97,6 +100,9 @@
 		return out;
 	});
 
+	/** The side of an item's box on the rim. */
+	const chip = $derived(Math.min(28, ((2 * Math.PI * R) / size) * 0.6));
+
 	const placed = $derived.by(() => {
 		const now = move.to.items;
 		if (!now) return [];
@@ -105,7 +111,6 @@
 		if (keyOf && before && before !== now) before.forEach((v, i) => v != null && where.set(keyOf(v), i));
 		// Items sit on the rim like beads on a string, each centred on its place; a jump lifts off the
 		// string toward the middle, where nothing sits, travels round inside and sets back down.
-		const chip = Math.min(28, ((2 * Math.PI * R) / size) * 0.6);
 		return now.flatMap((v, i) => {
 			if (v == null) return [];
 			const was = keyOf ? where.get(keyOf(v)) : undefined;
@@ -126,11 +131,28 @@
 		});
 	});
 
-	/** The brace: the beam draws it in, it glides to a new run, and it fades out when it goes. */
-	const RB = R + 13;
-	const brace = $derived.by(() => {
+	/** The brace's radius: clear of the items' boxes (their corners included), or just outside the ticks. */
+	const RB = $derived(items ? R + chip * 0.72 + 6 : R + 13);
+
+	/** A hop count: the places it passes, the share of it drawn, and how it fades when it goes. */
+	const hops = $derived.by(() => {
 		const a = move.from.arc;
 		const b = move.to.arc;
+		const live = b?.hops ? b : null;
+		const gone = !live && a?.hops && t < 1 ? a : null;
+		const h = live ?? gone;
+		if (!h) return null;
+		const n = wrap(h.to - h.from, size) || size;
+		const start = angleOf(h.from, size);
+		const fresh = !a?.hops || a.from !== h.from || a.to !== h.to;
+		const draw = gone ? 1 : fresh ? easeInOut(t) : 1;
+		return { n, start, step: 360 / size, draw, opacity: gone ? 1 - easeOut(t) : 1, tone: h.tone };
+	});
+
+	/** The brace: the beam draws it in, it glides to a new run, and it fades out when it goes. */
+	const brace = $derived.by(() => {
+		const a = move.from.arc?.hops ? null : move.from.arc;
+		const b = move.to.arc?.hops ? null : move.to.arc;
 		const at = (x: NonNullable<typeof arc>) => rimArc(x.from, x.to, size);
 		if (!b) return a && t < 1 ? { ...at(a), draw: 1, opacity: 1 - easeOut(t), tone: a.tone, label: a.label } : null;
 		const end = at(b);
@@ -177,6 +199,32 @@
 				{@const l = pointAt((brace.start + brace.end) / 2, RB + 10)}
 				<text x={l.x} y={l.y} class="brace-label" opacity={phase(brace.draw, 0.6, 1)}>{brace.label}</text>
 			{/if}
+		</g>
+	{/if}
+	{#if hops}
+		{@const head = hops.start + hops.n * hops.step * hops.draw}
+		{@const color = toneVar(hops.tone, 'warm')}
+		{@const reached = Math.floor(hops.n * hops.draw + 1e-6)}
+		<g class="hops" style:color style:opacity={hops.opacity}>
+			<!-- It sets off from the edge of the first item's box and runs round outside the boxes. -->
+			<line x1={pointAt(hops.start, R + chip * 0.5).x} y1={pointAt(hops.start, R + chip * 0.5).y} x2={pointAt(hops.start, RB).x} y2={pointAt(hops.start, RB).y} />
+			{#if hops.draw > 0}
+				<path d={arcPath(hops.start, Math.max(hops.start + 0.01, Math.min(head, hops.start + 359.5)), RB)} />
+			{/if}
+			{#each { length: reached } as _, k (k)}
+				{@const deg = hops.start + (k + 1) * hops.step}
+				{@const last = k + 1 === hops.n}
+				{@const l = pointAt(deg, RB + 11)}
+				{#if last}
+					{@const tip = pointAt(deg, R + chip * 0.5 + 1)}
+					{@const back = pointAt(deg, RB)}
+					<line x1={back.x} y1={back.y} x2={tip.x} y2={tip.y} />
+					<polygon points="{tip.x},{tip.y} {pointAt(deg - 3, R + chip * 0.5 + 7).x},{pointAt(deg - 3, R + chip * 0.5 + 7).y} {pointAt(deg + 3, R + chip * 0.5 + 7).x},{pointAt(deg + 3, R + chip * 0.5 + 7).y}" />
+				{:else}
+					<line x1={pointAt(deg, RB - 4).x} y1={pointAt(deg, RB - 4).y} x2={pointAt(deg, RB + 4).x} y2={pointAt(deg, RB + 4).y} />
+				{/if}
+				<text x={l.x} y={l.y} class="hop" class:last>+{k + 1}</text>
+			{/each}
 		</g>
 	{/if}
 	{#each placed as item (item.key)}
@@ -244,6 +292,25 @@
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.6;
+	}
+	.hops path,
+	.hops line {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.6;
+	}
+	.hops polygon {
+		fill: currentColor;
+	}
+	.hop {
+		font-size: 10px;
+		fill: currentColor;
+		opacity: 0.7;
+	}
+	.hop.last {
+		font-size: 14px;
+		opacity: 1;
+		filter: drop-shadow(0 0 3px currentColor);
 	}
 	.brace-label {
 		font-size: 11px;

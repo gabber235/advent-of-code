@@ -1,5 +1,5 @@
 // The replay kit: import parts from here. See README.md for what each one is for.
-export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, INPUTS } from './timeline/trace';
+export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, isInputName, byInputOrder } from './timeline/trace';
 export type { Trace, Run, Step, InputName, TraceModules } from './timeline/trace';
 export { schedule, indexAt, PACE } from './timeline/schedule';
 export type { Schedule, PaceHints } from './timeline/schedule';

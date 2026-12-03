@@ -18,10 +18,16 @@ export interface ActorView {
 	/** It left on this step (play its exit with `t`; it is gone on the next step). */
 	leaving: boolean;
 	/**
-	 * How far through the move into this step, 0 to 1. It runs only when the step was reached by moving
-	 * one step forward; after a jump, a step back or under reduced motion it is 1, the still state.
+	 * How far through its own part of the move into this step, 0 to 1: on a step where it enters, moves
+	 * or leaves, its beat (the stage sequences those, see `Beat`); else the whole move. It runs only when
+	 * the step was reached by moving one step forward; after a jump, a step back or under reduced motion
+	 * it is 1, the still state.
 	 */
 	t: number;
+	/** The same for another actor, by id (an input text greying its letters as the chips lift out). */
+	timeOf: (id: string) => number;
+	/** Where another actor stands now, in stage px, or null when it is not on stage (chips flying out of it). */
+	place: (id: string) => Rect | null;
 	/** The run is on the developer's input: raw input and answers stay hidden. */
 	mine: boolean;
 	/** The whole joined run, for a renderer that needs to look along it (how far a loop has come). */
