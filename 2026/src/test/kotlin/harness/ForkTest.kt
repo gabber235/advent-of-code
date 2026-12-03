@@ -3,6 +3,8 @@ package harness
 import aoc.harness.Fork
 import aoc.harness.Job
 import aoc.harness.Part
+import aoc.harness.Distribution
+import aoc.harness.Histogram
 import aoc.harness.Report
 import aoc.harness.SectionStat
 import aoc.harness.Timing
@@ -20,6 +22,9 @@ class ForkTest {
             Report.Phase("warming up", null),
             Report.Timed(Timing(81.microseconds, 75.microseconds, 90.microseconds, 70.microseconds, 21.milliseconds, 34_324, 220_900)),
             Report.Timed(Timing(81.microseconds, 75.microseconds, 90.microseconds, 70.microseconds, 21.milliseconds, 5, null)),
+            Report.Timed(
+                Timing(81.microseconds, 75.microseconds, 90.microseconds, 70.microseconds, 21.milliseconds, 5, null, Distribution(Histogram(70_000, 99_000, listOf(3, 0, 9), 2), 80_000, 82_000, listOf(900_000, 120_000, 81_000))),
+            ),
             Report.Sectioned(runs = 12, total = 3.milliseconds, stats = listOf(SectionStat("parse\tthe input", 1.milliseconds, 12), SectionStat("search", 2.milliseconds, 2_400))),
             Report.Ready,
             Report.NotWritten,

@@ -106,14 +106,27 @@ class Puzzle(val day: Int) {
      * the real input. Fails when the real input cannot be downloaded.
      */
     fun cases(part: Part, kind: InputKind): List<Case> = when (kind) {
-        InputKind.Example -> {
-            val examples = examples(part)
-            examples.mapIndexedNotNull { index, input ->
-                val label = if (examples.size > 1) "${kind.label} ${index + 1}" else kind.label
-                input?.let { Case(label, it, answers[kind, part, index]) }
-            }
-        }
+        InputKind.Example -> examples(part).let { examples -> examples.indices.mapNotNull { exampleCase(part, examples, it) } }
         InputKind.Real -> listOf(Case(kind.label, realInput(), answers[kind, part]))
+    }
+
+    /**
+     * Example [number] of the part, counted from 1 as in `example 2`, with its expected answer. Fails
+     * when the part's example file has no such example or it is blank.
+     */
+    fun example(part: Part, number: Int): Case {
+        val examples = examples(part)
+        val file = exampleFile(part).name
+        if (examples.isEmpty()) throw HarnessError("Part ${part.number} has no example yet", "Add one to $file.")
+        if (number !in 1..examples.size) {
+            throw HarnessError("Part ${part.number} has no example $number", "$file holds ${examples.size}, counted from 1.")
+        }
+        return exampleCase(part, examples, number - 1) ?: throw HarnessError("Example $number of part ${part.number} is blank", "Fill it in $file.")
+    }
+
+    private fun exampleCase(part: Part, examples: List<String?>, index: Int): Case? {
+        val label = if (examples.size > 1) "${InputKind.Example.label} ${index + 1}" else InputKind.Example.label
+        return examples[index]?.let { Case(label, it, answers[InputKind.Example, part, index]) }
     }
 
     val answers: Answers by lazy { Answers.read(answersFile) }

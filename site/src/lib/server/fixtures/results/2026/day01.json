@@ -1,0 +1,4 @@
+{"schema":1,"year":2026,"day":1,"run":{"at":"2026-12-02T06:10:00Z","runtime":"jvm 25"},"solutions":[{"id":"kotlin","language":"kotlin","versions":[
+{"version":1,"source":"2026/days/day01/Day01.kt","parts":[{"part":1,"status":"timed","median_ns":100000,"p25_ns":90000,"p75_ns":110000,"min_ns":80000,"max_ns":200000,"runs":500,"alloc_bytes":4096,"sections":[]},{"part":2,"status":"timed","median_ns":200000,"p25_ns":190000,"p75_ns":210000,"min_ns":180000,"max_ns":300000,"runs":400,"alloc_bytes":null,"sections":[]}]},
+{"version":2,"source":"2026/days/day01/v2/Day01.kt","parts":[{"part":1,"status":"timed","median_ns":25000,"p25_ns":24000,"p75_ns":26000,"min_ns":20000,"max_ns":90000,"runs":9000,"alloc_bytes":512,"sections":[{"name":"parse","share":0.6,"calls_per_run":1.0},{"name":"count","share":0.4,"calls_per_run":1.0}]},{"part":2,"status":"slow"}]}
+]}]}

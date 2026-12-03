@@ -1,0 +1,8 @@
+# Answers to check runs and tests against. Blank answers are skipped.
+[example]
+part1 = ["1", "1", "1", "1", "2", "2", "2", "2", "5", "30"]
+part2 = ["1", "1", "1", "1", "6", "6", "5", "196"]
+
+[real]
+part1 = "292"
+part2 = "1021"

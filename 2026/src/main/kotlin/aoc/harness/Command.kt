@@ -16,7 +16,12 @@ sealed interface Command {
 
     data object BenchAll : Command
 
+    data object Export : Command
+
     data class Profile(val day: Int, val parts: List<Part>, val version: Int?) : Command
+
+    data class Trace(val day: Int) : Command
+    data class Extras(val day: Int) : Command
 
     /** Started by bench and profile to run one [Job] in a fresh JVM. */
     data class Child(val job: Job) : Command
@@ -41,7 +46,10 @@ sealed interface Command {
                     CommandSpec.Version -> Version(day(today))
                     CommandSpec.Bench -> Bench(day(today), parts(), Flag.Detail in this)
                     CommandSpec.BenchAll -> BenchAll
+                    CommandSpec.Export -> Export
                     CommandSpec.Profile -> Profile(day(today), parts(), version())
+                    CommandSpec.Trace -> Trace(day(today))
+                    CommandSpec.Extras -> Extras(day(today))
                     CommandSpec.Test -> throw HarnessError("aoc test runs the Gradle tests", "Run it through devenv: aoc test")
                 }
             }
@@ -66,7 +74,10 @@ enum class CommandSpec(val command: String, val positional: String, val flags: L
     Version("version", "[day]", emptyList(), "copy the newest solution into a new version to rewrite"),
     Bench("bench", "[day]", listOf(Flag.Part, Flag.Detail), "time the real input; -d adds min, max, runs"),
     BenchAll("bench all", "", emptyList(), "time the newest version of every day, with a total"),
+    Export("export", "", emptyList(), "benchmark every version of every day into results/ for the site"),
     Profile("profile", "[day]", listOf(Flag.Part, Flag.Version), "open a flame graph of where a part spends its time"),
+    Trace("trace", "[day]", emptyList(), "trace the copies in extras/ for the site's replay, then check them"),
+    Extras("extras", "[day]", emptyList(), "make the day's site extras with Claude, reviewing each step"),
     Test("test", "", emptyList(), "check every day against its expected.toml");
 
     val arguments get() = (listOf(positional) + flags.map { it.usage }).filter { it.isNotEmpty() }.joinToString(" ")

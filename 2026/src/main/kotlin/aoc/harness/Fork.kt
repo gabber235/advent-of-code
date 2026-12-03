@@ -47,6 +47,8 @@ data class Timing(
     val runs: Long,
     /** Bytes allocated per run, or null when the JVM cannot tell. */
     val allocated: Long?,
+    /** How the runs were spread, for the showcase site; null when not recorded. */
+    val distribution: Distribution? = null,
 ) {
     /** Half the spread of the middle half of the runs, relative to the median. */
     val spread: Double get() = (p75 - p25) / (median * 2)
@@ -81,7 +83,10 @@ sealed interface Report {
     private fun fields(): List<Any> = when (this) {
         is Phase -> listOf("phase", name, seconds ?: "")
         is Timed -> with(timing) {
-            listOf("timed", median.inWholeNanoseconds, p25.inWholeNanoseconds, p75.inWholeNanoseconds, min.inWholeNanoseconds, max.inWholeNanoseconds, runs, allocated ?: "")
+            listOf("timed", median.inWholeNanoseconds, p25.inWholeNanoseconds, p75.inWholeNanoseconds, min.inWholeNanoseconds, max.inWholeNanoseconds, runs, allocated ?: "") +
+                distribution?.let { d ->
+                    listOf(d.histogram.from, d.histogram.to, d.histogram.above, d.histogram.counts.joinToString(","), d.medianLow, d.medianHigh, d.warmup.joinToString(","))
+                }.orEmpty()
         }
         is Sectioned -> listOf("sections", runs, total.inWholeNanoseconds) + stats.flatMap { listOf(it.name, it.time.inWholeNanoseconds, it.calls) }
         Ready -> listOf("ready")
@@ -100,7 +105,7 @@ sealed interface Report {
             fun nanos(index: Int) = fields[index].toLong().nanoseconds
             return when (fields[0]) {
                 "phase" -> Phase(fields[1], fields[2].toDoubleOrNull())
-                "timed" -> Timed(Timing(nanos(1), nanos(2), nanos(3), nanos(4), nanos(5), fields[6].toLong(), fields[7].toLongOrNull()))
+                "timed" -> Timed(Timing(nanos(1), nanos(2), nanos(3), nanos(4), nanos(5), fields[6].toLong(), fields[7].toLongOrNull(), distribution(fields.drop(8))))
                 "sections" -> Sectioned(
                     fields[1].toLong(),
                     nanos(2),
@@ -111,6 +116,14 @@ sealed interface Report {
                 "failed" -> Failed(fields[1])
                 else -> null
             }
+        }
+
+        /** The distribution fields after a timing's own, in the order [encode] writes them. */
+        private fun distribution(fields: List<String>): Distribution? {
+            if (fields.size < 7) return null
+            fun longs(csv: String) = if (csv.isEmpty()) emptyList() else csv.split(',').map(String::toLong)
+            val histogram = Histogram(fields[0].toLong(), fields[1].toLong(), longs(fields[3]).map(Long::toInt), fields[2].toInt())
+            return Distribution(histogram, fields[4].toLong(), fields[5].toLong(), longs(fields[6]))
         }
     }
 }

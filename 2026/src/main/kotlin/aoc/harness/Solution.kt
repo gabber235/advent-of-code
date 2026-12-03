@@ -5,8 +5,11 @@ import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
-/** One existing version of a day's solution: the `part1` and `part2` functions of its file. Get one from [Puzzle.solution]. */
-class Solution internal constructor(val puzzle: Puzzle, val version: Int) {
+/**
+ * One existing version of a day's solution: the `part1` and `part2` functions of its file. Get one from
+ * [Puzzle.solution]. With [traced], the functions of its traced copy (see [traceDay]) instead.
+ */
+class Solution internal constructor(val puzzle: Puzzle, val version: Int, private val traced: Boolean = false) {
     init {
         require(version in puzzle.versions) { "Day ${puzzle.day} has no version $version" }
     }
@@ -18,7 +21,7 @@ class Solution internal constructor(val puzzle: Puzzle, val version: Int) {
     val label: String? get() = if (puzzle.versions.size > 1) "v$version" else null
 
     private val functions: Map<Part, Lazy<Method>> = Part.entries.associateWith { part ->
-        lazy { Class.forName("$packageName.${puzzle.fileName.removeSuffix(".kt")}Kt").getMethod("part${part.number}", String::class.java) }
+        lazy { Class.forName((if (traced) "$TRACED_PACKAGE." else "") + "$packageName.${puzzle.fileName.removeSuffix(".kt")}Kt").getMethod("part${part.number}", String::class.java) }
     }
 
     private fun function(part: Part) = functions.getValue(part).value

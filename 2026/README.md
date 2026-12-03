@@ -17,8 +17,11 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Run an older version | `aoc run 3 -v 1` |
 | Check every day | `aoc test` |
 | Benchmark | `aoc bench 3` (`-d` adds min, max, runs), or `aoc bench all` for a table of every day plus a total |
+| Results for the site | `aoc export` benchmarks every version of every day into `results/2026/dayNN.json` at the repository root |
 | Time a phase | `section("parse") { ... }` in the code; `aoc bench` shows its share |
 | Flame graph | `aoc profile 3 -p 2`, no code changes |
+| Replay traces | `aoc trace 3` runs the traced copies in `extras/2026/day03/` (see `docs/extras/roles/replay.md`) and writes `site/src/extras/2026/3/trace-*.json` after a strip and a privacy check |
+| Site extras | `aoc extras 3` opens Claude in the terminal running the `extras` skill (`.claude/skills/extras/`; `/extras 3` inside Claude does the same): it shows you plans for the day's story, replay, emblem, unwrap and year story beat, builds them once you approve, serves them for your review, fixes them on your feedback, and opens a pull request when you approve. `aoc run` reminds you once both real answers are right |
 
 ## Benchmarking
 
@@ -57,6 +60,12 @@ fun part2(input: String): Any? {
 }
 
 fun main() = solve(3)
+```
+
+While debugging, `solve` can run one part on one input: `part = 1` or `2`, and `input =` one of `Input.Example(2)` (the example `aoc run` shows as `example 2`), `Input.Examples`, `Input.Real`, or `Input.All` (the default).
+
+```kotlin
+fun main() = solve(3, part = 1, input = Input.Example(2))
 ```
 
 ## Helpers (`src/main/kotlin/aoc`)

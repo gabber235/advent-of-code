@@ -55,3 +55,36 @@ tasks.test {
         showStackTraces = false
     }
 }
+
+// Traced copies of solutions for the site's replays (docs/extras/roles/replay.md). The harness
+// (aoc.harness.TracedSources) checks each copy in ../extras/2026/dayNN/vN/ against its original and
+// writes the form that compiles: package under `traced.`, each trace call told its original line.
+fun prepareTraced(name: String, yearDir: File, out: Provider<Directory>) = tasks.register<JavaExec>(name) {
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "aoc.harness.TracedSources"
+    workingDir = yearDir
+    args(out.get().asFile.absolutePath)
+    inputs.files(fileTree(yearDir.resolve("../extras/2026")), fileTree(yearDir.resolve("days")) { include("**/*.kt") })
+    outputs.dir(out)
+}
+
+val traced by sourceSets.creating {
+    kotlin.srcDir(prepareTraced("prepareTraced", projectDir, layout.buildDirectory.dir("traced")))
+    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+    runtimeClasspath += output + compileClasspath + sourceSets.main.get().runtimeClasspath
+}
+
+// Compiles the traced copies and writes the classpath that `aoc trace` (devenv.nix) runs the harness
+// with, tracing on. Like `aoc` itself, it then runs directly, talking to the real terminal.
+tasks.register("installTraced") {
+    val classpath = traced.runtimeClasspath
+    val file = layout.buildDirectory.file("traced.classpath")
+    inputs.files(classpath)
+    outputs.file(file)
+    doLast { file.get().asFile.writeText(classpath.asPath) }
+}
+
+// The fixture year of TraceCommandTest: its traced copies compile into the test classes.
+sourceSets.test {
+    kotlin.srcDir(prepareTraced("prepareTracedFixtures", file("src/test/fixtures/trace/2026"), layout.buildDirectory.dir("traced-fixtures")))
+}

@@ -1,0 +1,388 @@
+# Working state for the AoC showcase site.
+goal: "A nice AoC site on aoc.gabber235.dev with all my solutions from every year, benchmarked and added automatically, run in CI, with rich Discord link cards and visualizations. Terminal retro with Christmas vibes, very flexible so we can do many cool things."
+
+pieces:
+  - id: style
+    status: done
+    open: null
+    tries:
+      - id: phosphor-tree
+        what: green CRT, glow, scanlines, red and gold ornaments, falling ascii snow
+        state: working
+        taught: "user loves it; wants more gradient-ish colors and CRT-ified semi icons, blended with C"
+        evidence: [/tmp/aoc-proto/styles.html]
+      - id: amber-mainframe
+        what: amber terminal, framed panels, quiet and grown up
+        state: dropped
+        why: user preferred A
+        evidence: [/tmp/aoc-proto/styles.html]
+      - id: festive-tui
+        what: modern TUI look (btop, lazygit), pine, cranberry, gold
+        state: working
+        taught: user wants a blend of A and C (C's panel layout, A's CRT feel)
+        evidence: [/tmp/aoc-proto/styles.html]
+      - id: aurora
+        parent: phosphor-tree
+        what: A + C panels, green to teal to ice gradients, pixel icons
+        state: picked
+        why: user picked A1 Aurora
+        evidence: [/tmp/aoc-proto/a-variants.html, /tmp/aoc-proto/gen.py]
+      - id: candy-tube
+        parent: phosphor-tree
+        what: A + C panels, red gold green gradients, color fringe
+        state: dropped
+        why: user picked aurora
+        evidence: [/tmp/aoc-proto/a-variants.html]
+      - id: midnight
+        parent: phosphor-tree
+        what: A + C panels, night sky background, gold to red bars, curved glass
+        state: dropped
+        why: user picked aurora
+        evidence: [/tmp/aoc-proto/a-variants.html]
+  - id: layout
+    status: figuring-out
+    open: "page layout and motion were never decided (user: we did style but never how it's going to look or what types of animations; you just went for it); the built pages are a first pass only"
+    tries:
+      - id: built-first-pass
+        what: calendar strip, big day number, stacked titled panels (bench, phases, code), bar grow and snow animations
+        state: trying
+        evidence: [/tmp/aoc-proto/shots/site-day1b.png]
+      - id: terminal-session
+        what: one column; each section is a command that types itself then prints its output
+        state: dropped
+        why: "user: like it as a joke and for transitions, not to determine the layout"
+        evidence: [/tmp/aoc-proto/layouts.html]
+      - id: dashboard
+        what: btop style grid of panes, everything at once; bars sweep, numbers count up, trend line draws
+        state: dropped
+        why: user picked the advent calendar
+        evidence: [/tmp/aoc-proto/layouts.html]
+      - id: advent-doors
+        what: year as a wall of doors that swing open; day page as a top to bottom story with scroll reveals
+        state: picked
+        why: user picked C
+      - id: advent-details
+        parent: advent-doors
+        what: "door states (open solved, red knob unsolved, locked with unlock time); swing on load vs ajar plus hover; day story order rewrites, bench, phases, replay slot, code; terminal typing as page transition"
+        state: dropped
+        why: "user: drop language and speed under doors; day page was just a long list, too long and wide"
+        evidence: [/tmp/aoc-proto/advent.html, /tmp/aoc-proto/layouts.html]
+      - id: day-layouts
+        parent: advent-doors
+        what: "doors with an AI pixel emblem and stars; day page as 1 bento grid, 2 sidebar plus tabs, 3 stage plus drawer"
+        state: dropped
+        why: "user: bento has the most promise but is not detailed enough (two numbers hide the bench, version picker shown twice, contains a lot and nothing); sidebar hides replay, code and bench from each other; stage plus drawer gets everything wrong; no big day number"
+        evidence: [/tmp/aoc-proto/day-layouts.html]
+      - id: unwrap-set
+        parent: advent-doors
+        what: five unwrap animations (rip paper, lift lid, CRT power on, decode, melt snow)
+        state: dropped
+        why: "user: rough, easing not good; wants a different one for every day, made by the AI for that puzzle"
+        evidence: [/tmp/aoc-proto/unwrap.html]
+      - id: detailed-bento
+        parent: advent-doors
+        what: "one screen: header (emblem, title, stars, single version picker), replay and code side by side with the replay lighting the current code line, bench lab under the replay (histogram per part, spread, runs, alloc, phases, rewrites chart, a fun fact); phone: replay pinned on top, code and bench below"
+        state: trying
+        taught: "user: the code must always be visible; replay and bench do not need to show together and can swap in and out"
+        evidence: [/tmp/aoc-proto/bento2.html, /tmp/aoc-proto/bento2-rm.png]
+      - id: code-plus-swap
+        parent: advent-doors
+        what: "code column always visible; the other area swaps replay and bench with a CRT wipe; bench lab fills it (histogram per part, spread, min to tail, phases, runs, alloc, fun fact, rewrites for both parts, JVM warm-up curve); code lines and replay steps linked both ways; phone stacks the swap area pinned over the code"
+        state: picked
+        evidence: [/tmp/aoc-proto/bento3.html, /tmp/aoc-proto/bento3.png]
+        why: "user: yes, build it"
+  - id: og-card
+    status: figuring-out
+    open: what the card shows (renderer settled)
+    tries:
+      - id: satori-prerender
+        what: Satori + native resvg in a prerendered SvelteKit endpoint, adapter-cloudflare
+        state: picked
+        why: within 1.5% RMSE of the Chrome reference; no browser in CI; renderer stays out of the Worker (417 KiB bundle)
+        taught: "only glow on gradient text is dropped; fix is a solid shadow copy under the gradient copy; icons as inline SVG with gradient and blur; ~370 ms per card, 184 KB PNG; every card must be a prerender entry; a non prerendered import of native resvg would break deploy"
+        evidence: [worktree t3-ea4662f0-3e6aeb10deed1540 proto/card/out/satori.png, proto/card/out/reference.png]
+  - id: data-model
+    status: building
+    tries:
+      - id: per-day-json
+        what: "results/<year>/dayNN.json, schema 1: run info, solutions[] (one per language) with versions[] with parts[] (status timed|slow|todo|failed, median/p25/p75/min/max ns, runs, alloc, section shares)"
+        state: picked
+        why: covers many languages per year and rewrites; older years fill only what they have
+  - id: extensibility
+    status: figuring-out
+    open: how extras get made automatically (harness auto capture + AI augmentation of a copy of the code) and where they live
+    tries:
+      - id: blocks-in-data
+        what: bench output lists block types, site maps type to component
+        state: dropped
+        why: user wants automation but this alone cannot make visualizations
+      - id: svelte-per-day
+        what: hand written Svelte component per day
+        state: dropped
+        why: too much manual work
+      - id: notes-with-blocks
+        what: auto blocks every day plus optional hand written notes.md
+        state: dropped
+        why: "user: I often don't have time to write stuff myself; wants as much as possible automated"
+      - id: auto-pipeline
+        what: harness captures more by itself; once a day is solved an AI step reads the code, writes a short summary and builds a visualization from an augmented copy, never touching the solution
+        state: working
+        taught: "an agent built a working replay of all three day 1 versions in about 9 minutes: version cards, input tape, live state, the source with the current line lit, scrubber; hooks go in a copy, end in // viz, and build.py strips them and checks the copy equals the original byte for byte; a harness trace(event){state} that records only when tracing is on would make most of it automatic; renderer is mostly generic over state key names; snags: inline fun line numbers, library internals (eachCount) cannot be traced, unused imports pull deps"
+        evidence: [worktree t3-fbe5d224-c8ea39bdde4d4a12 proto/viz/day01.html, /tmp/aoc-proto/day01.png, /tmp/aoc-proto/mid.png]
+  - id: extras-pipeline
+    status: figuring-out
+    open: "how the local AI step is split into agents (shared house rules plus a brief per role), how they are orchestrated, what the replay kit holds, the day bundle contract, and how a trace of my input stays lossy enough that the input cannot be rebuilt"
+    precedent: "algorithm-visualizer tracers: calls record commands, a step is everything between two delay() calls, an env var turns recording on and writes JSON at exit, the player replays it; generic tracers alone look samey (why we keep a custom replay per day on a kit). Q2NSViz: a JSON trace file as the contract between producer and viewer. Trace players index key frames so scrubbing stays fast."
+    survey: "87 days 2022 to 2025 tagged by shape: grid2d 32, graph 11, simulation 11, strings 11, agents 7, dfs 7, sort 7, geometry 7; top pairs grid+agents, grid+simulation, grid+bfs (summarized in docs/extras/kit.md)"
+    tries:
+      - id: kit-grammar
+        what: "timeline, surfaces, spaces, marks, meters, motion, recipes (docs/extras/kit.md)"
+        state: trying
+        evidence: [docs/extras/kit.md]
+      - id: briefs-day1
+        what: "a fresh agent built harness trace(), aoc trace, strip and privacy checks, kit v0 and a day 1 replay (tape feeds tally jars, jars climb a 3 step podium) from the briefs alone"
+        state: picked
+        taught: "pipeline works end to end in about 75 minutes; the visual is plain boxes and unpolished (no puzzle text, no polish pass asked clearly); briefs miss: multi part/version trace file, which line a step belongs to, harness spec, sampling, example naming, version link, wrapped code vs lit line, phone layout, Replay props contract, SSR, how tracer and replay artist agree on the trace shape (would stall as two agents), kit growth review"
+        evidence: [branch worktree-agent-a5ddf0b75ebe1a396 67e991b, /tmp/aoc-proto/replay/]
+  - id: year-adapters
+    status: figuring-out
+    open: one bench command per year emitting results.json
+    tries: []
+    survey: "2022 cargo per day crate, no harness; 2023 criterion bench exists (2023/src/main.rs:156); 2024 single timed run (2024/main.go:65), day20 has sleeps; 2025 single performance.now run (2025/src/runner.ts); 2026 full bench, Timing record (2026 harness/Fork.kt:41) needs only a --json serializer"
+  - id: input-store
+    status: figuring-out
+    open: private hosted input store (likely Cloudflare R2) that every harness reads from when an input is missing; then history scrub
+    tries: []
+  - id: polish-round-3
+    status: done
+    note: "doors as solid 3D lids that swing every visit and stay open, hover and knock on every door, glow fades in the door's own colour; the transition is an editor style terminal at the bottom (zsh tab, boot log lines, 3.6s hold, click or Esc closes); code: gutter sized to the line count, file path on the panel's top border, a full width button (Esc returns); scrollbars only while hovered or scrolling; the code wraps again on another day; a new default unwrap (jiggle, bow and tag drop, ribbons slip, paper rips from the top and swings open like the doors, scraps fly)"
+  - id: year-story
+    status: open
+    note: "the year page's lower panel by default shows a wordless animated ASCII art story of the year so far, updated by the local AI step each day (what happened in recent days, or something it finds fun); totals move to a tab beside it"
+  - id: unwrap-per-day
+    status: open
+    note: "the local AI step makes each day its own unwrap animation, following the craft guide; the default unwrap stays as the fallback"
+  - id: harness-trace
+    status: done
+    tests: [harness.TracesTest, harness.TraceCommandTest]
+    note: "trace(line, every) in package aoc, aoc trace <day>; checks in order: strip (byte for byte), answer (a trace call never changes the answer), privacy (no input line of 8+ chars, no 4+ input lines or tokens in order, no answers); a failed check writes nothing"
+  - id: kit-core
+    status: done
+    tests: [site/src/lib/replay (8 files, 77 tests)]
+    note: "timeline (trace loading, pacing schedule, player, keyframes, code link, redaction, input switch, controls), motion basics, PixelCanvas and AsciiGrid surfaces; tests first"
+  - id: day-wiring
+    status: done
+    tests: [site/src/lib/extras.test.ts]
+    note: "replay view first in the stage, lit lines in the code panel (glow through the wrapping paper), per day Unwrap and emblem picked up when present"
+  - id: kit-spaces
+    status: done
+    tests: [site/src/lib/replay/space, site/src/lib/replay/mark, site/src/lib/replay/meter (236 site tests in all)]
+    progress: "Grid2D, Voxels, Plane, Tape, Ring, NumberLine, Stacks, Tree, Graph, Table, Buckets, Machine; 14 marks; 7 meters; /kit gallery with 32 demos"
+    note: "spaces, marks, meters and recipes from kit.md, grown as days need them"
+  - id: extras-workflow-script
+    status: done
+    tests: [harness.ExtrasTest]
+    note: "script at .claude/workflows/day-extras.js (each piece on its own branch and worktree, critic rounds, ship agent merges and opens the PR); aoc extras <day> starts it in a background claude session (--bg, auto permissions), aoc run starts it the first time both real answers are right unless AOC_EXTRAS=off; the workflow script (storyteller, then four artists in parallel, a critic per piece, branch and PR) and aoc starting it once both parts pass"
+  - id: day1-proof
+    status: done
+    note: "first run: 18 agents, 77 minutes, 1.7M tokens; storyteller fine; emblem passed after 1 fix round; replay, unwrap and story beat failed after 2 rounds on polish (too fast, things passing through each other, a door blinking past 90 degrees, straight line arcs); no route renders story beats; every agent wrote its own frame capture scripts under /tmp; push failed (SSH agent did not sign), branch extras/2026-01 local only"
+    evidence: [/tmp/aoc-proto/proof/, docs/extras/postmortems/2026-01-*.md, branch extras/2026-01 (story and emblem only), workflow run wf_85e7ac6b-424]
+  - id: frames-tool
+    status: done
+    evidence: [commit bb9a5fc, docs/extras/tools.md, /tmp/extras-frames/unwrap-real/report.txt]
+    note: "from all three postmortems: one shared extras-frames devenv task for makers and critics (freeze hooks ?step=&t= on day pages, /kit?t=, a story dev route; strips at 1440x900 and 390x844; real clock capture; a report of elements that vanish or jump in size; a path overlap sweep; text frame dumps for ASCII)"
+  - id: story-panel
+    status: done
+    evidence: [commit eb90dd8, /kit/story, demo beat fills its box at 371 of 371 px]
+    note: "year page panel shows the newest beat by default with totals as a tab, plus a dev route that mounts one beat; a beat exports a pure frame(t) with PERIOD and STILL"
+  - id: kit-motion-paths
+    status: done
+    evidence: [commit 4d2c6a6, AsciiBeat demo craft numbers in the hand back]
+    note: "lift the stacks flight into a shared hoist and clearance helper, a grid aware arc, AsciiScene (layers and masks) and AsciiSprite (multi row sprites with poses); build the recipes kit.md promises or stop promising them"
+  - id: briefs-round-2
+    status: done
+    evidence: [commit 457a69b]
+    note: "craft: 3D swings, beat budget, paths clear what they pass, character grid; critic: sample mid move, an also seen list past the 5 notes, recheck earlier notes, mark suggested fixes; unwrap: a beat table; replay: list hand written motion; story: the frame(t) contract"
+  - id: workflow-round-2
+    status: done
+    evidence: [commit 457a69b, .worktreeinclude]
+    note: "one worktree per piece across rounds, the workflow moves the piece branch itself, worktree setup provides results/, a pieces arg to redo only some pieces"
+  - id: default-unwrap-phone
+    status: done
+    evidence: [/tmp/extras-frames/unwrap-grow/report.txt, the snow is the site wide Crt snowfall, not the unwrap]
+    note: "found by extras-frames: on a 390 px phone the code panel jumps about 65% in height between 1600 and 1700 ms as the default unwrap ends (present height to full code height in one frame); snow flakes still drift over the code after it opens. Ask before fixing."
+  - id: kit-review-fixes
+    status: done
+    evidence: [commit 28782f3, /tmp/extras-frames/fix-<Name>, /tmp/extras-frames/real-fix-<Name>, shared Grow and SoftGlow parts]
+    note: "developer review of /kit: Machine layout wrong, Tree size jumps and jerks, Beam glow hard square, Counter Result Tally width jerks, Progress broken, Span third stripe idle. Fix in the parts, one shared size animation helper, audit every demo. Branch kit-fixes."
+  - id: frames-lint
+    status: done
+    evidence: [commits e8a8d1c a8f139e, extras-frames kit, /tmp/extras-frames/kit/report.txt]
+    open: "jerk rule noisy (tube squeeze, digit wraps); jump sees knock on growth in the same grid row; Beat demos use setInterval so seek differs; hard-edge on Ghost, Grid2D, Path unchecked; small and cut untuned; craft.md mentions a nonexistent --real flag"
+    note: "the frames tool missed most of the developer's kit issues. Round 2 after Presentor (lint.dart, probe, take, scrub tests): jump and jerk, sparse, hard edge, idle, overlap, cut, contrast, escape; seek equals play; readable sheets, diff strips, motion charts, a film; a kit sweep. Branch frames-lint."
+  - id: kit-polish
+    status: done
+    evidence: [site/src/lib/replay/motion/size.ts, motion/hoist.ts, space/Ring.svelte, space/Stacks.svelte, /tmp/extras-frames/p-Ring, /tmp/extras-frames/p-Stacks]
+    note: "developer review round 2: Ring list boxes badly placed on the circle, Stacks jumps when it needs more height, Grow easing not quite nice, Hoist easing not what you would expect. Sizes now move as a critically damped spring that keeps its speed on retarget; hoist legs ease in and out with time from leg length; Ring items sit on the rim and lift inward; Stacks glides crate size and floor."
+  - id: frames-tune
+    status: done
+    evidence: [commits fd60686 2536174 35c70fb fca9802 2b4ac17 0f124db, /tmp/frames-tune/before/report.txt, /tmp/frames-tune/final/report.txt]
+    open: "134 rows to 62; still noisy under load: seek on Voxels and Beam, Voxels size jumps, Grid2D steps, Particles, Heat and Agent jitter. Real part problems found: Tape width snaps (Tape.svelte:123), Tree nodes cross the parent label, Highlight brackets jump, Tally sparse, Graph and Ring labels small, Buckets and Tape overflow, Tape flying digit cut; maybe Region hard edge, Path, Agent and Graph 3 px outside"
+    note: "cut the lint noise so no findings can be trusted: intended reversals, knock on jumps reported once at the source, Beat follows the frozen clock, check hard-edge, sparse, small, cut. Branch frames-tune."
+  - id: kit-recipes
+    status: done
+    evidence: [commits 3cbdca7 ca5470e 2001d13 3f8442e, /kit recipes group, /tmp/claude-frames, /tmp/claude-frames2, /tmp/extras-frames/chk-rank]
+    open: "Merge cluster ring touches the panel top (Graph layout); Memo new node briefly overlaps its parent while the box grows; Flood small grid leaves an empty band; Merge has no Plane nearest pairs variant"
+    note: "recipe/ layer from kit.md: thin compositions of parts, plain step data, pass through props and snippets so every layer can be dressed, swapped or dropped; search, stacks, ranges first. Branch kit-recipes."
+  - id: beams-glow
+    status: done
+    evidence: [commit 495e861, /tmp/extras-frames/beams-after]
+    note: "developer: the beams have the old problem again where they are tile based and the glow cuts off. Branch beams-glow."
+  - id: replay-lessons
+    status: done
+    evidence: [docs/extras/postmortems/2026-02-replay.md, docs/extras/roles/replay.md, docs/extras/craft.md (Continuity)]
+    note: "developer: generalize what we learned from the trail so any other day gets a better job first try. Day 2 trail turned into rules: replay brief (what a replay is, storyboard rules, one trace call per statement with code names, staging plus renderers, smooth frame to frame, full playthroughs), craft Continuity, critic full playthroughs and storyboard check, tools Full playthrough, kit stage default plus continuity growth rule, skill plan page checks, workflow points the replay artist at day 2"
+    open: "harness flag for the developer's input instead of the length guess; privacy check for derived values; extras-frames crash on captures over about 25 s; skill git steps still untested on a real day"
+  - id: stage-layer
+    status: done
+    evidence: [stage-proto 56d085c merged as 689870c, /tmp/claude-501/r3-final]
+    decision: "developer approved round 3 ('this is amazing')"
+    tries:
+      - "prototype 1 (stage-proto 1e5789a): phases, actors, slots, watch, pure seek on day 2; works; rough: hand timed beats, part 2 only on mine, chip wrap, phone scroll; leaked exact pile counts on mine"
+      - "developer on prototype 1: ring distance arc overlaps the boxes and sits between them, should run box to box; parse skips the map step; no clear finish and no sense of the code stepping through; bench first, switch to the replay on unwrap; overall the way visualizations are generated has problems (briefs to update after round 2)"
+      - "round 2 done (stage-proto c4d8a80 08f72da): stage sequencing, day slots, carried watch, all example files, ring distance box to box with hop count, map and count item by item, lit line walks each statement, finish beat per part, bench first; developer accepted percent shares in the mine trace. Shown at localhost:4180 from a scratch copy; awaiting the developer's look"
+      - "developer on round 2: general idea is great; still janky where things jump between frames; text overlaps lines. Round 3 sent: full playthrough captures per input, fix every jump and overlap, chapter line contrast and cut title. Lesson for the briefs: check full real playthroughs, not single steps"
+      - "round 2 asked (stage-proto): redact counts and uncountable bars on mine (developer decided), stage sequences entrances, watch carries forward, day slots, every example file loadable, layout fixes"
+    decision: "A: the trace records the code's values by their names; a staging file per day directs phases, actors, slots and the watch panel (developer picked over stage commands in the trace and over hand made replays)"
+    note: "developer: visualize what my code is doing, not a generic algorithm; values and elements in the code and the process both visible; phases (parsing, part 1, part 2); stage things in and out; as if stepping through the code. Model after Presentor: phases like slides, persistent actors that enter, change, move and leave, named slots, seek as a pure function. Prototype on 2026 day 2, branch stage-proto."
+  - id: kit-fixes-2
+    status: done
+    evidence: [commits fad9068 a9536cb, /tmp/extras-frames/kit-after, /tmp/extras-frames/after]
+    decision: "developer: keep Graph's rounded box cluster outlines"
+    open: "Tape flying digit cut fixed in code, not confirmed in frames"
+    note: "real part problems the checker found (developer approved): Tape width snap and cut digit, Tree nodes through parent label, Highlight jump, Tally sparse, small Graph and Ring labels, Buckets and Tape overflow. Branch kit-fixes-2."
+  - id: extras-skill
+    status: done
+    evidence: [commits 628ad26 cc2ba8f, .claude/skills/extras/SKILL.md, ExtrasTest]
+    open: "the skill's git steps (plumbing commits, merge-tree preview) not yet run on a real day"
+    decision: "developer: no automatic start; a skill they invoke per day with checkpoints (plans and storyboard approved first, then build, then review rounds on their feedback, then ship)"
+    note: "aoc run only hints; aoc extras <day> opens an interactive /extras session; workflow split into stages story, plan, build, fix, ship. Branch extras-skill."
+  - id: frames-round-4
+    status: open
+    note: "developer: later, when the machine is quiet"
+  - id: day1-redo
+    status: open
+    note: "rerun the replay, unwrap and story beat for day 1 with the improvements"
+  - id: ci-deploy
+    status: figuring-out
+    open: CI benchmarks with inputs from a secret, then build and deploy to Cloudflare
+    tries: []
+
+decided:
+  - id: domain
+    what: aoc.gabber235.dev on Cloudflare
+  - id: stack
+    what: Svelte (SvelteKit), site lives in this repo under /site
+  - id: static-adapter
+    what: every page prerendered with adapter-static; Cloudflare serves plain files, no Worker
+    why: simplest; the card prototype showed prerendered routes never ship to the Worker anyway
+  - id: bench-where
+    what: benchmarks run in CI
+    why: chosen over local runs; inputs go in a secret
+  - id: transitions
+    what: terminal typing as a fun page transition, a joke, never the layout
+  - id: look
+    what: A1 Aurora (CRT glow, scanlines, snow, green to teal to ice gradients, gradient pixel icons, C style titled panels)
+  - id: vibe
+    what: kinda terminal retro but with Christmas vibes
+  - id: automate
+    what: "as automatic as possible; I don't want to do too much manually; enhance the 2026 harness; maybe Claude augments my code to make a visualization while my code stays mine"
+  - id: inputs-in-cloud
+    what: "harnesses store a downloaded input in our hosted storage and git ignore it; locally and in CI a missing input is fetched from the cloud; once all of that works, scrub the history"
+    why: about 100 inputs are committed in public repos
+  - id: replay-custom
+    what: "every day's replay is custom coded by the AI for that puzzle and that code, showing visually what the code does; it builds on a small kit of utilities for common AoC shapes (grids, tapes, graphs, playback, easing, code line links)"
+    why: "user: a custom replay per day does a much cooler job (replaces shared blocks the AI only arranges)"
+  - id: replay-inputs
+    what: "a replay runs on the puzzle's example input(s) and on my input; for my input it shows only what the code does, never the input text or the answer"
+  - id: replay-code-link
+    what: replay steps are linked to code lines both ways (the step lights its line; a line jumps the replay to its step)
+  - id: ai-local
+    what: "the AI step runs locally: aoc starts Claude on my machine once both parts pass (changed from CI opening a PR)"
+    why: uses own Claude plan, no API key in CI
+  - id: no-answers
+    what: inputs and answers are never published (AoC rule)
+  - id: replay-everywhere
+    what: every day gets a replay; older days are backfilled
+  - id: per-day-art
+    what: "the AI step makes, per day, a pixel emblem and a code unwrap animation tailored to that puzzle"
+    why: "user: much more fun when it fits the day"
+  - id: craft-guide
+    what: the AI step follows written motion and pixel art instructions (easing, timing, polish) so its work is not rough
+  - id: always-code
+    what: on the day page the code is always visible; replay and bench swap in the other area
+  - id: extras-workflow
+    what: "the AI step is a workflow script: tracer first, then the replay, emblem, unwrap and story artists in parallel, then a critic per piece"
+    why: "user picked it over one session that calls the agents itself: same order every time, can resume"
+  - id: extras-story
+    what: "a storyteller collects the day's actual story first; the story, emblem and unwrap artists build on it"
+  - id: extras-privacy
+    what: "a replay visualizes what happened, also on my input; for my input it hides the raw input and the answers and shows the overall things, but numbers may show up"
+    why: "user: the idea behind it is that it will visualize what happened (replaces shape-only traces)"
+  - id: extras-craft
+    what: "the craft guide stresses the twelve principles of animation and a real polish pass"
+    why: "user: the first tear animation was not polished; we don't want stuff like that to happen"
+  - id: kit-composable
+    what: "a much more complete replay kit, built from composable parts informed by the kinds of puzzles in past years, so the agent composes instead of reinventing the wheel every day"
+  - id: extras-analyst
+    what: "a piece that still fails review gets an analyst agent that dissects why it failed and recommends changes, so the system improves; the failing piece does not land (the site keeps its default), its postmortem does"
+    why: "user: if it fails, start another agent to analyze why so that we can improve it, with recommendations and a dissection"
+  - id: replay-traces
+    what: "the replay artist traces the code itself (no separate tracer); the harness keeps the strip and privacy checks"
+    why: "user picked it: the day 1 test showed a separate tracer and replay artist would stall agreeing on the trace shape"
+  - id: extras-pr
+    what: "each day's extras land on a branch with a pull request and a preview, reviewed before they go live"
+  - id: solutions-by-hand
+    what: agents never write puzzle solution code (2026/AGENTS.md); site and harness work only
+
+open:
+
+slices:
+  - id: harness-json
+    tests: [harness.ResultsTest, harness.CommandTest.exportTakesNoArguments]
+    status: done
+  - id: site-skeleton
+    tests: [site/src/lib/server/results.test.ts]
+    status: done
+    evidence: [/tmp/aoc-proto/shots/site-day1b.png, /tmp/aoc-proto/shots/site-phone.png, /tmp/aoc-proto/shots/site-year.png]
+  - id: og-cards
+    tests: [site/src/lib/server/card.test.ts]
+    status: done
+    evidence: [site/build/og/2026/2.png]
+  - id: day-page
+    tests: [site/src/lib/bench.test.ts]
+    status: done
+    note: "code always visible, stage swaps views (bench only until replays exist), bench lab from real data (strip, phases, runs, alloc, rewrites); histogram and warm-up wait for harness data; per day emblem and unwrap wait for the AI step"
+    evidence: [/tmp/aoc-proto/shots/day1-desk.png, /tmp/aoc-proto/shots/day-phone.png]
+  - id: year-doors
+    tests: [site/src/lib/doors.test.ts]
+    status: done
+    note: "solved doors swing open one after another to an emblem slot (a tree until the AI step draws one) and stars; unsolved days keep a red knob; future days stay dark with a countdown the browser keeps current"
+    evidence: [/tmp/aoc-proto/shots/doors.png]
+  - id: polish-round-1
+    status: done
+    note: "user feedback on the built pages: panel titles now sit in a gap in the border (no solid box), thin themed scrollbars, footer always at the bottom, doors fill the width, the next door stands ajar with warm light and a countdown, 25 day years in three rows of nine, terminal typing page transitions, a default unwrap (bow pops, ribbon snaps, paper tears, code powers on), square corners everywhere"
+    evidence: [/tmp/aoc-proto/shots/doors2.png, /tmp/aoc-proto/shots/year-25.png, /tmp/aoc-proto/shots/present-strip.png]
+  - id: bench-graphs
+    tests: [harness.StatsTest, harness.ResultsTest, harness.ForkTest, site/src/lib/bench.test.ts]
+    status: done
+    note: "harness exports per part a 95% CI of the median (order statistics), a 40 bucket histogram to p99 with a count past it, and 80 warm-up points; the bench lab draws the histogram with the middle half and CI band, rewrites as a log scale dot plot with CI whiskers where overlapping intervals count as a tie, and the warm-up curves per part; fits the window without scrolling"
+    evidence: [/tmp/aoc-proto/shots/graphs.png]
+  - id: polish-round-2
+    status: done
+    note: "bench: one column per part, text the graphs show removed, fine print in tooltips; year: ajar next door with door panels and spilled light, doors swing slowly once and stay open after (remembered per browser), totals as a star row and a log scale bar per day filling the free space; transition: the page slides down to uncover a terminal, it types, the new page swaps in and slides back up"
+  - id: ci-deploy
+    status: building
+    note: "workflow and wrangler config written; account id in wrangler.jsonc; token must come from 1Password through SecretSpec (user: use op, devenv and secretspec); item name still unknown"
+
+next: build the postmortem improvements (frames tool, story panel, kit motion and ASCII parts, briefs and workflow round 2), then redo day 1's replay, unwrap and story beat; push once the SSH agent signs

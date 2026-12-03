@@ -1,5 +1,6 @@
 package aoc.harness
 
+import aoc.Input
 import kotlin.time.measureTimedValue
 
 private const val ANSWER_WIDTH = 16
@@ -8,48 +9,66 @@ private const val ANSWER_WIDTH = 16
 private const val MAX_FRAMES = 24
 
 /**
- * Runs a solution: for each part, the example first and then the real input, each checked against
- * expected.toml and timed once, cold. A part that still calls `TODO()`, or that crashes, ends
- * the run; a crash shows the stack trace of the day's code.
+ * Runs a solution: for each part, the inputs [input] picks (by default every example and then the
+ * real input), each checked against expected.toml and timed once, cold. A part that still calls
+ * `TODO()`, or that crashes, ends the run; a crash shows the stack trace of the day's code. Returns
+ * true when every part's real answer matched expected.toml.
  */
-fun runSolution(solution: Solution, parts: List<Part>, examplesOnly: Boolean) {
+fun runSolution(solution: Solution, parts: List<Part>, input: Input = Input.All): Boolean {
+    var allRight = true
     header("Day ${solution.puzzle.day}", solution.label)
-    val kinds = if (examplesOnly) listOf(InputKind.Example) else InputKind.entries
+    val kinds = when (input) {
+        Input.All -> InputKind.entries
+        Input.Examples, is Input.Example -> listOf(InputKind.Example)
+        Input.Real -> listOf(InputKind.Real)
+    }
     for (part in parts) {
         var partShown = false
         for (kind in kinds) {
             val cases = try {
-                solution.puzzle.cases(part, kind)
+                if (input is Input.Example) listOf(solution.puzzle.example(part, input.number)) else solution.puzzle.cases(part, kind)
             } catch (e: HarnessError) {
                 val prefix = prefix(part.label.takeUnless { partShown }, kind.label)
                 println(prefix + "✗ ${e.message}".red())
                 e.hint?.let { println(" ".repeat(prefix.visibleLength() + 2) + it.dim()) }
-                return println()
+                println()
+                return false
             }
             for (case in cases) {
                 val prefix = prefix(part.label.takeUnless { partShown }, case.label)
                 partShown = true
-                if (!solveOnce(solution, part, case, prefix)) return println()
+                when (solveOnce(solution, part, case, prefix)) {
+                    Solved.Stopped -> {
+                        println()
+                        return false
+                    }
+                    Solved.Right -> {}
+                    Solved.Unchecked -> if (kind == InputKind.Real) allRight = false
+                }
             }
         }
-        if (!partShown) println("    " + part.label.dim().padEndVisible(9) + "no example yet".dim())
+        if (!partShown && InputKind.Example in kinds) println("    " + part.label.dim().padEndVisible(9) + "no example yet".dim())
     }
     println()
+    return allRight
 }
+
+/** How one input went: right against expected.toml, solved but wrong or unchecked, or stopped. */
+private enum class Solved { Right, Unchecked, Stopped }
 
 /** The start of a row: the part on its first row only, then the input such as `example 2`. */
 private fun prefix(part: String?, input: String) = "    " + (part ?: "").dim().padEndVisible(9) + input.dim().padEndVisible(12)
 
-/** Solves one input and prints its row. Returns false when the part is not written yet or crashed. */
-private fun solveOnce(solution: Solution, part: Part, case: Case, prefix: String): Boolean {
+/** Solves one input and prints its row. Stops when the part is not written yet or crashed. */
+private fun solveOnce(solution: Solution, part: Part, case: Case, prefix: String): Solved {
     val (answer, time) = try {
         withProgress(prefix, "solving") { measureTimedValue { withBigStack { solution.solve(part, case.input) } } }
     } catch (_: NotImplementedError) {
         println(prefix + "not written yet".dim())
-        return false
+        return Solved.Stopped
     } catch (e: Throwable) {
         printCrash(e, prefix)
-        return false
+        return Solved.Stopped
     }
     val expected = case.expected
     val text = answer.toString()
@@ -64,7 +83,7 @@ private fun solveOnce(solution: Solution, part: Part, case: Case, prefix: String
         val stats = "memo ${cache.name} · ${shortCount(cache.hits.toDouble())} hits · ${shortCount(cache.misses.toDouble())} misses · ${shortCount(cache.size.toDouble())} cached"
         println(" ".repeat(13) + stats.dim())
     }
-    return true
+    return if (expected == text) Solved.Right else Solved.Unchecked
 }
 
 /**
@@ -80,10 +99,10 @@ private fun printCrash(error: Throwable, prefix: String) {
     error.cause?.let { println(indent + "caused by ${it::class.simpleName}: ${it.message}".dim()) }
 }
 
-/** What the play button next to `fun main()` in a day file does: run every part of that version. */
-fun play(day: Int, version: Int?) {
+/** What the play button next to `fun main()` in a day file does: run the chosen parts and inputs of that version. */
+fun play(day: Int, version: Int?, part: Int?, input: Input) {
     try {
-        runSolution(Puzzle(day).solution(version), Part.entries, examplesOnly = false)
+        runSolution(Puzzle(day).solution(version), part?.let { listOf(Part.of(it)) } ?: Part.entries, input)
     } catch (e: HarnessError) {
         println()
         printFailure(e)

@@ -1,0 +1,197 @@
+# Replay kit design
+
+A replay is composed, not written from scratch. The kit is a small grammar: a **timeline** of steps,
+one or more **spaces** that place data on screen, **marks** drawn into those spaces, **meters** at the
+side, and **motion** that every part shares. **Recipes** combine these for the shapes Advent of Code
+keeps coming back to. A day's replay picks a recipe or two, sets them in the puzzle's world (sprites,
+colours, words from the story), and adds only what is truly unique to that day.
+
+## Why these parts
+
+A survey of 87 solved days (2022 to 2025) tagged what each day's code is about:
+
+| Shape | Days |
+| --- | --- |
+| 2D grid | 32 |
+| graph | 11 |
+| tick by tick simulation | 11 |
+| string matching | 11 |
+| agents moving | 7 |
+| depth first search, backtracking | 7 |
+| sorting, ranking | 7 |
+| polygons, geometry | 7 |
+| breadth first search | 6 |
+| hash buckets | 6 |
+| ranges on a number line | 5 |
+| cycle detection | 5 |
+| memoized recursion | 5 |
+| Dijkstra, A* | 4 |
+| falling under gravity | 4 |
+| trees | 4 |
+| a tape (1D list) | 4 |
+| flood fill | 4 |
+| equation solving | 4 |
+| bit operations | 4 |
+| interpreters, registers | 3 |
+| stacks, queues | 3 |
+| DP tables, matrices, 3D voxels, rings | 2 each |
+
+The most common pairs are grid with moving agents, grid with simulation, grid with BFS, grid with
+geometry, and grid with Dijkstra.
+
+## Layers
+
+### 1. Timeline (`timeline/`)
+
+- `loadTrace(day, input)`: the trace for an input, with key frames every N steps so seeking is fast.
+- `player`: play, pause, step, scrub, speed, loop; keyboard (space, arrows, home, end); a step can
+  carry a hold time so important moments linger.
+- `codeLink`: the current step lights its line in the code panel; a click on a line seeks to its
+  first step. Several lines (a call and its body) can light at once.
+- `inputSwitch`: example, example 2, the developer's input.
+- `redact`: the style for hidden input lines and answers (a scrambled glyph block that shimmers), and
+  helpers that apply it.
+
+### 2. Surfaces (`surface/`)
+
+How things are drawn. Every space can render on any surface that fits its size.
+
+- `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps.
+- `SvgLayer`: shapes, paths, and lines for smaller scenes and geometry.
+- `AsciiGrid`: character cells in VT323, for text maps and the year story.
+- `AsciiBeat`: plays a `Beat` (a pure `frame(t)` with `PERIOD` and `STILL`, in `beat.ts`) on an
+  `AsciiGrid` scaled to its box; the year story's beats use it. Its demo is the quality bar for beats.
+- `AsciiScene`: composes a beat's frame from layers (`back`, `scenery`, `inside`, `front`, `fx`) with
+  per sprite masks of walls and windows, so a thing sits inside a box or passes behind scenery, dimmed,
+  by design; its `mask()` is the obstacle mask for `cellArc`, and `glow()` draws a light with a halo.
+- `AsciiSprite`: multi row text sprites with named poses that keep one footprint, `flipX`, tumble
+  cycles, and a tone per glyph or per sprite.
+- `toneRamp`: a glow level to a tone along `dim`, `mid`, `warm`, `hot` with halo rings, so lights fade
+  the same way in every beat.
+- `Html`: chips and labels laid over the others.
+
+### 3. Spaces (`space/`)
+
+Each maps a data position to a screen position and knows its own bounds, zoom, and pan.
+
+| Space | For |
+| --- | --- |
+| `Grid2D` | maps, mazes, sand, robots; sparse or dense, fixed or growing, optional wrap |
+| `Voxels` | 3D cubes in an isometric view |
+| `Tape` | a 1D list, a stream with a sliding window, a disk |
+| `Ring` | a circular list, a dial |
+| `NumberLine` | ranges, splits, merges, huge numbers on a log axis |
+| `Stacks` | columns of crates, queues |
+| `Tree` | directory trees, expression trees, call trees (tidy layout) |
+| `Graph` | nodes and edges with a seeded, stable layout (layered or force) |
+| `Table` | DP tables, matrices, worksheets |
+| `Buckets` | hash maps, counters by key |
+| `Plane` | continuous geometry: polygons, lines, intersections |
+| `Machine` | registers, a program counter, memory, an output screen |
+
+### 4. Marks (`mark/`)
+
+Drawn into any space, by position.
+
+- `fill` and `heat`: a cell or node coloured by state or value.
+- `sprite`: a pixel sprite (an elf, a crate, a robot) with facing and a walk cycle.
+- `agent`: a sprite that moves between positions with a fading `trail`.
+- `path`: a route, drawn as it is found or all at once.
+- `frontier`: the edge of a search, glowing as it advances; `visited` behind it, dimmed.
+- `beam`: a ray that travels, splits, and bounces.
+- `region`: an outlined area with its perimeter.
+- `span`: an interval bar on a number line.
+- `pulse`: a signal moving along an edge.
+- `cursor` and `highlight`: what the code is looking at now.
+- `ghost`: the previous state, fading, so change is visible.
+- `particles`: sparks, snow, scraps, for secondary action.
+
+### 5. Meters (`meter/`)
+
+At the side of a scene: `counter` (rolling digits, redactable), `plot` and `sparkline`, `progress`,
+`gauge`, `tally` (stars, marks), `result` (the running answer; redacted on the developer's input).
+
+### 6. Motion (`motion/`)
+
+Shared by all parts, built from the craft guide: easing tokens, `tween`, `spring`, `arc` (thrown
+things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a beam drawing rows),
+`type` (typewriter), `squash`. Each respects reduced motion.
+
+- `hoist` and `clearance`: a carried thing lifts straight up above the tallest thing between its two
+  rests (plus a margin), travels, and lowers, in cells or pixels on any surface; `trip` gives one
+  carrier one trip at a time. `Stacks` flies its crates with it.
+- `sweepOverlaps`: a test helper that samples a move and lists every moment a moving box overlaps a
+  resting box it does not belong to, the craft rule as a test.
+- `Grow` and `SizeTween`: a part whose size follows its content (a counter gaining a digit, a tally
+  starting a group, a tree gaining a level) glides to its new size with the craft easing instead of
+  jumping; a change mid move carries on from the size shown and never moves back. `Grow` measures and
+  wraps any content; `SizeTween` tweens a size a part computes itself.
+- `SoftGlow` (in `mark/`): glows on SVG marks with no box edge, a blur over the whole picture or a
+  round gradient, in the emitter's colour; never a CSS `drop-shadow` on a thin SVG shape.
+- `cellArc`: a throw on a character grid that raises its peak until it clears an obstacle mask, steps
+  at most one cell per axis per frame and changes column on at least two thirds of its frames.
+
+### 7. Recipes (`recipe/`)
+
+Ready combinations a day starts from and dresses up, exported as the `Recipe` namespace
+(`<Recipe.Search>`), each with a demo on `/kit`. A recipe only wires parts together: it takes plain
+data for the current step (never a trace or a puzzle name), lays its parts out in `Scene` (the stage,
+then a meters row that wraps at phone width), and adds no motion of its own. Every layer can be
+dressed, swapped or dropped: each part takes pass through props (`gridProps`, `tapeProps`, ...), and
+what a day restyles is a snippet with a default (`ground`, `marks`, `overlay`, `agent`, `faller`,
+`crate`, `optic`, `line`, `hit`, `meters`). A recipe is short enough to copy into a day and edit.
+
+| Recipe | Parts | Fits |
+| --- | --- | --- |
+| `Search` | Grid2D, frontier, visited, path, cursor, counter | BFS, Dijkstra, A*, longest path |
+| `Simulation` | Grid2D, agents with trails, ghost, tick counter | robots, rope, elves, guards |
+| `Gravity` | Grid2D, agents falling (`mode: 'fall'`) that squash as they land, counter | sand, rocks, bricks |
+| `Flood` | Grid2D, frontier, regions with perimeters, counters | flood fill, regions, inside and outside |
+| `Beams` | Grid2D, optics, beam with a soft trail by passes, counter | light, tachyons, rays |
+| `Cycle` | any space (`children`) beside a Ring of seen states, the period braced (`arc`) | repeating states, LCM of loops |
+| `Ranges` | NumberLine, spans that split and merge, rules in lanes below, counters | seed maps, intervals, ID ranges |
+| `Machine` | Machine (registers, listing and counter, memory Tape, screen), step counter; thin | interpreters, VMs, circuits |
+| `Memo` | Tree of calls, cache hits that fold branches, counters; thin | memoized counts, DP by recursion |
+| `Table` | Table filling cell by cell with arrows from its sources, progress; thin | DP tables |
+| `Rank` | Tape of cards carried into order (`carry: 'hoist'`), a frame on the compared cards, counters | sorting, ranking, top N |
+| `Stacks` | Stacks (a crane lifts, carries and drops), counter and progress; thin | crate moves, queues |
+| `Merge` | Graph with cluster rings that flow together, a spark on the joined edge, counters; thin | union find, nearest pairs |
+| `Window` | Tape with a sliding window and its reader head, counters; thin | streams, unique runs |
+| `Solve` | Plane, beam drawn lines, a flare and cross where they meet, counter | linear systems, intersections |
+
+Thin recipes are little more than one part plus its meters; they exist so every shape starts the same
+way. `Merge` uses a Graph only: clusters on a Plane (nearest pairs by distance) would need cluster
+rings in Plane, which no day has asked for yet.
+
+Parts grown for recipes: Agent's `fall` mode and `soft`; Stacks' `crate` snippet; NumberLine glides
+its height when lanes change; Ring's `arc` (a brace over a run of places, drawn in by the beam) and
+new keyed items struck onto the rim; Tape's `carry: 'hoist'` (`carryPlan`: a run shifting one place
+slides, every other moved cell is lifted over the rest, two crossing carried cells in two lanes);
+Ring and Tape fade tone changes.
+
+### 8. Stage (`stage/`)
+
+Every replay is built on the stage: chapters of the developer's run, first proven on 2026 day 2
+(`site/src/extras/2026/2/`, the worked example). A short staging script names
+**phases** (a part and the lines that open it), the **actors** that `enter`, `move` between slots and
+`leave` when a phase begins (an actor can be born `from` another), and the code's variables to
+**watch** by their names in the code; a watched value holds until the trace gives a new one. Slots
+default to `source`, `main` and `side`; a script may declare its own (`slot`, `band`, `fill`).
+`stageAt(script, steps, i)` is a pure fold, so seeking always shows the same stage. The stage sequences
+a phase change itself (leavers go, then the rest reflow and movers move, then entrances, a born actor
+after its parent), so each renderer gets its own beat as `view.t` and a day sets no timings; `wave`
+staggers items inside a beat. A phase skipped over (an example only part 2 reads) runs its cues
+unseen and stays dark in the chapter line. `StageReplay` plays it with the chapter line, the watch and
+the transport, and a day registers one renderer snippet per actor kind (kit parts such as `Ring`
+inside). `Ring` gained a hop count (`arc.hops`): a clockwise run from one item to another, outside the
+items, marked +1, +2, … Every example `aoc trace` writes (`example-N`) is a selectable input.
+Aurora tones gained `rose` (`--red-b`) for a sixth hue.
+
+## Rules for growing the kit
+
+- A day adds to the kit only what another day could use, with a line in this file.
+- Parts take data and positions, never puzzle specific names.
+- Every part has a still state for reduced motion and works at phone width.
+- Every part follows the craft guide's Continuity rules: it animates only on a real change (an
+  equal value from a refreshed source is no change), carries a change mid move on from what it shows,
+  keeps its size steady or glides it, and folds text it has no room for instead of cutting it.

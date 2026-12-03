@@ -1,0 +1,4 @@
+# Git ignored files that a new agent worktree needs: the site reads benchmark results, and the
+# storyteller reads the cached puzzle text. Both stay local and are never committed.
+results/
+.cache/

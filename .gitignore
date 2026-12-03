@@ -1,3 +1,9 @@
 .DS_Store
 **/.DS_Store
 **/node_modules
+
+# Benchmark results for the site, written by each year's export (aoc export in 2026).
+/results/
+
+# Puzzle text, fetched locally for the day extras; never published.
+.cache/
