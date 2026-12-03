@@ -233,7 +233,8 @@ pieces:
     open: "Merge cluster ring touches the panel top (Graph layout); Memo new node briefly overlaps its parent while the box grows; Flood small grid leaves an empty band; Merge has no Plane nearest pairs variant"
     note: "recipe/ layer from kit.md: thin compositions of parts, plain step data, pass through props and snippets so every layer can be dressed, swapped or dropped; search, stacks, ranges first. Branch kit-recipes."
   - id: beams-glow
-    status: building
+    status: done
+    evidence: [commit 495e861, /tmp/extras-frames/beams-after]
     note: "developer: the beams have the old problem again where they are tile based and the glow cuts off. Branch beams-glow."
   - id: stage-layer
     status: figuring out
