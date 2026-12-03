@@ -17,8 +17,9 @@
  * | she steps one column in and raises her arm                 |  7000 |  7600 |
  * | she taps: the sheet jolts a column, its edge flashes       |  7600 |  7800 |
  * | the square turns: corners slide along its edges, overshoot |  7800 |  9400 |
- * | overshoot settles; the midpoint trees reach hot            |  9400 |  9700 |
- * | hold the diamond; the old corner trees fade by 11000       |  9700 | 12700 |
+ * | overshoot settles in one step; the midpoint trees reach hot|  9400 |  9700 |
+ * | hold the diamond; the old corner trees cool from 10000 and |  9700 | 12700 |
+ * |   reach rest at 10800                                      |       |       |
  * | (STILL: the diamond alone, every other tree at rest)       | 11500 |       |
  * | the diamond flares and fades down the ramp                 | 12700 | 13500 |
  * | guide Elf lowers her arm and steps back                    | 13500 | 14300 |
@@ -30,7 +31,7 @@
  * | a puff of steam rolls in over the box car into the fog     | 21400 | 23400 |
  * | quiet; frame(24000) is frame(0)                            | 23400 | 24000 |
  */
-import { toneRamp, type Tone } from '#lib/replay/surface/ascii.js';
+import { HALO_GLYPHS, toneRamp, type Glow, type Tone } from '#lib/replay/surface/ascii.js';
 import type { AsciiFrame } from '#lib/replay/surface/beat.js';
 import { AsciiScene, type Layer, type PutOptions } from '#lib/replay/surface/scene.js';
 import { AsciiSprite, type Drawable } from '#lib/replay/surface/sprite.js';
@@ -191,12 +192,30 @@ function lid(t: number): { row: string; dx: number } {
 	return { row: '___', dx: 0 };
 }
 
+/** How far past the diamond the turn swings before it settles back. */
+const OVERSHOOT = 1.15;
+
 /** The square's turn: 0 is the square, 1 the diamond, eased in and out with a small overshoot. */
 function turn(t: number) {
 	if (t < 7800) return 0;
-	if (t < 9400) return 1.15 * easeInOut(phase(t, 7800, 9400));
-	return 1.15 - 0.15 * easeOut(phase(t, 9400, 9700));
+	if (t < 9400) return OVERSHOOT * easeInOut(phase(t, 7800, 9400));
+	return OVERSHOOT - (OVERSHOOT - 1) * easeOut(phase(t, 9400, 9700));
 }
+
+/**
+ * The turn as drawn. Up to the diamond it is the turn itself. Past it the corners would cross their cell
+ * borders at different moments (the top and bottom corners move twice as many columns as the side ones
+ * move rows), so the shape would step out and back piece by piece and shiver. Instead the whole overshoot
+ * pose is drawn while the swing is past its halfway mark: the shape goes out once and settles once.
+ */
+function pose(t: number) {
+	const u = turn(t);
+	if (u <= 1) return u;
+	return u - 1 > (OVERSHOOT - 1) / 2 ? OVERSHOOT : 1;
+}
+
+/** The square's corners at turn `u`, each slid that far along its edge toward the next edge's midpoint. */
+const cornersAt = (u: number) => CORNERS.map((c, i) => ({ x: lerp(c.x, MIDS[i].x, u), y: lerp(c.y, MIDS[i].y, u) }));
 
 /** How bright the shape's lines are: traced warm, flaring hot as they go and fading down the ramp. */
 function lineTone(t: number): Tone | undefined {
@@ -212,35 +231,42 @@ const SETTLE = 0.6;
 const lightUp = (t: number, at: number, rise = 200) =>
 	t < at ? REST : t < at + rise ? lerp(REST, 1, phase(t, at, at + rise)) : lerp(1, SETTLE, phase(t, at + rise, at + rise + 300));
 
-function treeLevel(t: number, p: { x: number; y: number }): number {
+/**
+ * A ghost's glow, a step below warm on the ramp's own rule (a ring one step dimmer than its core): cooler
+ * than the diamond's settled trees, yet still haloed, so it reads as where a corner was.
+ */
+const GHOST: Glow = { tone: 'mid', rings: [{ glyph: HALO_GLYPHS[0], tone: 'dim' }] };
+/** When the ghosts cool, as the diamond's trees settle to warm, and when they reach rest. */
+const GHOST_COOL = 10000;
+const GHOST_REST = 10800;
+
+function treeGlow(t: number, p: { x: number; y: number }): Glow {
 	const k = key(p);
 	const fadeOut = (level: number) => (t < 12700 ? level : lerp(level, REST, phase(t, 12700, 13500)));
 	const c = CORNERS.findIndex((q) => key(q) === k);
 	if (c >= 0) {
 		// Lit with the square; once its corner has slid away the tree keeps the glow, halo and all, as a
-		// ghost of where it was, and steps down the ramp to rest while the diamond holds.
-		if (t < 7800) return lightUp(t, 2600 + c * 200);
-		return lerp(SETTLE, REST, phase(t, 10600, 11000));
+		// ghost of where it was, and steps down the ramp to rest while the diamond holds: from warm to the
+		// cooler ghost glow as the diamond settles, then to rest.
+		if (t < 7800) return toneRamp(lightUp(t, 2600 + c * 200));
+		return t < GHOST_COOL ? toneRamp(SETTLE) : t < GHOST_REST ? GHOST : toneRamp(REST);
 	}
-	if (MID_KEYS.has(k)) return fadeOut(t < 9400 ? REST : lightUp(t, 9400, 300));
-	return REST;
+	if (MID_KEYS.has(k)) return toneRamp(fadeOut(t < 9400 ? REST : lightUp(t, 9400, 300)));
+	return toneRamp(REST);
 }
 
 type Cell = { x: number; y: number; glyph: string };
 
 /**
  * The cells of the edge from `a` to `b`, both ends left out, each with its glyph, as one continuous line.
- * A steep edge (at most two columns a row, the diamond's slope) takes one cell a row: a slant where it
- * steps sideways, a `|` where it goes straight down. A shallower edge takes one cell a column, its glyph
- * set by where the line crosses that cell, top to bottom `'`, `-`, `_`, so a nearly flat edge reads as
- * one smooth slope (`--__''--__`) rather than flat runs joined by steps.
+ * A steep edge (the diamond's style) takes one cell a row: a slant where it steps sideways, a `|` where it
+ * goes straight down. A flat one takes one cell a column, its glyph set by where the line crosses that
+ * cell, top to bottom `'`, `-`, `_`, so a nearly flat edge reads as one smooth slope (`--__''--__`) rather
+ * than flat runs joined by steps.
  */
-function edge(a: { x: number; y: number }, b: { x: number; y: number }): Cell[] {
-	const dx = b.x - a.x;
-	const dy = b.y - a.y;
+function edge(a: { x: number; y: number }, b: { x: number; y: number }, steep: boolean): Cell[] {
 	const cells: Cell[] = [];
-	// 2.8, not 2: the overshoot tilts two edges to about 2.7 columns a row, and they keep their style.
-	if (Math.abs(dx) > 2.8 * Math.abs(dy)) {
+	if (!steep) {
 		const [p, q] = a.x <= b.x ? [a, b] : [b, a];
 		for (let x = Math.round(p.x) + 1; x < Math.round(q.x); x++) {
 			const y = p.y + ((q.y - p.y) * (x - p.x)) / (q.x - p.x);
@@ -256,6 +282,24 @@ function edge(a: { x: number; y: number }, b: { x: number; y: number }): Cell[] 
 	for (let y = Math.round(p.y) + 1; y < Math.round(q.y); y++) cells.push({ x: Math.round(p.x + slope * (y - p.y)), y, glyph });
 	return cells;
 }
+
+const cellKeys = (cells: Cell[]) => cells.map(key).join(' ');
+
+/**
+ * The turn at which the square's flat edges (the top and bottom) take the diamond's style: the first at
+ * which that style's cells are already the diamond's own. Each of them is one of the flat style's cells
+ * at that moment, so the switch keeps those cells (turning their glyphs to slants) and drops the rest in
+ * the same frame, and none of them moves again until the overshoot; no cell blanks and comes back.
+ * The side edges are steep from the start.
+ */
+const U_STEEP = (() => {
+	const diamond = cellKeys(edge(MIDS[0], MIDS[1], true));
+	for (let n = 0; n <= 1000; n++) {
+		const [a, b] = cornersAt(n / 1000);
+		if (cellKeys(edge(a, b, true)) === diamond) return n / 1000;
+	}
+	return 1;
+})();
 
 /** The share of each of the square's four edges drawn by `t`, for the trace. */
 function traced(t: number, i: number) {
@@ -331,47 +375,58 @@ export function frame(t: number): AsciiFrame {
 
 	// The map: halos of lit trees (a column either side) under everything else on it, then bare points,
 	// lines, trees, corners.
-	const levels = new Map<string, number>();
-	for (const p of TREES) levels.set(key(p), treeLevel(t, p));
+	const glows = new Map<string, Glow>();
+	for (const p of TREES) glows.set(key(p), treeGlow(t, p));
 	for (const p of TREES) {
-		const ring = toneRamp(levels.get(key(p))!).rings[0];
+		const ring = glows.get(key(p))!.rings[0];
 		if (ring) for (const dx of [-1, 1]) onMap('inside', p.x + dx, p.y, ring.glyph, { tone: ring.tone });
 	}
 	for (let j = 0; j < LATTICE.n; j++)
 		for (let i = 0; i < LATTICE.n; i++) if (!isTree(i, j)) onMap('front', point(i, j).x, point(i, j).y, '.', { tone: 'dim' });
 
 	const tone = lineTone(t);
-	const u = turn(t);
-	const corners = CORNERS.map((c, i) => ({ x: lerp(c.x, MIDS[i].x, u), y: lerp(c.y, MIDS[i].y, u) }));
+	const u = pose(t);
+	const corners = cornersAt(u);
 	if (tone) {
 		for (let i = 0; i < 4; i++) {
 			const [a, b] = [corners[i], corners[(i + 1) % 4]];
-			// A line runs through any tree whose cell it crosses (its own corners, and the midpoints the
-			// square's edges start on). Once it has slid off a tree's cell it passes behind that tree,
-			// leaving the cells beside, above and below it clear. The gap follows where the line is drawn,
-			// so it opens only as the line visibly slides off, never because the turn has begun. A tree
-			// still beside one of the line's ends (the corner just leaving it, or overshooting it) is where
-			// the line starts, not something it passes, so its cells stay and the line keeps its corner.
+			const steep = i % 2 === 1 || u >= U_STEEP;
+			const cells = edge(a, b, steep);
+			// A line runs through any tree it is drawn through (its own corners, and the midpoints the
+			// square's edges start on). Once its drawn cell beside a tree is no longer the tree's cell
+			// (a steep line's cell on the tree's row, a flat line's in the tree's column), it passes
+			// behind that tree, and the cells beside, above and below the tree are drawn dimmed. That
+			// follows the drawn cells alone, so the dimming comes in the very frame the line steps off
+			// the tree, never while nothing moves. A tree still beside one of the line's ends (the corner
+			// just leaving it, or overshooting it) is where the line starts, not something it passes, so
+			// its cells keep their tone and the line keeps its corner.
+			const passes = (p: { x: number; y: number }) => {
+				const own = cells.find((c) => (steep ? c.y === p.y : c.x === p.x));
+				return own !== undefined && key(own) !== key(p) && dist(a, p) > 1.5 && dist(b, p) > 1.5;
+			};
 			const touches = (c: Cell, p: { x: number; y: number }) =>
 				(c.y === p.y && Math.abs(c.x - p.x) <= 1) || (c.x === p.x && Math.abs(c.y - p.y) <= 1);
-			const passes = (p: { x: number; y: number }) => !crossesCell(a, b, p) && dist(a, p) > 1.5 && dist(b, p) > 1.5;
-			const clear = (c: Cell) => TREES.every((p) => !touches(c, p) || !passes(p));
+			const behind = (c: Cell) => TREES.some((p) => touches(c, p) && passes(p));
+			// A lit tree's halo is its light in front of the line, so there the halo shows instead.
+			const inHalo = (c: Cell) => TREES.some((p) => c.y === p.y && Math.abs(c.x - p.x) === 1 && glows.get(key(p))!.rings.length > 0);
 			// While tracing, an edge shows from its start corner up to the beam, which glows hot.
 			const share = traced(t, i);
-			const ordered = edge(a, b).sort((p, q) => dist(p, a) - dist(q, a));
+			const ordered = cells.sort((p, q) => dist(p, a) - dist(q, a));
 			const shown = t < 4400 ? Math.round(share * (ordered.length + 1)) : ordered.length;
 			ordered.slice(0, shown).forEach((c, n) => {
 				const beam = t < 4400 && share < 1 && n === shown - 1;
-				if (clear(c)) onMap('front', c.x, c.y, c.glyph, { tone: beam ? 'hot' : tone });
+				const back = behind(c);
+				if (back && inHalo(c)) return;
+				onMap('front', c.x, c.y, c.glyph, { tone: beam ? 'hot' : back ? 'dim' : tone });
 			});
 		}
 	}
-	for (const p of TREES) onMap('front', p.x, p.y, 'A', { tone: toneRamp(levels.get(key(p))!).tone });
+	for (const p of TREES) onMap('front', p.x, p.y, 'A', { tone: glows.get(key(p))!.tone });
 	// The corners in flight between trees.
 	if (tone && t >= 7800 && t < 9700) {
 		for (const c of corners) {
 			const cell = { x: Math.round(c.x), y: Math.round(c.y) };
-			if (!levels.has(key(cell))) onMap('fx', cell.x, cell.y, 'o', { tone: 'hot' });
+			if (!glows.has(key(cell))) onMap('fx', cell.x, cell.y, 'o', { tone: 'hot' });
 		}
 	}
 
@@ -452,28 +507,6 @@ export function frame(t: number): AsciiFrame {
 	}
 
 	return scene.frame();
-}
-
-/**
- * Whether the segment from `a` to `b` crosses the cell centred on `p`: it comes within half a cell of
- * `p` on both axes at once (the segment clipped to the cell's box is not empty).
- */
-function crossesCell(a: { x: number; y: number }, b: { x: number; y: number }, p: { x: number; y: number }) {
-	let lo = 0;
-	let hi = 1;
-	for (const [from, delta, centre] of [
-		[a.x, b.x - a.x, p.x],
-		[a.y, b.y - a.y, p.y]
-	]) {
-		if (delta === 0) {
-			if (Math.abs(from - centre) > 0.5) return false;
-			continue;
-		}
-		const [s, e] = [(centre - 0.5 - from) / delta, (centre + 0.5 - from) / delta].sort((m, n) => m - n);
-		lo = Math.max(lo, s);
-		hi = Math.min(hi, e);
-	}
-	return lo <= hi;
 }
 
 function dist(p: { x: number; y: number }, q: { x: number; y: number }) {
