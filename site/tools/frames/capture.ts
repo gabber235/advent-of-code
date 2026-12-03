@@ -23,6 +23,11 @@ export interface Shot {
 	stage: Box | null;
 	/** The scope's text at that time, with `--text`. */
 	text?: string | null;
+	/**
+	 * Real passes: when the screencast frame shown was painted, in ms after the last action. A busy
+	 * machine paints late, so this can lie a few frames before `t`; the seek check freezes at it.
+	 */
+	shown?: number;
 }
 
 export interface Pass {
@@ -268,7 +273,7 @@ export async function realPass(browser: Browser, plan: Plan, viewport: Viewport,
 			const shown = casts.filter((s) => s.at <= t0 + t).at(-1) ?? casts[0];
 			const box = clip(found.crop, viewport);
 			firstCrop ??= box ?? null;
-			shots.push({ t: picture, png: box ? await crop(shown.png, box) : shown.png, stage: stageIn(found, box), text: found.text });
+			shots.push({ t: picture, png: box ? await crop(shown.png, box) : shown.png, stage: stageIn(found, box), text: found.text, shown: shown.at - t0 });
 			ends.push(...found.ends);
 			running.push(found.running);
 		}
@@ -283,8 +288,8 @@ export async function realPass(browser: Browser, plan: Plan, viewport: Viewport,
 
 /**
  * Seek equals play: for a few pictures of a real pass, freeze a fresh page at the clock time each was
- * taken at (and a few frames around it, as the moment a screencast frame shows is only known to a
- * frame or two) and keep the time offset that fits them all. A large difference means a motion the freeze hook does not hold.
+ * painted at (the screencast frame's own time, and a few frames around it, as the moment a
+ * screencast frame shows is only known to a frame or two) and keep the time offset that fits them all. A large difference means a motion the freeze hook does not hold.
  */
 export interface SeekShot {
 	t: number;
@@ -311,7 +316,7 @@ export async function seekCheck(browser: Browser, plan: Plan, viewport: Viewport
 			const row: number[] = [];
 			const pngs: Buffer[] = [];
 			for (const [k, shot] of picks.entries()) {
-				await page.evaluate((t) => (window as unknown as Hooked).frames.freeze!(t), shot.t + real.clockOffset + nudge);
+				await page.evaluate((t) => (window as unknown as Hooked).frames.freeze!(t), (shot.shown ?? shot.t) + real.clockOffset! + nudge);
 				const found = await page.evaluate((a) => (window as unknown as Hooked).__framesProbe(a), probeArgs(plan, false));
 				const png = await page.screenshot({ clip: clip(found.crop, viewport) });
 				pngs.push(png);

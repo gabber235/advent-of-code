@@ -48,6 +48,10 @@ const meet = (a: Rect4, b: Rect4): Rect4 | null => {
 };
 const visible = (n: Node | undefined): n is Node => !!n && n.v === 1 && n.o > 0.01 && !n.f && !n.c && n.b[2] >= 0.5 && n.b[3] >= 0.5;
 const round = (v: number) => Math.round(v * 10) / 10;
+const median = (values: number[]) => {
+	const s = [...values].sort((a, b) => a - b);
+	return s.length ? s[Math.floor(s.length / 2)] : 0;
+};
 
 /** Ancestors of a label, nearest first. */
 function ancestors(label: string, parents: Record<string, string | null>): string[] {
@@ -86,6 +90,44 @@ const DIMS = ['x', 'y', 'width', 'height'] as const;
 interface Step {
 	i: number;
 	dims: { dim: (typeof DIMS)[number]; from: number; to: number }[];
+	/** A change a viewer does not see as a box snapping: its text changed, or it paints nothing itself. */
+	quiet: boolean;
+}
+
+/** The tag a label starts with: `polygon` of `polygon.top#3`. */
+const tagOf = (label: string) => label.split(/[.#]/)[0];
+
+const sized = (s: Step) => s.dims.some((d) => d.dim === 'width' || d.dim === 'height');
+
+/**
+ * Frames where an element's step is not a motion a viewer sees, per label: it was nearly transparent
+ * on one side of the step, or it took the place another element with the same tag held the frame
+ * before (a list keyed by index, reordered: the picture did not change, the elements swapped roles,
+ * and often classes, as the faces of a voxel scene sorted by depth do).
+ */
+export function unseenSteps(samples: readonly Sample[]): Map<string, Set<number>> {
+	const out = new Map<string, Set<number>>();
+	const mark = (label: string, i: number) => (out.get(label) ?? out.set(label, new Set()).get(label)!).add(i);
+	const gap = (a: Rect4, b: Rect4) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
+	for (let i = 1; i < samples.length; i++) {
+		const now = samples[i].nodes;
+		const before = samples[i - 1].nodes;
+		const kinds = new Map<string, string[]>();
+		for (const label of Object.keys(before)) if (visible(before[label])) (kinds.get(tagOf(label)) ?? kinds.set(tagOf(label), []).get(tagOf(label))!).push(label);
+		for (const [label, n] of Object.entries(now)) {
+			const p = before[label];
+			if (!visible(n) || !visible(p)) continue;
+			if (Math.min(n.o, p.o) < 0.1) {
+				mark(label, i);
+				continue;
+			}
+			const own = gap(n.b, p.b);
+			if (own < 2) continue;
+			const kin = kinds.get(tagOf(label)) ?? [];
+			if (kin.some((other) => other !== label && gap(n.b, before[other].b) <= Math.max(1, 0.25 * own))) mark(label, i);
+		}
+	}
+	return out;
 }
 
 /**
@@ -95,19 +137,27 @@ interface Step {
  * is left out when it comes from an ancestor's jump or a size jump elsewhere in the same frame. Jumps
  * inside an ancestor that jumps in the same frame fold into the ancestor's finding.
  *
- * A jerk is a moving box that reverses at speed (back and forth within a frame or two, not a soft
- * overshoot that slows to a stop first), goes back before it moves on, or takes one step more than
- * three times the speed of the frames on either side.
+ * Only what a viewer sees counts: a size jump on an element that paints nothing itself (a group, a
+ * wrapper the content sets the size of) or whose text changed in that frame (a digit, a line of an
+ * ASCII scene) is not reported, though what moves beside it because of it still folds into it. Steps
+ * taken nearly transparent, or onto the place another element of its kind just held, are not motion.
+ *
+ * A jerk is a stutter in a moving box: it reverses at speed and turns back again within two frames,
+ * goes back in a frame or two before it moves on (snap, then animate from the old place), or takes one
+ * step more than three times the speed of the frames on either side. One deliberate turn (a squeeze
+ * that opens again, a wind up before a swing, a bounce) moves for several frames each way and is fine.
  */
 export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[] {
 	const samples = [...track.samples].sort((a, b) => a.t - b.t);
 	const labels = [...new Set(samples.flatMap((s) => Object.keys(s.nodes)))];
 	const findings: Finding[] = [];
 	const steps = new Map<string, Step[]>();
+	const unseen = unseenSteps(samples);
 	const EPS = 0.25;
 
 	for (const label of labels) {
 		const nodes = samples.map((s) => s.nodes[label]);
+		const skip = unseen.get(label);
 		// Place is measured from the nearest measured ancestor, so a child does not repeat its parent's
 		// moves (the parent has its own finding); size is its own.
 		const up = ancestors(label, track.parents);
@@ -120,7 +170,11 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 			return dim === 'x' ? b[0] - origin[i][0] : dim === 'y' ? b[1] - origin[i][1] : dim === 'width' ? b[2] : b[3];
 		};
 		const ok = (i: number) => i >= 0 && i < nodes.length && visible(nodes[i]);
-		const pair = (i: number) => ok(i) && ok(i - 1);
+		// A step where its text changed is the text changing (a digit, a line of an ASCII scene).
+		const swapped = (i: number) => nodes[i]!.x !== undefined && nodes[i]!.x !== nodes[i - 1]!.x;
+		const pair = (i: number) => ok(i) && ok(i - 1) && !skip?.has(i);
+		const moves = (i: number) => pair(i) && !swapped(i);
+		const speed = (i: number, dim: (typeof DIMS)[number]) => (i < nodes.length && pair(i) ? Math.abs(delta(i, dim)) / Math.max(1, samples[i].t - samples[i - 1].t) : 0);
 		const delta = (i: number, dim: (typeof DIMS)[number]) => (pair(i) ? value(i, dim) - value(i - 1, dim) : 0);
 
 		// Jumps.
@@ -129,44 +183,62 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 			if (!pair(i) || nodes[i]!.a || nodes[i - 1]!.a) continue;
 			const dims: Step['dims'] = [];
 			for (const dim of DIMS) {
-				const d = Math.abs(delta(i, dim));
-				if (d < limits.jump) continue;
-				const before = pair(i - 1) ? Math.abs(delta(i - 1, dim)) : 0;
-				const after = pair(i + 1) ? Math.abs(delta(i + 1, dim)) : 0;
-				if (before <= 0.25 * d && after <= 0.25 * d) dims.push({ dim, from: value(i - 1, dim), to: value(i, dim) });
+				if (Math.abs(delta(i, dim)) < limits.jump) continue;
+				// By speed, not px: a frame the machine drew late holds more of a smooth move.
+				const v = speed(i, dim);
+				if (speed(i - 1, dim) <= 0.25 * v && speed(i + 1, dim) <= 0.25 * v) dims.push({ dim, from: value(i - 1, dim), to: value(i, dim) });
 			}
-			if (dims.length) found.push({ i, dims });
+			if (!dims.length) continue;
+			const step: Step = { i, dims, quiet: false };
+			step.quiet = swapped(i) || (sized(step) && !nodes[i]!.d && nodes[i]!.x === undefined);
+			found.push(step);
 		}
 		if (found.length) steps.set(label, found);
 
-		// Jerks, per dimension, inside runs of frames where it keeps changing.
+		// Jerks, per dimension, inside runs of frames where it keeps changing. Only for what paints itself
+		// (a group's box turns with its content), and for a line or path only while it keeps its size:
+		// a shape whose outline changes (a curve between two moving ends) has a box that is no position.
 		const jerks: { t: number; what: string }[] = [];
-		for (const dim of DIMS) {
-			const moving = runs(nodes.length, (i) => pair(i) && Math.abs(delta(i, dim)) > EPS);
+		const drawn = nodes.some((n) => n?.d || n?.x !== undefined);
+		const outline = /^(path|line|polyline|polygon)$/.test(tagOf(label));
+		for (const dim of drawn ? DIMS : []) {
+			const moving = runs(nodes.length, (i) => moves(i) && Math.abs(delta(i, dim)) > EPS);
 			for (const [from, to] of moving) {
 				if (to - from < 2) continue;
+				if (outline && [...Array(to - from + 1).keys()].some((k) => Math.abs(delta(from + k, 'width')) > EPS || Math.abs(delta(from + k, 'height')) > EPS)) continue;
 				const v = (i: number) => delta(i, dim) / Math.max(1, samples[i].t - samples[i - 1].t);
+				const sign = (i: number) => (i >= from && i <= to ? Math.sign(delta(i, dim)) : 0);
 				const net = value(to, dim) - value(from - 1, dim);
-				// Back before forward.
+				// Back before forward, in a frame or two: a snap, then the move from the old place.
 				let back = 0;
-				for (let i = from; i <= to && Math.sign(delta(i, dim)) === -Math.sign(net); i++) back += Math.abs(delta(i, dim));
-				if (Math.abs(net) >= 4 && back >= Math.max(2, 0.08 * Math.abs(net))) {
-					jerks.push({ t: samples[from].t, what: `${dim} goes back ${round(back)} px before moving ${round(Math.abs(net))} px` });
+				let backFrames = 0;
+				for (let i = from; i <= to && sign(i) === -Math.sign(net); i++) {
+					back += Math.abs(delta(i, dim));
+					backFrames++;
+				}
+				if (Math.abs(net) >= 4 && backFrames <= 2 && back >= Math.max(2, 0.08 * Math.abs(net))) {
+					jerks.push({ t: samples[from].t, what: `${dim} goes back ${round(back)} px in ${backFrames === 1 ? 'one frame' : 'two frames'} before moving ${round(Math.abs(net))} px` });
 					continue;
 				}
 				for (let i = from + 1; i <= to; i++) {
 					const a = v(i - 1);
 					const b = v(i);
-					// Reverses at speed: both sides of the turn fast.
-					if (Math.sign(a) === -Math.sign(b) && Math.min(Math.abs(a), Math.abs(b)) >= 0.12 && Math.min(Math.abs(delta(i - 1, dim)), Math.abs(delta(i, dim))) >= 2) {
-						jerks.push({ t: samples[i].t, what: `${dim} reverses at speed (${round(delta(i - 1, dim))} then ${round(delta(i, dim))} px)` });
+					// A stutter: a turn at speed, then back again within two frames.
+					const turns = sign(i - 1) === -sign(i) && sign(i) !== 0;
+					const back = turns && (sign(i + 1) === sign(i - 1) || (sign(i + 1) === sign(i) && sign(i + 2) === sign(i - 1)));
+					// A leg many times its neighbours is a wrap or a teleport (a rolling digit strip starting
+					// over), not a stutter.
+					const teleport = Math.abs(delta(i, dim)) > 4 * Math.max(Math.abs(delta(i - 1, dim)), Math.abs(delta(i + 1, dim)), 1);
+					if (back && !teleport && Math.min(Math.abs(a), Math.abs(b)) >= 0.12 && Math.min(Math.abs(delta(i - 1, dim)), Math.abs(delta(i, dim))) >= 2) {
+						jerks.push({ t: samples[i].t, what: `${dim} stutters (${round(delta(i - 1, dim))}, ${round(delta(i, dim))}, ${round(delta(i + 1, dim))} px in three frames)` });
 						break;
 					}
 					// One uneven step inside the motion.
 					const px = Math.abs(delta(i, dim));
 					const around = Math.max(Math.abs(delta(i - 1, dim)), Math.abs(delta(i + 1, dim)));
 					// A step many times its neighbours is a teleport (a respawn), the jump rule's business.
-					if (i < to && px >= limits.jump && px <= 8 * Math.max(around, 1) && Math.abs(b) > 3 * Math.max(Math.abs(a), Math.abs(v(i + 1))) && px > 2 * Math.max(Math.abs(delta(i - 1, dim)), Math.abs(delta(i + 1, dim)))) {
+					// It goes the way the move goes: one against it is a wrap (a strip starting over).
+					if (i < to && sign(i) === sign(i - 1) && px >= limits.jump && px <= 8 * Math.max(around, 1) && Math.abs(b) > 3 * Math.max(Math.abs(a), Math.abs(v(i + 1))) && px > 2 * around) {
 						jerks.push({ t: samples[i].t, what: `${dim} steps ${round(delta(i, dim))} px in one frame between steps of ${round(delta(i - 1, dim))} and ${round(delta(i + 1, dim))}` });
 						break;
 					}
@@ -187,29 +259,30 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 			findings.push({ rule: 'jerk', severity: ambient ? 'warn' : 'error', element: label, times: [...new Set(jerks.map((j) => j.t))], detail: `${ambient ? 'jitters while it keeps moving: ' : ''}${jerks[0].what}`, count: jerks.length });
 		}
 
-		// Blinks: hidden between two frames where it shows.
-		const reasons = nodes.map(hiddenBecause);
+		// Blinks: a drawn element hidden between two frames where it shows, and gone or back at once on
+		// one side (a fade or a shrink to nothing and back is not a blink; a group is as visible as what
+		// it holds, which has its own finding).
+		const reasons = nodes.map((n) => (drawn ? hiddenBecause(n) : null));
+		const areas = nodes.map((n) => (n && !hiddenBecause(n) ? area(n.b) : 0)).filter((a) => a > 0);
+		const typical = median(areas);
+		const sudden = (n: Node | undefined) => !!n && n.o >= 0.3 && area(n.b) >= 0.25 * typical;
 		for (const [from, to] of runs(nodes.length, (i) => reasons[i] !== null)) {
 			if (from === 0 || to === nodes.length - 1) continue;
+			if (!sudden(nodes[from - 1]) && !sudden(nodes[to + 1])) continue;
 			const most = [...reasons.slice(from, to + 1)].sort().at(-1)!;
 			findings.push({ rule: 'vanishes', severity: 'warn', element: label, times: samples.slice(from, to + 1).map((s) => s.t), detail: most });
 		}
 
-		// Fast moves of the box centre.
-		const fast: number[] = [];
-		let worst = 0;
-		for (let i = 1; i < nodes.length; i++) {
-			if (!pair(i)) continue;
+		// Fast moves of the box centre, over two frames or more (one step is a jump or a teleport).
+		const speeds = nodes.map((_, i) => {
+			if (!moves(i) || found.some((s) => s.i === i)) return 0;
 			const dt = samples[i].t - samples[i - 1].t;
-			if (dt <= 0) continue;
+			if (dt <= 0) return 0;
 			const [a, b] = [nodes[i - 1]!.b, nodes[i]!.b];
-			const speed = Math.hypot(b[0] + b[2] / 2 - a[0] - a[2] / 2, b[1] + b[3] / 2 - a[1] - a[3] / 2) / dt;
-			if (speed > limits.speed && !found.some((s) => s.i === i)) {
-				fast.push(samples[i].t);
-				worst = Math.max(worst, speed);
-			}
-		}
-		if (fast.length) findings.push({ rule: 'fast', severity: 'warn', element: label, times: fast, detail: `moves up to ${worst.toFixed(1)} px/ms` });
+			return Math.hypot(b[0] + b[2] / 2 - a[0] - a[2] / 2, b[1] + b[3] / 2 - a[1] - a[3] / 2) / dt;
+		});
+		const fast = speeds.flatMap((sp, i) => (sp > limits.speed && (speeds[i - 1] > limits.speed || speeds[i + 1] > limits.speed) ? [i] : []));
+		if (fast.length) findings.push({ rule: 'fast', severity: 'warn', element: label, times: fast.map((i) => samples[i].t), detail: `moves up to ${Math.max(...fast.map((i) => speeds[i])).toFixed(1)} px/ms` });
 	}
 
 	// A child moving with its parent repeats the parent's finding: fold it into the parent's.
@@ -222,34 +295,29 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 	for (const [label, list] of steps) for (const step of list) (at.get(step.i) ?? at.set(step.i, new Map()).get(step.i)!).set(label, step);
 	const kept = new Map<string, { steps: Step[]; folded: number }>();
 	for (const [, here] of at) {
-		const resized = [...here.values()].some((s) => s.dims.some((d) => d.dim === 'width' || d.dim === 'height'));
+		const resizer = [...here.entries()].find(([, s]) => sized(s))?.[0] ?? null;
 		for (const [label, step] of here) {
-			const sized = step.dims.some((d) => d.dim === 'width' || d.dim === 'height');
 			// A size jump only folds into an ancestor's size jump; a place jump into any ancestor's jump.
-			const isSized = (st: Step) => st.dims.some((d) => d.dim === 'width' || d.dim === 'height');
-			const owner = ancestors(label, track.parents).filter((a) => here.has(a) && (!sized || isSized(here.get(a)!))).at(-1) ?? null;
-			if (owner || (!sized && resized)) {
-				const into = owner ?? [...here.entries()].find(([, s]) => s.dims.some((d) => d.dim === 'width' || d.dim === 'height'))![0];
-				const entry = kept.get(into) ?? { steps: [], folded: 0 };
-				entry.folded++;
-				kept.set(into, entry);
-				continue;
-			}
-			const entry = kept.get(label) ?? { steps: [], folded: 0 };
-			entry.steps.push(step);
-			kept.set(label, entry);
+			const owner = ancestors(label, track.parents).filter((a) => here.has(a) && (!sized(step) || sized(here.get(a)!))).at(-1) ?? null;
+			const into = owner ?? (!sized(step) && resizer ? resizer : null);
+			const entry = kept.get(into ?? label) ?? { steps: [], folded: 0 };
+			if (into) entry.folded++;
+			else entry.steps.push(step);
+			kept.set(into ?? label, entry);
 		}
 	}
-	for (const [label, { steps: list, folded }] of kept) {
+	for (const [label, { steps: all, folded }] of kept) {
+		// What a viewer does not see is a cause only: what it moved folds into it, and nothing is said.
+		const list = all.filter((s) => !s.quiet);
 		if (!list.length) continue;
-		const sized = list.filter((s) => s.dims.some((d) => d.dim === 'width' || d.dim === 'height'));
-		const severity: Severity = sized.length ? 'error' : 'warn';
-		const shown = (sized.length ? sized : list).sort((a, b) => b.dims.length - a.dims.length)[0];
+		const big = list.filter(sized);
+		const severity: Severity = big.length ? 'error' : 'warn';
+		const shown = (big.length ? big : list).sort((a, b) => b.dims.length - a.dims.length)[0];
 		const order = (d: Step['dims'][number]) => (d.dim === 'width' || d.dim === 'height' ? 0 : 1);
 		const parts = [...shown.dims].sort((a, b) => order(a) - order(b)).slice(0, 2).map((d) => `${d.dim} ${round(d.from)} → ${round(d.to)}`);
-		const what = sized.length ? 'size' : 'place';
+		const what = big.length ? 'size' : 'place';
 		const also = folded ? ` (with ${folded} inside or beside it)` : '';
-		findings.push({ rule: 'jump', severity, element: label, times: (sized.length ? sized : list).map((s) => samples[s.i].t), detail: `${what} changes in one frame, nothing animates it: ${parts.join(', ')} px${also}` });
+		findings.push({ rule: 'jump', severity, element: label, times: (big.length ? big : list).map((s) => samples[s.i].t), detail: `${what} changes in one frame, nothing animates it: ${parts.join(', ')} px${also}` });
 	}
 	return findings;
 }
@@ -376,8 +444,9 @@ export function layoutFindings(track: Track): Finding[] {
 }
 
 /**
- * `idle`: a drawn element whose paint never changes over the run while another element of its kind
- * (same tag and classes) does: the third bar that never fills. A hint, since it may be on purpose.
+ * `idle`: a drawn element whose paint never changes over the run while at least twice as many elements
+ * of its kind (same tag and classes) change as hold still: the third bar that never fills. A hint,
+ * since it may be on purpose.
  */
 export function idleFindings(details: readonly Detail[]): Finding[] {
 	if (details.length < 3) return [];
@@ -394,8 +463,12 @@ export function idleFindings(details: readonly Detail[]): Finding[] {
 		if (changed) continue;
 		const kin = [...changes].filter(([other]) => other !== label && kindOf(other) === kindOf(label));
 		if (details.some((d) => !d.full[label]?.sig)) continue;
-		if (kin.length && kin.some(([, c]) => c))
-			findings.push({ rule: 'idle', severity: 'hint', element: label, times: [details[0].t, details.at(-1)!.t], detail: `never changes while ${kin.filter(([, c]) => c).length} of its kind move` });
+		// The odd one out: most of its kind change. Where many hold still (cells away from the action,
+		// edges not on the path) holding still is what they do.
+		const moved = kin.filter(([, c]) => c).length;
+		const still = kin.length - moved + 1;
+		if (moved > 0 && moved >= 2 * still)
+			findings.push({ rule: 'idle', severity: 'hint', element: label, times: [details[0].t, details.at(-1)!.t], detail: `never changes while ${moved} of its kind move` });
 	}
 	return findings;
 }
@@ -413,16 +486,13 @@ export interface PictureStat {
 	digest: string;
 }
 
-const median = (values: number[]) => {
-	const s = [...values].sort((a, b) => a - b);
-	return s.length ? s[Math.floor(s.length / 2)] : 0;
-};
 
 /**
  * `sparse` and `hard-edge`. Sparse: the paint fills under 6% of a 12 by 8 grid over the box (a few
  * marks in an empty box), or it is a thin column (at most 5 of 12 columns, at least 5 of 8 rows, under
- * 18% filled), both errors; under 12% filled is a warning. The picture never changing over a run that
- * should move, and a blank frame, are errors. Hard edge: at least 40 px of hard glow edges in a frame.
+ * 18% filled), both errors; under 12% filled is a warning, unless the paint spans the box's width
+ * or height (a meter's one row). The picture never changing over a run that
+ * should move, and a blank frame between painted ones, are errors. Hard edge: at least 40 px of hard glow edges in a frame.
  */
 export function pictureFindings(stats: readonly PictureStat[], element: string, expectMotion = true): Finding[] {
 	if (!stats.length) return [];
@@ -435,8 +505,12 @@ export function pictureFindings(stats: readonly PictureStat[], element: string, 
 	if (occupied < 0.06) findings.push({ rule: 'sparse', severity: 'error', element, times: all, detail: `the paint fills ${pct(occupied)} of the box: a few marks in an empty box` });
 	else if (columns <= 5 / 12 && rows >= 5 / 8 && occupied < 0.18)
 		findings.push({ rule: 'sparse', severity: 'error', element, times: all, detail: `everything sits in a thin column, ${Math.round(columns * 12)} of 12 columns wide, of a much wider box` });
-	else if (occupied < 0.12) findings.push({ rule: 'sparse', severity: 'warn', element, times: all, detail: `the paint fills only ${pct(occupied)} of the box` });
-	const blank = stats.filter((s) => s.painted === 0).map((s) => s.t);
+	// A strip across the whole box (a meter's one row) is a shape, not a few marks.
+	else if (occupied < 0.12 && columns < 10 / 12 && rows < 7 / 8) findings.push({ rule: 'sparse', severity: 'warn', element, times: all, detail: `the paint fills only ${pct(occupied)} of the box` });
+	// A blank frame between well painted ones; one inside a fade or a squeeze (a neighbour already
+	// nearly empty) is the picture switching off on purpose.
+	const full = median(stats.map((s) => s.painted));
+	const blank = stats.filter((s, i) => s.painted === 0 && [stats[i - 1], stats[i + 1]].every((n) => !n || n.painted >= 0.25 * full)).map((s) => s.t);
 	if (blank.length) findings.push({ rule: 'sparse', severity: 'error', element, times: blank, detail: 'blank frame' });
 	if (expectMotion && stats.length > 2 && new Set(stats.map((s) => s.digest)).size === 1)
 		findings.push({ rule: 'sparse', severity: 'error', element, times: all, detail: 'the picture never changes' });

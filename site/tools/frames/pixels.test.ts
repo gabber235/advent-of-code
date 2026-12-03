@@ -45,6 +45,42 @@ describe('hardEdges', () => {
 		expect(found.edges.every((e) => e.vertical)).toBe(true);
 	});
 
+	/** The same picture seen through scanlines: one row in three darkened by a quarter. */
+	const scanlines = (p: Picture): Picture => {
+		const data = p.data.slice();
+		for (let y = 0; y < p.height; y += 3) for (let x = 0; x < p.width; x++) for (let c = 0; c < 3; c++) data[(y * p.width + x) * 4 + c] *= 0.75;
+		return { ...p, data };
+	};
+	/** A bright horizontal line at y = 30 with a glow fading over `fade` px, cut `cut` px below it only. */
+	const lit = (fade: number, cut: number) =>
+		picture(80, 70, (_, y) => {
+			const d = Math.abs(y - 30);
+			if (d <= 1) return [255, 226, 122];
+			if (y > 30 + cut) return null;
+			const k = Math.max(0, 1 - d / fade);
+			return [BG[0] + 150 * k, BG[1] + 130 * k, BG[2] + 70 * k];
+		});
+
+	it('finds a glow cut on one side, also through scanlines', () => {
+		expect(hardEdges(lit(30, 12)).length).toBeGreaterThanOrEqual(60);
+		expect(hardEdges(scanlines(lit(30, 12))).length).toBeGreaterThanOrEqual(60);
+	});
+
+	it('lets a glow that fades out through scanlines pass', () => {
+		expect(hardEdges(scanlines(lit(20, 40))).length).toBe(0);
+	});
+
+	it('lets a ghost copy pass: a box of light of another tint beside a bright block, under its glow', () => {
+		const ghost = picture(100, 60, (x, y) => {
+			if (y < 10 || y > 50) return null;
+			if (x >= 50 && x < 64) return [115, 162, 191];
+			const glow = Math.max(0, 1 - Math.abs(x - 57) / 22) ** 2;
+			const box = x >= 36 && x < 50 ? [21, 37, 27] : [0, 0, 0];
+			return [BG[0] + box[0] + 60 * glow, BG[1] + box[1] + 80 * glow, BG[2] + box[2] + 95 * glow];
+		});
+		expect(hardEdges(ghost).length).toBe(0);
+	});
+
 	it('lets a glow that fades out, a flat filled box and a thin border pass', () => {
 		expect(hardEdges(glow(12, 40)).length).toBe(0);
 		const box = picture(100, 60, (x, y) => (x > 20 && x < 80 && y > 10 && y < 50 ? (x === 50 ? [255, 255, 255] : [30, 60, 40]) : null));

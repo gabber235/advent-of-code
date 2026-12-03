@@ -50,7 +50,7 @@ A first version of an animation is always rough. Before handing in:
    line when it should arc, stop dead, or happen at the same moment as something else that competes
    for the eye?
 3. **Watch it at full speed** at least three times, and once at a quarter speed; record one real clock
-   strip (`extras-frames --real`) so the timing is the one a viewer gets, not a fake clock's.
+   strip (`extras-frames real`) so the timing is the one a viewer gets, not a fake clock's.
 4. **Fix and repeat.** Expect two or three rounds. Hand in the final frame strip with the work.
 
 A rough version handed in as finished is the worst outcome: the developer would rather wait.

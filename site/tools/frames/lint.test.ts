@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { foldIntoAncestors, idleFindings, layoutFindings, motionFindings, pictureFindings, seekFindings, type Detail, type PictureStat, type Track } from './lint.ts';
 import type { Full, Node, Rect4 } from './probe.ts';
 
-const node = (b: Rect4, extra: Partial<Node> = {}): Node => ({ b, o: 1, v: 1, a: 0, ...extra });
+/** A drawn box (it paints a background or is a shape) unless `extra` says otherwise. */
+const node = (b: Rect4, extra: Partial<Node> = {}): Node => ({ b, o: 1, v: 1, a: 0, d: 1, ...extra });
 /** A track of one element `.box` (inside `.root`) over frames 16 ms apart, from one box per frame. */
 const track = (boxes: (Rect4 | null)[], extra: Partial<Node> = {}): Track => ({
 	samples: boxes.map((b, i) => ({ t: i * 16, nodes: { '.root': node([0, 0, 1000, 800]), ...(b ? { '.box': node(b, extra) } : {}) } })),
@@ -39,9 +40,52 @@ describe('jump', () => {
 		expect(findings[0].detail).not.toMatch(/inside or beside/);
 	});
 
+	it('lets a frame the machine drew late pass: the same speed over a longer frame', () => {
+		const t = xs(0, 1, 2, 6, 7, 8);
+		[0, 16, 32, 96, 112, 128].forEach((ms, i) => (t.samples[i].t = ms));
+		expect(motionFindings(t).filter((f) => f.rule === 'jump')).toEqual([]);
+	});
+
 	it('ignores changes under the threshold, and elements cut off or hidden', () => {
 		expect(motionFindings(widths(40, 40, 42, 42))).toEqual([]);
 		expect(motionFindings(track([[0, 0, 40, 40], [0, 0, 40, 40], [0, 0, 80, 40], [0, 0, 80, 40]], { c: 1 }))).toEqual([]);
+	});
+});
+
+describe('jumps a viewer does not see', () => {
+	it('says nothing of a wrapper that paints nothing, and folds what it pushed aside into it', () => {
+		const t = widths(40, 40, 60, 60);
+		t.samples.forEach((s) => delete s.nodes['.box'].d);
+		t.samples.forEach((s, i) => (s.nodes['.side'] = node([i < 2 ? 140 : 160, 100, 20, 40])));
+		t.parents['.side'] = '.root';
+		expect(motionFindings(t)).toEqual([]);
+	});
+
+	it('says nothing of text that changes, as a digit or an ASCII line does', () => {
+		const t = widths(40, 40, 60, 60);
+		t.samples.forEach((s, i) => (s.nodes['.box'] = { ...s.nodes['.box'], d: undefined, x: i < 2 ? 1 : 2 }));
+		expect(motionFindings(t)).toEqual([]);
+		// The same text snapping to another size is still a jump.
+		t.samples.forEach((s) => (s.nodes['.box'].x = 1));
+		expect(motionFindings(t)).toContainEqual(expect.objectContaining({ rule: 'jump', severity: 'error' }));
+	});
+
+	it('says nothing of elements of one kind that swap places, as a list keyed by index does, classes and all', () => {
+		const a: Rect4 = [10, 10, 30, 20];
+		const b: Rect4 = [200, 120, 50, 40];
+		const t: Track = {
+			samples: [0, 1, 2, 3].map((i) => ({ t: i * 16, nodes: { 'polygon.top': node(i < 2 ? a : b), 'polygon.left': node(i < 2 ? b : a) } })),
+			details: [],
+			parents: { 'polygon.top': null, 'polygon.left': null },
+			region: null
+		};
+		expect(motionFindings(t)).toEqual([]);
+	});
+
+	it('says nothing of a step taken while nearly transparent, as a particle respawning does', () => {
+		const t = xs(10, 10, 300, 300);
+		t.samples.forEach((s, i) => (s.nodes['.box'].o = i === 1 ? 0.05 : 1));
+		expect(motionFindings(t).filter((f) => f.rule === 'jump')).toEqual([]);
 	});
 });
 
@@ -68,7 +112,7 @@ describe('jerk', () => {
 	it('finds a move that goes back before it goes forward', () => {
 		const findings = motionFindings(xs(100, 100, 92, 84, 100, 130, 160, 180, 190, 190));
 		expect(findings).toContainEqual(expect.objectContaining({ rule: 'jerk', element: '.box' }));
-		expect(findings.find((f) => f.rule === 'jerk')!.detail).toMatch(/x goes back 16 px before moving 90 px/);
+		expect(findings.find((f) => f.rule === 'jerk')!.detail).toMatch(/x goes back 16 px in two frames before moving 90 px/);
 	});
 
 	it('finds one step much bigger than its neighbours inside a move', () => {
@@ -82,7 +126,35 @@ describe('jerk', () => {
 		expect(motionFindings(xs(0, 1, 4, 9, 16, 25, 34, 41, 46, 49, 50, 50)).filter((f) => f.rule === 'jerk')).toEqual([]);
 		expect(motionFindings(xs(0, 20, 40, 55, 62, 64, 63.5, 63, 62.8, 62.8)).filter((f) => f.rule === 'jerk')).toEqual([]);
 	});
+	it('finds a stutter, a turn at speed and back again within two frames', () => {
+		const findings = motionFindings(xs(0, 10, 20, 30, 22, 34, 44, 54, 54));
+		expect(findings.find((f) => f.rule === 'jerk')!.detail).toMatch(/x stutters/);
+	});
+
+	it('lets a wrap pass, a rolling strip starting over, and what has no position of its own', () => {
+		expect(motionFindings(xs(0, 40, 80, 120, -140, -100, -60, -20, -20)).filter((f) => f.rule === 'jerk')).toEqual([]);
+		// A group's box turns with what it holds.
+		const group = xs(50, 50, 48, 45, 60, 64, 76, 84, 88, 88);
+		group.samples.forEach((s) => delete s.nodes['.box'].d);
+		expect(motionFindings(group).filter((f) => f.rule === 'jerk')).toEqual([]);
+	});
+
+	it('lets a curve whose outline changes pass, but not a line that moves whole', () => {
+		const curve = (h: number[]): Track => ({ ...track(h.map((v) => [0, 100 - v, 40, v])), parents: { '.root': null, 'path.edge': '.root' } });
+		const relabel = (t: Track) => ({ ...t, samples: t.samples.map((s) => ({ t: s.t, nodes: { '.root': s.nodes['.root'], 'path.edge': s.nodes['.box'] } })) });
+		expect(motionFindings(relabel(curve([20, 20, 16, 12, 30, 40, 48, 52, 52]))).filter((f) => f.rule === 'jerk')).toEqual([]);
+		const moved = relabel(xs(100, 100, 92, 84, 100, 130, 160, 180, 190, 190));
+		expect(motionFindings(moved)).toContainEqual(expect.objectContaining({ rule: 'jerk' }));
+	});
+
+	it('lets one deliberate turn pass: a squeeze that opens again, a wind up before a swing', () => {
+		// The picture tube at a demo's loop end: the box closes fast and opens again at once.
+		expect(motionFindings(xs(0, 20, 45, 75, 100, 70, 40, 15, 0, 0)).filter((f) => f.rule === 'jerk')).toEqual([]);
+		// A needle winds back over several frames, then swings forward.
+		expect(motionFindings(xs(50, 50, 48, 45, 42, 40, 50, 64, 76, 84, 88, 88)).filter((f) => f.rule === 'jerk')).toEqual([]);
+	});
 });
+
 
 describe('vanishes and fast', () => {
 	it('finds a blink and a fast move', () => {
@@ -90,6 +162,18 @@ describe('vanishes and fast', () => {
 		expect(blink).toEqual([expect.objectContaining({ rule: 'vanishes', times: [16, 32], detail: 'gone from the page' })]);
 		const fast = motionFindings(xs(0, 10, 100, 190, 280));
 		expect(fast).toContainEqual(expect.objectContaining({ rule: 'fast', detail: 'moves up to 5.6 px/ms' }));
+	});
+
+	it('lets a fade out and in pass as no blink, but not a box gone at once', () => {
+		const at = (o: number) => node([0, 0, 10, 10], { o });
+		const fade: Track = { samples: [1, 0.6, 0.2, 0, 0, 0.2, 0.6, 1].map((o, i) => ({ t: i * 16, nodes: { '.dot': at(o) } })), details: [], parents: { '.dot': null }, region: null };
+		expect(motionFindings(fade).filter((f) => f.rule === 'vanishes')).toEqual([]);
+		const blink: Track = { samples: [1, 1, 0, 0, 0.2, 0.6, 1].map((o, i) => ({ t: i * 16, nodes: { '.dot': at(o) } })), details: [], parents: { '.dot': null }, region: null };
+		expect(motionFindings(blink)).toContainEqual(expect.objectContaining({ rule: 'vanishes', detail: 'opacity 0' }));
+	});
+
+	it('calls a move fast only when it lasts two frames', () => {
+		expect(motionFindings(xs(0, 1, 2, 120, 121, 122)).filter((f) => f.rule === 'fast')).toEqual([]);
 	});
 
 	it('folds a finding into an ancestor with the same rule at the same time', () => {
@@ -159,6 +243,15 @@ describe('layout rules', () => {
 		const details = layout([frame(10), frame(50), frame(90)]).details;
 		expect(idleFindings(details)).toEqual([expect.objectContaining({ rule: 'idle', severity: 'hint', element: 'rect.band#3' })]);
 	});
+
+	it('lets elements of a kind that mostly hold still be (cells away from the action)', () => {
+		const frame = (w: number) => ({
+			'rect.cell': { b: [0, 0, w, 10] as Rect4, full: { clip: null, sig: `w${w}` } },
+			'rect.cell#2': { b: [0, 20, 1, 10] as Rect4, full: { clip: null, sig: 'still' } },
+			'rect.cell#3': { b: [0, 40, 1, 10] as Rect4, full: { clip: null, sig: 'still' } }
+		});
+		expect(idleFindings(layout([frame(10), frame(50), frame(90)]).details)).toEqual([]);
+	});
 });
 
 const stat = (t: number, extra: Partial<PictureStat> = {}): PictureStat => ({ t, occupied: 0.3, columns: 0.8, rows: 0.6, painted: 0.1, edges: 0, digest: String(t), ...extra });
@@ -168,6 +261,9 @@ describe('picture rules', () => {
 		expect(pictureFindings([stat(0, { occupied: 0.03 }), stat(100, { occupied: 0.02 })], 'pic')).toEqual([expect.objectContaining({ rule: 'sparse', severity: 'error' })]);
 		expect(pictureFindings([stat(0, { occupied: 0.1, columns: 4 / 12, rows: 6 / 8 })], 'pic')[0].detail).toMatch(/thin column, 4 of 12/);
 		expect(pictureFindings([stat(0), stat(100)], 'pic')).toEqual([]);
+		// Two short rows in a big box warn; one row across the whole box is a meter.
+		expect(pictureFindings([stat(0, { occupied: 0.07, columns: 4 / 12, rows: 2 / 8 })], 'pic')).toEqual([expect.objectContaining({ rule: 'sparse', severity: 'warn' })]);
+		expect(pictureFindings([stat(0, { occupied: 0.1, columns: 12 / 12, rows: 1 / 8 })], 'pic')).toEqual([]);
 	});
 
 	it('finds a still picture, a blank frame and a glow cut by a hard edge', () => {
@@ -176,6 +272,11 @@ describe('picture rules', () => {
 		expect(pictureFindings(still, 'pic', false)).toEqual([]);
 		expect(pictureFindings([stat(0), stat(100, { painted: 0 })], 'pic')).toContainEqual(expect.objectContaining({ detail: 'blank frame', times: [100] }));
 		expect(pictureFindings([stat(0, { edges: 120 })], 'pic')).toContainEqual(expect.objectContaining({ rule: 'hard-edge', times: [0] }));
+	});
+
+	it('lets a blank frame inside a fade pass, as a picture tube switching off', () => {
+		const off = [0.1, 0.1, 0.01, 0, 0.02, 0.1].map((painted, i) => stat(i * 100, { painted }));
+		expect(pictureFindings(off, 'pic').filter((f) => f.detail === 'blank frame')).toEqual([]);
 	});
 
 	it('finds a frozen frame that differs from the playing one', () => {

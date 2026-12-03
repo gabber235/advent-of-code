@@ -23,6 +23,13 @@ export interface Node {
 	f?: 1;
 	/** 1 when an `overflow` ancestor or the viewport cuts all of it off. */
 	c?: 1;
+	/** 1 when it paints a box of its own: a shape, a background, a border or a shadow. */
+	d?: 1;
+	/**
+	 * A hash of its text, for an element with text of its own or an inline one: when it changes, a
+	 * change of size is the text changing, not the box moving.
+	 */
+	x?: number;
 }
 
 /** What the rules at rest need of one element. */
@@ -219,6 +226,19 @@ export function probe(args: ProbeArgs): Probe {
 		return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
 	};
 	const SHAPES = new Set(['rect', 'circle', 'ellipse', 'line', 'path', 'polyline', 'polygon', 'text', 'use', 'image']);
+	const paints = (el: Element, s: CSSStyleDeclaration) =>
+		SHAPES.has(el.tagName.toLowerCase()) || colour(s.backgroundColor)[3] > 0 || (s.borderStyle !== 'none' && parseFloat(s.borderWidth) > 0) || s.boxShadow !== 'none';
+	const hash = (text: string) => {
+		let h = 0;
+		for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
+		return h;
+	};
+	/** How much larger than its own units an SVG element is drawn (a viewBox scales its text too). */
+	const scaleOf = (el: Element) => {
+		if (!(el instanceof SVGGraphicsElement)) return 1;
+		const m = el.getScreenCTM();
+		return m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1;
+	};
 
 	const full = (el: Element, node: Node, root: Element, origin: Rect4): Full => {
 		const out: Full = { clip: meet(node.b, clipOf(el) ?? [0, 0, 0, 0]) };
@@ -246,12 +266,17 @@ export function probe(args: ProbeArgs): Probe {
 				// Transparent text is painted some other way (a gradient through background-clip: text),
 				// which this cannot measure.
 				const ratio = fg[3] < 0.05 ? 21 : (hi + 0.05) / (lo + 0.05);
-				out.text = { r: box, fs: parseFloat(s.fontSize), ratio, s: own.map((n) => n.textContent!.trim()).join(' ').slice(0, 24) };
+				out.text = { r: box, fs: parseFloat(s.fontSize) * scaleOf(el), ratio, s: own.map((n) => n.textContent!.trim()).join(' ').slice(0, 24) };
 			}
 		}
 		if (el instanceof HTMLElement && s.overflowX === 'visible' && s.overflowY === 'visible' && el.clientWidth > 0) {
-			const dx = el.scrollWidth - el.clientWidth;
-			const dy = el.scrollHeight - el.clientHeight;
+			// Only the part an `overflow` ancestor (or the viewport) still shows: a strip wider than its box
+			// inside a window that clips it is the window's business.
+			const area = clipOf(el);
+			const right = area ? area[0] + area[2] - (node.b[0] + node.b[2]) : 0;
+			const below = area ? area[1] + area[3] - (node.b[1] + node.b[3]) : 0;
+			const dx = Math.round(Math.min(el.scrollWidth - el.clientWidth, Math.max(0, right)));
+			const dy = Math.round(Math.min(el.scrollHeight - el.clientHeight, Math.max(0, below)));
 			if (dx > 2 || dy > 2) out.over = [dx, dy];
 		}
 		const filled = colour(s.backgroundColor)[3] > 0 || s.borderStyle !== 'none' || s.boxShadow !== 'none';
@@ -283,6 +308,9 @@ export function probe(args: ProbeArgs): Probe {
 			const label = labelOf(el);
 			const s = style(el);
 			const node: Node = { b: rect(el.getBoundingClientRect()), o: opacity(el), v: shown(el) ? 1 : 0, a: isMoving(el) ? 1 : 0 };
+			if (paints(el, s)) node.d = 1;
+			const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+			if (own || (el instanceof HTMLElement && s.display === 'inline' && el.textContent!.trim())) node.x = hash(el.textContent!);
 			const area = clipOf(el);
 			if (!area || !meet(node.b, area)) node.c = 1;
 			if (s.backfaceVisibility === 'hidden') {
