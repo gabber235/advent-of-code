@@ -225,7 +225,9 @@ pieces:
     evidence: [site/src/lib/replay/motion/size.ts, motion/hoist.ts, space/Ring.svelte, space/Stacks.svelte, /tmp/extras-frames/p-Ring, /tmp/extras-frames/p-Stacks]
     note: "developer review round 2: Ring list boxes badly placed on the circle, Stacks jumps when it needs more height, Grow easing not quite nice, Hoist easing not what you would expect. Sizes now move as a critically damped spring that keeps its speed on retarget; hoist legs ease in and out with time from leg length; Ring items sit on the rim and lift inward; Stacks glides crate size and floor."
   - id: frames-tune
-    status: building
+    status: done
+    evidence: [commits fd60686 2536174 35c70fb fca9802 2b4ac17 0f124db, /tmp/frames-tune/before/report.txt, /tmp/frames-tune/final/report.txt]
+    open: "134 rows to 62; still noisy under load: seek on Voxels and Beam, Voxels size jumps, Grid2D steps, Particles, Heat and Agent jitter. Real part problems found: Tape width snaps (Tape.svelte:123), Tree nodes cross the parent label, Highlight brackets jump, Tally sparse, Graph and Ring labels small, Buckets and Tape overflow, Tape flying digit cut; maybe Region hard edge, Path, Agent and Graph 3 px outside"
     note: "cut the lint noise so no findings can be trusted: intended reversals, knock on jumps reported once at the source, Beat follows the frozen clock, check hard-edge, sparse, small, cut. Branch frames-tune."
   - id: kit-recipes
     status: done
