@@ -77,7 +77,7 @@ enum class CommandSpec(val command: String, val positional: String, val flags: L
     Export("export", "", emptyList(), "benchmark every version of every day into results/ for the site"),
     Profile("profile", "[day]", listOf(Flag.Part, Flag.Version), "open a flame graph of where a part spends its time"),
     Trace("trace", "[day]", emptyList(), "trace the copies in extras/ for the site's replay, then check them"),
-    Extras("extras", "[day]", emptyList(), "make the day's replay, emblem, unwrap and story beat with Claude (aoc run starts it once both parts pass)"),
+    Extras("extras", "[day]", emptyList(), "make the day's site extras with Claude, reviewing each step"),
     Test("test", "", emptyList(), "check every day against its expected.toml");
 
     val arguments get() = (listOf(positional) + flags.map { it.usage }).filter { it.isNotEmpty() }.joinToString(" ")

@@ -11,7 +11,7 @@ fun main(args: Array<String>) {
             is Command.Run -> {
                 val puzzle = Puzzle(command.day)
                 val bothSolved = runSolution(puzzle.solution(command.version), command.parts, command.examplesOnly)
-                maybeMakeExtras(puzzle, bothSolved && command.parts.size == Part.entries.size && !command.examplesOnly)
+                hintExtras(puzzle, bothSolved && command.parts.size == Part.entries.size && !command.examplesOnly)
             }
             is Command.Split -> splitExample(Puzzle(command.day))
             is Command.Version -> newVersion(Puzzle(command.day))

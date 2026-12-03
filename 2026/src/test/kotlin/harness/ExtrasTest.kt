@@ -3,7 +3,7 @@ package harness
 import aoc.harness.Command
 import aoc.harness.extrasCommand
 import aoc.harness.extrasMade
-import aoc.harness.shouldMakeExtras
+import aoc.harness.shouldHintExtras
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -19,12 +19,8 @@ class ExtrasTest {
     }
 
     @Test
-    fun theCommandStartsTheWorkflowInABackgroundClaudeSession() {
-        val command = extrasCommand(2026, 4)
-        assertEquals(listOf("claude", "--bg", "--permission-mode", "auto"), command.dropLast(1))
-        val prompt = command.last()
-        assertTrue("day-extras" in prompt, prompt)
-        assertTrue("""{"year": 2026, "day": 4}""" in prompt, prompt)
+    fun theCommandOpensAnInteractiveSessionRunningTheSkill() {
+        assertEquals(listOf("claude", "/extras 4"), extrasCommand(4))
     }
 
     @Test
@@ -43,10 +39,9 @@ class ExtrasTest {
     }
 
     @Test
-    fun extrasStartOnlyAfterBothRealAnswersAreRightTheFirstTime() {
-        assertTrue(shouldMakeExtras(bothSolved = true, made = false, setting = null))
-        assertFalse(shouldMakeExtras(bothSolved = false, made = false, setting = null))
-        assertFalse(shouldMakeExtras(bothSolved = true, made = true, setting = null))
-        assertFalse(shouldMakeExtras(bothSolved = true, made = false, setting = "off"))
+    fun theHintShowsOnlyAfterBothRealAnswersAreRightAndBeforeTheExtrasExist() {
+        assertTrue(shouldHintExtras(bothSolved = true, made = false))
+        assertFalse(shouldHintExtras(bothSolved = false, made = false))
+        assertFalse(shouldHintExtras(bothSolved = true, made = true))
     }
 }
