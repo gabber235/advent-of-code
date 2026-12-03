@@ -1,5 +1,6 @@
 package aoc.harness
 
+import aoc.Input
 import kotlin.time.measureTimedValue
 
 private const val ANSWER_WIDTH = 16
@@ -8,20 +9,24 @@ private const val ANSWER_WIDTH = 16
 private const val MAX_FRAMES = 24
 
 /**
- * Runs a solution: for each part, the example first and then the real input, each checked against
- * expected.toml and timed once, cold. A part that still calls `TODO()`, or that crashes, ends
- * the run; a crash shows the stack trace of the day's code. Returns true when every part's real
- * answer matched expected.toml.
+ * Runs a solution: for each part, the inputs [input] picks (by default every example and then the
+ * real input), each checked against expected.toml and timed once, cold. A part that still calls
+ * `TODO()`, or that crashes, ends the run; a crash shows the stack trace of the day's code. Returns
+ * true when every part's real answer matched expected.toml.
  */
-fun runSolution(solution: Solution, parts: List<Part>, examplesOnly: Boolean): Boolean {
+fun runSolution(solution: Solution, parts: List<Part>, input: Input = Input.All): Boolean {
     var allRight = true
     header("Day ${solution.puzzle.day}", solution.label)
-    val kinds = if (examplesOnly) listOf(InputKind.Example) else InputKind.entries
+    val kinds = when (input) {
+        Input.All -> InputKind.entries
+        Input.Examples, is Input.Example -> listOf(InputKind.Example)
+        Input.Real -> listOf(InputKind.Real)
+    }
     for (part in parts) {
         var partShown = false
         for (kind in kinds) {
             val cases = try {
-                solution.puzzle.cases(part, kind)
+                if (input is Input.Example) listOf(solution.puzzle.example(part, input.number)) else solution.puzzle.cases(part, kind)
             } catch (e: HarnessError) {
                 val prefix = prefix(part.label.takeUnless { partShown }, kind.label)
                 println(prefix + "✗ ${e.message}".red())
@@ -42,7 +47,7 @@ fun runSolution(solution: Solution, parts: List<Part>, examplesOnly: Boolean): B
                 }
             }
         }
-        if (!partShown) println("    " + part.label.dim().padEndVisible(9) + "no example yet".dim())
+        if (!partShown && InputKind.Example in kinds) println("    " + part.label.dim().padEndVisible(9) + "no example yet".dim())
     }
     println()
     return allRight
@@ -94,10 +99,10 @@ private fun printCrash(error: Throwable, prefix: String) {
     error.cause?.let { println(indent + "caused by ${it::class.simpleName}: ${it.message}".dim()) }
 }
 
-/** What the play button next to `fun main()` in a day file does: run every part of that version. */
-fun play(day: Int, version: Int?) {
+/** What the play button next to `fun main()` in a day file does: run the chosen parts and inputs of that version. */
+fun play(day: Int, version: Int?, part: Int?, input: Input) {
     try {
-        runSolution(Puzzle(day).solution(version), Part.entries, examplesOnly = false)
+        runSolution(Puzzle(day).solution(version), part?.let { listOf(Part.of(it)) } ?: Part.entries, input)
     } catch (e: HarnessError) {
         println()
         printFailure(e)

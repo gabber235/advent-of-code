@@ -62,6 +62,12 @@ fun part2(input: String): Any? {
 fun main() = solve(3)
 ```
 
+While debugging, `solve` can run one part on one input: `part = 1` or `2`, and `input =` one of `Input.Example(2)` (the example `aoc run` shows as `example 2`), `Input.Examples`, `Input.Real`, or `Input.All` (the default).
+
+```kotlin
+fun main() = solve(3, part = 1, input = Input.Example(2))
+```
+
 ## Helpers (`src/main/kotlin/aoc`)
 
 | Area | What |
