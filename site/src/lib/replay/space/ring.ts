@@ -41,3 +41,22 @@ export function angleBetween(from: number, to: number, n: number, t: number): nu
 	const b = nearestTurn(a, angleOf(to, n));
 	return a + (b - a) * t;
 }
+
+/**
+ * The angles of an arc along the rim covering places `from` through `to` going clockwise (both
+ * included, wrapping past index 0), from the edge of the first place to the edge of the last. A run
+ * covering the whole ring stops just short of closing.
+ */
+export function rimArc(from: number, to: number, n: number): { start: number; end: number } {
+	const start = angleOf(from, n) - 180 / n;
+	const span = ((wrap(to - from, n) + 1) * 360) / n;
+	return { start, end: start + Math.min(span, 359.5) };
+}
+
+/** An SVG path along a circle of radius `r` from angle `start` clockwise to `end` (degrees). */
+export function arcPath(start: number, end: number, r: number): string {
+	const a = pointAt(start, r);
+	const b = pointAt(end, r);
+	const large = end - start > 180 ? 1 : 0;
+	return `M${a.x.toFixed(2)} ${a.y.toFixed(2)}A${r} ${r} 0 ${large} 1 ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+}

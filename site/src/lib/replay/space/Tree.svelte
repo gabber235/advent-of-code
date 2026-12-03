@@ -106,6 +106,16 @@
 			}
 		return out;
 	});
+	/**
+	 * What is drawn, kept inside the box: the box glides to a new level's height on a soft spring that
+	 * can trail a sprouting node, so a node rides the bottom edge down until the box has room for it.
+	 */
+	const shown = $derived.by(() => {
+		const floor = height - NODE_H / 2 - 5;
+		const out = new Map<K, Drawn>();
+		for (const [key, n] of drawn) out.set(key, n.y > floor ? { ...n, y: floor } : n);
+		return out;
+	});
 
 	const size = {
 		w: new SizeTween(
@@ -123,8 +133,8 @@
 </script>
 
 <svg class="tree" viewBox="0 0 {width} {height}" style:max-height="{maxHeight}px" style:max-width="{width * 1.25}px" style:aspect-ratio="{width} / {height}" role="img" aria-label={label}>
-	{#each [...drawn.values()] as n (n.key)}
-		{@const p = n.parent !== undefined ? drawn.get(n.parent) : undefined}
+	{#each [...shown.values()] as n (n.key)}
+		{@const p = n.parent !== undefined ? shown.get(n.parent) : undefined}
 		{#if p}
 			{@const midY = Math.round((p.y + NODE_H / 2 + n.y - NODE_H / 2) / 2) + 0.5}
 			<path
@@ -134,7 +144,7 @@
 			/>
 		{/if}
 	{/each}
-	{#each [...drawn.values()] as n (n.key)}
+	{#each [...shown.values()] as n (n.key)}
 		{@const hit = hits?.has(n.key)}
 		{@const color = hit ? 'var(--warm-a)' : toneVar(tone?.(n.key), 'cool')}
 		<g

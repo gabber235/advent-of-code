@@ -3,7 +3,7 @@
 	import { isHidden, type Hidden } from '../timeline/redact';
 	import { arc, easeIn, easeOut, glowLevel, DURATION } from '../motion/motion';
 	import type { Tone } from '../surface/ascii';
-	import { follow, moves, type Window } from './tape';
+	import { CARRY_LIFT, carryPlan, carryPose, follow, moves, type Window } from './tape';
 	import { overshoot, phase } from './structural-motion';
 	import { mix, toneVar, Transit } from './transit.svelte';
 
@@ -13,7 +13,10 @@
 	 * cell and settles. A sliding window is a frame whose leading edge moves first and whose trailing
 	 * edge follows. With `keyOf`, cells that move (compaction) are lifted and thrown in an arc to their
 	 * new place, new cells are punched in with a flash, and removed cells drop out of the strip; without
-	 * it, a cell whose value changed flashes like freshly lit phosphor.
+	 * it, a cell whose value changed flashes like freshly lit phosphor. With `carry: 'hoist'` moved cells
+	 * are handled like cards on a table instead of thrown (an insertion, a swap): a run shifting one
+	 * place slides along the strip, and every other moved cell is lifted straight up, carried over the
+	 * rest and lowered into its place (`carryPlan`), so nothing passes through a resting cell.
 	 */
 	let {
 		cells,
@@ -24,6 +27,7 @@
 		tone,
 		cell = 28,
 		numbers = true,
+		carry = 'throw',
 		duration = DURATION.small * 2,
 		label
 	}: {
@@ -39,13 +43,15 @@
 		cell?: number;
 		/** Index numbers under every fifth cell. */
 		numbers?: boolean;
+		/** How keyed cells that move travel: thrown in an arc, or slid and hoisted like cards (see above). */
+		carry?: 'throw' | 'hoist';
 		duration?: number;
 		label: string;
 	} = $props();
 
 	let width = $state(0);
 	/** Room above the strip for cells thrown in an arc, so they never clip on the top edge. */
-	const headroom = $derived(keyOf ? Math.round(cell * 1.4) : 0);
+	const headroom = $derived(keyOf ? Math.round(cell * (carry === 'hoist' ? 2 * CARRY_LIFT + 0.25 : 1.4)) : 0);
 	const view = $derived(Math.max(1, Math.floor((width - 8) / cell)));
 
 	let lastScroll = 0;
@@ -92,6 +98,7 @@
 		return moves(from.cells.map(k), to.cells.map(k));
 	});
 	const flying = $derived(new Map(changes?.moved.map((m, i) => [m.to, { ...m, order: i }]) ?? []));
+	const plan = $derived(carry === 'hoist' && changes ? carryPlan(changes.moved) : []);
 	const entered = $derived(new Set(changes?.entered.map((e) => e.at)));
 
 	/** Which cells to draw: those in view at either end of the scroll, and a little beyond. */
@@ -104,6 +111,11 @@
 	});
 
 	function flight(m: { from: number; to: number; order: number }) {
+		const carried = plan.find((c) => c.to === m.to);
+		if (carried) {
+			const p = carryPose(carried, plan, t);
+			return { x: p.x * cell, y: p.y * cell, lit: carried.kind === 'hoist' && t > 0 && t < 1 };
+		}
 		const count = Math.max(1, flying.size);
 		const start = Math.min(0.5, (m.order / count) * 0.5);
 		const local = phase(t, start, start + 0.5);
@@ -217,6 +229,10 @@
 		color: var(--tone);
 		text-shadow: 0 0 6px color-mix(in srgb, var(--tone) 60%, transparent);
 		box-shadow: inset 0 0 0 1px rgba(47, 122, 99, 0.35);
+		/* A tone change fades like a glow. */
+		transition:
+			color 300ms var(--ease-out),
+			text-shadow 300ms var(--ease-out);
 	}
 	.cell.flying {
 		z-index: 2;
@@ -265,5 +281,10 @@
 		font-size: 13px;
 		color: var(--dim);
 		text-shadow: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.cell {
+			transition: none;
+		}
 	}
 </style>
