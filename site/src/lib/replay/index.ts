@@ -42,3 +42,5 @@ export * from './space/structural';
 export * from './mark/index';
 export * from './mark-structural/index';
 export * from './meter/index';
+// Recipes, as one namespace: `<Recipe.Search>` (see recipe/index.ts).
+export * as Recipe from './recipe/index';
