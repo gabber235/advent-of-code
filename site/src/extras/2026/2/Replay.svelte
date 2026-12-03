@@ -4,6 +4,7 @@
 	import ColorRing from './ColorRing.svelte';
 	import InputText from './InputText.svelte';
 	import Piles from './Piles.svelte';
+	import Result from './Result.svelte';
 	import { INK, LETTER, isColor } from './colors';
 	import script from './staging';
 
@@ -15,16 +16,17 @@
 {#snippet chips(view: stage.ActorView)}<Chips {view} />{/snippet}
 {#snippet ring(view: stage.ActorView)}<ColorRing {view} />{/snippet}
 {#snippet piles(view: stage.ActorView)}<Piles {view} />{/snippet}
+{#snippet result(view: stage.ActorView)}<Result {view} />{/snippet}
 
-{#snippet value({ value }: { name: string; value: unknown })}
+{#snippet value({ value, mine }: stage.WatchEntry)}
 	{#if isColor(value)}
 		<span class="color" style:--ink={INK[value]}><i>{LETTER[value]}</i>{value}</span>
 	{:else}
-		<stage.WatchValue {value} />
+		<stage.WatchValue {value} {mine} />
 	{/if}
 {/snippet}
 
-<stage.StageReplay {link} year={2026} day={2} {script} renderers={{ input, chips, ring, piles }} {value} />
+<stage.StageReplay {link} year={2026} day={2} {script} renderers={{ input, chips, ring, piles, result }} {value} />
 
 <style>
 	.color {

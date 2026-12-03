@@ -3,52 +3,59 @@
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { INK, LETTER, listOf, type Color } from './colors';
 	import { cells, LABEL, within } from './geometry';
-	import { lift } from './timing';
 
 	/**
-	 * `program`, the list of colours: one chip per letter of the input. Born from the input text, each
-	 * letter rises straight out of it, then flies on an arc to its place and takes its colour on the way.
+	 * `program`, the list `input.map { it.toColor() }` builds: one step per letter. The letter rises out
+	 * of the input text, turns into its colour on an arc over to the end of the list, and lands as a chip.
 	 * While the loop walks the list, the chip being read is framed warm and the ones already read dim.
+	 * On the developer's input the list is a hidden block with its size.
 	 */
 	let { view }: { view: ActorView } = $props();
 
 	const list = $derived(listOf(view.actor.value));
 	const n = $derived(list?.length ?? (typeof view.actor.value === 'number' ? view.actor.value : 0));
-	const grid = $derived(cells(list?.length ?? 0, view.size.w, view.size.h, 40, view.rect));
-	const from = $derived(view.origin && list ? cells(list.length, view.origin.w, view.origin.h, 34) : null);
+	/** The whole list once mapped, so the grid keeps its shape while the list grows into it. */
+	const total = $derived.by(() => {
+		const parse = view.steps.filter((s) => s.part === 1 && s.line === 22);
+		const last = parse.at(-1)?.data.program;
+		return Array.isArray(last) ? last.length : (list?.length ?? 0);
+	});
+	const grid = $derived(cells(total, view.size.w, view.size.h, 40, view.rect));
+
+	/** Where the input text stands, to lift the newest letter out of it. */
+	const source = $derived(view.place('input'));
+	const letters = $derived(source ? cells(total, source.w, source.h, 34) : null);
+	const growing = $derived(view.steps[view.now.index]?.line === 22 && view.now.part === 1 && !!list);
 
 	/** How many chips the part 1 loop has read so far (examples are traced in full). */
-	const read = $derived(view.steps.slice(0, view.now.index + 1).filter((s) => s.part === 1 && s.line === 27).length);
-	const label = $derived(view.leaving ? 1 - within(view.t, 0, 0.3) : 1);
+	const read = $derived(view.steps.slice(0, view.now.index + 1).filter((s) => s.part === 1 && s.line === 26).length);
+	const fade = $derived(view.leaving ? 1 - within(view.t, 0, 0.5) : 1);
 
-	function place(i: number) {
+	/** The newest chip's flight: up out of its letter (a quarter), then an arc over to its place. */
+	function flight(i: number) {
 		const to = grid.at(i);
-		if (!view.entering || !from || !view.origin) return { ...to, flying: 0 };
-		const f = lift(view.t, i, list!.length);
-		const o = from.at(i);
-		const start = { x: view.origin.x - view.rect.x + o.x, y: view.origin.y - view.rect.y + o.y };
-		// Rises straight out of the text first (a quarter of the flight), then arcs over to its place.
-		const up = { x: start.x, y: start.y - 10 };
-		if (f < 0.25) return { x: start.x, y: start.y - 10 * easeInOut(f / 0.25), flying: f };
-		return { ...arc(up, to, (f - 0.25) / 0.75, 36), flying: f };
+		if (!growing || i !== n - 1 || !letters || !source || view.t >= 1) return { ...to, f: 1 };
+		const f = within(view.t, 0, 0.85);
+		const o = letters.at(i);
+		const start = { x: source.x - view.rect.x + o.x, y: source.y - view.rect.y + o.y };
+		if (f < 0.25) return { x: start.x, y: start.y - 12 * easeInOut(f / 0.25), f };
+		return { ...arc({ x: start.x, y: start.y - 12 }, to, easeInOut((f - 0.25) / 0.75), 36), f };
 	}
 </script>
 
-<div class="chips" style:opacity={label > 0 || !view.leaving ? 1 : 0}>
-	<span class="label" style:opacity={label}>program<span class="type">: List&lt;Color&gt;</span>{#if !list}<span class="type"> · {n}</span>{/if}</span>
-	{#if list && !view.leaving}
+<div class="chips" style:opacity={fade}>
+	<span class="label">program<span class="type">: List&lt;Color&gt;</span>{#if !list}<span class="type"> · {n}</span>{/if}</span>
+	{#if list}
 		{#each list as c, i (i)}
-			{@const p = place(i)}
-			{@const tint = view.entering && from ? within(p.flying, 0.3, 0.7) : 1}
-			{#if !view.entering || !from || p.flying > 0}
-				{@render chip(c, p.x, p.y, grid.size * 0.86, tint, read > 0 && i === read - 1, read > 0 && i < read - 1)}
-			{/if}
+			{@const p = flight(i)}
+			{@render chip(c, p.x, p.y, grid.size * 0.86, within(p.f, 0.25, 0.5), read > 0 && i === read - 1, read > 0 && i < read - 1)}
 		{/each}
-	{:else if !list && !view.leaving}
+	{:else}
 		<span class="secret" style:top="{LABEL + (view.size.h - LABEL) / 2}px"><Redact hidden width={Math.max(6, Math.min(18, Math.floor(view.size.w / 12)))} /></span>
 	{/if}
 </div>
 
+<!-- A chip turns from the plain letter into its colour (`toColor`) as `tint` goes from 0 to 1. -->
 {#snippet chip(c: Color, x: number, y: number, s: number, tint: number, lit: boolean, past: boolean)}
 	<span
 		class="chip"

@@ -1,38 +1,43 @@
 <script lang="ts">
 	import { Redact, easeIn, easeOut } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
-	import { LETTER, listOf } from './colors';
+	import { takenOf } from './colors';
 	import { cells, LABEL, within } from './geometry';
-	import { lift } from './timing';
 
 	/**
-	 * The puzzle input, as the terminal printed it. It types itself in; then each letter lifts out (the
-	 * chips take them, see Chips) and leaves a dim ghost behind. When the code is done with it, it
-	 * switches off like a picture tube: down to a bright line, then a dot, then dark.
+	 * `input`, as the terminal printed it. It types itself in; then the code takes it letter by letter
+	 * (the actor born from it, chips or piles, takes each one) and every letter taken stays as a dim
+	 * ghost. When the code is done with it, it switches off like a picture tube: down to a bright line,
+	 * then a dot, then dark. On the developer's input it is a hidden block.
 	 */
 	let { view }: { view: ActorView } = $props();
 
-	const list = $derived(listOf(view.actor.value));
-	const n = $derived(list?.length ?? 0);
+	const text = $derived(typeof view.actor.value === 'string' ? view.actor.value : null);
+	const n = $derived(text?.length ?? 0);
 	const grid = $derived(cells(n, view.size.w, view.size.h, 34, view.rect));
-	const typing = $derived(view.entering ? within(view.t, 0, 0.3) : 1);
+	const typing = $derived(view.entering ? within(view.t, 0, 0.8) : 1);
 	const shown = $derived(Math.floor(n * typing));
-	/** Collapse to a line (0 to 0.18), to a dot (0.18 to 0.3), then out by 0.4, before the next actor takes the room (see timing.ts). */
+
+	/** The actor taking its letters, and how many it has taken: the newest one goes grey as it lifts off. */
+	const heir = $derived(view.now.actors.find((a) => a.from?.id === view.actor.id));
+	const taken = $derived(view.leaving ? n : takenOf(view.now.vars.program));
+	const lifting = $derived(heir ? view.timeOf(heir.id) : 1);
+	const gone = (i: number) => i < taken - 1 || (i === taken - 1 && lifting > 0.1);
+
 	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.18)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.18, 0.12)) : 1);
-	const bright = $derived(view.leaving ? 1 + 1.6 * within(off, 0, 0.18) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.28, 0.12)) : 1);
+	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
+	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
+	const bright = $derived(view.leaving ? 1 + 1.6 * within(off, 0, 0.45) : 1);
+	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
 </script>
 
 <div class="input" style:transform="scale({sx}, {sy})" style:filter="brightness({bright})" style:opacity={fade}>
 	<span class="label">input<span class="type">: String</span></span>
-	{#if list}
-		{#each list as c, i (i)}
+	{#if text}
+		{#each text as c, i (i)}
 			{@const p = grid.at(i)}
-			{@const gone = view.entering ? lift(view.t, i, n) > 0 : true}
 			{#if i < shown}
-				<span class="ch" class:gone style:left="{p.x}px" style:top="{p.y}px" style:font-size="{grid.size * 0.95}px">{LETTER[c]}</span>
+				<span class="ch" class:gone={gone(i)} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{grid.size * 0.95}px">{c}</span>
 			{/if}
 		{/each}
 		{#if view.entering && typing < 1}
@@ -69,12 +74,14 @@
 		line-height: 1;
 		color: var(--text);
 		text-shadow: 0 0 6px var(--glow);
-		transition: color 260ms var(--ease-out), opacity 260ms var(--ease-out);
+		transition:
+			color 260ms var(--ease-out),
+			opacity 260ms var(--ease-out);
 	}
 	.ch.gone {
 		color: var(--dim);
 		text-shadow: none;
-		opacity: 0.55;
+		opacity: 0.4;
 	}
 	.cursor {
 		position: absolute;

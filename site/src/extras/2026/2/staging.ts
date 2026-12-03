@@ -1,15 +1,18 @@
 import { enter, leave, move, phase, staging } from '#lib/replay/stage/index.js';
 
 /**
- * Day 2 on stage: the input lifts out into a program of colour chips; a needle walks the colour ring
- * clockwise from `current` to each `color`; then the chips fall into piles, one per colour, and the
- * farthest pile gives up a chip each turn until none is left.
+ * Day 2 on stage. Part 1 maps the input, letter by letter, into a program of colour chips; a needle
+ * walks the colour ring from `current` to each `color`, counting the places it passes. Part 2 maps
+ * the input again, letter by letter into piles, one per colour; the farthest pile gives up a chip each
+ * turn until none is left. Each part ends on its returned `distance`.
  */
 export default staging({
 	phases: [
-		phase('parse', { part: 1, lines: [22] }, [enter('input', 'input', 'source', { bind: 'program' }), enter('program', 'chips', 'main', { from: 'input' })], { watch: ['program'] }),
-		phase('walk', { part: 1, lines: [27] }, [leave('input'), move('program', 'side'), enter('ring', 'ring', 'main', { bind: null })], { watch: ['current', 'color', 'distance'] }),
-		phase('count', { part: 2, lines: [34] }, [leave('ring'), enter('piles', 'piles', 'main', { bind: 'program', from: 'program' }), leave('program')], { watch: ['program'] }),
-		phase('farthest', { part: 2, lines: [40, 43] }, [], { watch: ['current', 'nextColor', 'distance'] })
+		phase('parse', { part: 1, lines: [22] }, [enter('input', 'input', 'source'), enter('program', 'chips', 'main', { from: 'input' })], { watch: ['it', 'it.toColor()', 'program'] }),
+		phase('walk', { part: 1, lines: [26, 27, 28] }, [leave('input'), move('program', 'side'), enter('ring', 'ring', 'main', { bind: null })], { watch: ['color', 'current', 'distance'] }),
+		phase('return', { part: 1, lines: [30] }, [enter('result', 'result', 'source', { bind: 'distance' })], { watch: ['distance'] }),
+		phase('count', { part: 2, lines: [34] }, [leave('result'), leave('ring'), leave('program'), enter('input', 'input', 'source'), enter('piles', 'piles', 'main', { bind: 'program', from: 'input' })], { watch: ['program'] }),
+		phase('farthest', { part: 2, lines: [40, 41, 42, 43] }, [leave('input')], { watch: ['current', 'nextColor', 'distance'] }),
+		phase('return', { part: 2, lines: [45] }, [enter('result', 'result', 'source', { bind: 'distance' })], { watch: ['distance'] })
 	]
 });
