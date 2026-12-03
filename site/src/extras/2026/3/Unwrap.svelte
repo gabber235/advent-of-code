@@ -62,6 +62,9 @@
 		const seam = Math.round(w / 2);
 		const half = Math.max(2, Math.round((0.18 * m) / cell)) * cell;
 		const cy = Math.round(0.42 * h);
+		// The map lies on the panel with a dark margin above and below, so its top and bottom edges
+		// stay on screen as the halves turn: the keystone they draw is what shows the turn in depth.
+		const inset = Math.max(2 * u, Math.round((0.05 * h) / u) * u);
 		// Trunks are one art pixel wide; their centre sits on the grid line.
 		const at = (x: number) => x - Math.floor(u / 2);
 
@@ -78,7 +81,7 @@
 		const neat = new Set<string>();
 		for (let k = 0; k < 5; k++) {
 			const x = seam - (2 + 2 * k) * cell;
-			if (x > cell && rowY < h - cell) neat.add(`${x},${rowY}`);
+			if (x > cell && rowY < h - Math.max(cell, inset + 2 * u)) neat.add(`${x},${rowY}`);
 		}
 
 		// Scattered trees, kept clear of the square, the jar and tag, the seam and the edges.
@@ -86,8 +89,8 @@
 		const clear = (x: number, y: number) =>
 			x < cell * 1.5 ||
 			x > w - cell * 1.5 ||
-			y < cell * 2 ||
-			y > h - cell ||
+			y < Math.max(cell * 2, inset + cell) ||
+			y > h - Math.max(cell, inset + 2 * u) ||
 			Math.abs(x - seam) < cell * 1.5 ||
 			(x > seam - half - 2 * cell && x < seam + half + 6 * cell && y > cy - half - 2 * cell && y < cy + half + 2 * cell);
 		for (const x of cols)
@@ -112,9 +115,11 @@
 
 		return {
 			u,
+			inset,
 			seam,
 			half,
 			cy,
+			loop: slackLoop(half),
 			/** The square's centre, on the trunks' centres, where the string's sides run. */
 			rx: at(seam) + u / 2,
 			ry: cy + u / 2,
@@ -129,6 +134,43 @@
 			fog: fogTile(Math.max(cell * 8, Math.round(w / 1.6 / cell) * cell), u)
 		};
 	});
+
+	/** Pieces each side of the string is drawn in, so it can hang in a curve when it goes slack. */
+	const PIECES = 4;
+	/** How far the middle of a side sags, as a share of half the square's side. */
+	const SAG = 0.34;
+
+	/**
+	 * The string as a loop of straight pieces in its own frame (centre at 0, corners at +-half), each
+	 * with where its ends are while taut and how far they move when it hangs slack. Slack happens once
+	 * the loop has turned 45 deg into a diamond, so the sag runs along the screen's down, which is
+	 * (1, 1) / sqrt 2 in the loop's frame: one gravity for every side, the jar's. A side sags most at
+	 * its middle (a parabola), so the upper sides dip in toward the centre and the lower sides hang
+	 * out below their chords.
+	 */
+	function slackLoop(half: number) {
+		const corners = [
+			[-half, -half],
+			[half, -half],
+			[half, half],
+			[-half, half]
+		];
+		const down = Math.SQRT1_2;
+		const point = (side: number, t: number) => {
+			const [ax, ay] = corners[side];
+			const [bx, by] = corners[(side + 1) % 4];
+			const sag = 4 * t * (1 - t) * SAG * half * down;
+			return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: sag, dy: sag };
+		};
+		const pieces = [];
+		for (let side = 0; side < 4; side++)
+			for (let k = 0; k < PIECES; k++) {
+				const a = point(side, k / PIECES);
+				const b = point(side, (k + 1) / PIECES);
+				pieces.push({ key: `${side}-${k}`, a, b });
+			}
+		return pieces;
+	}
 
 	/**
 	 * A tile of stepped pixel fog: soft blobs whose rows widen toward the middle, three tones from dim
@@ -215,7 +257,9 @@
 	bind:clientWidth={w}
 	bind:clientHeight={h}
 	style:--u="{scene.u}px"
+	style:--m="{scene.inset}px"
 	style:--w="{w}px"
+	style:--h="{h}px"
 	style:--seam="{scene.seam}px"
 	style:--half="{scene.half}px"
 	style:--rx="{scene.rx}px"
@@ -227,21 +271,41 @@
 	aria-hidden="true"
 >
 	<div class="stage">
-		<div class="half left">
-			<div class="sheet">{#if w}{@render half()}{/if}</div>
-		</div>
-		<div class="half right">
-			<div class="sheet">{#if w}{@render half()}{/if}</div>
-		</div>
+		<!-- The panel under the map; it opens from the seam as the halves lift, so the code shows. -->
+		<div class="table"></div>
+		<!-- The soft shadow each lifting half casts on the code. -->
+		<div class="shadow left"></div>
+		<div class="shadow right"></div>
+		{#each ['left', 'right'] as side (side)}
+			<div class="half {side}">
+				<div class="sheet">
+					{#if w}{@render half()}{/if}
+					<!-- Shading by angle, from one light at the upper left. -->
+					<div class="shade"></div>
+				</div>
+				<!-- The free edge's thickness: folded layers, seen as the half turns. -->
+				<div class="rim"></div>
+			</div>
+		{/each}
 	</div>
 
 	{#if w}
 		<div class="rig">
 			<div class="string">
-				<!-- Each side is two halves pivoting on the corners, so the string can go slack. -->
+				<!-- Each side is a few straight pieces, so the string can hang in a curve when it goes slack. -->
 				<span class="loop">
-					{#each [0, 90, 180, 270] as turn (turn)}
-						<span class="side" style:rotate="{turn}deg"><span class="seg a"></span><span class="seg b"></span></span>
+					{#each scene.loop as piece (piece.key)}
+						<span
+							class="seg"
+							style:--ax="{piece.a.x}px"
+							style:--ay="{piece.a.y}px"
+							style:--adx="{piece.a.dx}px"
+							style:--ady="{piece.a.dy}px"
+							style:--bx="{piece.b.x}px"
+							style:--by="{piece.b.y}px"
+							style:--bdx="{piece.b.dx}px"
+							style:--bdy="{piece.b.dy}px"
+						></span>
 					{/each}
 				</span>
 				<!-- Where the string is tied round a trunk: a ring the trunk shows through. -->
@@ -269,6 +333,17 @@
 </div>
 
 <style>
+	/* The halves' opening angle and the string's slack, animated so everything else can follow them. */
+	@property --a {
+		syntax: '<angle>';
+		inherits: true;
+		initial-value: 0deg;
+	}
+	@property --s {
+		syntax: '<number>';
+		inherits: true;
+		initial-value: 0;
+	}
 	.unwrap {
 		position: absolute;
 		inset: 0;
@@ -280,38 +355,118 @@
 		shape-rendering: crispEdges;
 	}
 
-	/* The map: two halves of one sheet, folded shut along the seam. */
+	/*
+	 * The map: two halves of one sheet, folded shut along the seam, lying on the panel. Every part of
+	 * the swing reads one angle, --a, so the turn, its shading, its edge and its shadow stay together.
+	 */
 	.stage {
 		position: absolute;
 		inset: 0;
 		perspective: var(--depth);
 		perspective-origin: 50% 50%;
 	}
+	.table {
+		position: absolute;
+		inset: 0;
+		/* The code panel's own colour, so the margin round the map is the panel. */
+		background: linear-gradient(rgba(6, 23, 18, 0.55), rgba(6, 23, 18, 0.55)), var(--bg);
+	}
 	.half {
 		position: absolute;
-		top: 0;
-		bottom: 0;
-		overflow: hidden;
+		top: var(--m);
+		bottom: var(--m);
+		transform-style: preserve-3d;
 	}
-	.left {
+	.half.left {
 		left: 0;
 		width: calc(var(--seam) + 1px);
 		transform-origin: 0 50%;
+		transform: rotateY(calc(var(--a) * -1));
 	}
-	.right {
+	.half.right {
 		left: var(--seam);
 		right: 0;
 		transform-origin: 100% 50%;
+		transform: rotateY(var(--a));
 	}
 	.sheet {
 		position: absolute;
 		inset: 0;
+		overflow: hidden;
 		background: radial-gradient(120% 90% at 50% 45%, #0f3d2e 40%, #0b2f24 100%);
+		box-shadow:
+			inset 0 1px 0 var(--line),
+			inset 0 -1px 0 var(--line);
 	}
-	/* Both halves draw the whole map; the right one shifts it so the two meet at the seam. */
+	/* Both halves draw the whole map at the panel's scale; the right one shifts it so they meet. */
+	.map {
+		margin-top: calc(var(--m) * -1);
+	}
 	.right .map,
 	.right .band {
 		margin-left: calc(var(--seam) * -1);
+	}
+	/* Light from the upper left: the left half turns toward it and catches a sheen, the right half
+	   turns away and darkens. */
+	.shade {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+	.left .shade {
+		background: var(--cool-b);
+		mix-blend-mode: screen;
+		opacity: calc(sin(var(--a)) * 0.1);
+	}
+	.right .shade {
+		background: #020806;
+		opacity: calc(sin(var(--a)) * 0.62);
+	}
+	/* The free edge, a strip as deep as the folded paper, standing back from the face; edge on (and
+	   unseen) while the map lies flat, it widens as the half turns. Lit on the right half. */
+	.rim {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: calc(var(--u) * 3);
+	}
+	.left .rim {
+		left: calc(100% - 1px);
+		transform-origin: 0 50%;
+		transform: rotateY(90deg);
+		background: linear-gradient(90deg, var(--line) 0 33.4%, #0b2f24 33.4% 66.7%, var(--line) 66.7%);
+	}
+	.right .rim {
+		right: 100%;
+		transform-origin: 100% 50%;
+		transform: rotateY(-90deg);
+		background: linear-gradient(90deg, var(--dim) 0 33.4%, #0f3d2e 33.4% 66.7%, var(--cool-mid) 66.7%);
+	}
+	/*
+	 * The shadow a half casts on the code, from a light mostly in front and a little to the upper
+	 * left: the face's footprint on the panel, stretched away from the light, falling a little lower,
+	 * softer and fainter the higher the half lifts. It shows past the half's free edge, because the
+	 * half, nearer the eye, looks wider than its footprint.
+	 */
+	.shadow {
+		position: absolute;
+		top: var(--m);
+		bottom: var(--m);
+		background: #020806;
+		opacity: calc(0.8 * clamp(0, (0.95 - sin(var(--a))) * 4, 1));
+		filter: blur(calc(sin(var(--a)) * var(--u) * 3));
+	}
+	.shadow.left {
+		left: 0;
+		width: var(--seam);
+		transform-origin: 0 50%;
+		transform: translateY(calc(sin(var(--a)) * var(--u) * 3)) scaleX(calc(cos(var(--a)) + 0.1 * sin(var(--a))));
+	}
+	.shadow.right {
+		left: var(--seam);
+		right: 0;
+		transform-origin: 100% 50%;
+		transform: translateY(calc(sin(var(--a)) * var(--u) * 3)) scaleX(calc(cos(var(--a)) - 0.1 * sin(var(--a))));
 	}
 	.dot {
 		fill: var(--line);
@@ -373,11 +528,11 @@
 		pointer-events: none;
 	}
 	.band-0 {
-		top: calc(var(--cy) - var(--half) + var(--u) * 8);
+		top: calc(var(--cy) - var(--half) + var(--u) * 8 - var(--m));
 	}
 	.band-1 {
 		--fog: 0.2;
-		top: 72%;
+		top: calc(var(--h) * 0.72 - var(--m));
 	}
 	.drift {
 		width: max-content;
@@ -403,7 +558,6 @@
 	}
 	.string,
 	.loop,
-	.side,
 	.anchor,
 	.hang {
 		position: absolute;
@@ -412,25 +566,27 @@
 		width: 0;
 		height: 0;
 	}
+	/* One outline round the whole loop, so the pieces join without seams, then the gold glow. */
 	.loop {
 		--t: max(2px, calc(var(--u) * 0.67));
-		filter: drop-shadow(0 0 calc(var(--u) * 1.5) rgba(255, 200, 100, 0.45));
+		filter: drop-shadow(1px 0 0 var(--warm-b)) drop-shadow(-1px 0 0 var(--warm-b)) drop-shadow(0 1px 0 var(--warm-b))
+			drop-shadow(0 -1px 0 var(--warm-b)) drop-shadow(0 0 calc(var(--u) * 1.5) rgba(255, 200, 100, 0.45));
 	}
+	/* A piece runs from its end a to its end b, each moved by --s of its sag; it overlaps the next
+	   piece by the string's width so the joints stay solid. */
 	.seg {
+		--x0: calc(var(--ax) + var(--adx) * var(--s));
+		--y0: calc(var(--ay) + var(--ady) * var(--s));
+		--x1: calc(var(--bx) + var(--bdx) * var(--s));
+		--y1: calc(var(--by) + var(--bdy) * var(--s));
 		position: absolute;
-		top: calc(var(--half) * -1 - var(--t) / 2);
-		width: calc(var(--half) * 1.03 + var(--t) / 2);
+		left: calc(var(--x0) - var(--t) / 2);
+		top: calc(var(--y0) - var(--t) / 2);
+		width: calc(hypot(var(--x1) - var(--x0), var(--y1) - var(--y0)) + var(--t));
 		height: var(--t);
-		background: var(--warm-a);
-		box-shadow: 0 0 0 1px var(--warm-b);
-	}
-	.a {
-		left: calc(var(--half) * -1 - var(--t) / 2);
 		transform-origin: calc(var(--t) / 2) 50%;
-	}
-	.b {
-		left: calc(var(--half) * -0.03);
-		transform-origin: calc(100% - var(--t) / 2) 50%;
+		rotate: atan2(calc(var(--y1) - var(--y0)), calc(var(--x1) - var(--x0)));
+		background: var(--warm-a);
 	}
 	.knot {
 		position: absolute;
@@ -542,9 +698,12 @@
 	 *   0 to 100     wind up: the string pulls and the trees lean in on their tied trunks
 	 *   100 to 170   the string lifts off the trunks (it grows and casts a shadow); the trees spring back
 	 *   140 to 340   it twists to a 45 deg diamond, past to 47 and back
-	 *   270 to 410   the diamond hangs centred on the trees and goes slack; the jar swings and settles
+	 *   270 to 410   the diamond hangs centred on the trees and goes slack, every side sagging under the
+ *                jar's gravity; the jar swings and settles
 	 *   410 to 610   the weight takes it: string, jar and tag drop out of the frame
-	 *   460 to 1390  the halves swing open toward the reader and out past the panel's edges (main action)
+	 *   460 to 1390  the halves swing open toward the reader and out past the panel's edges (main action),
+ *                showing their keystone, free edge, shading and shadow
+ *   460 to 640   the panel under the map opens from the seam (quiet)
 	 *   500 to 900   the fog on them thins in the draft
 	 */
 	.opening .flare {
@@ -653,33 +812,19 @@
 			scale: 0.9615;
 		}
 	}
-	/* Slack: each side's two halves sag toward the middle. */
-	.opening .a {
-		animation: slack-a 1.4s both;
+	/* Slack: once the diamond lands, every side sags under the jar's gravity (see slackLoop). */
+	.opening .loop {
+		animation: slack 1.4s both;
 	}
-	.opening .b {
-		animation: slack-b 1.4s both;
-	}
-	@keyframes slack-a {
+	@keyframes slack {
 		0%,
 		19.286% {
-			rotate: 0deg;
+			--s: 0;
 			animation-timing-function: var(--ease-out);
 		}
 		28.571%,
 		100% {
-			rotate: 10deg;
-		}
-	}
-	@keyframes slack-b {
-		0%,
-		19.286% {
-			rotate: 0deg;
-			animation-timing-function: var(--ease-out);
-		}
-		28.571%,
-		100% {
-			rotate: -10deg;
+			--s: 1;
 		}
 	}
 	.opening .rig {
@@ -699,37 +844,36 @@
 
 	/*
 	 * A gatefold opens toward the reader. Seen from the middle, a half's free edge leaves the panel at
-	 * about 68.5 deg; this curve moves that edge steadily outward from a slow start and out of the
-	 * frame at about 1390 ms, so the readable range takes the whole swing.
+	 * about 68.5 deg and the back of its rim at about 71; this curve moves the edge steadily outward
+	 * from a slow start and the rim out of the frame just before 1400 ms, so the readable range takes
+	 * the whole swing. Mid swing (45 deg) falls at about 1010 ms.
 	 */
-	.opening .left {
-		animation: swing-left 1.4s both;
+	.opening .stage {
+		animation: swing 1.4s both;
 	}
-	.opening .right {
-		animation: swing-right 1.4s both;
-	}
-	@keyframes swing-left {
+	@keyframes swing {
 		0%,
 		32.857% {
-			transform: rotateY(0deg);
-			filter: brightness(1);
+			--a: 0deg;
 			animation-timing-function: cubic-bezier(0.3, 0.25, 0.7, 0.9);
 		}
 		100% {
-			transform: rotateY(-69deg);
-			filter: brightness(0.8);
+			--a: 72deg;
 		}
 	}
-	@keyframes swing-right {
+	/* The panel under the map opens from the seam just ahead of the halves, as the code powers on. */
+	.opening .table {
+		animation: table 1.4s both;
+	}
+	@keyframes table {
 		0%,
 		32.857% {
-			transform: rotateY(0deg);
-			filter: brightness(1);
-			animation-timing-function: cubic-bezier(0.3, 0.25, 0.7, 0.9);
+			clip-path: inset(0 0 0 0);
+			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
 		}
+		45.714%,
 		100% {
-			transform: rotateY(69deg);
-			filter: brightness(0.8);
+			clip-path: inset(0 50% 0 50%);
 		}
 	}
 	.opening .band {
