@@ -9,15 +9,17 @@
 	 * A count kept by hand. `marks`: strokes in groups of five, each new stroke scratched in from top to
 	 * bottom and the fifth struck across the four. `stars`: a row of `max` pixel stars that light one
 	 * after another, each flaring with four short rays before it settles. When a group of five starts or
-	 * goes, the tally's box glides to its new width (`Grow`) instead of jumping.
+	 * goes, the tally's box glides to its new width (`Grow`) instead of jumping. `scale` draws it larger,
+	 * for a tally that is the main thing on screen.
 	 */
 	let {
 		count,
 		kind = 'marks',
 		max = 2,
 		label,
-		duration = DURATION.small * 2
-	}: { count: number; kind?: 'marks' | 'stars'; max?: number; label?: string; duration?: number } = $props();
+		duration = DURATION.small * 2,
+		scale = 1
+	}: { count: number; kind?: 'marks' | 'stars'; max?: number; label?: string; duration?: number; scale?: number } = $props();
 
 	const move = new Transit(
 		() => Math.max(0, Math.floor(count)),
@@ -35,13 +37,13 @@
 	const STAR = ['..#..', '.###.', '#####', '.###.', '#.#.#'].map((r) => [...r]);
 </script>
 
-<span class="tally" role="img" aria-label="{label ?? 'count'}: {count}">
+<span class="tally" style:--gap="{6 * scale}px" role="img" aria-label="{label ?? 'count'}: {count}">
 	{#if label}<span class="label">{label}</span>{/if}
 	<Grow {duration}>
 		<span class="marks">
 			{#if kind === 'marks'}
 				{#each groups as size, g (g)}
-					<svg class="group" viewBox="0 0 22 16" width="28" height="20">
+					<svg class="group" viewBox="0 0 22 16" width={28 * scale} height={20 * scale}>
 						{#each { length: size } as _, s (s)}
 							{@const d = steps(4)(drawn(g * 5 + s) + 1e-9)}
 							{#if d > 0}
@@ -58,7 +60,7 @@
 				{#each { length: max } as _, i (i)}
 					{@const d = drawn(i)}
 					{@const flare = d > 0 && d < 1 ? glowLevel(d) : d >= 1 ? 1 : 0}
-					<svg class="star" class:on={d > 0} viewBox="-2 -2 9 9" width="22" height="22" style:filter={flare > 1 ? `brightness(${flare}) drop-shadow(0 0 3px var(--warm-a))` : null}>
+					<svg class="star" class:on={d > 0} viewBox="-2 -2 9 9" width={22 * scale} height={22 * scale} style:filter={flare > 1 ? `brightness(${flare}) drop-shadow(0 0 3px var(--warm-a))` : null}>
 						{#each STAR as row, y (y)}
 							{#each row as c, x (x)}
 								{#if c === '#'}<rect {x} {y} width="1" height="1" />{/if}
@@ -90,7 +92,7 @@
 	.marks {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: var(--gap);
 	}
 	.label {
 		font-size: 16px;

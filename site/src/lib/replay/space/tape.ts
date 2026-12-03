@@ -68,6 +68,28 @@ export function moves<K>(before: readonly (K | null | undefined)[], after: reado
 	return result;
 }
 
+/**
+ * The cells a rewrite lands on, as a window from the first to the last of them, or `null` when nothing
+ * lands: with `keyOf`, cells that moved or entered; without it, cells whose value changed to a filled
+ * one. A tape with no cursor follows this, so the eye sees where the work happens.
+ */
+export function landing<V>(
+	before: readonly (V | null | undefined)[],
+	after: readonly (V | null | undefined)[],
+	keyOf?: (value: V) => unknown
+): Window | null {
+	let at: number[];
+	if (keyOf) {
+		const k = (c: V | null | undefined) => (c == null ? null : keyOf(c));
+		const m = moves(before.map(k), after.map(k));
+		at = [...m.moved.map((c) => c.to), ...m.entered.map((c) => c.at)];
+	} else {
+		at = [];
+		after.forEach((c, i) => c != null && c !== before[i] && at.push(i));
+	}
+	return at.length ? { from: Math.min(...at), to: Math.max(...at) + 1 } : null;
+}
+
 /** How a moved cell travels when cells are carried rather than thrown: in its lane, or lifted over the rest. */
 export interface Carry<K> {
 	key: K;

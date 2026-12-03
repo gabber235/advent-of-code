@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sweepOverlaps, type Box } from '../motion/hoist';
-import { CARRY_LIFT, carryPlan, carryPose, follow, moves } from './tape';
+import { CARRY_LIFT, carryPlan, carryPose, follow, landing, moves } from './tape';
 
 describe('tape follow', () => {
 	const view = { width: 10, length: 100, margin: 2 };
@@ -24,6 +24,18 @@ describe('tape follow', () => {
 		expect(follow(0, { from: 12, to: 16 }, view)).toBe(8);
 		expect(follow(30, { from: 25, to: 28 }, view)).toBe(23);
 		expect(follow(0, { from: 40, to: 60 }, view)).toBe(40);
+	});
+});
+
+describe('tape landing', () => {
+	it('spans the cells that moved or entered, by key', () => {
+		expect(landing(['a', null, 'b', 'c'], ['a', 'c', 'b', null], (v) => v)).toEqual({ from: 1, to: 2 });
+		expect(landing(['a', null, null], ['a', 'x', 'y'], (v) => v)).toEqual({ from: 1, to: 3 });
+	});
+
+	it('spans changed filled cells without a key, and is null when nothing lands', () => {
+		expect(landing([1, 2, 3], [1, 5, null])).toEqual({ from: 1, to: 2 });
+		expect(landing([1, 2], [1, 2])).toBeNull();
 	});
 });
 
