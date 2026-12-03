@@ -225,7 +225,9 @@ pieces:
     evidence: [site/src/lib/replay/motion/size.ts, motion/hoist.ts, space/Ring.svelte, space/Stacks.svelte, /tmp/extras-frames/p-Ring, /tmp/extras-frames/p-Stacks]
     note: "developer review round 2: Ring list boxes badly placed on the circle, Stacks jumps when it needs more height, Grow easing not quite nice, Hoist easing not what you would expect. Sizes now move as a critically damped spring that keeps its speed on retarget; hoist legs ease in and out with time from leg length; Ring items sit on the rim and lift inward; Stacks glides crate size and floor."
   - id: frames-tune
-    status: building
+    status: done
+    evidence: [commits fd60686 2536174 35c70fb fca9802 2b4ac17 0f124db, /tmp/frames-tune/before/report.txt, /tmp/frames-tune/final/report.txt]
+    open: "134 rows to 62; still noisy under load: seek on Voxels and Beam, Voxels size jumps, Grid2D steps, Particles, Heat and Agent jitter. Real part problems found: Tape width snaps (Tape.svelte:123), Tree nodes cross the parent label, Highlight brackets jump, Tally sparse, Graph and Ring labels small, Buckets and Tape overflow, Tape flying digit cut; maybe Region hard edge, Path, Agent and Graph 3 px outside"
     note: "cut the lint noise so no findings can be trusted: intended reversals, knock on jumps reported once at the source, Beat follows the frozen clock, check hard-edge, sparse, small, cut. Branch frames-tune."
   - id: kit-recipes
     status: done
@@ -233,12 +235,22 @@ pieces:
     open: "Merge cluster ring touches the panel top (Graph layout); Memo new node briefly overlaps its parent while the box grows; Flood small grid leaves an empty band; Merge has no Plane nearest pairs variant"
     note: "recipe/ layer from kit.md: thin compositions of parts, plain step data, pass through props and snippets so every layer can be dressed, swapped or dropped; search, stacks, ranges first. Branch kit-recipes."
   - id: beams-glow
-    status: building
+    status: done
+    evidence: [commit 495e861, /tmp/extras-frames/beams-after]
     note: "developer: the beams have the old problem again where they are tile based and the glow cuts off. Branch beams-glow."
   - id: stage-layer
     status: figuring out
+    tries:
+      - "prototype 1 (stage-proto 1e5789a): phases, actors, slots, watch, pure seek on day 2; works; rough: hand timed beats, part 2 only on mine, chip wrap, phone scroll; leaked exact pile counts on mine"
+      - "round 2 (stage-proto): redact counts and uncountable bars on mine (developer decided), stage sequences entrances, watch carries forward, day slots, every example file loadable, layout fixes"
     decision: "A: the trace records the code's values by their names; a staging file per day directs phases, actors, slots and the watch panel (developer picked over stage commands in the trace and over hand made replays)"
     note: "developer: visualize what my code is doing, not a generic algorithm; values and elements in the code and the process both visible; phases (parsing, part 1, part 2); stage things in and out; as if stepping through the code. Model after Presentor: phases like slides, persistent actors that enter, change, move and leave, named slots, seek as a pure function. Prototype on 2026 day 2, branch stage-proto."
+  - id: kit-fixes-2
+    status: building
+    note: "real part problems the checker found (developer approved): Tape width snap and cut digit, Tree nodes through parent label, Highlight jump, Tally sparse, small Graph and Ring labels, Buckets and Tape overflow. Branch kit-fixes-2."
+  - id: frames-round-4
+    status: open
+    note: "developer: later, when the machine is quiet"
   - id: day1-redo
     status: open
     note: "rerun the replay, unwrap and story beat for day 1 with the improvements"

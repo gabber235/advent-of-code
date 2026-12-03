@@ -2,7 +2,6 @@
 	import type { ComponentProps, Snippet } from 'svelte';
 	import Beam from '../mark/Beam.svelte';
 	import type { BeamCell } from '../mark/beam';
-	import Heat from '../mark/Heat.svelte';
 	import Counter from '../meter/Counter.svelte';
 	import Grid2D from '../space/Grid2D.svelte';
 	import type { Pos } from '../space/space';
@@ -12,9 +11,9 @@
 
 	/**
 	 * Rays on a grid (light, tachyons): the mirrors and splitters, the beam travelling, bouncing and
-	 * splitting up to `step` (from `traceBeams`), the cells it has lit warming with every pass (barely
-	 * tinted after one, cool after two, warm after three), and a count of lit cells. Pass `step`
-	 * fractional for a smooth head.
+	 * splitting up to `step` (from `traceBeams`), a soft wash along every path it has lit that brightens
+	 * where passes overlap (Beam's `trail`, round and continuous, never per tile), and a count of lit
+	 * cells. Pass `step` fractional for a smooth head.
 	 */
 	let {
 		cols,
@@ -26,7 +25,6 @@
 		label,
 		gridProps,
 		beamProps,
-		heatProps,
 		counterProps,
 		optic,
 		marks,
@@ -39,12 +37,11 @@
 		optics?: readonly Optic[];
 		cells: readonly BeamCell[];
 		step: number;
-		/** Warm the lit cells by how many passes they have had. */
+		/** Wash the lit paths, brighter where passes overlap. */
 		heat?: boolean;
 		label: string;
 		gridProps?: Partial<ComponentProps<typeof Grid2D>>;
 		beamProps?: Partial<ComponentProps<typeof Beam>>;
-		heatProps?: Partial<ComponentProps<typeof Heat>>;
 		counterProps?: Partial<ComponentProps<typeof Counter>>;
 		/** One optic, in cell units. */
 		optic?: Snippet<[Optic]>;
@@ -79,11 +76,10 @@
 
 <Scene meters={readout}>
 	<Grid2D {cols} {rows} {label} {overlay} {...gridProps}>
-		{#if heat}<Heat cells={passes} min={0} max={3} ramp={['--line', '--line', '--cool-a', '--warm-a']} alpha={0.3} {...heatProps} />{/if}
 		{#each optics as o, i (i)}
 			{#if optic}{@render optic(o)}{:else if SHAPES[o.ch]}<path class="optic" d={SHAPES[o.ch](o.x, o.y)} />{/if}
 		{/each}
-		<Beam {cells} {step} {...beamProps} />
+		<Beam {cells} {step} trail={heat ? 0.22 : 0} {...beamProps} />
 		{@render marks?.()}
 	</Grid2D>
 </Scene>

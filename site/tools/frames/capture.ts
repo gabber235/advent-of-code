@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Action, Options, Viewport } from './args.ts';
 import type { Detail, Sample, Track } from './lint.ts';
-import { decode, difference, shiftedDifference } from './pixels.ts';
+import { decode, difference, onStages, shiftedDifference } from './pixels.ts';
 import { probe, type Probe, type ProbeArgs, type Rect4, type ScopeProbe } from './probe.ts';
 import type { Box } from './report.ts';
 
@@ -23,6 +23,11 @@ export interface Shot {
 	stage: Box | null;
 	/** The scope's text at that time, with `--text`. */
 	text?: string | null;
+	/**
+	 * Real passes: when the screencast frame shown was painted, in ms after the last action. A busy
+	 * machine paints late, so this can lie a few frames before `t`; the seek check freezes at it.
+	 */
+	shown?: number;
 }
 
 export interface Pass {
@@ -268,7 +273,7 @@ export async function realPass(browser: Browser, plan: Plan, viewport: Viewport,
 			const shown = casts.filter((s) => s.at <= t0 + t).at(-1) ?? casts[0];
 			const box = clip(found.crop, viewport);
 			firstCrop ??= box ?? null;
-			shots.push({ t: picture, png: box ? await crop(shown.png, box) : shown.png, stage: stageIn(found, box), text: found.text });
+			shots.push({ t: picture, png: box ? await crop(shown.png, box) : shown.png, stage: stageIn(found, box), text: found.text, shown: shown.at - t0 });
 			ends.push(...found.ends);
 			running.push(found.running);
 		}
@@ -283,8 +288,8 @@ export async function realPass(browser: Browser, plan: Plan, viewport: Viewport,
 
 /**
  * Seek equals play: for a few pictures of a real pass, freeze a fresh page at the clock time each was
- * taken at (and a few frames around it, as the moment a screencast frame shows is only known to a
- * frame or two) and keep the time offset that fits them all. A large difference means a motion the freeze hook does not hold.
+ * painted at (the screencast frame's own time, and a few frames around it, as the moment a
+ * screencast frame shows is only known to a frame or two) and keep the time offset that fits them all. A large difference means a motion the freeze hook does not hold.
  */
 export interface SeekShot {
 	t: number;
@@ -307,26 +312,33 @@ export async function seekCheck(browser: Browser, plan: Plan, viewport: Viewport
 		const played = picks.map((shot) => decode(shot.png));
 		const diffs: number[][] = [];
 		const frozen: Buffer[][] = [];
+		const stages: (Box | null)[][] = [];
 		for (const nudge of NUDGES) {
 			const row: number[] = [];
 			const pngs: Buffer[] = [];
+			const boxes: (Box | null)[] = [];
 			for (const [k, shot] of picks.entries()) {
-				await page.evaluate((t) => (window as unknown as Hooked).frames.freeze!(t), shot.t + real.clockOffset + nudge);
+				await page.evaluate((t) => (window as unknown as Hooked).frames.freeze!(t), (shot.shown ?? shot.t) + real.clockOffset! + nudge);
 				const found = await page.evaluate((a) => (window as unknown as Hooked).__framesProbe(a), probeArgs(plan, false));
-				const png = await page.screenshot({ clip: clip(found.crop, viewport) });
+				const cut = clip(found.crop, viewport);
+				const png = await page.screenshot({ clip: cut });
+				const stage = stageIn(found, cut);
 				pngs.push(png);
-				row.push(difference(played[k], decode(png)));
+				boxes.push(stage);
+				row.push(difference(...onStages(played[k], shot.stage, decode(png), stage)));
 			}
 			diffs.push(row);
 			frozen.push(pngs);
+			stages.push(boxes);
 		}
 		const mean = (row: number[]) => row.reduce((a, b) => a + b, 0) / row.length;
 		const best = diffs.reduce((b, row, i) => (mean(row) < mean(diffs[b]) ? i : b), 0);
 		// Each picture may be a frame off the shared nudge.
 		const out = picks.map((shot, k) => {
 			const i = [best - 1, best, best + 1].filter((i) => i >= 0 && i < NUDGES.length).reduce((a, b) => (diffs[b][k] < diffs[a][k] ? b : a));
-			// A neighbour of another height can move the whole picture a few px; that is not a difference.
-			return { t: shot.t, diff: shiftedDifference(played[k], decode(frozen[i][k])).diff, played: shot.png, frozen: frozen[i][k] };
+			// A neighbour of another height can stretch or move the stage; compared stage on stage, centred,
+			// and after the best shift of a few px, that is not a difference.
+			return { t: shot.t, diff: shiftedDifference(...onStages(played[k], shot.stage, decode(frozen[i][k]), stages[i][k])).diff, played: shot.png, frozen: frozen[i][k] };
 		});
 		return out;
 	} finally {
