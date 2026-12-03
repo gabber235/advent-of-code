@@ -4,6 +4,7 @@
 	import { compact, linearAxis, logAxis, type LinePoint, type LineSpan, type Span as Interval } from './numberLine';
 	import { easeOut, glowLevel, DURATION } from '../motion/motion';
 	import type { Tone } from '../surface/ascii';
+	import { SizeTween } from '../motion/size.svelte';
 	import { phase } from './structural-motion';
 	import { mix, toneVar, Transit } from './transit.svelte';
 
@@ -39,7 +40,9 @@
 	const LANE = 20;
 	const laneCount = $derived(lanes ?? Math.max(1, ...spans.map((s) => (s.lane ?? 0) + 1)));
 	const axis = $derived((scale === 'log' ? logAxis : linearAxis)(domain, [PAD, Math.max(PAD + 10, width - PAD)]));
-	const axisY = $derived(laneCount * LANE + 8);
+	// A lane gained or lost glides the line's height (`SizeTween`), so what sits under it never jumps.
+	const axisAt = new SizeTween(() => laneCount * LANE + 8);
+	const axisY = $derived(axisAt.value);
 
 	const keyed = (list: readonly LineSpan[]) => list.map((s, i) => ({ ...s, key: s.key ?? `#${i}` }));
 	const move = new Transit(

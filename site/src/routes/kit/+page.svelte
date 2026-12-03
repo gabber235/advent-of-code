@@ -4,7 +4,8 @@
 	import Panel from '#lib/components/Panel.svelte';
 
 	// Every demo in the kit, found by name so parts added later show up without a list to keep. Each panel has the
-	// class `demo-<Name>`, so a capture can crop one: `--crop .demo-Particles`.
+	// class `demo-<Name>`, so a capture can crop one: `--crop .demo-Particles`, and `demo-<group>-<Name>` for a
+	// name two groups share (the Stacks space and the Stacks recipe): `--crop .demo-recipe-Stacks`.
 	const modules = import.meta.glob<{ default: Component }>('/src/lib/replay/**/*.demo.svelte', { eager: true });
 	const ORDER = ['timeline', 'surface', 'space', 'mark', 'meter', 'motion', 'recipe'];
 	const demos = Object.entries(modules)
@@ -31,8 +32,8 @@
 <h1 class="gt-cool">replay kit</h1>
 <div class="gallery">
 	{#each demos as { path, group, title, Demo } (path)}
-		<Panel {title} class="demo demo-{title}">
-			{#snippet aside()}<span class="dim">{group}</span>{/snippet}
+		<Panel {title} class="demo demo-{title} demo-{group}-{title}">
+			{#snippet aside()}<span class="dim">{group === 'recipe' ? 'recipes' : group}</span>{/snippet}
 			<div class="stage"><Demo /></div>
 		</Panel>
 	{/each}

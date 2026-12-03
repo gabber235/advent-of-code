@@ -133,26 +133,41 @@ things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a 
 
 ### 7. Recipes (`recipe/`)
 
-Ready combinations a day can start from and dress up. **Not built yet:** until `recipe/` exists, compose
-the parts below by hand and list that in the hand back.
+Ready combinations a day starts from and dresses up, exported as the `Recipe` namespace
+(`<Recipe.Search>`), each with a demo on `/kit`. A recipe only wires parts together: it takes plain
+data for the current step (never a trace or a puzzle name), lays its parts out in `Scene` (the stage,
+then a meters row that wraps at phone width), and adds no motion of its own. Every layer can be
+dressed, swapped or dropped: each part takes pass through props (`gridProps`, `tapeProps`, ...), and
+what a day restyles is a snippet with a default (`ground`, `marks`, `overlay`, `agent`, `faller`,
+`crate`, `optic`, `line`, `hit`, `meters`). A recipe is short enough to copy into a day and edit.
 
 | Recipe | Parts | Fits |
 | --- | --- | --- |
-| `search` | Grid2D or Graph, frontier, visited, path, counter | BFS, Dijkstra, A*, longest path |
-| `simulation` | Grid2D, agents with trails, ghost, tick meter | robots, rope, elves, guards |
-| `gravity` | Grid2D or Voxels, falling sprites that settle with squash | sand, rocks, bricks |
-| `flood` | Grid2D, region, frontier | flood fill, regions, inside and outside |
-| `beams` | Grid2D, beam, heat | light, tachyons, rays |
-| `cycle` | any space plus a Ring of seen states and a period brace | repeating states, LCM of loops |
-| `ranges` | NumberLine, spans that split and merge | seed maps, intervals, ID ranges |
-| `machine` | Machine, Tape for memory, cursor on the program | interpreters, VMs, circuits |
-| `memo` | Tree of calls, cache hits that collapse branches | memoized counts, DP by recursion |
-| `table` | Table filling cell by cell with arrows to its sources | DP tables |
-| `rank` | bars or cards that swap into order | sorting, ranking, top N |
-| `stacks` | Stacks, crates that lift, arc, and drop | crate moves, queues |
-| `merge` | Graph or Plane, clusters joining | union find, nearest pairs |
-| `window` | Tape with a sliding window | streams, unique runs |
-| `solve` | Plane, lines or equations meeting | linear systems, intersections |
+| `Search` | Grid2D, frontier, visited, path, cursor, counter | BFS, Dijkstra, A*, longest path |
+| `Simulation` | Grid2D, agents with trails, ghost, tick counter | robots, rope, elves, guards |
+| `Gravity` | Grid2D, agents falling (`mode: 'fall'`) that squash as they land, counter | sand, rocks, bricks |
+| `Flood` | Grid2D, frontier, regions with perimeters, counters | flood fill, regions, inside and outside |
+| `Beams` | Grid2D, optics, beam, heat by passes, counter | light, tachyons, rays |
+| `Cycle` | any space (`children`) beside a Ring of seen states, the period braced (`arc`) | repeating states, LCM of loops |
+| `Ranges` | NumberLine, spans that split and merge, rules in lanes below, counters | seed maps, intervals, ID ranges |
+| `Machine` | Machine (registers, listing and counter, memory Tape, screen), step counter; thin | interpreters, VMs, circuits |
+| `Memo` | Tree of calls, cache hits that fold branches, counters; thin | memoized counts, DP by recursion |
+| `Table` | Table filling cell by cell with arrows from its sources, progress; thin | DP tables |
+| `Rank` | Tape of cards carried into order (`carry: 'hoist'`), a frame on the compared cards, counters | sorting, ranking, top N |
+| `Stacks` | Stacks (a crane lifts, carries and drops), counter and progress; thin | crate moves, queues |
+| `Merge` | Graph with cluster rings that flow together, a spark on the joined edge, counters; thin | union find, nearest pairs |
+| `Window` | Tape with a sliding window and its reader head, counters; thin | streams, unique runs |
+| `Solve` | Plane, beam drawn lines, a flare and cross where they meet, counter | linear systems, intersections |
+
+Thin recipes are little more than one part plus its meters; they exist so every shape starts the same
+way. `Merge` uses a Graph only: clusters on a Plane (nearest pairs by distance) would need cluster
+rings in Plane, which no day has asked for yet.
+
+Parts grown for recipes: Agent's `fall` mode and `soft`; Stacks' `crate` snippet; NumberLine glides
+its height when lanes change; Ring's `arc` (a brace over a run of places, drawn in by the beam) and
+new keyed items struck onto the rim; Tape's `carry: 'hoist'` (`carryPlan`: a run shifting one place
+slides, every other moved cell is lifted over the rest, two crossing carried cells in two lanes);
+Ring and Tape fade tone changes.
 
 ## Rules for growing the kit
 

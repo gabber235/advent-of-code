@@ -5,7 +5,7 @@ Import from `#lib/replay/mark/index.js`. Marks go inside a space and take data p
 - `Fill.svelte`: cells coloured by state, or a dense `grid` through a palette.
 - `Heat.svelte`: cells coloured by value along the dim, cool, warm ramp (`heatIndex`, `HEAT_RAMP`).
 - `Sprite.svelte` and `sprite.ts`: a pixel sprite from a text bitmap (`parseSprite`; frames split by a blank line), standing in a cell, with `facing`, a two frame walk, `lift` and `squash`.
-- `Agent.svelte` and `agent.ts`: a sprite or glowing block moving between positions, hopping on an arc (wind up, shadow, landing squash) or snapping in steps, the short way round a wrapping grid, with a `trail` that fades (`fadeTrail`).
+- `Agent.svelte` and `agent.ts`: a sprite or glowing block moving between positions, hopping on an arc (wind up, shadow, landing squash), snapping in steps, or falling under its weight (`fall`, squashing as it lands unless not `soft`), the short way round a wrapping grid, with a `trail` that fades (`fadeTrail`).
 - `Path.svelte` and `path.ts`: a route drawn by a beam up to `progress`, with a bright head (`partialPath`).
 - `Frontier.svelte` and `frontier.ts`: a search's advancing edge, struck bright and settling, and the visited cells dim behind it (`frontierAt`, `splitFrontier`).
 - `Beam.svelte` and `beam.ts`: rays that travel, bounce and split, revealed by step (`traceBeams`, `stepBeams`, `mirrorOptics`), with a flash at each split.

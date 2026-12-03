@@ -58,8 +58,10 @@ The trace files are `site/src/extras/<year>/<day>/trace-<input>.json`, one per i
 
 - `site/src/extras/<year>/<day>/Replay.svelte`, receiving `{ link }` (the code link from the kit).
   It is the first view of the stage when it exists.
-- Compose kit parts. Anything another day could use goes into the kit with a line in `kit.md`; the
-  critic reviews kit changes. Anything only this day needs stays in the day folder.
+- Start from a recipe (`Recipe.*`, kit section 7): copy it into the day folder or use it as is, and
+  dress it through its snippets and pass through props for the puzzle's world; compose kit parts by
+  hand only where no recipe fits. Anything another day could use goes into the kit with a line in
+  `kit.md`; the critic reviews kit changes. Anything only this day needs stays in the day folder.
 - Each step lights its line; clicking a line seeks to its first step. When the code panel shows a
   version that was not traced, the replay offers to switch it.
 - While the code is still wrapped, the lit line glows faintly through the paper at its height, so
@@ -81,5 +83,5 @@ check the twelve principles and the Paths rules, and expect two or three rounds 
 ## Hand back
 
 The component, the traced copies, the `aoc trace` output (both checks), kit changes, frame strips at
-a wide and a phone size, and the two sentences from step 1. List the kit parts used, and every motion
+a wide and a phone size, and the two sentences from step 1. List the recipes and kit parts used, and every motion
 or layout written by hand instead of a kit part, with why the kit part did not fit.

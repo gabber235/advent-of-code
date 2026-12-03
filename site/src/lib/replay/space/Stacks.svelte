@@ -1,4 +1,5 @@
 <script lang="ts" generics="V">
+	import type { Snippet } from 'svelte';
 	import { clearance, trip, type Box } from '../motion/hoist';
 	import { DURATION } from '../motion/motion';
 	import { SizeTween } from '../motion/size.svelte';
@@ -12,7 +13,8 @@
 	 * hook, each crate dips as the cable takes its weight, lifts clear of every stack in between, travels
 	 * across and is lowered onto its place, each leg leaving and arriving at rest (`hoist`); crates are hard, so they do not squash, but they
 	 * land with a small jolt and kick up dust. One crane makes one trip at a time: crate by crate for a
-	 * `single` grip, the whole pile in one trip for a `stack` grip.
+	 * `single` grip, the whole pile in one trip for a `stack` grip. `crate` draws a crate's face for a
+	 * day's own look (a parcel, a barrel); the crane and its motion stay the same.
 	 */
 	let {
 		stacks,
@@ -23,7 +25,8 @@
 		maxCrate = 30,
 		maxHeight = 360,
 		duration = 400,
-		label
+		label,
+		crate: face
 	}: {
 		/** Each column bottom first. */
 		stacks: readonly (readonly V[])[];
@@ -37,6 +40,8 @@
 		/** One trip in ms; a move of many crates makes its trips one after another. */
 		duration?: number;
 		label: string;
+		/** A crate's face, drawn in its square instead of the framed boards and text; `size` is its side in px. */
+		crate?: Snippet<[{ value: V; size: number; lifted: boolean }]>;
 	} = $props();
 
 	let width = $state(320);
@@ -144,10 +149,11 @@
 		<div
 			class="crate"
 			class:lifted={c.lifted}
+			class:dressed={!!face}
 			style:transform="translate({x(c.col)}px, {y(c.row)}px)"
 			style:--tone={toneVar(tone?.(c.v), 'warm')}
 		>
-			{#if crate >= 14}{text(c.v)}{/if}
+			{#if face}{@render face({ value: c.v, size: crate, lifted: c.lifted })}{:else if crate >= 14}{text(c.v)}{/if}
 		</div>
 		{#if c.dust > 0}
 			{#each [-1, 1] as side (side)}
@@ -192,6 +198,11 @@
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 70%, transparent);
 		text-shadow: 0 0 5px color-mix(in srgb, var(--tone) 50%, transparent);
 		will-change: transform;
+	}
+	.crate.dressed {
+		background: none;
+		box-shadow: none;
+		text-shadow: none;
 	}
 	.crate.lifted {
 		z-index: 2;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { angleBetween, angleOf, nearestTurn, pointAt, turnTo, wrap } from './ring';
+import { angleBetween, angleOf, arcPath, nearestTurn, pointAt, rimArc, turnTo, wrap } from './ring';
 
 describe('ring', () => {
 	it('wraps any index, negative or past the end, onto the ring', () => {
@@ -39,5 +39,21 @@ describe('ring', () => {
 		expect(angleBetween(9, 1, 10, 1)).toBeCloseTo(angleOf(1, 10) + 360);
 		expect(angleBetween(9, 1, 10, 0.5)).toBeCloseTo(angleOf(0, 10) + 360);
 		expect(angleBetween(1, 9, 10, 1)).toBeCloseTo(angleOf(9, 10) - 360);
+	});
+});
+
+describe('rim arc', () => {
+	it('covers whole places, from the edge of the first to the edge of the last', () => {
+		expect(rimArc(0, 1, 4)).toEqual({ start: -135, end: 45 });
+	});
+
+	it('wraps past index 0 and never closes on itself', () => {
+		expect(rimArc(3, 0, 4)).toEqual({ start: 135, end: 315 });
+		expect(rimArc(0, 3, 4).end - rimArc(0, 3, 4).start).toBeLessThan(360);
+	});
+
+	it('draws the long way with the large arc flag', () => {
+		expect(arcPath(0, 270, 10)).toContain(' 0 1 1 ');
+		expect(arcPath(0, 90, 10)).toContain(' 0 0 1 ');
 	});
 });

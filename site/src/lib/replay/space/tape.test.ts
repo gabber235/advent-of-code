@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { follow, moves } from './tape';
+import { sweepOverlaps, type Box } from '../motion/hoist';
+import { CARRY_LIFT, carryPlan, carryPose, follow, moves } from './tape';
 
 describe('tape follow', () => {
 	const view = { width: 10, length: 100, margin: 2 };
@@ -42,5 +43,55 @@ describe('tape moves', () => {
 
 	it('reports cells that appear and disappear', () => {
 		expect(moves([1, 2], [2, 3])).toEqual({ moved: [{ key: 2, from: 1, to: 0 }], entered: [{ key: 3, at: 1 }], left: [{ key: 1, at: 0 }] });
+	});
+});
+
+describe('tape carry', () => {
+	/** Every move of rewriting `before` as `after` (keys are the letters), checked at many moments. */
+	function sweep(before: string, after: string) {
+		const moved = moves([...before], [...after]).moved;
+		const plan = carryPlan(moved);
+		const still = [...after].flatMap((k, i) => (before.indexOf(k) === i ? [{ x: i, y: 0, w: 1, h: 1, group: k }] : []));
+		const poseAt = (t: number): Box[] => plan.map((c) => ({ ...carryPose(c, plan, t), w: 1, h: 1, group: String(c.key) }));
+		const crossings: number[] = [];
+		for (let i = 0; i <= 100; i++) {
+			const boxes = poseAt(i / 100);
+			for (let a = 0; a < boxes.length; a++)
+				for (let b = a + 1; b < boxes.length; b++)
+					if (Math.abs(boxes[a].x - boxes[b].x) < 1 - 1e-6 && Math.abs(boxes[a].y - boxes[b].y) < 1 - 1e-6) crossings.push(i / 100);
+		}
+		return { plan, resting: sweepOverlaps(poseAt, still), crossings };
+	}
+
+	it('slides a run shifting one place and lifts the cell carried over it', () => {
+		const { plan, resting, crossings } = sweep('abcde', 'aebcd');
+		expect(plan.find((c) => c.key === 'e')?.kind).toBe('hoist');
+		expect(plan.filter((c) => c.kind === 'slide').map((c) => c.key)).toEqual(['b', 'c', 'd']);
+		expect(resting).toEqual([]);
+		expect(crossings).toEqual([]);
+	});
+
+	it('lifts the left mover of a neighbour swap over the other', () => {
+		const { plan, resting, crossings } = sweep('abcd', 'acbd');
+		expect(plan.map((c) => [c.key, c.kind])).toEqual([
+			['c', 'hoist'],
+			['b', 'slide']
+		]);
+		expect(resting).toEqual([]);
+		expect(crossings).toEqual([]);
+	});
+
+	it('carries a far swap in two lanes, clear of everything between', () => {
+		const { plan, resting, crossings } = sweep('abcdef', 'aecdbf');
+		expect(plan.map((c) => c.lane).sort()).toEqual([0, 1]);
+		expect(resting).toEqual([]);
+		expect(crossings).toEqual([]);
+	});
+
+	it('rests at the end and under reduced motion', () => {
+		const [c] = carryPlan([{ key: 'x', from: 4, to: 1 }]);
+		expect(carryPose(c, [c], 1)).toEqual({ x: 1, y: 0 });
+		expect(carryPose(c, [c], 0.4, true)).toEqual({ x: 1, y: 0 });
+		expect(carryPose(c, [c], 0.5).y).toBeCloseTo(-CARRY_LIFT);
 	});
 });

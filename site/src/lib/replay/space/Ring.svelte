@@ -1,9 +1,9 @@
 <script lang="ts" generics="V">
 	import { compact } from './numberLine';
-	import { angleBetween, angleOf, nearestTurn, pointAt, turnTo } from './ring';
+	import { angleBetween, angleOf, arcPath, nearestTurn, pointAt, rimArc, turnTo } from './ring';
 	import { anticipate, overshoot, phase } from './structural-motion';
 	import { mix, toneVar, Transit } from './transit.svelte';
-	import { DURATION, easeInOut } from '../motion/motion';
+	import { DURATION, easeInOut, easeOut, glowLevel } from '../motion/motion';
 	import type { Tone } from '../surface/ascii';
 
 	/**
@@ -11,7 +11,9 @@
 	 * is a needle that winds up, swings to its place, overshoots and settles; the ticks it sweeps over
 	 * glow behind it and fade, like phosphor after the beam. With `items` (one per place, optional),
 	 * values sit on the rim; with `keyOf`, an item that jumps is lifted off the rim and carried round the
-	 * short way while its neighbours slide one place along.
+	 * short way while its neighbours slide one place along, and a new one is struck onto the rim, flaring
+	 * and settling. An `arc` is a brace outside the rim over a run of places (a period, a window): drawn
+	 * in by the beam when it appears, gliding when its run changes, fading when it goes.
 	 */
 	let {
 		size,
@@ -24,6 +26,7 @@
 		ticks = true,
 		major = 10,
 		tickTone,
+		arc = null,
 		duration = DURATION.small * 2.5,
 		label
 	}: {
@@ -40,6 +43,8 @@
 		/** Every `major`th tick is longer and numbered. */
 		major?: number;
 		tickTone?: (place: number) => Tone | undefined;
+		/** A brace over places `from` through `to`, clockwise, with an optional word beside it. */
+		arc?: { from: number; to: number; tone?: Tone; label?: string } | null;
 		duration?: number;
 		label: string;
 	} = $props();
@@ -56,7 +61,7 @@
 	});
 
 	const move = new Transit(
-		() => ({ items, needle }),
+		() => ({ items, needle, arc }),
 		() => duration
 	);
 	const t = $derived(move.t);
@@ -115,8 +120,25 @@
 			}
 			const p = pointAt(deg, R - up * chip * 1.25);
 			const label = text(v, i);
-			return [{ key: keyOf ? keyOf(v) : i, x: p.x, y: p.y, up, chip, label, font: chip * Math.min(0.72, 1.3 / Math.max(1, label.length)), color: toneVar(tone?.(v, i), 'cool') }];
+			// A new keyed item is struck onto the rim: it flares too bright and big, and settles.
+			const born = keyOf && before && before !== now && was === undefined ? t : 1;
+			return [{ key: keyOf ? keyOf(v) : i, x: p.x, y: p.y, up, chip, label, born, font: chip * Math.min(0.72, 1.3 / Math.max(1, label.length)), color: toneVar(tone?.(v, i), 'cool') }];
 		});
+	});
+
+	/** The brace: the beam draws it in, it glides to a new run, and it fades out when it goes. */
+	const RB = R + 13;
+	const brace = $derived.by(() => {
+		const a = move.from.arc;
+		const b = move.to.arc;
+		const at = (x: NonNullable<typeof arc>) => rimArc(x.from, x.to, size);
+		if (!b) return a && t < 1 ? { ...at(a), draw: 1, opacity: 1 - easeOut(t), tone: a.tone, label: a.label } : null;
+		const end = at(b);
+		if (!a) return { ...end, draw: easeOut(t), opacity: glowLevel(t), tone: b.tone, label: b.label };
+		const start = at(a);
+		const k = easeInOut(t);
+		const lo = mix(start.start, nearestTurn(start.start, end.start), k);
+		return { start: lo, end: lo + mix(start.end - start.start, end.end - end.start, k), draw: 1, opacity: 1, tone: b.tone, label: b.label };
 	});
 </script>
 
@@ -140,8 +162,25 @@
 			<text x={l.x} y={l.y} class="num">{compact(tick.place)}</text>
 		{/if}
 	{/each}
+	{#if brace}
+		{@const end = brace.start + (brace.end - brace.start) * brace.draw}
+		{@const color = toneVar(brace.tone, 'warm')}
+		<g class="brace" style:color style:opacity={Math.min(1, brace.opacity)} style:filter={brace.opacity > 1 ? `brightness(${brace.opacity})` : null}>
+			<path d={arcPath(brace.start, end, RB)} />
+			<!-- The ends turn in toward the rim; the far end rides on the beam's head while it draws. -->
+			{#each [brace.start, end] as deg, i (i)}
+				{@const p = pointAt(deg, RB)}
+				{@const q = pointAt(deg, RB - 6)}
+				<line x1={p.x} y1={p.y} x2={q.x} y2={q.y} />
+			{/each}
+			{#if brace.label}
+				{@const l = pointAt((brace.start + brace.end) / 2, RB + 10)}
+				<text x={l.x} y={l.y} class="brace-label" opacity={phase(brace.draw, 0.6, 1)}>{brace.label}</text>
+			{/if}
+		</g>
+	{/if}
 	{#each placed as item (item.key)}
-		<g transform="translate({item.x} {item.y})" class:up={item.up > 0.05}>
+		<g transform="translate({item.x} {item.y}) scale({1 + 0.35 * (1 - easeOut(item.born))})" class:up={item.up > 0.05} style:opacity={Math.min(1, item.born * 4)} style:filter={item.born < 1 ? `brightness(${glowLevel(item.born)})` : null}>
 			{#if item.chip >= 10}
 				<rect x={-item.chip / 2} y={-item.chip / 2} width={item.chip} height={item.chip} class="chip" style:stroke={item.color} />
 				<text class="label" style:fill={item.color} style:font-size="{item.font}px">{item.label}</text>
@@ -181,6 +220,13 @@
 		font-size: 10px;
 		fill: var(--dim);
 	}
+	/* A tone change fades like a glow. */
+	.chip,
+	.label {
+		transition:
+			stroke 300ms var(--ease-out),
+			fill 300ms var(--ease-out);
+	}
 	.chip {
 		fill: var(--bg);
 		stroke-width: 1;
@@ -193,6 +239,16 @@
 	.up .label {
 		fill: var(--warm-a) !important;
 	}
+	.brace path,
+	.brace line {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.6;
+	}
+	.brace-label {
+		font-size: 11px;
+		fill: currentColor;
+	}
 	.needle polygon {
 		fill: var(--warm-a);
 		filter: drop-shadow(0 0 3px var(--warm-a));
@@ -201,5 +257,11 @@
 		fill: var(--bg);
 		stroke: var(--warm-a);
 		shape-rendering: crispEdges;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.chip,
+		.label {
+			transition: none;
+		}
 	}
 </style>
