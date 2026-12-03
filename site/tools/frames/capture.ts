@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Action, Options, Viewport } from './args.ts';
 import type { Detail, Sample, Track } from './lint.ts';
-import { decode, difference, shiftedDifference } from './pixels.ts';
+import { decode, difference, onStages, shiftedDifference } from './pixels.ts';
 import { probe, type Probe, type ProbeArgs, type Rect4, type ScopeProbe } from './probe.ts';
 import type { Box } from './report.ts';
 
@@ -312,26 +312,33 @@ export async function seekCheck(browser: Browser, plan: Plan, viewport: Viewport
 		const played = picks.map((shot) => decode(shot.png));
 		const diffs: number[][] = [];
 		const frozen: Buffer[][] = [];
+		const stages: (Box | null)[][] = [];
 		for (const nudge of NUDGES) {
 			const row: number[] = [];
 			const pngs: Buffer[] = [];
+			const boxes: (Box | null)[] = [];
 			for (const [k, shot] of picks.entries()) {
 				await page.evaluate((t) => (window as unknown as Hooked).frames.freeze!(t), (shot.shown ?? shot.t) + real.clockOffset! + nudge);
 				const found = await page.evaluate((a) => (window as unknown as Hooked).__framesProbe(a), probeArgs(plan, false));
-				const png = await page.screenshot({ clip: clip(found.crop, viewport) });
+				const cut = clip(found.crop, viewport);
+				const png = await page.screenshot({ clip: cut });
+				const stage = stageIn(found, cut);
 				pngs.push(png);
-				row.push(difference(played[k], decode(png)));
+				boxes.push(stage);
+				row.push(difference(...onStages(played[k], shot.stage, decode(png), stage)));
 			}
 			diffs.push(row);
 			frozen.push(pngs);
+			stages.push(boxes);
 		}
 		const mean = (row: number[]) => row.reduce((a, b) => a + b, 0) / row.length;
 		const best = diffs.reduce((b, row, i) => (mean(row) < mean(diffs[b]) ? i : b), 0);
 		// Each picture may be a frame off the shared nudge.
 		const out = picks.map((shot, k) => {
 			const i = [best - 1, best, best + 1].filter((i) => i >= 0 && i < NUDGES.length).reduce((a, b) => (diffs[b][k] < diffs[a][k] ? b : a));
-			// A neighbour of another height can move the whole picture a few px; that is not a difference.
-			return { t: shot.t, diff: shiftedDifference(played[k], decode(frozen[i][k])).diff, played: shot.png, frozen: frozen[i][k] };
+			// A neighbour of another height can stretch or move the stage; compared stage on stage, centred,
+			// and after the best shift of a few px, that is not a difference.
+			return { t: shot.t, diff: shiftedDifference(...onStages(played[k], shot.stage, decode(frozen[i][k]), stages[i][k])).diff, played: shot.png, frozen: frozen[i][k] };
 		});
 		return out;
 	} finally {

@@ -165,7 +165,7 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 	const labels = [...new Set(samples.flatMap((s) => Object.keys(s.nodes)))];
 	const findings: Finding[] = [];
 	const steps = new Map<string, Step[]>();
-	/** Per label, the place dimensions it glides along somewhere in the run. */
+	/** Per label, the dimensions it glides along somewhere in the run. */
 	const glides = new Map<string, Set<string>>();
 	const unseen = unseenSteps(samples);
 	const EPS = 0.25;
@@ -195,7 +195,9 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 		// Jumps.
 		const found: Step[] = [];
 		for (let i = 1; i < nodes.length; i++) {
-			if (!pair(i) || nodes[i]!.a || nodes[i - 1]!.a) continue;
+			// Both sides known: the first step after it appears (a burst swelling from nothing) or the last
+			// before it goes has nothing to compare with.
+			if (!pair(i) || !pair(i - 1) || !pair(i + 1) || nodes[i]!.a || nodes[i - 1]!.a) continue;
 			const dims: Step['dims'] = [];
 			for (const dim of DIMS) {
 				if (Math.abs(delta(i, dim)) < limits.jump) continue;
@@ -211,7 +213,7 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 		if (found.length) steps.set(label, found);
 		// Glides: three frames running of small steps. Something that only ever moves in jumps (a text
 		// cursor hopping cell to cell, a pixel sprite) moves in steps by design.
-		glides.set(label, new Set(['x', 'y'].filter((dim) => runs(nodes.length, (i) => moves(i) && Math.abs(delta(i, dim as 'x')) > EPS && Math.abs(delta(i, dim as 'x')) < limits.jump).some(([a, b]) => b - a >= 2))));
+		glides.set(label, new Set(DIMS.filter((dim) => runs(nodes.length, (i) => moves(i) && Math.abs(delta(i, dim)) > EPS && Math.abs(delta(i, dim)) < limits.jump).some(([a, b]) => b - a >= 2))));
 
 		// Jerks, per dimension, inside runs of frames where it keeps changing. Only for what paints itself
 		// (a group's box turns with its content), and for a line or path only while it keeps its size:
@@ -332,7 +334,10 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 	for (const [label, { steps: all, folded }] of kept) {
 		// What a viewer does not see is a cause only: what it moved folds into it, and nothing is said.
 		const smooth = glides.get(label);
-		const list = all.filter((s) => !s.quiet && (sized(s) || s.dims.some((d) => smooth?.has(d.dim))));
+		// An outline (a line, a path) that only ever changes shape in one go is drawn in steps: a step
+		// chart taking its next value, a strike drawn stroke by stroke.
+		const outline = /^(path|line|polyline|polygon)$/.test(tagOf(label));
+		const list = all.filter((s) => !s.quiet && ((sized(s) && !outline) || s.dims.some((d) => smooth?.has(d.dim))));
 		if (!list.length) continue;
 		const big = list.filter(sized);
 		const severity: Severity = big.length ? 'error' : 'warn';

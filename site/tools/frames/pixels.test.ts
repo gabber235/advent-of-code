@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, diffPicture, difference, encode, hardEdges, ink, shiftedDifference, type Picture } from './pixels.ts';
+import { decode, diffPicture, difference, encode, hardEdges, ink, onStages, shiftedDifference, type Picture } from './pixels.ts';
 
 const BG = [4, 20, 12];
 /** A picture painted by `paint(x, y)`, which returns a colour or null for the background. */
@@ -105,6 +105,14 @@ describe('difference and diffPicture', () => {
 		const b = picture(40, 30, (x, y) => (x > 12 && x < 22 && y > 7 && y < 19 ? [255, 255, 255] : null));
 		expect(difference(a, b)).toBeGreaterThan(0.02);
 		expect(shiftedDifference(a, b)).toEqual({ diff: 0, dx: 2, dy: -1 });
+	});
+
+	it('sees a stage stretched by a neighbour, its content centred lower, as the same picture', () => {
+		const mark = (top: number) => picture(60, 120, (x, y) => (x > 20 && x < 40 && y > top && y < top + 20 ? [255, 255, 255] : null));
+		const [a, b] = [mark(30), mark(60)];
+		expect(shiftedDifference(a, b).diff).toBeGreaterThan(0.02);
+		const [sa, sb] = onStages(a, { x: 0, y: 0, width: 60, height: 80 }, b, { x: 0, y: 0, width: 60, height: 140 });
+		expect(difference(sa, sb)).toBe(0);
 	});
 
 	it('round trips through PNG', () => {

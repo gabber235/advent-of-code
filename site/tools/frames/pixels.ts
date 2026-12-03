@@ -161,6 +161,26 @@ export function shiftedDifference(a: Picture, b: Picture, reach = 4, tolerance =
 	return best;
 }
 
+/** The part of a picture inside `r` (clamped to it). */
+export function cropPicture(picture: Picture, r: Rect): Picture {
+	const a = clampRect(r, picture);
+	const data = new Uint8Array(a.width * a.height * 4);
+	for (let y = 0; y < a.height; y++) data.set(picture.data.subarray(((a.y + y) * picture.width + a.x) * 4, ((a.y + y) * picture.width + a.x + a.width) * 4), y * a.width * 4);
+	return { width: a.width, height: a.height, data };
+}
+
+/**
+ * Two pictures cut to their stage boxes, centred on each other at the size they share: a stage that a
+ * neighbour of another height stretched or moved shows the same content in the middle.
+ */
+export function onStages(a: Picture, as: Rect | null, b: Picture, bs: Rect | null): [Picture, Picture] {
+	if (!as || !bs) return [a, b];
+	const width = Math.floor(Math.min(as.width, bs.width));
+	const height = Math.floor(Math.min(as.height, bs.height));
+	const centred = (s: Rect): Rect => ({ x: s.x + (s.width - width) / 2, y: s.y + (s.height - height) / 2, width, height });
+	return [cropPicture(a, centred(as)), cropPicture(b, centred(bs))];
+}
+
 /**
  * `b` dimmed to a third and grey, with every pixel that changed from `a` painted magenta, so a jump
  * or a jerk shows as a bright patch on a diff strip.

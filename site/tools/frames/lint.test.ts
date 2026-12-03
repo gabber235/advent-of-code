@@ -66,6 +66,12 @@ describe('jumps a viewer does not see', () => {
 		expect(motionFindings(t)).toEqual([]);
 	});
 
+	it('says nothing of an outline that only ever changes in one go, as a step chart taking its next value', () => {
+		const t = widths(40, 40, 40, 60, 60, 60, 80, 80, 80);
+		const relabel = { ...t, samples: t.samples.map((s) => ({ t: s.t, nodes: { '.root': s.nodes['.root'], 'path.ink': s.nodes['.box'] } })), parents: { '.root': null, 'path.ink': '.root' } };
+		expect(motionFindings(relabel)).toEqual([]);
+	});
+
 	it('says nothing of text that changes, as a digit or an ASCII line does', () => {
 		const t = widths(40, 40, 60, 60);
 		t.samples.forEach((s, i) => (s.nodes['.box'] = { ...s.nodes['.box'], d: undefined, x: i < 2 ? 1 : 2 }));
@@ -79,16 +85,16 @@ describe('jumps a viewer does not see', () => {
 		const a: Rect4 = [10, 10, 30, 20];
 		const b: Rect4 = [200, 120, 50, 40];
 		const t: Track = {
-			samples: [0, 1, 2, 3].map((i) => ({ t: i * 16, nodes: { 'polygon.top': node(i < 2 ? a : b), 'polygon.left': node(i < 2 ? b : a) } })),
+			samples: [0, 1, 2, 3].map((i) => ({ t: i * 16, nodes: { 'rect.top': node(i < 2 ? a : b), 'rect.left': node(i < 2 ? b : a) } })),
 			details: [],
-			parents: { 'polygon.top': null, 'polygon.left': null },
+			parents: { 'rect.top': null, 'rect.left': null },
 			region: null
 		};
 		expect(motionFindings(t)).toEqual([]);
 		// Two that look different swapping places in one frame is a jump a viewer sees.
 		t.samples.forEach((s) => {
-			s.nodes['polygon.top'].p = 1;
-			s.nodes['polygon.left'].p = 2;
+			s.nodes['rect.top'].p = 1;
+			s.nodes['rect.left'].p = 2;
 		});
 		expect(motionFindings(t)).toContainEqual(expect.objectContaining({ rule: 'jump', severity: 'error' }));
 	});
