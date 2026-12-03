@@ -4,8 +4,15 @@
  * of the original source and carrying what the picture needs.
  */
 
-export const INPUTS = ['example-1', 'example-2', 'mine'] as const;
-export type InputName = (typeof INPUTS)[number];
+/** An input a trace runs on: an example, numbered as `aoc trace` numbers them, or the developer's own. */
+export type InputName = `example-${number}` | 'mine';
+
+const NAME = /^(example-[1-9]\d*|mine)$/;
+export const isInputName = (name: string): name is InputName => NAME.test(name);
+
+/** Examples first, by number, then the developer's input. */
+const order = (name: InputName) => (name === 'mine' ? Infinity : Number(name.slice('example-'.length)));
+export const byInputOrder = (a: InputName, b: InputName) => order(a) - order(b);
 
 export interface Step<D = unknown> {
 	line: number;
@@ -51,15 +58,15 @@ export function traceSource(modules: TraceModules) {
 	const byDay = new Map<string, Map<InputName, () => Promise<unknown>>>();
 	for (const [path, load] of Object.entries(modules)) {
 		const m = PATH.exec(path);
-		if (!m || !(INPUTS as readonly string[]).includes(m[3])) continue;
+		if (!m || !isInputName(m[3])) continue;
 		const key = `${Number(m[1])}/${Number(m[2])}`;
 		if (!byDay.has(key)) byDay.set(key, new Map());
-		byDay.get(key)!.set(m[3] as InputName, load);
+		byDay.get(key)!.set(m[3], load);
 	}
 	return {
 		inputs(year: number, day: number): InputName[] {
 			const day_ = byDay.get(`${year}/${day}`);
-			return day_ ? INPUTS.filter((i) => day_.has(i)) : [];
+			return day_ ? [...day_.keys()].sort(byInputOrder) : [];
 		},
 		async load<D = unknown>(year: number, day: number, input: InputName): Promise<Trace<D> | null> {
 			const load = byDay.get(`${year}/${day}`)?.get(input);

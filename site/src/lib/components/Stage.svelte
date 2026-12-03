@@ -13,18 +13,21 @@
 
 	/**
 	 * The area beside the code that takes turns showing one view at a time (the replay or the bench).
-	 * Switching wipes the new view in like a CRT redrawing. With one view there is no switch.
+	 * Switching, by a tab or by the page (`picked`), wipes the new view in like a CRT redrawing. With
+	 * one view there is no switch.
 	 */
-	let { views, class: className = '' }: { views: View[]; class?: string } = $props();
-	let picked = $state<string | null>(null);
-	const current = $derived(views.some((v) => v.id === picked) ? picked : views[0]?.id);
+	let { views, picked = $bindable(null), class: className = '' }: { views: View[]; picked?: string | null; class?: string } = $props();
+	const current = $derived(views.find((v) => v.id === picked)?.id ?? views[0]?.id);
 	/** Bumped on every switch so the shown view replays its entrance. */
 	let turn = $state(0);
+	let shown: string | undefined;
+	$effect.pre(() => {
+		if (shown !== undefined && current !== shown) turn++;
+		shown = current;
+	});
 
 	function show(id: string) {
-		if (id === current) return;
 		picked = id;
-		turn++;
 	}
 </script>
 

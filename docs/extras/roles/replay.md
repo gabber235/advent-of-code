@@ -73,7 +73,8 @@ The trace files are `site/src/extras/<year>/<day>/trace-<input>.json`, one per i
 ## 3. Build the replay
 
 - `site/src/extras/<year>/<day>/Replay.svelte`, receiving `{ link }` (the code link from the kit).
-  It is the first view of the stage when it exists.
+  The stage shows the bench first; unwrapping the code switches it to the replay (its tab opens it
+  at any time, and a replay deep link such as `?step=N` opens it at once).
 - Start from a recipe (`Recipe.*`, kit section 7): copy it into the day folder or use it as is, and
   dress it through its snippets and pass through props for the puzzle's world; compose kit parts by
   hand only where no recipe fits. Anything another day could use goes into the kit with a line in

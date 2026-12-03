@@ -5,8 +5,9 @@
 	import type { InputName } from './trace';
 
 	/**
-	 * Which input the replay runs on: the puzzle's examples (shown in full) or the developer's own
-	 * input (raw input and answers hidden). Hidden when there is only one input to choose.
+	 * Which input the replay runs on: the puzzle's examples (shown in full; every example of every part,
+	 * so each part's example plays its own chapters) or the developer's own input (raw input and
+	 * answers hidden). Hidden when there is only one input to choose.
 	 */
 	let { inputs, value = $bindable() }: { inputs: readonly InputName[]; value: InputName } = $props();
 
@@ -14,8 +15,9 @@
 	const linked = pageDeepLink().input;
 	if (linked && untrack(() => inputs.includes(linked))) value = linked;
 
-	const text = (input: InputName) =>
-		input === 'mine' ? 'mine' : input === 'example-2' ? 'example 2' : inputs.includes('example-2') ? 'example 1' : 'example';
+	const examples = $derived(inputs.filter((i) => i !== 'mine').length);
+	// Many examples (one per case of each part) show as bare numbers, so the row still fits a phone.
+	const text = (input: InputName) => (input === 'mine' ? 'mine' : examples > 2 ? input.slice('example-'.length) : examples > 1 ? input.replace('-', ' ') : 'example');
 	const options = $derived(inputs.map((input) => ({ value: input, text: text(input) })));
 </script>
 

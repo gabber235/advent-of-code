@@ -22,6 +22,9 @@ The Advent of Code author asks that inputs and answers are not shared.
   pull request text): the raw input (its lines, or long runs of its tokens in order) and the answers.
   Where a replay on the developer's input would show those, it hides them with the kit's redaction
   style. A checker rejects a trace that contains input lines or an answer.
+- Derived values that let a reader compute an answer (such as counts that fully determine it) count
+  as the answer: on the developer's input they are redacted on screen and kept out of the trace (record
+  a coarse share instead), and nothing else on screen may make them countable (one cell per item).
 - The puzzle text is not republished either. Agents read it from the local cache; published work
   retells the story in its own words or, better, in pictures.
 

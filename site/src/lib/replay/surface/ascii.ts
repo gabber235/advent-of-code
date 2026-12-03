@@ -1,5 +1,5 @@
 /** The colours a character cell can take, each an Aurora token (see AsciiGrid.svelte). */
-export type Tone = 'text' | 'dim' | 'line' | 'cool' | 'mid' | 'ice' | 'warm' | 'hot' | 'red';
+export type Tone = 'text' | 'dim' | 'line' | 'cool' | 'mid' | 'ice' | 'warm' | 'hot' | 'red' | 'rose';
 
 export type ToneOf = (x: number, y: number, ch: string) => Tone | undefined;
 

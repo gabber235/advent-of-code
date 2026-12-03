@@ -76,6 +76,10 @@
 		color: var(--red-a);
 		text-shadow: 0 0 6px rgba(255, 122, 122, 0.5);
 	}
+	.t-rose {
+		color: var(--red-b);
+		text-shadow: 0 0 6px rgba(255, 79, 139, 0.5);
+	}
 	/* A block cursor that blinks in steps, as a real terminal's does. */
 	.cursor {
 		color: var(--bg);

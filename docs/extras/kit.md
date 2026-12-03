@@ -169,6 +169,23 @@ new keyed items struck onto the rim; Tape's `carry: 'hoist'` (`carryPlan`: a run
 slides, every other moved cell is lifted over the rest, two crossing carried cells in two lanes);
 Ring and Tape fade tone changes.
 
+### 8. Stage (`stage/`, prototype)
+
+A replay as chapters of the developer's run, proven on 2026 day 2. A short staging script names
+**phases** (a part and the lines that open it), the **actors** that `enter`, `move` between slots and
+`leave` when a phase begins (an actor can be born `from` another), and the code's variables to
+**watch** by their names in the code; a watched value holds until the trace gives a new one. Slots
+default to `source`, `main` and `side`; a script may declare its own (`slot`, `band`, `fill`).
+`stageAt(script, steps, i)` is a pure fold, so seeking always shows the same stage. The stage sequences
+a phase change itself (leavers go, then the rest reflow and movers move, then entrances, a born actor
+after its parent), so each renderer gets its own beat as `view.t` and a day sets no timings; `wave`
+staggers items inside a beat. A phase skipped over (an example only part 2 reads) runs its cues
+unseen and stays dark in the chapter line. `StageReplay` plays it with the chapter line, the watch and
+the transport, and a day registers one renderer snippet per actor kind (kit parts such as `Ring`
+inside). `Ring` gained a hop count (`arc.hops`): a clockwise run from one item to another, outside the
+items, marked +1, +2, … Every example `aoc trace` writes (`example-N`) is a selectable input.
+Aurora tones gained `rose` (`--red-b`) for a sixth hue.
+
 ## Rules for growing the kit
 
 - A day adds to the kit only what another day could use, with a line in this file.

@@ -1,8 +1,8 @@
-import { INPUTS, type InputName } from './trace';
+import { isInputName, type InputName } from './trace';
 
 /**
  * A replay deep link: `?step=N` opens the replay paused on step N (counted from 0, clamped to the
- * run), and `?input=example-1|example-2|mine` picks the input. Critics and the frames tool use it to
+ * run), and `?input=example-N|mine` picks the input. Critics and the frames tool use it to
  * open an exact moment.
  */
 export interface DeepLink {
@@ -15,7 +15,7 @@ export function readDeepLink(search: string | URLSearchParams): DeepLink {
 	const rawStep = params.get('step');
 	const step = rawStep !== null && /^\d+$/.test(rawStep.trim()) ? Number(rawStep) : null;
 	const rawInput = params.get('input');
-	const input = (INPUTS as readonly string[]).includes(rawInput ?? '') ? (rawInput as InputName) : null;
+	const input = rawInput !== null && isInputName(rawInput) ? rawInput : null;
 	return { step, input };
 }
 

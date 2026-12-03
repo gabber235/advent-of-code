@@ -4,12 +4,13 @@ import { frozen } from '../mark/clock.svelte';
 import type { Tone } from '../surface/ascii';
 
 /**
- * The move between two states of a part. Whenever `read` gives a new state, `from` becomes the state
- * shown before, `to` the new one, and `t` runs from 0 to 1 over `duration` ms on the frame clock, so a
- * part draws any moment of the change as a pure function of (`from`, `to`, `t`). A change during a
- * move starts the next move from the end of the last. Under reduced motion `t` stays 1: the part shows
- * its end state, still. While the page is frozen (see `frozen` in mark/clock), `t` is the frozen time
- * into the latest move. Create it while a component initialises; it stops with the component.
+ * The move between two states of a part. Whenever `read` gives a new state (a different value, by
+ * `Object.is`), `from` becomes the state shown before, `to` the new one, and `t` runs from 0 to 1 over
+ * `duration` ms on the frame clock, so a part draws any moment of the change as a pure function of
+ * (`from`, `to`, `t`). A change during a move starts the next move from the end of the last. Under
+ * reduced motion `t` stays 1: the part shows its end state, still. While the page is frozen (see
+ * `frozen` in mark/clock), `t` is the frozen time into the latest move. Create it while a component
+ * initialises; it stops with the component.
  */
 export class Transit<S> {
 	from: S = $state.raw(undefined as S);
@@ -34,6 +35,8 @@ export class Transit<S> {
 				started = true;
 				return;
 			}
+			// A read that gives the same value (its source changed, not the value) is no move.
+			if (Object.is(next, untrack(() => this.to))) return;
 			untrack(() => {
 				this.from = this.to;
 				this.to = next;
@@ -79,6 +82,8 @@ export function toneVar(tone: Tone | undefined, fallback: Tone = 'text'): string
 			return 'var(--warm-b)';
 		case 'red':
 			return 'var(--red-a)';
+		case 'rose':
+			return 'var(--red-b)';
 	}
 }
 

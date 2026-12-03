@@ -11,7 +11,7 @@
 	 * on behind them. It stays unwrapped while the reader switches versions; the day page wraps it
 	 * again for another day. This is the default unwrap; a day can bring its own.
 	 */
-	let { html, link, unwrap: custom }: { html: string; link?: CodeLink; unwrap?: DayExtras['unwrap'] } = $props();
+	let { html, link, unwrap: custom, onopen }: { html: string; link?: CodeLink; unwrap?: DayExtras['unwrap']; /** Called as the reader unwraps it. */ onopen?: () => void } = $props();
 	let phase: 'wrapped' | 'opening' | 'open' = $state('wrapped');
 
 	const OPEN_MS = 1700;
@@ -32,6 +32,7 @@
 
 	function unwrap() {
 		if (phase !== 'wrapped') return;
+		onopen?.();
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
 			phase = 'open';
 			return;

@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Redact from '../timeline/Redact.svelte';
 	import { isHidden, type Hidden } from '../timeline/redact';
 	import Grow from '../motion/Grow.svelte';
-	import { DURATION } from '../motion/motion';
+	import { DURATION, easeOut } from '../motion/motion';
 	import { Transit } from '../space/transit.svelte';
 	import { digitsOf, rollDigits } from './meter';
 
@@ -39,10 +40,39 @@
 	);
 
 	const numeric = (v: number | Hidden) => (isHidden(v) ? 0 : Math.round(v));
-	const from = $derived(numeric(move.from));
 	const to = $derived(numeric(move.to));
+	// A new value that comes while the wheels still turn rolls on from where they stand, not from the
+	// value they were heading for, so a fast run never makes them jump. The roll starts from the value
+	// shown, and each wheel's distance from where it stood (a big jump turns the wheels one by one, so
+	// they need not show that value) closes over the move.
+	let shown = numeric(untrack(() => value));
+	let drawn: number[] = [];
+	let heading = shown;
+	let begin = shown;
+	let offset: number[] = [];
+	const from = $derived.by(() => {
+		if (to !== heading) {
+			begin = Math.round(shown);
+			heading = to;
+			const count = Math.max(digits, digitsOf(begin), digitsOf(to));
+			const start = rollDigits(Math.abs(begin), Math.abs(to), 0, count);
+			offset = start.map((w, i) => {
+				const was = drawn[drawn.length - count + i];
+				return was === undefined ? 0 : ((((was - w) % 10) + 15) % 10) - 5;
+			});
+		}
+		return begin;
+	});
 	const count = $derived(Math.max(digits, digitsOf(from), digitsOf(to)));
-	const wheels = $derived(rollDigits(Math.abs(from), Math.abs(to), move.t, count));
+	const wheels = $derived.by(() => {
+		const t = Math.min(1, move.t);
+		const rest = 1 - easeOut(t);
+		return rollDigits(Math.abs(from), Math.abs(to), t, count).map((w, i) => w + (offset[i] ?? 0) * rest);
+	});
+	$effect.pre(() => {
+		shown = from + (to - from) * easeOut(Math.min(1, move.t));
+		drawn = wheels;
+	});
 	/** How fast each wheel turns now, for its blur. */
 	const speed = $derived(move.t >= 1 ? wheels.map(() => 0) : rollDigits(Math.abs(from), Math.abs(to), Math.min(1, move.t + 0.03), count).map((w, i) => Math.abs(w - wheels[i]) / 0.03));
 	const lead = $derived(count - digitsOf(Math.max(Math.abs(from), Math.abs(to))));

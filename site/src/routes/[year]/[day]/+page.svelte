@@ -10,7 +10,7 @@
 	import { origin } from '#lib/site.js';
 	import { formatDuration } from '#lib/format.js';
 	import { extras } from '#lib/extras.js';
-	import { CodeLink } from '#lib/replay/index.js';
+	import { CodeLink, pageDeepLink } from '#lib/replay/index.js';
 	import type { PageProps } from './$types';
 
 	/**
@@ -35,7 +35,7 @@
 	const previous = $derived(withPage.findLast((d) => d < day.day) ?? null);
 	const next = $derived(withPage.find((d) => d > day.day) ?? null);
 
-	// The day's extras, when the agents have made them: a replay first in the stage, its own unwrap.
+	// The day's extras, when the agents have made them: a replay in the stage, its own unwrap.
 	const dayExtras = $derived(extras(day.year, day.day));
 	/** Ties the replay to the code panel; a new one per day. */
 	const link = $derived.by(() => {
@@ -46,10 +46,15 @@
 		link.shown = version.version;
 		link.onShow = (v) => (chosen = { ...chosen, [`${key}/${solution.id}`]: v });
 	});
-	const views: View[] = $derived([
-		...(dayExtras.replay ? [{ id: 'replay', label: 'replay', body: replay }] : []),
-		{ id: 'bench', label: 'bench', body: bench }
-	]);
+	// The bench shows first, so the code's secrets wait for the reader; unwrapping the code switches to
+	// the replay, which a tab also opens at any time. A replay deep link (`?step`, `?input`) opens it at once.
+	const views: View[] = $derived([{ id: 'bench', label: 'bench', body: bench }, ...(dayExtras.replay ? [{ id: 'replay', label: 'replay', body: replay }] : [])]);
+	let picked = $state<string | null>(null);
+	$effect.pre(() => {
+		void key;
+		const deep = pageDeepLink();
+		picked = (deep.step !== null || deep.input !== null) && dayExtras.replay ? 'replay' : null;
+	});
 
 	/** The code can take the whole width, hiding the stage, for reading long lines. */
 	let wide = $state(false);
@@ -133,12 +138,12 @@
 		<a class="puzzle dim" href="https://adventofcode.com/{day.year}/day/{day.day}">puzzle ↗</a>
 	</header>
 
-	<Stage class="area-stage" {views} />
+	<Stage class="area-stage" {views} bind:picked />
 
 	<Panel class="area-code" title={solution.versions.length > 1 ? `code · v${version.version}` : 'code'} icon="gift" tone="warm" aside={codeAside}>
 		<!-- Another day is another present: it comes wrapped again. -->
 		{#key key}
-			<Code html={version.html} {link} unwrap={dayExtras.unwrap} />
+			<Code html={version.html} {link} unwrap={dayExtras.unwrap} onopen={() => dayExtras.replay && (picked = 'replay')} />
 		{/key}
 	</Panel>
 </div>
@@ -260,7 +265,8 @@
 			position: sticky;
 			top: 8px;
 			z-index: 2;
-			height: min(50dvh, 400px);
+			/* Tall enough for a replay's stage, its watch and its transport at once; the code scrolls below. */
+			height: min(62dvh, 540px);
 			background: #051510;
 		}
 	}

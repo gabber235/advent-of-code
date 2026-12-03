@@ -1,6 +1,6 @@
 <script lang="ts" generics="V">
 	import { compact } from './numberLine';
-	import { angleBetween, angleOf, arcPath, nearestTurn, pointAt, rimArc, turnTo } from './ring';
+	import { angleBetween, angleOf, arcPath, nearestTurn, pointAt, rimArc, turnTo, wrap } from './ring';
 	import { anticipate, overshoot, phase } from './structural-motion';
 	import { mix, toneVar, Transit } from './transit.svelte';
 	import { DURATION, easeInOut, easeOut, glowLevel } from '../motion/motion';
@@ -12,8 +12,11 @@
 	 * glow behind it and fade, like phosphor after the beam. With `items` (one per place, optional),
 	 * values sit on the rim; with `keyOf`, an item that jumps is lifted off the rim and carried round the
 	 * short way while its neighbours slide one place along, and a new one is struck onto the rim, flaring
-	 * and settling. An `arc` is a brace outside the rim over a run of places (a period, a window): drawn
-	 * in by the beam when it appears, gliding when its run changes, fading when it goes.
+	 * and settling. An `arc` is a brace outside the rim, clear of the items, over a run of places (a
+	 * period, a window): drawn in by the beam when it appears, gliding when its run changes, fading when
+	 * it goes. With `hops`, it is a count instead: it runs clockwise from the item at `from` to the item
+	 * at `to`, marking each place it passes with +1, +2, … as its head reaches it, and ends in an arrow
+	 * on `to`; `from` equal to `to` is a whole turn.
 	 */
 	let {
 		size,
@@ -43,8 +46,8 @@
 		/** Every `major`th tick is longer and numbered. */
 		major?: number;
 		tickTone?: (place: number) => Tone | undefined;
-		/** A brace over places `from` through `to`, clockwise, with an optional word beside it. */
-		arc?: { from: number; to: number; tone?: Tone; label?: string } | null;
+		/** A brace over places `from` through `to`, clockwise, with an optional word beside it; with `hops`, a count from `from` to `to`. */
+		arc?: { from: number; to: number; tone?: Tone; label?: string; hops?: boolean } | null;
 		duration?: number;
 		label: string;
 	} = $props();
@@ -65,28 +68,42 @@
 		() => duration
 	);
 	const t = $derived(move.t);
+	// The needle keeps its own clock: a change to the items or the arc alone leaves it standing.
+	const swing = new Transit(
+		() => needle,
+		() => duration
+	);
 
+	// A new place that comes while the needle still swings sets off from where it stands, not from the
+	// place it was heading for, so a fast run never makes it jump.
+	let shownAngle: number | null = null;
+	let heading: number | null = null;
+	let begin: number | null = null;
 	const angle = $derived.by(() => {
-		const a = move.from.needle;
-		const b = move.to.needle;
-		if (b == null) return null;
-		if (a == null || a === b) return b;
+		const b = swing.to;
+		if (b == null) return (shownAngle = heading = begin = null);
+		if (b !== heading) {
+			begin = shownAngle ?? swing.from ?? b;
+			heading = b;
+		}
+		const a = begin;
+		if (a == null || a === b) return (shownAngle = b);
 		const ease = Math.abs(b - a) > 40 ? anticipate : overshoot;
-		return mix(a, b, ease(t));
+		return (shownAngle = mix(a, b, ease(swing.t)));
 	});
 
 	/** How bright the tick at `deg` is: lit as the needle passes and fading over the next 70 degrees. */
 	function afterglow(deg: number): number {
-		const a = move.from.needle;
-		const b = move.to.needle;
-		if (a == null || b == null || angle == null || a === b || t >= 1) return 0;
+		const a = swing.from;
+		const b = swing.to;
+		if (a == null || b == null || angle == null || a === b || swing.t >= 1) return 0;
 		const dir = Math.sign(b - a);
 		const travelled = (angle - a) * dir;
 		const reach = ((((deg - a) * dir) % 360) + 360) % 360;
 		const turns = Math.floor((travelled - reach) / 360);
 		if (travelled < reach) return 0;
 		const behind = travelled - reach - turns * 360;
-		return Math.max(0, 1 - behind / 70) * (1 - phase(t, 0.7, 1));
+		return Math.max(0, 1 - behind / 70) * (1 - phase(swing.t, 0.7, 1));
 	}
 
 	const tickList = $derived.by(() => {
@@ -97,6 +114,9 @@
 		return out;
 	});
 
+	/** The side of an item's box on the rim. */
+	const chip = $derived(Math.min(28, ((2 * Math.PI * R) / size) * 0.6));
+
 	const placed = $derived.by(() => {
 		const now = move.to.items;
 		if (!now) return [];
@@ -105,7 +125,6 @@
 		if (keyOf && before && before !== now) before.forEach((v, i) => v != null && where.set(keyOf(v), i));
 		// Items sit on the rim like beads on a string, each centred on its place; a jump lifts off the
 		// string toward the middle, where nothing sits, travels round inside and sets back down.
-		const chip = Math.min(28, ((2 * Math.PI * R) / size) * 0.6);
 		return now.flatMap((v, i) => {
 			if (v == null) return [];
 			const was = keyOf ? where.get(keyOf(v)) : undefined;
@@ -126,11 +145,36 @@
 		});
 	});
 
-	/** The brace: the beam draws it in, it glides to a new run, and it fades out when it goes. */
-	const RB = R + 13;
-	const brace = $derived.by(() => {
+	/** Where a ray from the centre at `deg` leaves the box of the item it points at. */
+	const edge = (deg: number) => {
+		const rad = (deg * Math.PI) / 180;
+		return R + chip / 2 / Math.max(Math.abs(Math.cos(rad)), Math.abs(Math.sin(rad)));
+	};
+	/** The needle's tip: short of the items' boxes at any angle, so it never crosses their letters. */
+	const tip = $derived(items ? R - chip * 0.71 - 3 : R - 16);
+
+	/** The brace's radius: clear of the items' boxes (their corners included), or just outside the ticks. */
+	const RB = $derived(items ? R + chip * 0.72 + 6 : R + 13);
+
+	/** A hop count: the places it passes, the share of it drawn, and how it fades when it goes. */
+	const hops = $derived.by(() => {
 		const a = move.from.arc;
 		const b = move.to.arc;
+		const live = b?.hops ? b : null;
+		const gone = !live && a?.hops && t < 1 ? a : null;
+		const h = live ?? gone;
+		if (!h) return null;
+		const n = wrap(h.to - h.from, size) || size;
+		const start = angleOf(h.from, size);
+		const fresh = !a?.hops || a.from !== h.from || a.to !== h.to;
+		const draw = gone ? 1 : fresh ? easeInOut(t) : 1;
+		return { n, start, step: 360 / size, draw, opacity: gone ? 1 - easeOut(t) : 1, tone: h.tone };
+	});
+
+	/** The brace: the beam draws it in, it glides to a new run, and it fades out when it goes. */
+	const brace = $derived.by(() => {
+		const a = move.from.arc?.hops ? null : move.from.arc;
+		const b = move.to.arc?.hops ? null : move.to.arc;
 		const at = (x: NonNullable<typeof arc>) => rimArc(x.from, x.to, size);
 		if (!b) return a && t < 1 ? { ...at(a), draw: 1, opacity: 1 - easeOut(t), tone: a.tone, label: a.label } : null;
 		const end = at(b);
@@ -179,6 +223,38 @@
 			{/if}
 		</g>
 	{/if}
+	{#if hops}
+		{@const head = hops.start + hops.n * hops.step * hops.draw}
+		{@const color = toneVar(hops.tone, 'warm')}
+		{@const run = hops.n * hops.draw}
+		<g class="hops" style:color style:opacity={hops.opacity}>
+			<!-- It sets off from the edge of the first item's box and runs round outside the boxes. -->
+			<line x1={pointAt(hops.start, edge(hops.start)).x} y1={pointAt(hops.start, edge(hops.start)).y} x2={pointAt(hops.start, RB).x} y2={pointAt(hops.start, RB).y} />
+			{#if hops.draw > 0}
+				<path d={arcPath(hops.start, Math.max(hops.start + 0.01, Math.min(head, hops.start + 359.5)), RB)} />
+			{/if}
+			<!-- Each place's mark and number fade in as the head reaches it; the last, the distance, is larger. -->
+			{#each { length: hops.n } as _, k (k)}
+				{@const deg = hops.start + (k + 1) * hops.step}
+				{@const last = k + 1 === hops.n}
+				{@const seen = Math.max(0, Math.min(1, (run - k - 1) * 3 + 1))}
+				{@const l = pointAt(deg, RB + (last ? 19 : 15))}
+				{#if seen > 0}
+					<g opacity={seen}>
+						{#if last}
+							{@const tip = pointAt(deg, edge(deg) + 1)}
+							{@const back = pointAt(deg, RB)}
+							<line x1={back.x} y1={back.y} x2={tip.x} y2={tip.y} />
+							<polygon points="{tip.x},{tip.y} {pointAt(deg - 3, edge(deg) + 7).x},{pointAt(deg - 3, edge(deg) + 7).y} {pointAt(deg + 3, edge(deg) + 7).x},{pointAt(deg + 3, edge(deg) + 7).y}" />
+						{:else}
+							<line x1={pointAt(deg, RB - 4).x} y1={pointAt(deg, RB - 4).y} x2={pointAt(deg, RB + 4).x} y2={pointAt(deg, RB + 4).y} />
+						{/if}
+						<text x={l.x} y={l.y} class="hop" class:last>+{k + 1}</text>
+					</g>
+				{/if}
+			{/each}
+		</g>
+	{/if}
 	{#each placed as item (item.key)}
 		<g transform="translate({item.x} {item.y}) scale({1 + 0.35 * (1 - easeOut(item.born))})" class:up={item.up > 0.05} style:opacity={Math.min(1, item.born * 4)} style:filter={item.born < 1 ? `brightness(${glowLevel(item.born)})` : null}>
 			{#if item.chip >= 10}
@@ -191,7 +267,7 @@
 	{/each}
 	{#if angle != null}
 		<g transform="rotate({angle})" class="needle">
-			<polygon points="-6,-3 {R - 22},-1 {R - 16},0 {R - 22},1 -6,3" />
+			<polygon points="-6,-3 {tip - 6},-1 {tip},0 {tip - 6},1 -6,3" />
 		</g>
 		<rect x="-5" y="-5" width="10" height="10" class="cap" />
 	{/if}
@@ -245,6 +321,25 @@
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.6;
+	}
+	.hops path,
+	.hops line {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.6;
+	}
+	.hops polygon {
+		fill: currentColor;
+	}
+	.hop {
+		font-size: 17px;
+		fill: currentColor;
+		opacity: 0.7;
+	}
+	.hop.last {
+		font-size: 21px;
+		opacity: 1;
+		filter: drop-shadow(0 0 3px currentColor);
 	}
 	.brace-label {
 		font-size: 16px;

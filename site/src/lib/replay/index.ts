@@ -1,5 +1,5 @@
 // The replay kit: import parts from here. See README.md for what each one is for.
-export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, INPUTS } from './timeline/trace';
+export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, isInputName, byInputOrder } from './timeline/trace';
 export type { Trace, Run, Step, InputName, TraceModules } from './timeline/trace';
 export { schedule, indexAt, PACE } from './timeline/schedule';
 export type { Schedule, PaceHints } from './timeline/schedule';
@@ -44,3 +44,5 @@ export * from './mark-structural/index';
 export * from './meter/index';
 // Recipes, as one namespace: `<Recipe.Search>` (see recipe/index.ts).
 export * as Recipe from './recipe/index';
+// The stage layer: a replay as chapters with actors on a stage (see stage/stage.ts).
+export * as stage from './stage/index';
