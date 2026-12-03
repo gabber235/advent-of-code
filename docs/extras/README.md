@@ -66,7 +66,8 @@ as imperfect.
 | The day's story, retold | `site/src/extras/<year>/<day>/story.md` |
 | The year's story so far | `site/src/extras/<year>/story-so-far.md` |
 | Puzzle text cache (git ignored) | `.cache/puzzles/<year>/<day>.html` |
-| Traces | `site/src/extras/<year>/<day>/trace-<input>.json` (`example-1`, `example-2`, `mine`) |
+| Traces | `site/src/extras/<year>/<day>/trace-<input>.json` (`example-N` per example file, `mine`) |
+| Staging script | `site/src/extras/<year>/<day>/staging.ts` |
 | Approved plans | `site/src/extras/<year>/<day>/plan-<piece>.md` |
 | Replay component | `site/src/extras/<year>/<day>/Replay.svelte` |
 | Traced copy of the solution | `extras/<year>/day<NN>/` outside the solution folders, never published as code |

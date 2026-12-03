@@ -169,9 +169,10 @@ new keyed items struck onto the rim; Tape's `carry: 'hoist'` (`carryPlan`: a run
 slides, every other moved cell is lifted over the rest, two crossing carried cells in two lanes);
 Ring and Tape fade tone changes.
 
-### 8. Stage (`stage/`, prototype)
+### 8. Stage (`stage/`)
 
-A replay as chapters of the developer's run, proven on 2026 day 2. A short staging script names
+Every replay is built on the stage: chapters of the developer's run, first proven on 2026 day 2
+(`site/src/extras/2026/2/`, the worked example). A short staging script names
 **phases** (a part and the lines that open it), the **actors** that `enter`, `move` between slots and
 `leave` when a phase begins (an actor can be born `from` another), and the code's variables to
 **watch** by their names in the code; a watched value holds until the trace gives a new one. Slots
@@ -191,3 +192,6 @@ Aurora tones gained `rose` (`--red-b`) for a sixth hue.
 - A day adds to the kit only what another day could use, with a line in this file.
 - Parts take data and positions, never puzzle specific names.
 - Every part has a still state for reduced motion and works at phone width.
+- Every part follows the craft guide's Continuity rules: it animates only on a real change (an
+  equal value from a refreshed source is no change), carries a change mid move on from what it shows,
+  keeps its size steady or glides it, and folds text it has no room for instead of cutting it.

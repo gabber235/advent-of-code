@@ -50,7 +50,9 @@ A first version of an animation is always rough. Before handing in:
    line when it should arc, stop dead, or happen at the same moment as something else that competes
    for the eye?
 3. **Watch it at full speed** at least three times, and once at a quarter speed; record one real clock
-   strip (`extras-frames real`) so the timing is the one a viewer gets, not a fake clock's.
+   strip (`extras-frames real`) so the timing is the one a viewer gets, not a fake clock's. For
+   anything that plays a sequence (a replay), that strip is a full playthrough from the start, so the
+   joins between steps are seen too.
 4. **Fix and repeat.** Expect two or three rounds. Hand in the final frame strip with the work.
 
 A rough version handed in as finished is the worst outcome: the developer would rather wait.
@@ -152,6 +154,8 @@ The year story and other ASCII scenes move in whole cells, so the principles nee
 - The reduced motion version is a good still, not a broken frame, and hovering, focusing or clicking
   under reduced motion starts no animation.
 - No moving thing crosses a resting thing it does not belong to, at any moment of any move.
+- No frame jumps: checked on a full playthrough at real speed, not only on frozen single steps.
+- No text touches a line, and nothing is cut by an edge at any width.
 
 ## Clarity
 
@@ -169,6 +173,28 @@ The year story and other ASCII scenes move in whole cells, so the principles nee
 - A thing that leaves a place leaves a trace of where it was (a dent, a ghost) for a moment.
 - Tone changes fade like glows.
 - Leave room. Crowded edges feel cheap; even padding feels built.
+
+### Continuity
+
+Each frame follows from the one before it. A viewer sees a jump between two frames even when every
+frame on its own looks right.
+
+- **Timed by its own change.** A move is timed from the change that causes it, and only that change
+  restarts it. A free running timer drifts from the change; a timer shared with a neighbour snaps the
+  thing back whenever the neighbour changes.
+- **Start where it stands.** A move begins on its first frame from what is on screen; never one
+  frame of the end state first.
+- **Equal is still.** A value that did not change does not animate again.
+- **Carry on.** A new target mid move bends the move from the position and speed shown; it never
+  restarts from the old start or from rest.
+- **Steady layout.** Rows, panels and the stage keep their size when their content changes. Content
+  that grows folds, abbreviates, or glides its box (`Grow`); it never wraps into a new row that
+  pushes everything below.
+- **Fold, never cut.** When a box gets too narrow, its secondary text (a type, a size) fades or folds
+  away smoothly; text is never sliced by an edge.
+- **Text off lines.** A label never sits on a line, arc, needle or edge. A connecting line runs from
+  the edge of one thing to the edge of the next, outside the things it joins, and its label stands
+  clear of it.
 
 ## Performance
 

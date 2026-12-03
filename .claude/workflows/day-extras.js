@@ -45,7 +45,7 @@ const onBranch = (branch, from) =>
   `Run \`git checkout --detach ${from}\` in your worktree and work there. When done, commit, run \`git branch -f ${branch} HEAD\`, and hand back that branch and the commit's full SHA.`
 
 const ALL = [
-  { key: 'replay', brief: 'docs/extras/roles/replay.md', also: 'docs/extras/kit.md and site/src/lib/replay/README.md' },
+  { key: 'replay', brief: 'docs/extras/roles/replay.md', also: 'docs/extras/kit.md, site/src/lib/replay/README.md and the worked example in site/src/extras/2026/2/ (staging.ts, Replay.svelte, extras/2026/day02/v1/Day02.kt)' },
   { key: 'emblem', brief: 'docs/extras/roles/emblem.md', also: 'the emblems of earlier days in site/src/extras/' + year + '/' },
   { key: 'unwrap', brief: 'docs/extras/roles/unwrap.md', also: 'the default unwrap in site/src/lib/components/Code.svelte' },
   { key: 'story', brief: 'docs/extras/roles/story.md', also: 'the earlier beats in site/src/extras/' + year + '/story/ and site/src/lib/replay/surface/beat.ts' },

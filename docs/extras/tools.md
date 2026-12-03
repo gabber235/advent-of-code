@@ -223,6 +223,20 @@ devenv shell -- extras-frames frozen '/2026/1?step=40&input=example-2' --crop .r
 devenv shell -- extras-frames real '/2026/1?step=39&input=example-2' --do click:'button[aria-label="Step forward"]' --crop .replay --every 40 --for 1200
 ```
 
+### Full playthrough
+
+A replay is judged on whole runs, because its jumps live in the joins between steps. Play every input
+from the start at real speed, at both viewports, and set `--for` to the run's length. A link with
+only `input` opens the replay and plays; one with `step` opens paused, so click play:
+
+```sh
+devenv shell -- extras-frames real '/2026/2?input=example-1' --crop .replay --every 100 --for 17000
+devenv shell -- extras-frames real '/2026/2?input=mine&step=0' --do 'click:button[aria-label=Play]' --crop .replay --every 100 --for 22000
+```
+
+A run much longer than about 25 s can crash the capture. Split it into segments that start at
+chapter starts (`step=150`, `step=340`, ...) and play each one.
+
 One kit demo, with its text for an ASCII part, and every demo:
 
 ```sh

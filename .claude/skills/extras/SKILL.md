@@ -57,10 +57,13 @@ Run the **plan** stage. Each artist writes `plan-<piece>.md` on its plan branch;
 
 Read every plan (`git show <plan branch>:<path>`) and render one page for all of them:
 
-- **Replay**: the storyboard as a table per phase (parse, part 1, part 2, ...): the code lines it follows,
-  what the developer sees step by step, the actors on stage, the watched variables. Every transformation
-  shows as it happens, each loop iteration visibly steps, and each part ends on a finish beat. Point out
-  any phase that skips one of these.
+- **Replay**: the storyboard as a table per phase (parse, part 1, part 2, each return): the code lines
+  it follows, what the developer sees step by step, the actors on stage and where they come from, the
+  watched variables by their names in the code, and what changes on the developer's input. Check it
+  against the replay brief's storyboard rules and point out any phase that breaks one: a working line
+  with no step of its own, a transformation that jumps to its result instead of going item by item, a
+  loop pass that moves nothing, a part with no finish beat, an actor that vanishes and comes back
+  instead of moving, a derived value on the developer's input that would give away an answer.
 - **Emblem, unwrap, story beat**: the idea in a sentence and the rough sketch.
 - The artists' open **questions**, as choices.
 
@@ -116,6 +119,8 @@ Render a page with, per piece: the critic's verdict and notes, any postmortem's 
 links:
 
 - day page: `http://localhost:<port>/<year>/<day>`
+- replay playing from the start: `http://localhost:<port>/<year>/<day>?input=example-1`, one link per
+  input (`example-N`, `mine`)
 - replay at a moment: `http://localhost:<port>/<year>/<day>?step=<N>&input=example-1`, with a few `N`
   for the phases in the storyboard
 - year story: `http://localhost:<port>/kit/story`

@@ -238,8 +238,15 @@ pieces:
     status: done
     evidence: [commit 495e861, /tmp/extras-frames/beams-after]
     note: "developer: the beams have the old problem again where they are tile based and the glow cuts off. Branch beams-glow."
+  - id: replay-lessons
+    status: done
+    evidence: [docs/extras/postmortems/2026-02-replay.md, docs/extras/roles/replay.md, docs/extras/craft.md (Continuity)]
+    note: "developer: generalize what we learned from the trail so any other day gets a better job first try. Day 2 trail turned into rules: replay brief (what a replay is, storyboard rules, one trace call per statement with code names, staging plus renderers, smooth frame to frame, full playthroughs), craft Continuity, critic full playthroughs and storyboard check, tools Full playthrough, kit stage default plus continuity growth rule, skill plan page checks, workflow points the replay artist at day 2"
+    open: "harness flag for the developer's input instead of the length guess; privacy check for derived values; extras-frames crash on captures over about 25 s; skill git steps still untested on a real day"
   - id: stage-layer
-    status: figuring out
+    status: done
+    evidence: [stage-proto 56d085c merged as 689870c, /tmp/claude-501/r3-final]
+    decision: "developer approved round 3 ('this is amazing')"
     tries:
       - "prototype 1 (stage-proto 1e5789a): phases, actors, slots, watch, pure seek on day 2; works; rough: hand timed beats, part 2 only on mine, chip wrap, phone scroll; leaked exact pile counts on mine"
       - "developer on prototype 1: ring distance arc overlaps the boxes and sits between them, should run box to box; parse skips the map step; no clear finish and no sense of the code stepping through; bench first, switch to the replay on unwrap; overall the way visualizations are generated has problems (briefs to update after round 2)"

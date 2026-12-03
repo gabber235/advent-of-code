@@ -14,14 +14,19 @@ and `story.md`. You did not make the piece; judge it as a stranger.
 2. Make frame strips: a dozen frozen points across the piece, and for every kind of move (each phase
    a replay has, each beat of an unwrap) a dozen points inside the move, not only its ends. For a
    replay, also a dozen steps on each input.
-3. Watch it at full speed, with one real clock strip (`--real`), and read the tool's report.
+3. Watch it at full speed, with one real clock strip (`--real`), and read the tool's report. For a
+   replay, that is a full playthrough of every input from the start at both viewports (tools, "Full
+   playthrough"), because jumps live in the joins between steps.
 4. Under reduced motion, hover, focus and click everything; nothing may animate.
 5. Check, in this order:
    - **House rules:** no raw input or answers on the developer's input; solution files untouched; the
      strip and privacy checks pass; Aurora tokens only; square corners; reduced motion works.
    - **Story:** does it come from the day's story and the puzzle's world?
    - **Clarity:** can a stranger tell what it shows within three seconds?
-   - **Craft:** the twelve principles and the polish checklist, frame by frame.
+   - **The code running** (a replay): against the approved storyboard, does the lit line walk every
+     traced line, does the watch row show the code's variables by name, does every transformation
+     show item by item, does every pass move something, does each part end on a finish beat?
+   - **Craft:** the twelve principles, the Continuity rules and the polish checklist, frame by frame.
    - **Fit:** phone and wide sizes; nothing clips or overlaps.
    - **Kit changes:** general, named for data and not the puzzle, with a line in `kit.md`.
 
