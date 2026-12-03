@@ -232,6 +232,13 @@ pieces:
     evidence: [commits 3cbdca7 ca5470e 2001d13 3f8442e, /kit recipes group, /tmp/claude-frames, /tmp/claude-frames2, /tmp/extras-frames/chk-rank]
     open: "Merge cluster ring touches the panel top (Graph layout); Memo new node briefly overlaps its parent while the box grows; Flood small grid leaves an empty band; Merge has no Plane nearest pairs variant"
     note: "recipe/ layer from kit.md: thin compositions of parts, plain step data, pass through props and snippets so every layer can be dressed, swapped or dropped; search, stacks, ranges first. Branch kit-recipes."
+  - id: beams-glow
+    status: building
+    note: "developer: the beams have the old problem again where they are tile based and the glow cuts off. Branch beams-glow."
+  - id: stage-layer
+    status: figuring out
+    decision: "A: the trace records the code's values by their names; a staging file per day directs phases, actors, slots and the watch panel (developer picked over stage commands in the trace and over hand made replays)"
+    note: "developer: visualize what my code is doing, not a generic algorithm; values and elements in the code and the process both visible; phases (parsing, part 1, part 2); stage things in and out; as if stepping through the code. Model after Presentor: phases like slides, persistent actors that enter, change, move and leave, named slots, seek as a pure function. Prototype on 2026 day 2, branch stage-proto."
   - id: day1-redo
     status: open
     note: "rerun the replay, unwrap and story beat for day 1 with the improvements"
