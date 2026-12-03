@@ -228,7 +228,9 @@ pieces:
     status: building
     note: "cut the lint noise so no findings can be trusted: intended reversals, knock on jumps reported once at the source, Beat follows the frozen clock, check hard-edge, sparse, small, cut. Branch frames-tune."
   - id: kit-recipes
-    status: building
+    status: done
+    evidence: [commits 3cbdca7 ca5470e 2001d13 3f8442e, /kit recipes group, /tmp/claude-frames, /tmp/claude-frames2, /tmp/extras-frames/chk-rank]
+    open: "Merge cluster ring touches the panel top (Graph layout); Memo new node briefly overlaps its parent while the box grows; Flood small grid leaves an empty band; Merge has no Plane nearest pairs variant"
     note: "recipe/ layer from kit.md: thin compositions of parts, plain step data, pass through props and snippets so every layer can be dressed, swapped or dropped; search, stacks, ranges first. Branch kit-recipes."
   - id: day1-redo
     status: open
