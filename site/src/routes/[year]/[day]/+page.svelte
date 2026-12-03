@@ -11,6 +11,8 @@
 	import { formatDuration } from '#lib/format.js';
 	import { extras } from '#lib/extras.js';
 	import { CodeLink, pageDeepLink } from '#lib/replay/index.js';
+	import { shortcuts } from '#lib/keys.svelte.js';
+	import { goto } from '$app/navigation';
 	import type { PageProps } from './$types';
 
 	/**
@@ -59,6 +61,24 @@
 	/** The code can take the whole width, hiding the stage, for reading long lines. */
 	let wide = $state(false);
 
+	/** Moves the version picker by `step`, wrapping around. */
+	function versionBy(step: number) {
+		const all = solution.versions.map((v) => v.version);
+		const at = all.indexOf(version.version);
+		chosen = { ...chosen, [`${key}/${solution.id}`]: all[(at + step + all.length) % all.length] };
+	}
+	shortcuts(() => [
+		{ keys: ['['], label: 'previous day', group: 'day', run: () => goto(`/${day.year}/${previous}`), when: () => previous !== null },
+		{ keys: [']'], label: 'next day', group: 'day', run: () => goto(`/${day.year}/${next}`), when: () => next !== null },
+		{ keys: ['u'], label: 'up to the year', group: 'day', run: () => goto(`/${day.year}`) },
+		{ keys: ['f'], label: 'code full width or back', group: 'day', run: () => (wide = !wide) },
+		{ keys: ['Escape'], label: 'code back to its half', group: 'day', run: () => (wide = false), when: () => wide },
+		{ keys: ['b'], label: 'bench', group: 'day', run: () => ((picked = 'bench'), (wide = false)) },
+		{ keys: ['r'], label: 'replay', group: 'day', run: () => ((picked = 'replay'), (wide = false)), when: () => !!dayExtras.replay },
+		{ keys: ['v'], label: 'next version', group: 'day', run: () => versionBy(1), when: () => solution.versions.length > 1 },
+		{ keys: ['V'], label: 'previous version', group: 'day', run: () => versionBy(-1), when: () => solution.versions.length > 1 }
+	]);
+
 	const pageTitle = $derived(`Day ${day.day} (${day.year}) · Advent of Code · gabber235`);
 	const description = $derived(
 		[
@@ -95,7 +115,6 @@
 	<meta name="theme-color" content="#7dffa8" />
 </svelte:head>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && (wide = false)} />
 
 {#snippet codeAside()}
 	<!-- Cut from the left when long, so the file name stays; bdo keeps the slashes in order. -->

@@ -4,6 +4,7 @@
 	import Controls from '../timeline/Controls.svelte';
 	import InputSwitch from '../timeline/InputSwitch.svelte';
 	import { Player } from '../timeline/player.svelte';
+	import { shortcuts } from '#lib/keys.svelte.js';
 	import { schedule, type PaceHints } from '../timeline/schedule';
 	import { keyframes } from '../timeline/keyframes';
 	import { isMine, partsOf, selectRun, traces, type InputName, type Trace } from '../timeline/trace';
@@ -70,6 +71,13 @@
 	);
 
 	const player = new Player();
+	// The replay's keys work from anywhere on the page while it shows, not only while it has focus.
+	const key = (event: KeyboardEvent) => player.key(event);
+	shortcuts(() => [
+		{ keys: [' '], label: 'play or pause', group: 'replay', run: key },
+		{ keys: ['ArrowLeft', 'ArrowRight'], label: 'step back or on (shift: ten)', group: 'replay', run: key },
+		{ keys: ['Home', 'End'], label: 'first or last step', group: 'replay', run: key }
+	]);
 	let ready = $state(false);
 	$effect(() => {
 		const s = plan;

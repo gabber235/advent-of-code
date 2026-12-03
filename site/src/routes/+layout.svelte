@@ -3,6 +3,9 @@
 	import Crt from '#lib/components/Crt.svelte';
 	import TerminalTransition from '#lib/components/TerminalTransition.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import KeyHelp from '#lib/components/KeyHelp.svelte';
+	import { keymap, shortcuts } from '#lib/keys.svelte.js';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { installFreeze } from '#lib/replay/mark/clock.svelte.js';
@@ -10,6 +13,17 @@
 
 	let { data, children }: LayoutProps = $props();
 	const current = $derived(Number(page.params.year) || data.years[0]);
+
+	// Keys for every page: `?` lists them all; on a year page, `[` and `]` move between years.
+	let help = $state(false);
+	const byYear = $derived([...data.years].sort((a, b) => a - b));
+	const yearBy = (step: number) => byYear[byYear.indexOf(current) + step];
+	shortcuts(() => [
+		{ keys: ['?'], label: 'show or hide these keys', group: 'site', run: () => (help = !help) },
+		{ keys: ['Escape'], label: 'close', group: 'site', run: () => (help = false), when: () => help },
+		{ keys: ['['], label: 'previous year', group: 'year', run: () => goto(`/${yearBy(-1)}`), when: () => !page.params.day && yearBy(-1) !== undefined },
+		{ keys: [']'], label: 'next year', group: 'year', run: () => goto(`/${yearBy(1)}`), when: () => !page.params.day && yearBy(1) !== undefined }
+	]);
 
 	// `?frames` puts the freeze hook on `window.frames` for the capture tool (docs/extras/tools.md);
 	// `?t=<ms>` with it opens the page frozen at that time.
@@ -39,6 +53,9 @@
 </svelte:head>
 
 <svelte:document onscrollcapture={scrolled} />
+<svelte:window onkeydown={(event) => keymap.handle(event)} />
+
+<KeyHelp bind:open={help} />
 
 <Crt />
 <TerminalTransition />
@@ -54,7 +71,7 @@
 	<main>
 		{@render children()}
 	</main>
-	<footer class="dim">Puzzles by Eric Wastl at adventofcode.com · solutions and benchmarks by gabber235</footer>
+	<footer class="dim">Puzzles by Eric Wastl at adventofcode.com · solutions and benchmarks by gabber235 · <button class="keys" onclick={() => (help = true)}><kbd>?</kbd> keys</button></footer>
 </div>
 
 <style>
@@ -118,5 +135,21 @@
 	footer {
 		margin-top: 32px;
 		font-size: 0.85rem;
+	}
+	.keys {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.keys kbd {
+		padding: 0 3px;
+		border: 1px solid var(--line);
+		font-family: var(--mono);
+	}
+	.keys:hover {
+		color: var(--text);
 	}
 </style>

@@ -39,13 +39,32 @@
 		const mine = ++knocks;
 		setTimeout(() => mine === knocks && (knocked = null), 950);
 	}
+	/**
+	 * Arrow keys move the focus from door to door like a cursor on a grid: left and right by one,
+	 * up and down by a row, however many doors fit in a row on this screen.
+	 */
+	function arrows(event: KeyboardEvent) {
+		const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: 0, ArrowDown: 0 }[event.key];
+		if (step === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
+		const doors = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.door > a, .door > button')];
+		const at = doors.indexOf(document.activeElement as HTMLElement);
+		if (at < 0) return;
+		const perRow = doors.filter((d) => d.getBoundingClientRect().top === doors[0].getBoundingClientRect().top).length || 1;
+		const by = event.key === 'ArrowUp' ? -perRow : event.key === 'ArrowDown' ? perRow : step;
+		const to = doors[at + by];
+		if (!to) return;
+		event.preventDefault();
+		to.focus();
+	}
+
 	/** The order solved doors open in, so they swing one after another. */
 	const openOrder = $derived(new Map(days.filter((d) => d.languages.length).map((d, i) => [d.day, i])));
 	/** The next door to unlock: it stands ajar with light behind it and counts down. */
 	const next = $derived(days.find((d) => doorState(year, d.day, d.languages.length > 0, now) === 'locked')?.day ?? null);
 </script>
 
-<ol class="doors" class:many={days.length > 12}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions: arrow keys move between the doors inside -->
+<ol class="doors" class:many={days.length > 12} onkeydown={arrows}>
 	{#each days as day (day.day)}
 		{@const state = doorState(year, day.day, day.languages.length > 0, now)}
 		<li class="door {state}" class:next={day.day === next} class:knocked={knocked === day.day} style:--order={openOrder.get(day.day) ?? 0}>
@@ -58,6 +77,8 @@
 					aria-label="Day {day.day}, {day.stars} of 2 stars"
 					onpointerenter={() => (hovered = day.day)}
 					onpointerleave={() => hovered === day.day && (hovered = null)}
+					onfocus={() => (hovered = day.day)}
+					onblur={() => hovered === day.day && (hovered = null)}
 				>
 					<span class="number dim">{padded(day.day)}</span>
 					<!-- The day's emblem; until the AI step draws one, a tree stands in. -->

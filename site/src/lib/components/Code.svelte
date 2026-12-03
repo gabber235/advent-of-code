@@ -3,6 +3,7 @@
 	import Icon from './Icon.svelte';
 	import type { CodeLink } from '#lib/replay/index.js';
 	import type { DayExtras } from '#lib/extras.js';
+	import { shortcuts } from '#lib/keys.svelte.js';
 
 	/**
 	 * One version's source, wrapped like a present so it does not spoil the puzzle at a glance.
@@ -46,6 +47,8 @@
 		{ y: 44, dx: -70, up: -22, r: 320, s: 7 },
 		{ y: 52, dx: 95, up: -18, r: -180, s: 9 }
 	];
+
+	shortcuts(() => [{ keys: ['o'], label: 'unwrap the code', group: 'day', run: unwrap, when: () => phase === 'wrapped' }]);
 
 	function unwrap() {
 		if (phase !== 'wrapped') return;
