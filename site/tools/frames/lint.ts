@@ -121,20 +121,21 @@ export function unseenSteps(samples: readonly Sample[]): Map<string, Set<number>
 const gap = (a: Rect4, b: Rect4) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
 
 /**
- * Whether another element with the same tag as `label` was at `box` in sample `i - 1`, or would have
- * been by sample `i` at the speed it moved: `label` took over its place (a list keyed by index).
- * `own` is how far `label` itself moved; the match must be much closer than that.
+ * Whether another element with the same tag and paint as `label` was at `box` in sample `i - 1`
+ * (within a quarter of `own`, how far `label` itself moved), or had the same size and was well within
+ * `own` of it (a falling face handed on as it falls): `label` took over what that element drew (a
+ * list keyed by index). Two elements that look different swapping places in one frame stay a jump.
  */
 function heldBy(samples: readonly Sample[], i: number, label: string, box: Rect4, own: number): boolean {
 	const tag = tagOf(label);
-	const before = samples[i - 1].nodes;
-	const earlier = samples[i - 2]?.nodes;
-	const near = Math.max(1, 0.25 * own);
-	for (const [other, o] of Object.entries(before)) {
+	const paint = samples[i].nodes[label]?.p;
+	for (const [other, o] of Object.entries(samples[i - 1].nodes)) {
 		if (other === label || tagOf(other) !== tag || !visible(o)) continue;
-		if (gap(box, o.b) <= near) return true;
-		const e = earlier?.[other];
-		if (e && visible(e) && gap(box, o.b.map((v, k) => 2 * v - e.b[k]) as Rect4) <= near) return true;
+		if (paint !== undefined && o.p !== undefined && paint !== o.p) continue;
+		const d = gap(box, o.b);
+		if (d <= Math.max(1, 0.25 * own)) return true;
+		const sameSize = Math.abs(box[2] - o.b[2]) <= Math.max(1, 0.05 * box[2]) && Math.abs(box[3] - o.b[3]) <= Math.max(1, 0.05 * box[3]);
+		if (sameSize && d < 0.75 * own) return true;
 	}
 	return false;
 }
@@ -388,7 +389,8 @@ function stillness(details: readonly Detail[]): boolean[] {
 /**
  * Layout findings over the full samples: overlap, cut, small, contrast, overflow, escape, idle. Text
  * with no letter or digit (the strokes of an ASCII scene) is drawing and is not held to `small` or
- * `contrast`; contrast is measured where the text is at its fullest opacity.
+ * `contrast`; contrast is measured where the text is at its fullest opacity, and size where it is
+ * largest.
  */
 export function layoutFindings(track: Track): Finding[] {
 	const details = [...track.details].sort((a, b) => a.t - b.t);
@@ -419,6 +421,9 @@ export function layoutFindings(track: Track): Finding[] {
 	// Each element's highest opacity over the run.
 	const fullest = new Map<string, number>();
 	for (const d of details) for (const [label, n] of Object.entries(d.nodes)) fullest.set(label, Math.max(fullest.get(label) ?? 0, n.o));
+	// And its largest drawn font size.
+	const largest = new Map<string, number>();
+	for (const d of details) for (const [label, f] of Object.entries(d.full)) if (f.text) largest.set(label, Math.max(largest.get(label) ?? 0, f.text.fs));
 
 	details.forEach((d, i) => {
 		const texts: { label: string; r: Rect4 }[] = [];
@@ -452,7 +457,8 @@ export function layoutFindings(track: Track): Finding[] {
 			texts.push({ label, r: shownPart ?? t.r });
 			// Text with no letter or digit is drawing (the strokes of an ASCII scene), not reading.
 			if (!/[\p{L}\p{N}]/u.test(t.s)) continue;
-			if (t.fs < 10) hit('small', 'warn', label, i, `"${t.s}" is ${round(t.fs)} px`);
+			// Measured at its largest: text growing in or shrinking away is small on its way.
+			if (t.fs < 10 && t.fs >= 0.95 * (largest.get(label) ?? 0)) hit('small', 'warn', label, i, `"${t.s}" is ${round(t.fs)} px`);
 			// Measured at its fullest: text fading in or out is dim on its way.
 			if (t.ratio < 3 && n.o >= 0.95 * (fullest.get(label) ?? 1)) hit('contrast', 'warn', label, i, `"${t.s}" is ${t.ratio.toFixed(1)}:1`).min = 2;
 		}

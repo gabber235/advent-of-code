@@ -85,6 +85,26 @@ describe('jumps a viewer does not see', () => {
 			region: null
 		};
 		expect(motionFindings(t)).toEqual([]);
+		// Two that look different swapping places in one frame is a jump a viewer sees.
+		t.samples.forEach((s) => {
+			s.nodes['polygon.top'].p = 1;
+			s.nodes['polygon.left'].p = 2;
+		});
+		expect(motionFindings(t)).toContainEqual(expect.objectContaining({ rule: 'jump', severity: 'error' }));
+	});
+
+	it('says nothing of a face handed on while it falls (same tag, size and paint, close by)', () => {
+		const face = (y: number): Rect4 => [100, y, 58, 29];
+		const t: Track = {
+			samples: [0, 1, 2, 3].map((i) => ({
+				t: i * 16,
+				nodes: { 'polygon.a': node(i < 2 ? [300, 500, 29, 43] : face(60 + 20 * i), { p: 7 }), 'polygon.b': node(face(60 + 20 * i), { p: 7 }) }
+			})),
+			details: [],
+			parents: { 'polygon.a': null, 'polygon.b': null },
+			region: null
+		};
+		expect(motionFindings(t).filter((f) => f.rule === 'jump')).toEqual([]);
 	});
 
 	it('says nothing of a step taken while nearly transparent, as a particle respawning does', () => {
@@ -223,6 +243,12 @@ describe('layout rules', () => {
 		// Dim while it fades in, readable once in: no contrast finding.
 		const fading = layoutFindings(layout([frame('cm 2', 0.3), frame('cm 2', 0.6), frame('cm 2', 1)].map((f, i) => (i < 2 ? f : { '.t': { ...f['.t'], full: { ...f['.t'].full, text: text([0, 0, 100, 20], { s: 'cm 2' }) } } }))));
 		expect(fading.filter((f) => f.rule === 'contrast')).toEqual([]);
+	});
+
+	it('measures text size where it is largest, not while it grows in', () => {
+		const at = (fs: number) => ({ '.t': { b: [0, 0, 100, 20] as Rect4, full: { clip: [0, 0, 100, 20] as Rect4, text: text([0, 0, 100, 20], { fs }) } } });
+		expect(layoutFindings(layout([at(4), at(9), at(14), at(14)])).filter((f) => f.rule === 'small')).toEqual([]);
+		expect(layoutFindings(layout([at(8), at(8)]))).toContainEqual(expect.objectContaining({ rule: 'small' }));
 	});
 
 	it('lets texts crossing on their way pass, but not an overlap that stays', () => {

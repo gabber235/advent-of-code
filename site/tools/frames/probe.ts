@@ -30,6 +30,8 @@ export interface Node {
 	 * change of size is the text changing, not the box moving.
 	 */
 	x?: number;
+	/** For a drawn element, a hash of how it is painted (fill, stroke, colours, its own text). */
+	p?: number;
 }
 
 /** What the rules at rest need of one element. */
@@ -308,8 +310,9 @@ export function probe(args: ProbeArgs): Probe {
 			const label = labelOf(el);
 			const s = style(el);
 			const node: Node = { b: rect(el.getBoundingClientRect()), o: opacity(el), v: shown(el) ? 1 : 0, a: isMoving(el) ? 1 : 0 };
-			if (paints(el, s)) node.d = 1;
 			const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+			if (paints(el, s)) node.d = 1;
+			if (node.d || own) node.p = hash([s.fill, s.stroke, s.color, s.backgroundColor, own ? el.textContent : ''].join('|'));
 			if (own || (el instanceof HTMLElement && s.display === 'inline' && el.textContent!.trim())) node.x = hash(el.textContent!);
 			const area = clipOf(el);
 			if (!area || !meet(node.b, area)) node.c = 1;
