@@ -11,9 +11,17 @@
 	 * while a head moves between cells). Each beam is one glowing line that bends where it bounced; a
 	 * bright head leads it, and where a beam splits a flash of light bursts from the splitter. All light
 	 * is soft (`SoftGlow`): a blurred halo along the line and round gradients at the head and the splits,
-	 * with no box edge.
+	 * with no box edge. `trail` lays a wide, soft wash of `trailTone` along every path lit so far (its
+	 * opacity per pass); passes add up, so ground crossed again and again glows brighter, with no tile
+	 * edges.
 	 */
-	let { cells, step = Infinity, tone = 'warm' }: { cells: readonly BeamCell[]; step?: number; tone?: Ink } = $props();
+	let {
+		cells,
+		step = Infinity,
+		tone = 'warm',
+		trail = 0,
+		trailTone = 'cool'
+	}: { cells: readonly BeamCell[]; step?: number; tone?: Ink; trail?: number; trailTone?: Ink } = $props();
 
 	const space = useSpace();
 	const uid = $props.id();
@@ -66,6 +74,19 @@
 	}
 </script>
 
+{#if trail > 0}
+	<!-- Under the beams: one soft wash per lit path, added together so overlapping passes brighten. -->
+	<g class="trail" style:color={css(trailTone)}>
+		<SoftGlow filter="{uid}-trail" spread={space.unit * 0.35} source={false} />
+		{#each tracks as track, i (i)}
+			{@const s = shown(track)}
+			{#if s.line.length > 1}
+				<path class="wash" d={pathD(s.line)} stroke-width={space.unit * 0.7} opacity={trail} filter="url(#{uid}-trail)" />
+			{/if}
+		{/each}
+	</g>
+{/if}
+
 <g class="beams" style:color={css(tone)}>
 	<SoftGlow filter="{uid}-glow" light="{uid}-light" spread={space.unit * 0.3} />
 	{#each tracks as track, i (i)}
@@ -95,6 +116,13 @@
 		stroke: currentColor;
 		stroke-linecap: square;
 		stroke-linejoin: miter;
+	}
+	.wash {
+		fill: none;
+		stroke: currentColor;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		mix-blend-mode: plus-lighter;
 	}
 	.head {
 		fill: white;
