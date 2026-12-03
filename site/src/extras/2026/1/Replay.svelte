@@ -1,0 +1,25 @@
+<script lang="ts">
+	import { stage, type CodeLink } from '#lib/replay/index.js';
+	import Cars from './Cars.svelte';
+	import Chain from './Chain.svelte';
+	import Engine3 from './Engine3.svelte';
+	import Floor from './Floor.svelte';
+	import Input from './Input.svelte';
+	import Train1 from './Train1.svelte';
+	import Train2 from './Train2.svelte';
+	import { pace, scripts, TAKES } from './staging';
+
+	/** Day 1: each version's staging script plays on the stage; this file only says how each actor looks. */
+	let { link }: { link: CodeLink } = $props();
+	const takes = $derived(TAKES[link.version ?? 1] ?? TAKES[1]);
+</script>
+
+{#snippet input(view: stage.ActorView)}<Input {view} {takes} />{/snippet}
+{#snippet chain(view: stage.ActorView)}<Chain {view} />{/snippet}
+{#snippet train1(view: stage.ActorView)}<Train1 {view} />{/snippet}
+{#snippet floor(view: stage.ActorView)}<Floor {view} />{/snippet}
+{#snippet train2(view: stage.ActorView)}<Train2 {view} />{/snippet}
+{#snippet cars(view: stage.ActorView)}<Cars {view} />{/snippet}
+{#snippet engine3(view: stage.ActorView)}<Engine3 {view} />{/snippet}
+
+<stage.StageReplay {link} year={2026} day={1} script={scripts} renderers={{ input, chain, train1, floor, train2, cars, engine3 }} {pace} />

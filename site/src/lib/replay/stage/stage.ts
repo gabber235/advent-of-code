@@ -85,6 +85,33 @@ export function staging(script: { slots?: readonly SlotDef[]; phases: readonly P
 	return { slots, phases: script.phases };
 }
 
+/**
+ * One staging script, or one per version of the code when the versions build different things (a
+ * pipeline in one, two arrays in the next), keyed by version number.
+ */
+export type Scripts = Staging | Readonly<Record<number, Staging>>;
+
+/** A value given once for every version, or per version keyed by version number. */
+export type PerVersion<T extends object> = T | Readonly<Record<number, T>>;
+
+const isPerVersion = <T extends object>(value: PerVersion<T>): value is Readonly<Record<number, T>> => {
+	const keys = Object.keys(value);
+	return keys.length > 0 && keys.every((k) => /^\d+$/.test(k));
+};
+
+/**
+ * The entry for `version`: the value itself when it is one for every version; else the entry for that
+ * version, or the newest one below it, or the oldest one (a version the scripts do not know yet).
+ */
+export function forVersion<T extends object>(value: PerVersion<T>, version: number | null): T {
+	if (!isPerVersion(value)) return value as T;
+	const versions = Object.keys(value)
+		.map(Number)
+		.sort((a, b) => a - b);
+	const below = versions.filter((v) => version !== null && v <= version);
+	return value[below.at(-1) ?? versions[0]];
+}
+
 /** Where an actor came from: the actor it was born of, as it stood at that moment. */
 export interface Origin {
 	id: string;

@@ -187,7 +187,10 @@ unseen and stays dark in the chapter line. `StageReplay` plays it with the chapt
 the transport, and a day registers one renderer snippet per actor kind (kit parts such as `Ring`
 inside). `Ring` gained a hop count (`arc.hops`): a clockwise run from one item to another, outside the
 items, marked +1, +2, … Every example `aoc trace` writes (`example-N`) is a selectable input.
-Aurora tones gained `rose` (`--red-b`) for a sixth hue.
+Aurora tones gained `rose` (`--red-b`) for a sixth hue. When a day's versions build different things,
+`StageReplay` takes one script and one set of pace hints per version (`script={{ 1: v1, 2: v2 }}`,
+`forVersion`), and plays the one for the version the code panel shows (2026 day 1); a pace `hold`
+adds to the chapter holds.
 
 ## Rules for growing the kit
 

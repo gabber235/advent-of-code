@@ -1,0 +1,252 @@
+<script lang="ts">
+	import { easeInOut, easeOut, easeIn, glowLevel, hoist } from '#lib/replay/index.js';
+	import type { ActorView } from '#lib/replay/stage/index.js';
+	import Box from './Box.svelte';
+	import Engine from './Engine.svelte';
+	import Hook from './Hook.svelte';
+	import { train } from './train';
+	import { mix, moment, num, within, type Point } from './world';
+
+	/**
+	 * v2's two fixed arrays on the train: three flat cars `0 1 2`, each carrying a `targets` plate over a
+	 * `targetCounts` plate. The cradle over the engine holds the entry being read (`key`, `value`); a
+	 * lamp on the deck marks car `i`. Every assignment `a[x] = b` is a stencil: the crane lifts a stencil
+	 * cut from the source plate (which keeps its number), carries it over the cars, and presses it onto
+	 * the target, whose old number puffs off as dust. Each fold of `reduce` lifts a car's code into the
+	 * engine's plate; the last one lights the head lamp. On the developer's input codes and products are
+	 * hidden, counts show.
+	 */
+	let { view }: { view: ActorView } = $props();
+
+	const RAIL = 3;
+	const m = $derived(moment(view));
+	const t = $derived(view.leaving ? 1 : view.t);
+	const w = $derived(view.size.w);
+	const h = $derived(view.size.h);
+	const mine = $derived(view.mine);
+	const less = $derived(m.part === 2);
+
+	const GUTTER = $derived(w < 520 ? 52 : 92);
+	const g = $derived(train(w - GUTTER, h, 3));
+	const pH = $derived(Math.max(16, Math.min(28, (h - 40) / 2.9)));
+	const pW = $derived(Math.min(g.carW * 0.82, 64));
+	const sH = $derived(pH * 0.8);
+	const lane = $derived(RAIL + 6 + sH / 2);
+	const yT = $derived(lane + sH / 2 + 6 + pH / 2);
+	const yC = $derived(yT + pH + 4);
+	const deck = $derived(yC + pH / 2 + 3);
+	const plate = (row: 'targets' | 'targetCounts', c: number): Point => ({ x: g.car(c).x, y: row === 'targets' ? yT : yC });
+	const cradle = $derived({ key: { x: g.engineX + g.engineW * 0.27, y: lane }, value: { x: g.engineX + g.engineW * 0.73, y: lane } });
+	const cW = $derived(Math.min(g.engineW * 0.42, 52));
+
+	const list = (v: unknown): (number | null)[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'number' ? x : null)) : []);
+	const targets = $derived(list(m.vars.targets));
+	const counts = $derived(list(m.vars.targetCounts));
+	const prevTargets = $derived(list(m.prev.targets));
+	const prevCounts = $derived(list(m.prev.targetCounts));
+	const i = $derived(num(m.vars.i));
+	const prevI = $derived(num(m.prev.i));
+
+	/** A stencil this step: which plate it is pressed onto, and where it is cut from. */
+	const stencil = $derived.by(() => {
+		if (i === null) return null;
+		const row = m.line === 25 || m.line === 28 ? 'targets' : m.line === 26 || m.line === 29 ? 'targetCounts' : null;
+		if (!row) return null;
+		const d = m.line === 25 || m.line === 26 ? i - 1 : i;
+		const from = m.line === 25 || m.line === 26 ? plate(row, i) : m.line === 28 ? cradle.key : cradle.value;
+		const now = row === 'targets' ? targets : counts;
+		const before = row === 'targets' ? prevTargets : prevCounts;
+		return { row, d, from, to: plate(row, d), value: now[d], old: before[d] ?? null };
+	});
+	const carry = $derived(stencil ? easeInOut(within(t, 0.34, 0.38)) : 0);
+	const press = $derived(stencil ? within(t, 0.7, 0.3) : 1);
+	const text = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+
+	/** The crane rests over the plate it pressed last; on a stencil it comes over, carries, presses. */
+	const crane = $derived.by(() => {
+		let rest: Point = { x: cradle.value.x, y: lane - sH / 2 - 3 };
+		for (let k = m.i - (stencil ? 1 : 0); k >= 0 && view.steps[k].part === m.part; k--) {
+			const s = view.steps[k];
+			if (![25, 26, 28, 29].includes(s.line)) continue;
+			const ii = num((view.steps.slice(0, k + 1).filter((x) => x.part === m.part && x.line === 22).at(-1)?.data as Record<string, unknown> | undefined)?.i) ?? 0;
+			const d = s.line === 25 || s.line === 26 ? ii - 1 : ii;
+			const p = plate(s.line === 25 || s.line === 28 ? 'targets' : 'targetCounts', d);
+			rest = { x: p.x, y: p.y - sH / 2 - 3 };
+			break;
+		}
+		if (!stencil) return { ...rest, busy: 0 };
+		const grip = { x: stencil.from.x, y: stencil.from.y - sH / 2 - 3 };
+		if (t < 0.34) return { ...hoist(rest, grip, within(t, 0, 0.34), { clear: RAIL + 6 }), busy: 0.3 };
+		const p = hoist(stencil.from, stencil.to, carry, { clear: lane });
+		const down = t > 0.7 ? Math.sin(Math.PI * within(t, 0.7, 0.3)) * 3 : 0;
+		return { x: p.x, y: p.y - sH / 2 - 3 + down, busy: 1 - within(t, 0.85, 0.15) };
+	});
+
+	/** Line 23: `compare(value, targetCounts[i])` lights the two and shows what it gave. */
+	const comparing = $derived(m.line === 23 && i !== null);
+	const verdict = $derived(m.vars['compare(value, targetCounts[i])'] === true);
+	const cmpGlow = $derived(comparing ? glowLevel(within(t, 0, 0.6)) : 0);
+
+	/** The lamp on car `i`'s deck, moving car to car on line 22. */
+	const lampX = $derived(i === null ? null : m.line === 22 && prevI !== null && prevI !== i ? mix(g.car(prevI).x, g.car(i).x, easeOut(t)) : g.car(i).x);
+	const lampOn = $derived(i === null ? 0 : m.line === 22 && prevI === null ? within(t, 0, 0.5) : m.line === 23 && !verdict ? 1 - within(t, 0.5, 0.5) * 0.6 : m.line >= 34 ? 0 : 1);
+
+	/** Line 18 presses the starting count onto every plate, car by car. */
+	const fresh = (c: number) => (m.line === 18 ? within(t, c * 0.12, 0.6) : 1);
+
+	/** Line 34: each fold lifts the next car's code into the engine's plate. */
+	const folds = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === 34).length);
+	const trips = $derived(m.line === 34 ? (folds === 1 ? [0, 1] : [folds]) : []);
+	const tripOf = (c: number) => {
+		const k = trips.indexOf(c);
+		return k < 0 ? null : easeInOut(within(t, (k * 0.8) / trips.length, 0.8 / trips.length));
+	};
+	const used = (c: number) => m.line === 34 && c < (folds === 1 ? 0 : folds);
+	const engineH = $derived(h - (yC - pH / 2) + 2);
+	const plateAt = $derived({ x: g.engineX + g.engineW / 2 - 8, y: h - 14 - Math.max(24, engineH - 14) * 0.36 });
+	const acc = $derived(num(m.vars.acc));
+	const product = $derived(num(m.vars['acc * i']));
+	const result = $derived(m.line !== 34 ? null : folds === 1 ? (t < 0.4 ? null : t < 0.8 ? acc : product) : t < 0.8 ? acc : product);
+	const lamp = $derived(m.line === 34 && folds === 2 ? glowLevel(within(t, 0.8, 0.2)) : 0);
+
+	const roll = $derived(view.entering ? 1 - easeOut(within(view.t, 0, 1)) : view.leaving ? -easeIn(within(view.t, 0, 1)) : 0);
+	const named = (full: string, short: string) => (GUTTER >= full.length * 6.6 + 10 ? full : short);
+</script>
+
+<div class="train" style:transform="translateX({roll * (w + 40)}px)">
+	<Engine x={g.engineX} w={g.engineW} h={engineH} value={mine ? null : result} name="acc" hidden={mine && m.line === 34} {lamp} />
+	<!-- The cradle over the engine: the entry the loop is reading. -->
+	{#if m.vars.value !== undefined}
+		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} hidden={mine} lit={m.line === 21 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
+		<Box x={cradle.value.x} y={cradle.value.y} w={cW} h={sH} kind="plate" text={text(num(m.vars.value))} lit={m.line === 21 ? glowLevel(within(t, 0, 0.6)) - 1 : cmpGlow} />
+		<span class="name" style:left="{cradle.key.x}px" style:top="{lane + sH / 2 + 2}px">key</span>
+		<span class="name" style:left="{cradle.value.x}px" style:top="{lane + sH / 2 + 2}px">value</span>
+	{/if}
+	<span class="label" style:left="{w - GUTTER + 6}px" style:top="{yT}px">{named('targets', 'targets')}</span>
+	{#if counts.length}<span class="label" style:left="{w - GUTTER + 6}px" style:top="{yC}px">{named('targetCounts', 'counts')}</span>{/if}
+	{#each [0, 1, 2] as c (c)}
+		{@const x = g.carX(c)}
+		<svg class="car" style:left="{x}px" width={g.carW} height={h} shape-rendering="crispEdges" aria-hidden="true">
+			<rect class="deck" class:lit={c === i && lampOn > 0.5} x="0" y={deck} width={g.carW} height="4" />
+			<rect class="wheel" x="5" y={deck + 5} width="6" height="6" />
+			<rect class="wheel" x={g.carW - 11} y={deck + 5} width="6" height="6" />
+			<line class="rail" x1={-g.gap} x2={g.carW} y1={h - 2} y2={h - 2} />
+			<line class="link" x1={-g.gap} x2="0" y1={deck + 2} y2={deck + 2} />
+		</svg>
+		{#if (g.carW - pW) / 2 >= 9}<span class="index" style:left="{x + 2}px" style:top="{yC - 5}px">{c}</span>{/if}
+		{@const tp = plate('targets', c)}
+		{@const cp = plate('targetCounts', c)}
+		{@const tr = tripOf(c)}
+		{#if used(c) || (tr !== null && tr >= 1)}
+			<span class="ghost" style:left="{tp.x}px" style:top="{tp.y}px" style:width="{pW}px" style:height="{pH}px"></span>
+		{:else}
+			{@const pressing = stencil && stencil.row === 'targets' && stencil.d === c}
+			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 19 && c === i ? 1 : 0} />
+		{/if}
+		{#if counts.length}
+			{@const pressing = stencil && stencil.row === 'targetCounts' && stencil.d === c}
+			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={text(counts[c])} opacity={fresh(c)} old={pressing ? text(stencil!.old) : m.line === 18 ? '' : null} dust={pressing ? press : m.line === 18 ? fresh(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
+		{/if}
+		{#if tr !== null && tr > 0 && tr < 1}
+			{@const q = hoist(tp, plateAt, tr, { clear: lane })}
+			<Box x={q.x} y={q.y} w={pW * (1 - 0.3 * tr)} h={pH * (1 - 0.3 * tr)} kind="plate" text={mine ? '' : text(targets[c])} hidden={mine} lit={0.8} />
+		{/if}
+	{/each}
+	{#if lampX !== null && lampOn > 0}
+		<span class="lamp" style:left="{lampX}px" style:top="{deck - 1}px" style:opacity={lampOn}></span>
+	{/if}
+	{#if comparing}
+		<span class="verdict" class:yes={verdict} style:left="{g.car(i!).x}px" style:top="{lane}px" style:opacity={within(t, 0.2, 0.3)}>{less ? '<' : '>'} {verdict}</span>
+	{/if}
+	{#if crane}
+		<Hook x={crane.x} y={crane.y} rail={RAIL} w={w - GUTTER} busy={crane.busy} />
+	{/if}
+	{#if stencil && carry > 0 && press < 0.2}
+		{@const p = hoist(stencil.from, stencil.to, carry, { clear: lane })}
+		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={mine && stencil.value === null ? '' : text(stencil.value)} hidden={mine && stencil.value === null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
+	{/if}
+</div>
+
+<style>
+	.train {
+		position: absolute;
+		inset: 0;
+	}
+	.car {
+		position: absolute;
+		top: 0;
+		overflow: visible;
+	}
+	.deck {
+		fill: color-mix(in srgb, var(--cool-mid) 18%, var(--bg));
+		stroke: var(--cool-mid);
+		transition: stroke 250ms var(--ease-out);
+	}
+	.deck.lit {
+		stroke: var(--warm-a);
+	}
+	.wheel {
+		fill: var(--bg);
+		stroke: var(--cool-b);
+	}
+	.rail {
+		stroke: var(--line);
+		stroke-width: 2;
+	}
+	.link {
+		stroke: var(--dim);
+		stroke-width: 2;
+	}
+	.label,
+	.name,
+	.index {
+		position: absolute;
+		font-family: var(--mono);
+		font-size: 11px;
+		line-height: 12px;
+		color: var(--cool-b);
+		white-space: nowrap;
+	}
+	.label {
+		transform: translateY(-50%);
+	}
+	.name,
+	.index {
+		color: var(--dim);
+		font-size: 10px;
+	}
+	.name {
+		transform: translateX(-50%);
+	}
+	.ghost {
+		position: absolute;
+		transform: translate(-50%, -50%);
+		box-sizing: border-box;
+		border: 1px dashed var(--line);
+	}
+	/* The lamp on car i's deck: a warm light with a soft glow. */
+	.lamp {
+		position: absolute;
+		width: 10px;
+		height: 4px;
+		transform: translate(-50%, 0);
+		background: var(--warm-a);
+		box-shadow: 0 0 10px rgba(255, 226, 122, 0.7);
+	}
+	.verdict {
+		position: absolute;
+		transform: translate(-50%, -50%);
+		font-family: var(--pixel);
+		font-size: 16px;
+		line-height: 1;
+		color: var(--dim);
+	}
+	.verdict.yes {
+		color: var(--warm-a);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.deck {
+			transition: none;
+		}
+	}
+</style>

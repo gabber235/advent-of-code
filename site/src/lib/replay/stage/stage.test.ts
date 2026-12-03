@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, BEAT, EMPTY, enter, leave, move, phase, phaseStarts, stageAt, staging, watchOf, wave, type StageStep } from './stage';
+import { advance, BEAT, EMPTY, enter, forVersion, leave, move, phase, phaseStarts, stageAt, staging, watchOf, wave, type StageStep } from './stage';
 import { band, DEFAULT_SLOTS, fill, slot, slotRects, NARROW } from './layout';
 
 const script = staging({
@@ -193,5 +193,30 @@ describe('slots', () => {
 		const r = slotRects(DEFAULT_SLOTS, ['main', 'side'], NARROW - 1, 700);
 		expect(r.side.w).toBe(r.main.w);
 		expect(r.main.y + r.main.h + 14).toBe(r.side.y);
+	});
+});
+
+describe('forVersion', () => {
+	const one = staging({ phases: [phase('pipeline', { part: 1, lines: [6] })] });
+	const two = staging({ phases: [phase('arrays', { part: 1, lines: [10] })] });
+
+	it('gives a single script for every version', () => {
+		expect(forVersion(one, 3)).toBe(one);
+		expect(forVersion(one, null)).toBe(one);
+	});
+
+	it('picks the script of the version played, the newest below it, or the oldest', () => {
+		const scripts = { 1: one, 3: two };
+		expect(forVersion(scripts, 1)).toBe(one);
+		expect(forVersion(scripts, 2)).toBe(one);
+		expect(forVersion(scripts, 3)).toBe(two);
+		expect(forVersion(scripts, 7)).toBe(two);
+		expect(forVersion(scripts, null)).toBe(one);
+	});
+
+	it('takes pace hints as one set or per version', () => {
+		expect(forVersion({ base: 300 }, 2)).toEqual({ base: 300 });
+		expect(forVersion({}, 2)).toEqual({});
+		expect(forVersion({ 1: { base: 300 }, 2: { base: 500 } }, 2)).toEqual({ base: 500 });
 	});
 });
