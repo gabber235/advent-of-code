@@ -223,15 +223,20 @@ export function layout<K>(g: GraphInput<K>, { seed = 1, kind }: { seed?: number;
 	return force(g, seed);
 }
 
-export interface ClusterCircle<G> {
+export interface ClusterBox<G> {
 	group: G;
-	x: number;
-	y: number;
-	r: number;
+	x0: number;
+	y0: number;
+	x1: number;
+	y1: number;
 }
 
-/** A circle round the nodes of each group, `pad` past the farthest one, in first seen order. */
-export function clusterCircles<K, G>(positions: Map<K, { x: number; y: number }>, group: (key: K) => G, { pad = 0.6 }: { pad?: number } = {}): ClusterCircle<G>[] {
+/**
+ * A box round the nodes of each group, `pad` past its outermost nodes on every side, in first seen
+ * order. Drawn with corners rounded by `pad`, it hugs a long cluster as well as a round one and never
+ * reaches further than `pad` past the nodes, so it stays inside a margin of that size.
+ */
+export function clusterBoxes<K, G>(positions: Map<K, { x: number; y: number }>, group: (key: K) => G, { pad = 0.6 }: { pad?: number } = {}): ClusterBox<G>[] {
 	const members = new Map<G, { x: number; y: number }[]>();
 	for (const [k, p] of positions) {
 		const g = group(k);
@@ -241,9 +246,6 @@ export function clusterCircles<K, G>(positions: Map<K, { x: number; y: number }>
 	return [...members].map(([g, ps]) => {
 		const xs = ps.map((p) => p.x);
 		const ys = ps.map((p) => p.y);
-		const x = (Math.min(...xs) + Math.max(...xs)) / 2;
-		const y = (Math.min(...ys) + Math.max(...ys)) / 2;
-		const r = Math.max(...ps.map((p) => Math.hypot(p.x - x, p.y - y))) + pad;
-		return { group: g, x, y, r };
+		return { group: g, x0: Math.min(...xs) - pad, y0: Math.min(...ys) - pad, x1: Math.max(...xs) + pad, y1: Math.max(...ys) + pad };
 	});
 }

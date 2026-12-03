@@ -158,7 +158,7 @@
 			stroke-width={tick.big ? 1.6 : 1}
 		/>
 		{#if tick.big && !items}
-			{@const l = pointAt(tick.deg, R + 17)}
+			{@const l = pointAt(tick.deg, R + 19)}
 			<text x={l.x} y={l.y} class="num">{compact(tick.place)}</text>
 		{/if}
 	{/each}
@@ -216,8 +216,9 @@
 		text-anchor: middle;
 		dominant-baseline: central;
 	}
+	/* Sized so the numbers read at 11 px or more where the dial is drawn small (a phone, two dials side by side). */
 	.num {
-		font-size: 10px;
+		font-size: 16px;
 		fill: var(--dim);
 	}
 	/* A tone change fades like a glow. */
@@ -246,7 +247,7 @@
 		stroke-width: 1.6;
 	}
 	.brace-label {
-		font-size: 11px;
+		font-size: 16px;
 		fill: currentColor;
 	}
 	.needle polygon {
