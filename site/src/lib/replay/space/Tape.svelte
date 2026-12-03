@@ -1,9 +1,11 @@
 <script lang="ts" generics="V">
+	import { untrack } from 'svelte';
 	import Redact from '../timeline/Redact.svelte';
 	import { isHidden, type Hidden } from '../timeline/redact';
 	import { arc, easeIn, easeOut, glowLevel, DURATION } from '../motion/motion';
 	import type { Tone } from '../surface/ascii';
-	import { CARRY_LIFT, carryPlan, carryPose, follow, moves, type Window } from './tape';
+	import { CARRY_LIFT, carryPlan, carryPose, follow, landing, moves, type Window } from './tape';
+	import { SizeTween } from '../motion/size.svelte';
 	import { overshoot, phase } from './structural-motion';
 	import { mix, toneVar, Transit } from './transit.svelte';
 
@@ -53,10 +55,15 @@
 	/** Room above the strip for cells thrown in an arc, so they never clip on the top edge. */
 	const headroom = $derived(keyOf ? Math.round(cell * (carry === 'hoist' ? 2 * CARRY_LIFT + 0.25 : 1.4)) : 0);
 	const view = $derived(Math.max(1, Math.floor((width - 8) / cell)));
+	/** The cells in view sit centred in the box, so at rest no cell is cut in part by its edge. */
+	const margin = $derived(Math.max(4, (width - view * cell) / 2));
 
 	let lastScroll = 0;
+	let lastCells = untrack(() => cells);
+	/** Follow the cursor or the window; with neither, follow where the latest rewrite lands. */
 	const scroll = $derived.by(() => {
-		const target = window ?? cursor;
+		const target = window ?? cursor ?? landing(lastCells, cells, keyOf);
+		lastCells = cells;
 		const next = target == null ? Math.min(lastScroll, Math.max(0, cells.length - view)) : follow(lastScroll, target, { width: view, length: cells.length, margin: 2 });
 		lastScroll = next;
 		return next;
@@ -72,6 +79,11 @@
 	const to = $derived(move.to);
 
 	const offset = $derived(mix(from.scroll, to.scroll, easeOut(t)));
+	/** The paper is as long as the tape and glides when cells are added or removed, never snaps. */
+	const length = new SizeTween(
+		() => cells.length * cell,
+		() => duration
+	);
 	/** The reader head swings past its cell and back; a long jump tugs first. */
 	const head = $derived.by(() => {
 		if (to.cursor == null) return null;
@@ -101,10 +113,10 @@
 	const plan = $derived(carry === 'hoist' && changes ? carryPlan(changes.moved) : []);
 	const entered = $derived(new Set(changes?.entered.map((e) => e.at)));
 
-	/** Which cells to draw: those in view at either end of the scroll, and a little beyond. */
+	/** Which cells to draw: those in view at either end of the scroll and between. */
 	const shown = $derived.by(() => {
-		const lo = Math.max(0, Math.floor(Math.min(from.scroll, to.scroll)) - 1);
-		const hi = Math.min(to.cells.length, Math.ceil(Math.max(from.scroll, to.scroll)) + view + 1);
+		const lo = Math.max(0, Math.floor(Math.min(from.scroll, to.scroll)));
+		const hi = Math.min(to.cells.length, Math.ceil(Math.max(from.scroll, to.scroll)) + view);
 		const out: number[] = [];
 		for (let i = lo; i < hi; i++) out.push(i);
 		return out;
@@ -131,8 +143,8 @@
 </script>
 
 <div class="tape" bind:clientWidth={width} role="img" aria-label={label} style:--cell="{cell}px" style:height="{headroom + cell + 22 + (numbers ? 16 : 0)}px">
-	<div class="strip" style:top="{headroom}px" style:transform="translateX({4 - offset * cell}px)">
-		<div class="paper" style:left="{shown[0] * cell}px" style:width="{shown.length * cell}px"></div>
+	<div class="strip" style:top="{headroom}px" style:width="{length.value}px" style:transform="translateX({margin - offset * cell}px)">
+		<div class="paper"></div>
 		{#if frame}
 			<div
 				class="window"
@@ -200,7 +212,6 @@
 	.strip {
 		position: absolute;
 		left: 0;
-		right: 0;
 		bottom: 0;
 		will-change: transform;
 	}
@@ -208,6 +219,8 @@
 	.paper {
 		position: absolute;
 		top: 4px;
+		left: 0;
+		right: 0;
 		height: calc(var(--cell) + 14px);
 		background:
 			radial-gradient(circle at 50% 50%, var(--line) 0 1.5px, transparent 2px) 0 2px / var(--cell) 4px repeat-x,
@@ -279,6 +292,7 @@
 		width: var(--cell);
 		text-align: center;
 		font-size: 13px;
+		line-height: 16px;
 		color: var(--dim);
 		text-shadow: none;
 	}

@@ -83,6 +83,7 @@
 
 <style>
 	.pair {
+		justify-self: stretch;
 		display: grid;
 		gap: 12px;
 	}

@@ -19,8 +19,8 @@ export { tidy, parents } from './tree';
 export type { TreeNode, TreeLayout } from './tree';
 
 export { default as Graph } from './Graph.svelte';
-export { layout as graphLayout, isDag, clusterCircles, random as seededRandom } from './graph';
-export type { GraphInput, GraphLayout, ClusterCircle } from './graph';
+export { layout as graphLayout, isDag, clusterBoxes, random as seededRandom } from './graph';
+export type { GraphInput, GraphLayout, ClusterBox } from './graph';
 
 export { default as Table } from './Table.svelte';
 export { sources, fillOrder, arrow as tableArrow } from './table';

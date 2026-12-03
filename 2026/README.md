@@ -21,7 +21,7 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Time a phase | `section("parse") { ... }` in the code; `aoc bench` shows its share |
 | Flame graph | `aoc profile 3 -p 2`, no code changes |
 | Replay traces | `aoc trace 3` runs the traced copies in `extras/2026/day03/` (see `docs/extras/roles/replay.md`) and writes `site/src/extras/2026/3/trace-*.json` after a strip and a privacy check |
-| Site extras | `aoc extras 3` starts a background Claude session that makes the day's story, replay, emblem, unwrap and year story beat (`.claude/workflows/day-extras.js`) and opens a pull request; `aoc run` starts it by itself the first time both real answers are right (`AOC_EXTRAS=off` stops that) |
+| Site extras | `aoc extras 3` opens Claude in the terminal running the `extras` skill (`.claude/skills/extras/`; `/extras 3` inside Claude does the same): it shows you plans for the day's story, replay, emblem, unwrap and year story beat, builds them once you approve, serves them for your review, fixes them on your feedback, and opens a pull request when you approve. `aoc run` reminds you once both real answers are right |
 
 ## Benchmarking
 

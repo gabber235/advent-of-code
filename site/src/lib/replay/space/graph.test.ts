@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterCircles, isDag, layout, type GraphInput } from './graph';
+import { clusterBoxes, isDag, layout, type GraphInput } from './graph';
 
 /** Two triangles joined by one bridge, plus a loose pair: clusters, a cut, and a second component. */
 const loose: GraphInput<string> = {
@@ -82,12 +82,17 @@ describe('graph layout', () => {
 		}
 	});
 
-	it('rings each cluster round all its nodes', () => {
+	it('boxes each cluster round all its nodes, exactly pad past the outermost', () => {
 		const { positions } = layout(loose, { seed: 3 });
 		const group = (k: string) => (k < 'd' ? 'left' : k < 'g' ? 'right' : 'pair');
-		const circles = clusterCircles(positions, group, { pad: 0.5 });
-		expect(circles.map((c) => c.group)).toEqual(['left', 'right', 'pair']);
-		for (const c of circles)
-			for (const [k, p] of positions) if (group(k) === c.group) expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeLessThanOrEqual(c.r - 0.5 + 1e-9);
+		const boxes = clusterBoxes(positions, group, { pad: 0.5 });
+		expect(boxes.map((c) => c.group)).toEqual(['left', 'right', 'pair']);
+		for (const c of boxes) {
+			const ps = [...positions].filter(([k]) => group(k) === c.group).map(([, p]) => p);
+			expect(c.x0).toBeCloseTo(Math.min(...ps.map((p) => p.x)) - 0.5);
+			expect(c.y0).toBeCloseTo(Math.min(...ps.map((p) => p.y)) - 0.5);
+			expect(c.x1).toBeCloseTo(Math.max(...ps.map((p) => p.x)) + 0.5);
+			expect(c.y1).toBeCloseTo(Math.max(...ps.map((p) => p.y)) + 0.5);
+		}
 	});
 });

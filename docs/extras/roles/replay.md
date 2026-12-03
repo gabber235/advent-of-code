@@ -15,6 +15,22 @@ role, so the first two sections of the house rules apply to every line you write
 - `story.md` and `story-so-far.md` from the storyteller: the puzzle's world, things, and mood.
 - The replay kit in `site/src/lib/replay/` and its README.
 
+## Plan first
+
+When asked to plan (the `plan` stage), write `site/src/extras/<year>/<day>/plan-replay.md`, commit only that, and stop. The developer reads it before anything is built and may send it back with notes. When asked to build, build what the approved plan says; where you must depart from it, say so in the hand back.
+
+The replay plan is a **storyboard**: one section per phase (parse, part 1, part 2, and any other the
+code has), each with:
+
+- **Code lines**: the lines of the solution the phase follows, by file and line.
+- **What the developer sees**, step by step: every transformation shown as it happens (a line split,
+  a number parsed, a cell changing), each loop iteration stepping visibly rather than jumping to its
+  result, and a finish beat that lands each part's answer.
+- **Actors**: what is on stage (the puzzle's things, the kit recipes drawing them) and where.
+- **Watched variables**: the values shown beside the stage and when they change.
+
+Close with the two sentences of step 1 below and what the trace will record for each phase.
+
 ## 1. Decide what the replay shows
 
 Write two sentences before any code:

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { steps } from '../motion/motion';
 	import { cellCorners, pointsAttr, useSpace, type Pos } from '../space/space';
 	import { pathD } from './path';
 	import { outline, perimeter } from './region';
@@ -7,7 +6,8 @@
 
 	/**
 	 * An area of cells with its outline: the beam traces the border (holes too) over `progress` 0 to 0.7,
-	 * then the inside fills in rows as the beam scans down. `label` (a word or a number, such as the
+	 * then the inside fills in rows as the beam scans down, each row's phosphor rising as the beam reaches
+	 * it and the next, so the front of the fill is a soft ramp, never a hard edge across the glow. `label` (a word or a number, such as the
 	 * perimeter) sits on the top edge once the outline closes; `perimeter` is passed to it.
 	 */
 	let {
@@ -21,11 +21,15 @@
 	const space = useSpace();
 	const p = $derived(space.reduced ? 1 : Math.max(0, Math.min(1, progress)));
 	const trace = $derived(Math.min(1, p / 0.7));
-	const scan = $derived(steps(8)(Math.max(0, (p - 0.7) / 0.3)));
+	const scan = $derived(Math.max(0, (p - 0.7) / 0.3));
 	const loops = $derived(outline(cells).map((loop) => loop.map((c) => space.corner(c))));
 	const top = $derived(cells.length ? Math.min(...cells.map((c) => c.y)) : 0);
 	const bottom = $derived(cells.length ? Math.max(...cells.map((c) => c.y)) : 0);
-	const scanRow = $derived(top + (bottom - top + 1) * scan);
+	/** Rows a row's phosphor takes to rise to full. */
+	const RAMP = 1.5;
+	/** How far the beam is down the rows, counted so the last row is full at the end. */
+	const scanRow = $derived(top + (bottom - top + RAMP) * scan);
+	const lit = (y: number) => Math.max(0, Math.min(1, (scanRow - y) / RAMP));
 	const labelAt = $derived.by(() => {
 		const row = cells.filter((c) => c.y === top);
 		const x = row.length ? Math.min(...row.map((c) => c.x)) : 0;
@@ -35,7 +39,8 @@
 
 <g style:color={css(tone)}>
 	{#each cells as c, i (i)}
-		{#if c.y < scanRow}<polygon points={pointsAttr(cellCorners(space, c))} opacity={fillOpacity} />{/if}
+		{@const a = lit(c.y)}
+		{#if a > 0}<polygon points={pointsAttr(cellCorners(space, c))} opacity={fillOpacity * a} />{/if}
 	{/each}
 	{#each loops as loop, i (i)}
 		<path d="{pathD(loop)}Z" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset={1 - trace} stroke-width={space.unit * 0.16} />
