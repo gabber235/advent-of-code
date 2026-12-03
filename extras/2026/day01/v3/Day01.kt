@@ -9,6 +9,8 @@ import com.google.common.collect.Range.downTo
 // counts (`[count, cars]`, a few pairs, not two thousand cells); without the codes they say nothing of the // trace
 // answer. The first four numbers are traced statement by statement, then one number in `every`, each with // trace
 // its scan as one step to the car it stops at and the rest of its bubble after the first swap as one step. // trace
+// The reading line of each number carries that `every`, so the trace says how it was sampled; the lines // trace
+// that follow it are kept exactly when it is (`shown` counts the same way). // trace
 fun small(input: String) = input.length <= 200 // trace
 fun cars(targetCounts: IntArray, example: Boolean): Any = if (example) targetCounts.toList() else runsOf(targetCounts) // trace
 fun runsOf(a: IntArray): List<List<Int>> = buildList { var k = 0; while (k < a.size) { var e = k; while (e < a.size && a[e] == a[k]) e++; add(listOf(a[k], e - k)); k = e } } // trace
@@ -31,9 +33,9 @@ fun part1(input: String): Any? {
         var seen = 0 // trace
         for (number in numbers) {
             val detail = example || seen < 4 // trace
-            val shown = detail || seen % 50 == 0 // trace
+            val shown = detail || (seen - 4) % 50 == 0 // trace
             seen++ // trace
-            if (shown) trace(line = 17) { mapOf("number" to number.takeIf { example }, "read" to seen) } // trace
+            trace(line = 17, every = if (detail) 1 else 50) { mapOf("number" to number.takeIf { example }, "read" to seen) } // trace
             for (i in targets.indices) {
                 val stops = targets[i] == -1 || targets[i] == number // trace
                 if (shown && (detail || stops)) trace(line = 18) { mapOf("i" to i) } // trace
@@ -104,9 +106,9 @@ fun part2(input: String): Any? {
         var seen = 0 // trace
         for (number in numbers) {
             val detail = example || seen < 4 // trace
-            val shown = detail || seen % 100 == 0 // trace
+            val shown = detail || (seen - 4) % 100 == 0 // trace
             seen++ // trace
-            if (shown) trace(line = 53) { mapOf("number" to number.takeIf { example }, "read" to seen) } // trace
+            trace(line = 53, every = if (detail) 1 else 100) { mapOf("number" to number.takeIf { example }, "read" to seen) } // trace
             for (i in targets.indices) {
                 val stops = targets[i] == -1 || targets[i] == number // trace
                 if (shown && (detail || stops)) trace(line = 54) { mapOf("i" to i) } // trace
@@ -155,7 +157,7 @@ fun part2(input: String): Any? {
     trace(line = 75) { mapOf("result" to result) } // trace
     for (i in targets.indices) {
         val pass = example || i % 25 == 0 || targetCounts[i] == 0 // trace
-        if (pass) trace(line = 76) { mapOf("i" to i) } // trace
+        trace(line = 76, every = if (targetCounts[i] == 0) 1 else 25) { mapOf("i" to i) } // trace
         if (pass) trace(line = 77) { mapOf("targetCounts[i]" to targetCounts[i], "targetCounts[i] > 0" to (targetCounts[i] > 0)) } // trace
         if (targetCounts[i] > 0) continue
         for (j in i-1 downTo i-SIZE) {

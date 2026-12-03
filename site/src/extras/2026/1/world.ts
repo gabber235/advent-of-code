@@ -39,9 +39,12 @@ export function varsAt(steps: readonly StageStep[], i: number): Vars {
 	return all[i] ?? {};
 }
 
-/** The step now and the one before it, their lines and variables, for a renderer. */
+/**
+ * The step now and the one before it, their lines and variables, for a renderer. An actor leaving on
+ * this step plays its exit over the last step it was part of, so it never shows the next part's state.
+ */
 export function moment(view: ActorView) {
-	const i = view.now.index;
+	const i = view.leaving ? view.prev.index : view.now.index;
 	const step = view.steps[i];
 	const before = view.steps[i - 1];
 	return {
@@ -119,8 +122,13 @@ export const isList = (v: unknown): v is unknown[] => Array.isArray(v);
 export const numbers = (v: unknown): number[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'number' ? x : NaN)) : []);
 export const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
-/** Map entries `{ "57": 6 }` as pairs in map order. */
-export const entriesOf = (v: unknown): [string, number][] => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v as Record<string, number>) : []);
+/**
+ * A map's entries as pairs in the code's map order. The trace records a map as its entries
+ * (`[[57, 6], [55, 1]]`), because a JSON object would put its number keys in numeric order. A list of
+ * plain counts (the developer's input) has no keys and gives none.
+ */
+export const entriesOf = (v: unknown): [string, number][] =>
+	Array.isArray(v) ? v.filter((e): e is [number, number] => Array.isArray(e) && e.length === 2).map(([k, c]) => [String(k), Number(c)]) : [];
 
 /** `targetCounts` on the developer's input: runs of equal counts, `[count, cars]`, spread out into one count per car. */
 export function spread(v: unknown): number[] {
@@ -148,3 +156,39 @@ export function inputCells(n: number, rect: { x: number; y: number; w: number; h
 
 /** The codes of the input text, one per line. */
 export const codesOf = (input: unknown): string[] => (typeof input === 'string' ? input.split('\n') : []);
+
+/**
+ * Where a crane's hook is `f` (0 to 1) of the way along a route of straight legs (lift, travel,
+ * lower, and any turn into a shaft): each leg leaves at rest and brakes to rest, the way a crane moves
+ * a load it must not swing, and takes time growing with the square root of its length, as `hoist`
+ * does for its three legs. So a route never snaps at a corner. Legs of no length are skipped.
+ */
+export function route(path: readonly Point[], f: number): Point {
+	const points = path.filter((p, i) => i === 0 || Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y) > 0.5);
+	const legs = points.slice(1).map((p, i) => Math.sqrt(Math.hypot(p.x - points[i].x, p.y - points[i].y)));
+	const total = legs.reduce((a, b) => a + b, 0);
+	if (total === 0 || f <= 0) return { ...points[0] };
+	if (f >= 1) return { ...points.at(-1)! };
+	let left = f * total;
+	for (let i = 0; i < legs.length; i++) {
+		if (left <= legs[i] || i === legs.length - 1) {
+			const k = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, left / legs[i]));
+			return { x: points[i].x + (points[i + 1].x - points[i].x) * k, y: points[i].y + (points[i + 1].y - points[i].y) * k };
+		}
+		left -= legs[i];
+	}
+	return { ...points.at(-1)! };
+}
+
+/**
+ * An empty hook going over to its next load: the trolley runs across the whole time while the hook
+ * winds up to `top` and lets down again, as a crane operator moves both at once when nothing hangs
+ * from it. Gentler than three legs one after another, so a long reach never rushes.
+ */
+export function swing(from: Point, to: Point, top: number, f: number): Point {
+	const k = clamp01(f);
+	const s = (v: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(v));
+	const high = Math.min(top, from.y, to.y);
+	const y = k < 0.5 ? from.y + (high - from.y) * s(k / 0.5) : high + (to.y - high) * s((k - 0.5) / 0.5);
+	return { x: from.x + (to.x - from.x) * s(k), y };
+}

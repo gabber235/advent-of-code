@@ -75,6 +75,19 @@ describe('stage', () => {
 		expect(stageAt(script, steps, 4).vars).toEqual({ x: 3, sum: 3, list: { a: 2, b: 1 } });
 	});
 
+	it('watches only what the current part traced, as each part is a new call', () => {
+		const two = staging({ phases: [phase('one', { part: 1, lines: [1] }, [], { watch: ['a', 'b'] }), phase('two', { part: 2, lines: [1] }, [], { watch: ['a', 'b'] })] });
+		const run: StageStep[] = [
+			{ part: 1, line: 1, data: { a: 1, b: 2 } },
+			{ part: 2, line: 1, data: { a: 5 } }
+		];
+		expect(watchOf(two, stageAt(two, run, 1))).toEqual([
+			{ name: 'a', value: 5 },
+			{ name: 'b', value: undefined }
+		]);
+		expect(stageAt(two, run, 1).vars).toEqual({ a: 5, b: 2 });
+	});
+
 	it('seeks to the same stage however it got there', () => {
 		let state = EMPTY;
 		steps.forEach((step, i) => {

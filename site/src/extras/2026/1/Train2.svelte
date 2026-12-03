@@ -4,23 +4,24 @@
 	import Box from './Box.svelte';
 	import Engine from './Engine.svelte';
 	import Hook from './Hook.svelte';
-	import { train } from './train';
-	import { mix, moment, num, within, type Point } from './world';
+	import { enginePlate, train } from './train';
+	import { mix, moment, num, route, swing, within, type Point } from './world';
 
 	/**
 	 * v2's two fixed arrays on the train: three flat cars `0 1 2`, each carrying a `targets` plate over a
 	 * `targetCounts` plate. The cradle over the engine holds the entry being read (`key`, `value`); a
 	 * lamp on the deck marks car `i`. Every assignment `a[x] = b` is a stencil: the crane lifts a stencil
 	 * cut from the source plate (which keeps its number), carries it over the cars, and presses it onto
-	 * the target, whose old number puffs off as dust. Each fold of `reduce` lifts a car's code into the
-	 * engine's plate; the last one lights the head lamp. On the developer's input codes and products are
-	 * hidden, counts show.
+	 * the target, whose old number puffs off as dust. Each fold of the product has the crane lift a car's
+	 * code over the cab and set it into the engine's plate; the last one lights the head lamp and the
+	 * product holds. On the developer's input codes and products are hidden, counts show.
 	 */
 	let { view }: { view: ActorView } = $props();
 
 	const RAIL = 3;
 	const m = $derived(moment(view));
 	const t = $derived(view.leaving ? 1 : view.t);
+	const fresh = $derived(view.prev.index === view.now.index - 1 && !view.leaving);
 	const w = $derived(view.size.w);
 	const h = $derived(view.size.h);
 	const mine = $derived(view.mine);
@@ -74,6 +75,18 @@
 			rest = { x: p.x, y: p.y - sH / 2 - 3 };
 			break;
 		}
+		if (m.line === 34) {
+			// Over to each car in turn, then over the cab into the plate, one trip at a time.
+			let at = folds === 1 ? rest : hookOver(plateIn);
+			for (const c of trips) {
+				const trip = tripOf(c)!;
+				if (fresh && t < trip.a) return { ...at, busy: 0 };
+				if (trip.reach < 1) return { ...swing(at, hookOver(plate('targets', c)), lane - sH, trip.reach), busy: 0.4 };
+				if (trip.f < 1) return { ...hookOver(trip.p), busy: 1 };
+				at = hookOver(plateIn);
+			}
+			return { ...at, busy: 0 };
+		}
 		if (!stencil) return { ...rest, busy: 0 };
 		const grip = { x: stencil.from.x, y: stencil.from.y - sH / 2 - 3 };
 		if (t < 0.34) return { ...hoist(rest, grip, within(t, 0, 0.34), { clear: RAIL + 6 }), busy: 0.3 };
@@ -87,40 +100,65 @@
 	const verdict = $derived(m.vars['compare(value, targetCounts[i])'] === true);
 	const cmpGlow = $derived(comparing ? glowLevel(within(t, 0, 0.6)) : 0);
 
+	/** How many folds of the product have run in this part (line 34). */
+	const folds = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === 34).length);
 	/** The lamp on car `i`'s deck, moving car to car on line 22. */
 	const lampX = $derived(i === null ? null : m.line === 22 && prevI !== null && prevI !== i ? mix(g.car(prevI).x, g.car(i).x, easeOut(t)) : g.car(i).x);
-	const lampOn = $derived(i === null ? 0 : m.line === 22 && prevI === null ? within(t, 0, 0.5) : m.line === 23 && !verdict ? 1 - within(t, 0.5, 0.5) * 0.6 : m.line >= 34 ? 0 : 1);
+	const lampOn = $derived(i === null ? 0 : m.line === 22 && prevI === null ? within(t, 0, 0.5) : m.line === 23 && !verdict ? 1 - within(t, 0.5, 0.5) * 0.6 : m.line === 34 && folds === 1 && fresh ? 1 - within(t, 0, 0.2) : m.line >= 34 ? 0 : 1);
 
 	/** Line 18 presses the starting count onto every plate, car by car. */
-	const fresh = (c: number) => (m.line === 18 ? within(t, c * 0.12, 0.6) : 1);
+	const pressed = (c: number) => (m.line === 18 ? within(t, c * 0.12, 0.6) : 1);
 
-	/** Line 34: each fold lifts the next car's code into the engine's plate. */
-	const folds = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === 34).length);
+	/**
+	 * Line 34: each fold has the crane set the next car's code into the engine's plate: the first fold
+	 * two codes one after the other, the last fold one, early, so its product rolls in, the head lamp
+	 * warms and the result holds to the end of the part.
+	 */
 	const trips = $derived(m.line === 34 ? (folds === 1 ? [0, 1] : [folds]) : []);
+	const REACH = 0.35;
+	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
+	const engineH = $derived(h - (yC - pH / 2) + 2);
+	const ep = $derived(enginePlate(g.engineX, g.engineW, engineH));
+	const plateIn = $derived({ x: ep.x, y: ep.y + (h - engineH) });
+	const hookOver = (p: Point): Point => ({ x: p.x, y: p.y - pH / 2 - 3 });
 	const tripOf = (c: number) => {
 		const k = trips.indexOf(c);
-		return k < 0 ? null : easeInOut(within(t, (k * 0.8) / trips.length, 0.8 / trips.length));
+		if (k < 0) return null;
+		const [a, b] = tripSlot(k);
+		const split = a + (b - a) * REACH;
+		const from = plate('targets', c);
+		const f = fresh ? within(t, split, b - split) : 1;
+		return { a, b, f, reach: fresh ? within(t, a, split - a) : 1, p: route([from, { x: from.x, y: lane }, { x: plateIn.x, y: lane }, plateIn], f) };
+	};
+	const landedBy = (c: number) => {
+		const k = trips.indexOf(c);
+		return k >= 0 && (!fresh || t >= tripSlot(k)[1]);
 	};
 	const used = (c: number) => m.line === 34 && c < (folds === 1 ? 0 : folds);
-	const engineH = $derived(h - (yC - pH / 2) + 2);
-	const plateAt = $derived({ x: g.engineX + g.engineW / 2 - 8, y: h - 14 - Math.max(24, engineH - 14) * 0.36 });
 	const acc = $derived(num(m.vars.acc));
 	const product = $derived(num(m.vars['acc * i']));
-	const result = $derived(m.line !== 34 ? null : folds === 1 ? (t < 0.4 ? null : t < 0.8 ? acc : product) : t < 0.8 ? acc : product);
-	const lamp = $derived(m.line === 34 && folds === 2 ? glowLevel(within(t, 0.8, 0.2)) : 0);
+	const result = $derived(m.line !== 34 ? null : folds === 1 ? (landedBy(1) ? product : landedBy(0) ? acc : null) : landedBy(folds) ? product : acc);
+	const lamp = $derived(m.line === 34 && folds === 2 ? glowLevel(fresh ? within(t, 0.42, 0.16) : 1) : 0);
+	/** The loop is done at line 34: the entry it last read leaves the cradle as the crane comes over. */
+	const cradleLevel = $derived(m.line !== 34 ? 1 : folds === 1 && fresh ? 1 - within(t, 0, 0.2) : 0);
 
-	const roll = $derived(view.entering ? 1 - easeOut(within(view.t, 0, 1)) : view.leaving ? -easeIn(within(view.t, 0, 1)) : 0);
+	/** What the last compare gave stays a moment into the next step and fades, never popping off. */
+	const lastVerdict = $derived(m.was === 23 && fresh && m.line !== 23 && num(m.prev.i) !== null ? { c: num(m.prev.i)!, yes: m.prev['compare(value, targetCounts[i])'] === true } : null);
+
+	const roll = $derived(view.entering ? 1 - easeInOut(within(view.t, 0, 1)) : view.leaving ? -easeIn(within(view.t, 0, 1)) : 0);
 	const named = (full: string, short: string) => (GUTTER >= full.length * 6.6 + 10 ? full : short);
 </script>
 
 <div class="train" style:transform="translateX({roll * (w + 40)}px)">
 	<Engine x={g.engineX} w={g.engineW} h={engineH} value={mine ? null : result} name="acc" hidden={mine && m.line === 34} {lamp} />
 	<!-- The cradle over the engine: the entry the loop is reading. -->
-	{#if m.vars.value !== undefined}
+	{#if m.vars.value !== undefined && cradleLevel > 0}
+		<div class="cradle" style:opacity={cradleLevel}>
 		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} hidden={mine} lit={m.line === 21 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
 		<Box x={cradle.value.x} y={cradle.value.y} w={cW} h={sH} kind="plate" text={text(num(m.vars.value))} lit={m.line === 21 ? glowLevel(within(t, 0, 0.6)) - 1 : cmpGlow} />
 		<span class="name" style:left="{cradle.key.x}px" style:top="{lane + sH / 2 + 2}px">key</span>
 		<span class="name" style:left="{cradle.value.x}px" style:top="{lane + sH / 2 + 2}px">value</span>
+		</div>
 	{/if}
 	<span class="label" style:left="{w - GUTTER + 6}px" style:top="{yT}px">{named('targets', 'targets')}</span>
 	{#if counts.length}<span class="label" style:left="{w - GUTTER + 6}px" style:top="{yC}px">{named('targetCounts', 'counts')}</span>{/if}
@@ -137,7 +175,7 @@
 		{@const tp = plate('targets', c)}
 		{@const cp = plate('targetCounts', c)}
 		{@const tr = tripOf(c)}
-		{#if used(c) || (tr !== null && tr >= 1)}
+		{#if used(c) || (tr !== null && tr.f > 0)}
 			<span class="ghost" style:left="{tp.x}px" style:top="{tp.y}px" style:width="{pW}px" style:height="{pH}px"></span>
 		{:else}
 			{@const pressing = stencil && stencil.row === 'targets' && stencil.d === c}
@@ -145,22 +183,28 @@
 		{/if}
 		{#if counts.length}
 			{@const pressing = stencil && stencil.row === 'targetCounts' && stencil.d === c}
-			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={text(counts[c])} opacity={fresh(c)} old={pressing ? text(stencil!.old) : m.line === 18 ? '' : null} dust={pressing ? press : m.line === 18 ? fresh(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
-		{/if}
-		{#if tr !== null && tr > 0 && tr < 1}
-			{@const q = hoist(tp, plateAt, tr, { clear: lane })}
-			<Box x={q.x} y={q.y} w={pW * (1 - 0.3 * tr)} h={pH * (1 - 0.3 * tr)} kind="plate" text={mine ? '' : text(targets[c])} hidden={mine} lit={0.8} />
+			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={text(counts[c])} opacity={pressed(c)} old={pressing ? text(stencil!.old) : m.line === 18 ? '' : null} dust={pressing ? press : m.line === 18 ? pressed(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
 		{/if}
 	{/each}
 	{#if lampX !== null && lampOn > 0}
 		<span class="lamp" style:left="{lampX}px" style:top="{deck - 1}px" style:opacity={lampOn}></span>
 	{/if}
 	{#if comparing}
-		<span class="verdict" class:yes={verdict} style:left="{g.car(i!).x}px" style:top="{lane}px" style:opacity={within(t, 0.2, 0.3)}>{less ? '<' : '>'} {verdict}</span>
+		<span class="verdict" class:yes={verdict} style:left="{g.car(i!).x}px" style:top="{lane}px" style:opacity={fresh ? within(t, 0.2, 0.3) : 1}>{less ? '<' : '>'} {verdict}</span>
+	{:else if lastVerdict}
+		<span class="verdict" class:yes={lastVerdict.yes} style:left="{g.car(lastVerdict.c).x}px" style:top="{lane}px" style:opacity={1 - within(t, 0, 0.3)}>{less ? '<' : '>'} {lastVerdict.yes}</span>
 	{/if}
 	{#if crane}
 		<Hook x={crane.x} y={crane.y} rail={RAIL} w={w - GUTTER} busy={crane.busy} />
 	{/if}
+	{#each trips as c (c)}
+		{@const trip = tripOf(c)!}
+		{#if trip.f > 0 && trip.f < 1}
+			<!-- Set into the plate: it shrinks into the slot over the last of the lowering. -->
+			{@const sink = within(trip.f, 0.86, 0.14)}
+			<Box x={trip.p.x} y={trip.p.y} w={pW * (1 - 0.4 * sink)} h={pH * (1 - 0.4 * sink)} kind="plate" text={mine ? '' : text(targets[c])} hidden={mine} lit={0.8} opacity={1 - sink} />
+		{/if}
+	{/each}
 	{#if stencil && carry > 0 && press < 0.2}
 		{@const p = hoist(stencil.from, stencil.to, carry, { clear: lane })}
 		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={mine && stencil.value === null ? '' : text(stencil.value)} hidden={mine && stencil.value === null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
@@ -196,6 +240,10 @@
 	.link {
 		stroke: var(--dim);
 		stroke-width: 2;
+	}
+	.cradle {
+		position: absolute;
+		inset: 0;
 	}
 	.label,
 	.name,

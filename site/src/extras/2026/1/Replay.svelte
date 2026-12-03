@@ -7,14 +7,15 @@
 	import Input from './Input.svelte';
 	import Train1 from './Train1.svelte';
 	import Train2 from './Train2.svelte';
-	import { pace, scripts, TAKES } from './staging';
+	import { pace, scripts, SETUP, TAKES } from './staging';
 
 	/** Day 1: each version's staging script plays on the stage; this file only says how each actor looks. */
 	let { link }: { link: CodeLink } = $props();
 	const takes = $derived(TAKES[link.version ?? 1] ?? TAKES[1]);
+	const setup = $derived(SETUP[link.version ?? 1] ?? null);
 </script>
 
-{#snippet input(view: stage.ActorView)}<Input {view} {takes} />{/snippet}
+{#snippet input(view: stage.ActorView)}<Input {view} {takes} {setup} />{/snippet}
 {#snippet chain(view: stage.ActorView)}<Chain {view} />{/snippet}
 {#snippet train1(view: stage.ActorView)}<Train1 {view} />{/snippet}
 {#snippet floor(view: stage.ActorView)}<Floor {view} />{/snippet}

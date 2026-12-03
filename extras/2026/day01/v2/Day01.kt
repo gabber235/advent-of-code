@@ -5,7 +5,8 @@ import aoc.solve
 // An input this short is an example: traced statement by statement, codes and answers shown. A longer one is // trace
 // the developer's: no codes, no keys and no products, only counts (which say nothing of the answer without // trace
 // their keys). There one code in 40 is shown while counting, and in the top 3 every entry that changes a car // trace
-// with one in 50 of the others. // trace
+// with one in 50 of the others. A map is recorded as its entries in map order (`[key, count]`), since a // trace
+// JSON object would sort its number keys. `last` marks the product's last fold, the finish of the part. // trace
 fun small(input: String) = input.length <= 200 // trace
 fun hidden(targets: IntArray, example: Boolean): List<Int?> = if (example) targets.toList() else targets.map { if (it == -1) -1 else null } // trace
 
@@ -15,13 +16,13 @@ inline fun solve(input: String, start: Int, compare: (Int, Int) -> Boolean): Int
     val example = small(input) // trace
     val counts = section("count") {
         val counts = mutableMapOf<Int, Int>()
-        trace(line = 10) { mapOf("input" to input.takeIf { example }, "counts" to if (example) counts.toMap() else emptyList<Int>()) } // trace
+        trace(line = 10) { mapOf("input" to input.takeIf { example }, "counts" to if (example) counts.entries.map { listOf(it.key, it.value) } else emptyList<Int>()) } // trace
         for (number in input.lineSequence().map { it.toInt() }) {
             trace(line = 11, every = 40) { mapOf("number" to number.takeIf { example }) } // trace
             counts.compute(number) { _, v -> if (v == null) 1 else v + 1 }
-            trace(line = 12, every = 40) { mapOf("v" to (counts.getValue(number) - 1).takeIf { it > 0 }, "counts" to if (example) counts.toMap() else counts.values.toList()) } // trace
+            trace(line = 12, every = 40) { mapOf("v" to (counts.getValue(number) - 1).takeIf { it > 0 }, "counts" to if (example) counts.entries.map { listOf(it.key, it.value) } else counts.values.toList()) } // trace
         }
-        trace(line = 14) { mapOf("counts" to if (example) counts.toMap() else counts.values.toList()) } // trace
+        trace(line = 14) { mapOf("counts" to if (example) counts.entries.map { listOf(it.key, it.value) } else counts.values.toList()) } // trace
         counts
     }
 
@@ -52,7 +53,7 @@ inline fun solve(input: String, start: Int, compare: (Int, Int) -> Boolean): Int
         }
     }
 
-    run { var acc = targets[0]; for (k in 1 until SIZE) { val i = targets[k]; trace(line = 34) { if (example) mapOf("acc" to acc, "i" to i, "acc * i" to acc * i) else mapOf("acc" to null, "i" to null, "acc * i" to null) }; acc *= i } } // trace
+    run { var acc = targets[0]; for (k in 1 until SIZE) { val i = targets[k]; trace(line = 34) { (if (example) mapOf("acc" to acc, "i" to i, "acc * i" to acc * i) else mapOf("acc" to null, "i" to null, "acc * i" to null)) + ("last" to (k == SIZE - 1)) }; acc *= i } } // trace
     return targets.reduce { acc, i -> acc * i  }
 
 }

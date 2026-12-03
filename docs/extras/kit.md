@@ -177,7 +177,8 @@ Every replay is built on the stage: chapters of the developer's run, first prove
 (`site/src/extras/2026/2/`, the worked example). A short staging script names
 **phases** (a part and the lines that open it), the **actors** that `enter`, `move` between slots and
 `leave` when a phase begins (an actor can be born `from` another), and the code's variables to
-**watch** by their names in the code; a watched value holds until the trace gives a new one. Slots
+**watch** by their names in the code; a watched value holds until the trace gives a new one, within its part
+(each part is a new call, so the watch starts empty there and shows only what that part traced). Slots
 default to `source`, `main` and `side`; a script may declare its own (`slot`, `band`, `fill`).
 `stageAt(script, steps, i)` is a pure fold, so seeking always shows the same stage. The stage sequences
 a phase change itself (leavers go, then the rest reflow and movers move, then entrances, a born actor

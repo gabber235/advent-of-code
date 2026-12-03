@@ -160,6 +160,11 @@ export interface StageState {
 	left: readonly Actor[];
 	/** The code's variables as last traced, by name: a value holds until the trace gives a new one. */
 	vars: Readonly<Record<string, unknown>>;
+	/**
+	 * The variables traced in this step's part so far. Each part is a new call of the code, so the watch
+	 * reads these: a name part 1 left behind never shows in part 2 before part 2 sets it.
+	 */
+	partVars: Readonly<Record<string, unknown>>;
 	/** The beat of every actor that enters, moves or leaves on this step, by id. */
 	beats: Readonly<Record<string, Beat>>;
 	/**
@@ -169,7 +174,7 @@ export interface StageState {
 	glide: Beat;
 }
 
-export const EMPTY: StageState = { index: -1, phase: -1, part: null, actors: [], left: [], vars: {}, beats: {}, glide: { start: 0, end: 0 } };
+export const EMPTY: StageState = { index: -1, phase: -1, part: null, actors: [], left: [], vars: {}, partVars: {}, beats: {}, glide: { start: 0, end: 0 } };
 
 const opens = (p: PhaseDef, step: StageStep<unknown>) => p.part === step.part && p.lines.includes(step.line);
 
@@ -237,6 +242,7 @@ export function sequence(cues: readonly Cue[], actors: readonly Actor[], left: r
 export function advance(script: Staging, state: StageState, step: StageStep<unknown>, index: number): StageState {
 	const present = step.data && typeof step.data === 'object' && !Array.isArray(step.data) ? (step.data as Record<string, unknown>) : {};
 	const vars = { ...state.vars, ...present };
+	const partVars = step.part === state.part ? { ...state.partVars, ...present } : { ...present };
 
 	let actors = [...state.actors];
 	let left: Actor[] = [];
@@ -257,7 +263,7 @@ export function advance(script: Staging, state: StageState, step: StageStep<unkn
 		const a = actors[i];
 		if (a.bind && a.bind in present) actors[i] = { ...a, value: present[a.bind] };
 	}
-	return { index, phase: next, part: step.part, actors, left, vars, ...sequence(cues, actors, left, state.actors) };
+	return { index, phase: next, part: step.part, actors, left, vars, partVars, ...sequence(cues, actors, left, state.actors) };
 }
 
 /** The stage at `index` by folding from the start; `keyframes` makes the same fold fast for a player. */
@@ -280,10 +286,10 @@ export function phaseStarts(script: Staging, steps: readonly StageStep<unknown>[
 	return starts;
 }
 
-/** The watch for a state: each watched variable of its phase with its current value (undefined while not yet traced). */
+/** The watch for a state: each watched variable of its phase with its value in this part (undefined while this part has not traced it). */
 export function watchOf(script: Staging, state: StageState): { name: string; value: unknown }[] {
 	const p = script.phases[state.phase];
-	return p ? p.watch.map((name) => ({ name, value: state.vars[name] })) : [];
+	return p ? p.watch.map((name) => ({ name, value: state.partVars[name] })) : [];
 }
 
 /**

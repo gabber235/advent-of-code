@@ -1,14 +1,13 @@
 /**
  * Where v1's pipeline stands inside its box. While the chain counts, three stations stand along the
  * top (`lineSequence()`, `map`, `groupingBy`) under the crane's rail, with the `eachCount()` floor
- * below; a lane between them is kept free for the crane's loads. While it orders, `entries` is a row
- * of cards near the top and the sorted list a row near the bottom, each with its name in a gutter at
- * the left so no card ever passes over a word. The train below reads `rows(...).sorted` to know where
- * the cards it takes come from.
+ * below; a lane between them is kept free for the crane's loads. While it orders (see `rows`), the
+ * floor's tag row becomes `entries` in place and the sorted list fills a row near the top, named in a
+ * gutter at the left. The train below reads the same `rows` to know where the cards it takes come from.
  */
 import { binGrid } from './bins';
 import { floor } from './floor';
-import { LABEL, type Point } from './world';
+import { entriesOf, LABEL, numbers, type Point } from './world';
 
 export const RAIL = 3;
 export const GUTTER = 62;
@@ -54,30 +53,85 @@ export function countFloor(w: number, h: number, cols: number, most: number) {
 	};
 }
 
-/** The two rows of the ordering: `entries` and the sorted list, as cards (an example) or pixel fields (the developer's input). */
-export function rows(w: number, h: number, n: number, mine: boolean) {
+/**
+ * The two rows of the ordering. On an example, `entries` is the floor's own tag row (each tag flips
+ * into its entry card where it stands, line 10) and the sorted list fills a row near the top, right of
+ * a gutter that holds its name. Between them runs the lane the crane carries cards in: a card leaves
+ * its row straight out of its own slot, travels in the lane and goes straight into its new slot, so it
+ * never passes another card. On the developer's input both rows are pixel fields, `entries` on top and
+ * the sorted list below, each named in the gutter.
+ */
+export function rows(w: number, h: number, n: number, most: number, mine: boolean) {
 	const rowW = Math.max(40, w - GUTTER - 6);
-	const cardW = Math.max(26, Math.min(rowW / Math.max(1, n) - 6, 66));
-	const cardH = Math.max(16, Math.min(28, cardW * 0.62, h * 0.2));
-	const entriesY = Math.max(cardH / 2 + 6, h * 0.24);
-	const sortedY = Math.min(h - cardH / 2 - 6, h * 0.72);
-	const slot = (y: number) => (k: number): Point => ({ x: GUTTER + (rowW - n * (cardW + 6) + 6) / 2 + k * (cardW + 6) + cardW / 2, y });
+	if (!mine) {
+		const fl = countFloor(w, h, n, most);
+		const cardW = Math.max(26, Math.min(rowW / Math.max(1, n) - 8, 66));
+		const cardH = Math.max(16, Math.min(28, cardW * 0.62, h * 0.12));
+		const sortedY = Math.max(RAIL + 18 + cardH / 2, h * 0.2);
+		const entriesY = fl.tag(0).y;
+		const pitch = rowW / Math.max(1, n);
+		return {
+			cardW,
+			cardH,
+			/** An entry card is its floor tag, flipped: the tag's size. */
+			entryW: Math.min(fl.colW - 6, 64),
+			entryH: fl.tagH,
+			entriesY,
+			sortedY,
+			lane: (sortedY + cardH / 2 + entriesY - fl.tagH / 2) / 2,
+			/** The lane under the chain's rows, at its foot: the entries row once it is gone. */
+			under: entriesY,
+			park: parkOf(w),
+			entries: (k: number): Point => fl.tag(k),
+			sorted: (k: number): Point => ({ x: GUTTER + (k + 0.5) * pitch, y: sortedY }),
+			bins: null,
+			labelX: 8
+		};
+	}
+	const cardH = 16;
+	const entriesY = Math.max(cardH * 1.5 + 12, h * 0.28);
+	const sortedY = Math.min(h - cardH * 1.5 - 12, h * 0.66);
 	const half = Math.max(12, (sortedY - entriesY) / 2 - 8);
 	const bins = (y: number) => {
 		const g = binGrid(n, rowW, half * 2, 8);
 		return { g, x: GUTTER, y: y - half, w: rowW, h: half * 2, at: (k: number): Point => ({ x: GUTTER + g.at(k).x, y: y - half + g.at(k).y }) };
 	};
 	return {
-		cardW,
+		cardW: 40,
 		cardH,
+		entryW: 40,
+		entryH: cardH,
 		entriesY,
 		sortedY,
 		lane: (entriesY + sortedY) / 2,
-		entries: mine ? bins(entriesY).at : slot(entriesY),
-		sorted: mine ? bins(sortedY).at : slot(sortedY),
+		/** The lane under the sorted field, at the chain's foot, for the cards the train takes. */
+		under: Math.max(sortedY + half + 10, h - 10),
+		park: parkOf(w),
+		entries: bins(entriesY).at,
+		sorted: bins(sortedY).at,
 		bins,
 		labelX: 8
 	};
 }
+
+/** The shape of the counted map (`eachCount()` once done): its columns, its tallest count, its keys in map order. */
+export function counted(final: unknown, mine: boolean) {
+	const pairs = entriesOf(final);
+	const cols = mine ? numbers(final).length : pairs.length;
+	const most = Math.max(1, ...(mine ? numbers(final) : pairs.map(([, c]) => c)));
+	return { pairs, cols, most, keys: pairs.map(([k]) => k) };
+}
+
+/** The ordering crane parks at the top right, by the rail's end, clear of both rows. */
+export const parkOf = (w: number): Point => ({ x: w - 22, y: RAIL + 10 });
+
+/**
+ * The route of a card carried from `from` to `to` (centres) through the lane at `lane`: straight out of
+ * its slot, along the lane, straight into its new slot.
+ */
+export const throughLane = (from: Point, to: Point, lane: number): Point[] => [from, { x: from.x, y: lane }, { x: to.x, y: lane }, to];
+
+/** Where the hook hangs over a load centred on `p`, `h` high: its claw just over the load's top. */
+export const hookOver = (p: Point, h: number): Point => ({ x: p.x, y: p.y - h / 2 - 3 });
 
 export { LABEL };

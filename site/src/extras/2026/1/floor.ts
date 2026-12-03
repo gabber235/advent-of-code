@@ -23,10 +23,12 @@ export interface Floor {
 export function floor(cols: number, most: number, w: number, h: number, top = 0): Floor {
 	const n = Math.max(1, cols);
 	const colW = w / n;
-	const tagH = Math.max(14, Math.min(22, h * 0.16));
+	const tagH = Math.max(16, Math.min(26, h * 0.12));
 	const tagY = h - tagH / 2 - 2;
 	const room = Math.max(8, tagY - tagH / 2 - top - 4);
-	const crate = Math.max(6, Math.min(colW * 0.62, room / Math.max(1, most) - 2, 24));
+	// Crates as large as the floor allows (a crate is 1.6 times as wide as high and keeps a gap to the
+	// next column), so a wide stage fills with stacks instead of leaving a band of empty floor.
+	const crate = Math.max(8, Math.min((colW - 8) / 1.6, room / Math.max(1, most) - 2, 40));
 	return {
 		cols: n,
 		colW,

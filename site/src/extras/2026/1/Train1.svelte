@@ -1,18 +1,21 @@
 <script lang="ts">
-	import { easeIn, easeInOut, easeOut, glowLevel, hoist } from '#lib/replay/index.js';
+	import { easeIn, easeInOut, glowLevel } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
 	import Engine from './Engine.svelte';
-	import { rows } from './chain';
-	import { train } from './train';
-	import { along, entriesOf, finalOf, isList, mix, moment, num, numbers, within } from './world';
+	import Hook from './Hook.svelte';
+	import { counted, hookOver, parkOf, RAIL, rows } from './chain';
+	import { enginePlate, train } from './train';
+	import { finalOf, isList, mix, moment, num, route, swing, within, type Point } from './world';
 
 	/**
-	 * v1's `.take(3).map { it.key }.reduce { acc, i -> acc * i }` on the train. `take(3)` rolls each of
-	 * the first three sorted cards down onto a flat car (line 12); `map { it.key }` knocks the `=count`
-	 * half off each card, leaving the key on a crate (13); each fold of `reduce` lifts the next car's
-	 * key into the engine's plate, which turns over to the product (14). The last fold lights the head
-	 * lamp: the part is done. On the developer's input keys and products are hidden; counts show.
+	 * v1's `.take(3).map { it.key }.reduce { acc, i -> acc * i }` on the train. The shed's crane (the
+	 * one that laid the sorted row; the train draws it from here on, so it can reach down to the cars)
+	 * takes each of the first three sorted cards down out of its slot, along the lane and onto a flat car
+	 * (line 12); `map { it.key }` knocks the `=count` half off each card, leaving the key on a crate (13);
+	 * each fold of `reduce` has the crane lift the next car's key over the cab and set it into the
+	 * engine's plate, which turns over to the product (14). The last fold lights the head lamp and the
+	 * product holds: the part is done. On the developer's input keys and products are hidden.
 	 */
 	let { view }: { view: ActorView } = $props();
 
@@ -20,10 +23,12 @@
 	const at = $derived(m.part === 2 ? 18 : 6);
 	const off = $derived(m.line - at);
 	const t = $derived(view.leaving ? 1 : view.t);
+	const fresh = $derived(view.prev.index === view.now.index - 1 && !view.leaving);
 	const w = $derived(view.size.w);
 	const h = $derived(view.size.h);
 	const mine = $derived(view.mine);
 	const g = $derived(train(w, h, 3));
+	const ep = $derived(enginePlate(g.engineX, g.engineW, h));
 
 	const top = $derived(isList(m.vars['take(3)']) ? (m.vars['take(3)'] as unknown[]) : []);
 	const keys = $derived(m.vars['map { it.key }']);
@@ -34,48 +39,94 @@
 
 	const cardW = $derived(Math.min(g.carW * 0.7, 70));
 	const cardH = $derived(Math.max(16, Math.min(28, (g.deck - 4) * 0.55)));
-	const spot = (c: number) => ({ x: g.car(c).x, y: g.deck - cardH / 2 - 1 });
+	const crateW = $derived(cardH * 1.6);
+	const spot = (c: number): Point => ({ x: g.car(c).x, y: g.deck - cardH / 2 - 1 });
 
-	/** The card `take(3)` rolls down this step, from its slot in the chain's sorted row. */
+	// ---- Where the chain stands, in this box ----
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
-	const rolling = $derived.by(() => {
-		if (off !== 6) return null;
-		const c = top.length - 1;
-		const chain = view.now.actors.find((a) => a.kind === 'chain');
-		const r = chain ? view.place(chain.id) : null;
-		const final = finalOf(view.steps, m.part, 'eachCount()');
-		const n = mine ? numbers(final).length : entriesOf(final).length;
-		const to = spot(c);
-		if (!r) return { c, p: to };
-		const src = rows(r.w, r.h, n, mine).sorted(c);
-		const from = { x: r.x + src.x - me.x, y: r.y + src.y - me.y };
-		const lane = -7;
-		const f = easeInOut(within(t, 0, 0.85));
-		return { c, p: along([from, { x: from.x, y: lane }, { x: to.x, y: lane }, to], f) };
+	const chain = $derived(view.place('chain'));
+	const shift = $derived(chain ? { x: chain.x - me.x, y: chain.y - me.y } : { x: 0, y: -h });
+	const inBox = (p: Point): Point => ({ x: p.x + shift.x, y: p.y + shift.y });
+	const shape = $derived(counted(finalOf(view.steps, m.part, 'eachCount()'), mine));
+	const rw = $derived(chain ? rows(chain.w, chain.h, shape.cols, shape.most, mine) : null);
+	const railY = $derived(shift.y + RAIL);
+	/** The hook's height while it carries over the cab: clear of the engine's roof and of the cars' loads. */
+	const over = $derived(Math.min(ep.roof, g.deck - cardH * 1.5) - cardH / 2 - 8);
+
+	/** Where the crane left off when the sorted row was laid: over its last card, or at its park on the developer's input. */
+	const chainRest = $derived.by((): Point => {
+		if (!rw || !chain) return { x: w - 22, y: railY + 10 };
+		const name = m.part === 2 ? 'sortedBy { it.value }' : 'sortedByDescending { it.value }';
+		const n = isList(m.vars[name]) ? (m.vars[name] as unknown[]).length : 0;
+		return inBox(mine || n === 0 ? parkOf(chain.w) : hookOver(rw.sorted(n - 1), rw.cardH));
 	});
 
-	/** Line 13: the card on car `c` loses its `=count` half; the key stays, now a crate. */
-	const knocking = $derived(off === 7 ? mapped - 1 : -1);
-	const knock = $derived(off === 7 ? t : 1);
+	/** The step's trips: the hook reaches over (the first share), then carries. */
+	const REACH = 0.35;
 
-	/** Line 14: which cars go into the plate on this fold, one trip at a time. */
-	const plateAt = $derived({ x: g.engineX + g.engineW / 2 - 8, y: h - 14 - Math.max(24, h - 14) * 0.36 });
-	const trips = $derived(off === 8 ? (folds === 1 ? [0, 1] : [folds]) : []);
+	/** Line 12: card `c` from its slot in the sorted row onto car `c`. */
+	const taking = $derived.by(() => {
+		if (off !== 6 || !rw) return null;
+		const c = top.length - 1;
+		const from = inBox(rw.sorted(c));
+		const to = spot(c);
+		const lane = inBox({ x: 0, y: mine ? rw.under : rw.lane }).y;
+		const f = fresh ? within(t, REACH, 0.92 - REACH) : 1;
+		const p = route([from, { x: from.x, y: lane }, { x: to.x, y: lane }, to], f);
+		return { c, p, f, w: mix(rw.cardW, cardW, easeInOut(f)), h: mix(rw.cardH, cardH, easeInOut(f)), grip: hookOver(from, rw.cardH) };
+	});
+
+	/** Line 14: the trips of this fold (the first fold sets two keys into the plate, the second one), one at a time. */
+	const trips = $derived(off === 8 ? (folds === 1 ? [0, 1] : [2]) : []);
+	/** Each trip's share of the step: the first fold's two one after another, the last fold's early, so its product holds. */
+	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
+	const plateIn = $derived({ x: ep.x, y: ep.y });
 	const tripOf = (c: number) => {
 		const k = trips.indexOf(c);
 		if (k < 0) return null;
-		const n = trips.length;
-		return easeInOut(within(t, (k * 0.8) / n, 0.8 / n));
+		const [a, b] = tripSlot(k);
+		const split = a + (b - a) * REACH;
+		const from = spot(c);
+		const f = fresh ? within(t, split, b - split) : 1;
+		const reach = fresh ? within(t, a, split - a) : 1;
+		return { a, b, f, reach, p: route([from, { x: from.x, y: over }, { x: plateIn.x, y: over }, plateIn], f) };
 	};
-	const used = (c: number) => (off === 8 ? c < (folds === 1 ? 0 : folds) : false);
+	const landedBy = (c: number) => {
+		const k = trips.indexOf(c);
+		return k >= 0 && (!fresh || t >= tripSlot(k)[1]);
+	};
 	const product = $derived(num(m.vars['acc * i']));
 	const acc = $derived(num(m.vars.acc));
-	/** The plate takes each car's key as it lands: the first fold brings two cars, the second one. */
-	const plate = $derived(off !== 8 ? null : folds === 1 ? (t < 0.4 ? null : t < 0.8 ? acc : product) : t < 0.8 ? acc : product);
+	/** The plate takes each key as it is set in: the first fold's two keys make `acc`, then `acc * i`. */
+	const plate = $derived(off !== 8 ? null : folds === 1 ? (landedBy(1) ? product : landedBy(0) ? acc : null) : landedBy(2) ? product : acc);
 	const finished = $derived(off === 8 && folds === 2);
-	const lamp = $derived(finished ? glowLevel(within(t, 0.8, 0.2)) : 0);
+	/** The finish beat: the product rolls in, then the head lamp warms and the result holds to the end of the part. */
+	const lamp = $derived(finished ? glowLevel(fresh ? within(t, 0.42, 0.16) : 1) : 0);
 
-	const roll = $derived(view.entering ? 1 - easeOut(within(view.t, 0, 1)) : view.leaving ? -easeIn(within(view.t, 0, 1)) : 0);
+	/** The crane, in this box, from line 12 on. */
+	const crane = $derived.by((): { x: number; y: number; busy: number } | null => {
+		if (off < 6 || !rw) return null;
+		if (off === 6 && taking) {
+			// From where it stood: over the last sorted card, or over the car it loaded before.
+			const rest = taking.c === 0 ? chainRest : hookOver(spot(taking.c - 1), cardH);
+			if (fresh && t < REACH) return { ...swing(rest, taking.grip, railY + 10, within(t, 0, REACH)), busy: 0.4 };
+			return { ...hookOver(taking.p, taking.h), busy: taking.f >= 1 ? 0 : 1 };
+		}
+		if (off === 7) return { ...hookOver(spot(2), cardH), busy: 0 };
+		// Line 14: over to each car in turn, then over the cab into the plate.
+		let rest = folds === 1 ? hookOver(spot(2), cardH) : hookOver(plateIn, cardH);
+		for (const c of trips) {
+			const trip = tripOf(c)!;
+			if (fresh && t < trip.a) return { ...rest, busy: 0 };
+			if (trip.reach < 1) return { ...swing(rest, hookOver(spot(c), cardH), over, trip.reach), busy: 0.4 };
+			if (trip.f < 1) return { ...hookOver(trip.p, cardH), busy: 1 };
+			rest = hookOver(plateIn, cardH);
+		}
+		return { ...rest, busy: 0 };
+	});
+	const craneLevel = $derived(view.leaving ? 1 - within(view.t, 0, 0.4) : 1);
+
+	const roll = $derived(view.entering ? 1 - easeInOut(within(view.t, 0, 1)) : view.leaving ? -easeIn(within(view.t, 0, 1)) : 0);
 </script>
 
 <div class="train" style:transform="translateX({roll * (w + 40)}px)">
@@ -92,34 +143,60 @@
 		<span class="index" style:left="{x + 2}px" style:top="{g.deck - 11}px">{c}</span>
 		{@const e = top[c]}
 		{@const p = spot(c)}
-		{#if e !== undefined && !(rolling && rolling.c === c)}
-			{@const tr = tripOf(c)}
-			{#if used(c) || (tr !== null && tr >= 1)}
-				<span class="ghost" style:left="{p.x}px" style:top="{p.y}px" style:width="{cardH * 1.6}px" style:height="{cardH}px"></span>
-			{:else if tr !== null && tr > 0}
-				{@const q = hoist(p, plateAt, tr, { clear: Math.min(p.y, plateAt.y) - cardH })}
-				<Box x={q.x} y={q.y} w={cardH * 1.6 * (1 - 0.3 * tr)} h={cardH * (1 - 0.3 * tr)} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={0.8} />
-			{:else if c < mapped && !(c === knocking && knock < 0.45)}
-				<Box x={p.x} y={p.y} w={mix(cardW, cardH * 1.6, c === knocking ? within(knock, 0.45, 0.4) : 1)} h={cardH} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={c === knocking ? glowLevel(within(knock, 0.45, 0.55)) - 1 : 0} />
+		{@const trip = tripOf(c)}
+		{#if e !== undefined && !(taking && taking.c === c && taking.f < 1)}
+			{#if (off === 8 && c < (folds === 1 ? 0 : 2)) || (trip && trip.f > 0)}
+				<!-- Where its key stood before the crane lifted it into the plate. -->
+				<span class="ghost" style:left="{p.x}px" style:top="{p.y}px" style:width="{crateW}px" style:height="{cardH}px"></span>
+			{:else if c < mapped && !(c === mapped - 1 && off === 7 && fresh && t < 0.45)}
+				{@const knock = off === 7 && c === mapped - 1 && fresh ? t : 1}
+				<Box x={p.x} y={p.y} w={mix(cardW, crateW, within(knock, 0.45, 0.4))} h={cardH} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={knock < 1 ? glowLevel(within(knock, 0.45, 0.55)) - 1 : 0} />
 			{:else}
 				<Box x={p.x} y={p.y} w={cardW} h={cardH} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(c)}=${countOf(e)}`} hidden={mine} />
 			{/if}
-			{#if c === knocking && knock < 1}
+			{#if c === mapped - 1 && off === 7 && fresh && t < 1}
 				<!-- The `=count` half drops off the card's end, tipping as it falls. -->
-				<span class="half" style:left="{p.x + cardW * 0.2}px" style:top="{p.y + easeIn(within(knock, 0.1, 0.8)) * (h - p.y)}px" style:opacity={1 - within(knock, 0.55, 0.4)} style:transform="translate(-50%, -50%) rotate({easeIn(within(knock, 0.1, 0.8)) * 40}deg)">={countOf(e)}</span>
+				<span class="half" style:left="{p.x + cardW * 0.2}px" style:top="{p.y + easeIn(within(t, 0.1, 0.8)) * (h - p.y)}px" style:opacity={1 - within(t, 0.55, 0.4)} style:transform="translate(-50%, -50%) rotate({easeIn(within(t, 0.1, 0.8)) * 40}deg)">={countOf(e)}</span>
 			{/if}
 		{/if}
 	{/each}
-	{#if rolling}
-		{@const e = top[rolling.c]}
-		<Box x={rolling.p.x} y={rolling.p.y} w={cardW} h={cardH} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(rolling.c)}=${countOf(e)}`} hidden={mine} lit={0.6} />
-	{/if}
 </div>
+
+<!-- The crane and what it carries, outside the rolling train so they stay with the shed. -->
+{#if crane}
+	<div class="crane" style:opacity={craneLevel}>
+		<div class="rig" style:transform="translateX({shift.x}px)">
+			<Hook x={crane.x - shift.x} y={crane.y} rail={railY} w={chain?.w ?? w} busy={crane.busy} />
+		</div>
+		{#if taking && taking.f > 0 && taking.f < 1}
+			{@const e = top[taking.c]}
+			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} hidden={mine} lit={0.6} />
+		{:else if taking && taking.f <= 0 && fresh}
+			{@const e = top[taking.c]}
+			<!-- Still in its slot while the hook comes over. -->
+			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} hidden={mine} />
+		{/if}
+		{#each trips as c (c)}
+			{@const trip = tripOf(c)!}
+			{#if trip.f > 0 && trip.f < 1}
+				<!-- Set into the plate: it shrinks into the slot over the last of the lowering. -->
+				{@const sink = within(trip.f, 0.86, 0.14)}
+				<Box x={trip.p.x} y={trip.p.y} w={crateW * (1 - 0.4 * sink)} h={cardH * (1 - 0.4 * sink)} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={0.8} opacity={1 - sink} />
+			{/if}
+		{/each}
+	</div>
+{/if}
 
 <style>
 	.train {
 		position: absolute;
 		inset: 0;
+	}
+	.crane,
+	.rig {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
 	}
 	.car {
 		position: absolute;

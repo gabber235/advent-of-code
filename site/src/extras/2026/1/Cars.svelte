@@ -4,19 +4,20 @@
 	import Bins from './Bins.svelte';
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
-	import { cars, field, focusOf, rowPath } from './cars';
-	import { along, codesOf, finalOf, inputCells, mix, moment, num, spread, varsAt, within, type Point } from './world';
+	import { cars, field } from './cars';
+	import { codesOf, finalOf, inputCells, mix, moment, num, spread, swing, varsAt, within, type Point } from './world';
 
 	/**
-	 * v3's `targets` and `targetCounts`, two arrays as long as the input, as one long train: car `c`
-	 * carries `targets[c]` over `targetCounts[c]`. Each number's slip drifts down from the input onto the
-	 * crane's hook (line 17); the lamp under the train walks car by car (18), lighting each plate it reads
-	 * (19) and what each test gave (20, 25). An empty car gets the number stencilled on and a count of 1
-	 * (21, 22); the car holding it counts up (26), and then the gold `j` mark walks back (27) comparing
-	 * neighbours (28 to 30) while the crane's spreader lifts both plates of a pair and turns them a half
-	 * turn, so they pass in two lanes, the back one dimmed (31, 32). The strip scrolls to keep the car
-	 * the code looks at in view. On the developer's input each car is a two pixel cell: lit on top when
-	 * it holds a code, bright below by its count; codes are hidden.
+	 * v3's `targets` and `targetCounts`, two arrays as long as the input, as one long train folded onto
+	 * rows: car `c` carries `targets[c]` over `targetCounts[c]`. Each number's slip drifts down from the
+	 * input onto the crane's hook (line 17); the lamp on the decks walks car by car (18), lighting each
+	 * plate it reads (19) and what each test gave (20, 25). An empty car gets the number stencilled on and
+	 * a count of 1 (21, 22); the car holding it counts up (26), and then the gold `j` mark walks back (27)
+	 * comparing neighbours (28 to 30) while the crane's spreader lifts both plates of a pair and turns
+	 * them a half turn, so they pass in two lanes, the back one dimmed (31, 32). On the developer's input
+	 * the arrays are two pixel fields, `targets` lit where a car holds a code, `targetCounts` bright by
+	 * count; a frame marks the car `i` reads, a gold one the car `j` compares; codes are hidden. From the
+	 * first product step of a return the engine draws the crane, so it can reach down into its plate.
 	 */
 	let { view }: { view: ActorView } = $props();
 
@@ -42,17 +43,11 @@
 	const j = $derived(num(m.vars.j));
 	const prevI = $derived(num(m.prev.i));
 	const prevJ = $derived(num(m.prev.j));
-	const fresh = $derived(view.prev.index === view.now.index - 1);
+	const fresh = $derived(view.prev.index === view.now.index - 1 && !view.leaving);
+	const prevLine = $derived(view.steps[m.i - 1]?.part === m.part ? view.steps[m.i - 1].line : 0);
 
-	// ---- The strip and its scroll ----
-	const focus = $derived(focusOf(m.line, m.vars));
-	const was = $derived(focusOf(view.steps[m.i - 1]?.part === m.part ? view.steps[m.i - 1].line : 0, m.prev));
-	const scroll = $derived(mine ? 0 : mix(g.scroll(was), g.scroll(focus), fresh ? easeOut(t) : 1));
-	const at = (c: number, row: 'targets' | 'targetCounts' = 'targets') => g.at(c, scroll, row);
-	const visible = (c: number) => {
-		const x = at(c).x;
-		return x > g.x0 - g.pitch && x < g.x0 + g.viewW + g.pitch;
-	};
+	const at = (c: number, row: 'targets' | 'targetCounts' = 'targets') => g.at(c, row);
+	/** Line 13 rolls the cars in from the right, a heavy train starting slowly and braking to rest. */
 	const rollIn = $derived(line === 13 && !ret && fresh ? 1 - easeInOut(t) : 0);
 
 	// ---- Plates that change this step ----
@@ -72,7 +67,7 @@
 		if (!swap || swap.row !== row || (c !== swap.a && c !== swap.b)) return null;
 		const left = at(swap.a, row);
 		const right = at(swap.b, row);
-		const mid = { x: (left.x + right.x) / 2, y: left.y };
+		const mid = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
 		const r = (right.x - left.x) / 2;
 		// Now car `a` holds what came from `b`: it starts on the right and turns over the top to the left.
 		const fromRight = c === swap.a;
@@ -105,80 +100,102 @@
 		}
 		if (line === 21 && i !== null) {
 			const f = fresh ? easeInOut(within(t, 0.15, 0.47)) : 1;
-			const to = at(i);
-			const p = mine ? hold : hoist(hold, to, f, { clear: g.lane });
+			const p = mine ? hold : hoist(hold, at(i), f, { clear: g.lane });
 			return { ...p, slip: 0, fade: mine ? 1 - within(t, 0.2, 0.4) : 1 - within(t, 0.6, 0.1) };
 		}
 		if (line === 26) return { ...hold, slip: 0, fade: fresh ? 1 - within(t, 0, 0.4) : 0 };
 		if ((line >= 18 && line <= 20) || line === 25) return { ...hold, slip: 0, fade: 1 };
 		return null;
 	});
+	/** From the first product step of a return on, the engine holds the crane. */
+	const engineHasCrane = $derived(ret && view.steps.slice(0, m.i + 1).some((s) => s.part === m.part && (s.line === 41 || s.line === 79)));
+	const rest = $derived({ x: g.hold.x, y: g.hold.y - g.cH / 2 - 3 });
 	const crane = $derived.by(() => {
-		if (!built || ret) return null;
-		const rest = { x: g.hold.x, y: g.hold.y - g.cH / 2 - 3 };
+		if (!built || engineHasCrane) return null;
+		if (mine || ret) return { ...rest, busy: 0 };
 		// After stencilling a number onto its car the hook stays there, and rides back to the left end
 		// while the next slip drifts down (line 17), before the slip lands on it.
 		const stencilled = view.steps[m.i - (line === 17 ? 1 : 0)];
-		if (stencilled && (stencilled.line === 22 + o) && (line === 22 || line === 17)) {
+		if (stencilled && stencilled.line === 22 + o && (line === 22 || line === 17)) {
 			const c = num(varsAt(view.steps, m.i - (line === 17 ? 1 : 0)).i) ?? 0;
 			const p = at(c);
 			const over = { x: p.x, y: p.y - g.pH / 2 - 3 };
 			if (line === 22) return { ...over, busy: 0 };
-			return { ...hoist(over, rest, fresh ? within(t, 0, 0.5) : 1, { clear: g.rail + 8 }), busy: 0 };
+			return { ...swing(over, rest, g.rail + 8, fresh ? within(t, 0, 0.5) : 1), busy: 0 };
 		}
-		if (load && line !== 17 && (load.fade > 0 || line === 21)) return { x: load.x, y: load.y - g.cH / 2 - 3, busy: line === 21 ? 1 : 0.3 };
+		if (line === 21 && load) return { x: load.x, y: load.y - g.cH / 2 - 3, busy: 1 };
+		if (load && line !== 17 && load.fade > 0) return { x: load.x, y: load.y - g.cH / 2 - 3, busy: 0.3 };
 		if (swap) {
 			const left = at(swap.a, swap.row);
 			const right = at(swap.b, swap.row);
 			const mid = (left.x + right.x) / 2;
 			const lift = Math.sin(Math.PI * swap.k) * 4;
-			return { x: mid, y: g.jY - 4 - lift, busy: 1, spread: right.x - left.x };
+			return { x: mid, y: g.row(g.rowOf(swap.b)).jY - 4 - lift, busy: 1, spread: right.x - left.x };
 		}
 		return { ...rest, busy: 0 };
 	});
 
 	// ---- Marks: the lamp of i, the gold mark of j, what a test gave ----
-	const scanning = $derived(!ret ? line >= 18 && line <= 32 : m.part === 1 ? m.line >= 40 && m.line <= 41 : m.line >= 76 && m.line <= 77);
+	const scanning = (ln: number, r: boolean, part: number) => (!r ? ln - (part === 2 ? 36 : 0) >= 18 && ln - (part === 2 ? 36 : 0) <= 32 : part === 1 ? ln >= 40 && ln <= 41 : ln >= 76 && ln <= 77);
+	const scanNow = $derived(scanning(m.line, ret, m.part));
 	const fl = $derived(mine ? field(w, h, n) : null);
-	const markAt = (c: number) => (fl ? fl.at(c) : { x: at(c).x, y: g.deck });
-	const prevLine = $derived(view.steps[m.i - 1]?.part === m.part ? view.steps[m.i - 1].line : 0);
+	const markAt = (c: number) => (fl ? fl.at(c, 'targets') : { x: at(c).x, y: g.row(g.rowOf(c)).deck });
 	const lamp = $derived.by(() => {
-		if (i === null || !scanning) return null;
+		if (i === null) return null;
+		// The lamp of a scan that just ended stays a moment and goes out, never popping off.
+		if (!scanNow) return prevI !== null && fresh && scanning(prevLine, ret, m.part) ? { ...markAt(prevI), on: 1 - within(t, 0, 0.35) } : null;
 		const to = markAt(i);
 		const moves = (line === 18 && !ret) || m.line === 40 || m.line === 76;
-		if (!fresh || !moves) return to;
-		// A new number's scan starts again at car 0. On the developer's input one step passes many cars,
-		// across rows: the lamp dims at the car it leaves and lights again at the car it stops at.
-		const start = prevLine === 17 + o || prevI === null ? 0 : prevI;
-		if (fl) return t < 0.5 ? markAt(start) : to;
-		if (start === i) return to;
+		if (!fresh || !moves) return { ...to, on: 1 };
+		// A new number's scan starts again at car 0; the lamp comes on there and glides to where it stops.
+		const anew = prevLine === 17 + o || prevI === null;
+		const start = anew ? 0 : prevI!;
+		if (start === i) return { ...to, on: anew ? within(t, 0, 0.3) : 1 };
 		const from = markAt(start);
-		return { x: mix(from.x, to.x, easeOut(t)), y: to.y };
+		const k = anew ? within(t, 0.25, 0.75) : t;
+		return { x: mix(from.x, to.x, easeInOut(k)), y: mix(from.y, to.y, easeInOut(k)), on: anew ? within(t, 0, 0.25) : 1 };
 	});
-	const blink = $derived(fresh && i !== null && ((line === 18 && !ret) || m.line === 40 || m.line === 76) ? Math.abs(1 - 2 * within(t, 0.1, 0.8)) : 1);
-	const lampOn = $derived(!scanning ? 0 : fl ? blink : (line === 18 || m.line === 40 || m.line === 76) && (prevI === null || prevLine === 17 + o) && fresh && !mine ? within(t, 0, 0.3) : 1);
-	const bubbling = $derived((!ret && line >= 27 && line <= 32) || (ret && (m.line === 78 || m.line === 79)));
+	const bubbling = (ln: number, r: boolean, part: number) => {
+		const l = ln - (part === 2 ? 36 : 0);
+		return (!r && l >= 27 && l <= 32) || (r && (ln === 78 || ln === 79));
+	};
+	const jAt = (c: number) => (fl ? fl.at(c, 'targetCounts') : { x: at(c).x, y: g.row(g.rowOf(c)).jY });
 	const jMark = $derived.by(() => {
-		if (j === null || !bubbling) return null;
-		const to = fl ? { x: fl.at(j).x, y: fl.at(j).y - fl.g.cell - 3 } : { x: at(j).x, y: g.jY };
+		if (j === null) return null;
+		if (!bubbling(m.line, ret, m.part)) return prevJ !== null && fresh && bubbling(prevLine, ret, m.part) ? { ...jAt(prevJ), on: 1 - within(t, 0, 0.35) } : null;
+		const to = jAt(j);
 		const moving = fresh && prevJ !== null && prevJ !== j && (line === 27 || m.line === 78 || line === 31);
-		if (!moving) return to;
-		// A summarised bubble on the developer's input: the mark rides above the gliding car.
-		if (fl && line === 31 && typeof m.vars.from === 'number') {
-			const p = along(rowPath(fl, m.vars.from, j), easeInOut(t));
-			return { x: p.x, y: p.y - fl.g.cell - 3 };
+		if (fl && line === 31 && typeof m.vars.from === 'number' && fresh) {
+			// A summarised bubble on the developer's input: the mark rides with the gliding car.
+			const from = jAt(m.vars.from);
+			return { x: mix(from.x, to.x, easeInOut(t)), y: mix(from.y, to.y, easeInOut(t)), on: 1 };
 		}
-		const from = fl ? { x: fl.at(prevJ!).x, y: fl.at(prevJ!).y - fl.g.cell - 3 } : { x: at(prevJ!).x, y: g.jY };
-		return { x: mix(from.x, to.x, easeOut(t)), y: mix(from.y, to.y, easeOut(t)) };
+		if (!moving) return { ...to, on: prevJ === null && fresh ? within(t, 0, 0.3) : 1 };
+		const from = jAt(prevJ!);
+		return { x: mix(from.x, to.x, easeOut(t)), y: mix(from.y, to.y, easeOut(t)), on: 1 };
 	});
-	const verdict = $derived.by(() => {
-		const v = m.vars;
-		if (line === 20 && i !== null && !ret) return { c: i, text: String(v['target == -1']), yes: v['target == -1'] === true };
-		if (line === 25 && i !== null && !ret) return { c: i, text: String(v['number != target']), yes: v['number != target'] === true };
-		if (line === 30 && j !== null && !ret) return { c: j - 0.5, text: v['previous >= current'] === true ? '≥ true' : '≥ false', yes: v['previous >= current'] === true };
-		if (ret && (m.line === 77) && i !== null) return { c: i, text: String(v['targetCounts[i] > 0']), yes: v['targetCounts[i] > 0'] === true };
+	const verdictOf = (ln: number, v: Readonly<Record<string, unknown>>, r: boolean) => {
+		const l = ln - o;
+		const ii = num(v.i);
+		const jj = num(v.j);
+		if (l === 20 && ii !== null && !r) return { c: ii, text: String(v['target == -1']), yes: v['target == -1'] === true };
+		if (l === 25 && ii !== null && !r) return { c: ii, text: String(v['number != target']), yes: v['number != target'] === true };
+		if (l === 30 && jj !== null && !r) return { c: jj, pair: true, text: v['previous >= current'] === true ? '≥ true' : '≥ false', yes: v['previous >= current'] === true };
+		if (r && ln === 77 && ii !== null) return { c: ii, text: String(v['targetCounts[i] > 0']), yes: v['targetCounts[i] > 0'] === true };
 		return null;
+	};
+	/** What a test gave, over its car; the one from the step before stays a moment and fades. */
+	const verdict = $derived.by(() => {
+		const now = verdictOf(m.line, m.vars, ret);
+		if (now) return { ...now, on: fresh ? within(t, 0.2, 0.3) : 1 };
+		const was = fresh && prevLine ? verdictOf(prevLine, m.prev, ret) : null;
+		return was ? { ...was, on: 1 - within(t, 0, 0.3) } : null;
 	});
+	const verdictX = (v: { c: number; pair?: boolean }) => {
+		const p = at(v.c);
+		if (!v.pair || v.c < 1 || g.rowOf(v.c - 1) !== g.rowOf(v.c)) return p;
+		return { x: (at(v.c - 1).x + p.x) / 2, y: p.y };
+	};
 	const lit = (row: 'targets' | 'targetCounts', c: number) => {
 		const k = fresh ? glowLevel(within(t, 0, 0.6)) : 1;
 		if (row === 'targets' && c === i && (line === 19 || line === 20 || line === 25) && !ret) return k;
@@ -189,7 +206,13 @@
 	};
 
 	/** On the developer's input a summarised bubble (line 31 with `from`): the moving car glides from `from` to `j`. */
-	const glide = $derived(fl && line === 31 && !ret && typeof m.vars.from === 'number' && j !== null ? along(rowPath(fl, m.vars.from, j), fresh ? easeInOut(t) : 1) : null);
+	const glide = $derived.by(() => {
+		if (!fl || line !== 31 || ret || typeof m.vars.from !== 'number' || j === null) return null;
+		const a = fl.at(m.vars.from, 'targetCounts');
+		const b = fl.at(j, 'targetCounts');
+		const k = fresh ? easeInOut(t) : 1;
+		return { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), on: fresh ? 1 - within(t, 0.85, 0.15) : 0 };
+	});
 	const most = $derived(Math.max(1, ...spread(finalOf(view.steps, m.part, 'targetCounts'))));
 
 	const dress = $derived(view.entering ? within(view.t, 0, 0.5) : 1);
@@ -197,60 +220,76 @@
 	const fade = $derived(view.leaving ? 1 - easeOut(within(view.t, 0.6, 0.4)) : 1);
 	const named = (full: string, short: string) => (g.gutter >= full.length * 6.6 + 8 ? full : short);
 	const text = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+	const cell = $derived(fl ? fl.g.cell : 0);
+	/** While the engine's crane lowers a code past the row names into the plate below, the names dim: it passes in front of them. */
+	const names = $derived(ret && (m.line === 41 || m.line === 79) && fresh ? 1 - 0.7 * within(t, 0.32, 0.08) * (1 - within(t, 0.7, 0.1)) : 1);
 </script>
 
 <div class="cars" style:opacity={fade * dress} style:transform="scaleY({sy})">
 	{#if built}
 		{#if mine && fl}
-			<span class="label" style:left="8px" style:top="{fl.y - 16}px">targets · targetCounts<span class="type"> · {n} cars</span></span>
-			<div class="field" style:left="{fl.x}px" style:top="{fl.y}px">
-				<Bins values={counts.length ? counts.map((v) => v ?? 0) : Array.from({ length: n }, () => 0)} {most} w={w - 16} h={Math.max(10, h - fl.y - 10)} max={6} tall={2} label="the train: one cell per car, lit when it holds a code, bright by its count" />
+			<span class="label" style:left="8px" style:top="{fl.label1 + 6}px">targets<span class="type"> · a code in the car</span></span>
+			<div class="field" style:left="{fl.x}px" style:top="{fl.y1}px">
+				<Bins values={counts.length ? counts.map((v) => (v ? 1 : 0)) : Array.from({ length: n }, () => 0)} most={1} w={fl.w} h={fl.h} max={8} label="targets: one cell per car, lit when it holds a code" />
 			</div>
-			{#if glide}
-				<span class="mover" style:left="{glide.x}px" style:top="{glide.y}px" style:width="{fl.g.cell + 2}px" style:height="{fl.g.cell * 2 + 2}px"></span>
+			<span class="label" style:left="8px" style:top="{fl.label2 + 6}px">targetCounts<span class="type"> · bright by count</span></span>
+			<div class="field" style:left="{fl.x}px" style:top="{fl.y2}px">
+				<Bins values={counts.length ? counts.map((v) => v ?? 0) : Array.from({ length: n }, () => 0)} {most} w={fl.w} h={fl.h} max={8} label="targetCounts: one cell per car, bright by its count" />
+			</div>
+			{#if glide && glide.on > 0}
+				<span class="frame gold" style:left="{glide.x}px" style:top="{glide.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={glide.on}></span>
 			{/if}
 		{:else}
-			<span class="label" style:left="8px" style:top="{g.yT}px">{named('targets', 'targets')}</span>
-			{#if counts.length}<span class="label" style:left="8px" style:top="{g.yC}px">{named('targetCounts', 'counts')}</span>{/if}
-			<div class="strip" style:left="{g.x0}px" style:width="{g.viewW}px">
-				<div class="inner" style:transform="translateX({rollIn * g.viewW}px)" style:left="{-g.x0}px" style:width="{w}px">
+			{#each { length: g.rows } as _, r (r)}
+				<span class="label" style:left="8px" style:top="{g.row(r).yT}px" style:opacity={names}>{named('targets', 'targets')}</span>
+				{#if counts.length}<span class="label" style:left="8px" style:top="{g.row(r).yC}px" style:opacity={names}>{named('targetCounts', 'counts')}</span>{/if}
+			{/each}
+			<div class="strip" style:left="{g.x0}px" style:width="{g.viewW}px" style:top="{g.top}px" style:height="{g.bottom - g.top + 2}px">
+				<div class="inner" style:transform="translateX({rollIn * (g.viewW + 20)}px)" style:left="{-g.x0}px" style:top="{-g.top}px" style:width="{w}px" style:height="{h}px">
 					{#each targets as tv, c (c)}
-						{#if visible(c)}
-							{@const p = at(c)}
-							{@const q = at(c, 'targetCounts')}
-							{@const st = swapPos(c, 'targets')}
-							{@const sc = swapPos(c, 'targetCounts')}
-							<svg class="car" style:left="{p.x - g.carW / 2}px" width={g.carW} height={h} shape-rendering="crispEdges" aria-hidden="true">
-								<rect class="deck" x="0" y={g.deck} width={g.carW} height="4" />
-								<rect class="wheel" x="3" y={g.deck + 5} width="5" height="5" />
-								<rect class="wheel" x={g.carW - 8} y={g.deck + 5} width="5" height="5" />
-								<line class="rail" x1="-5" x2={g.carW} y1={g.deck + 12} y2={g.deck + 12} />
-							</svg>
-							<span class="index" style:left="{p.x}px" style:top="{g.indexY}px">{c}</span>
-							{@const pt = pressOf('targets', c)}
-							<Box x={st?.x ?? p.x} y={st?.y ?? p.y} w={g.carW - 4} h={g.pH} kind="plate" text={text(tv)} lit={lit('targets', c)} old={pt?.old ?? null} dust={pt?.k ?? 1} opacity={st?.back ? 0.45 : 1} />
-							{#if counts.length}
-								{@const pc = pressOf('targetCounts', c)}
-								<Box x={sc?.x ?? q.x} y={sc?.y ?? q.y} w={g.carW - 4} h={g.pH} kind="plate" text={text(counts[c])} lit={lit('targetCounts', c)} old={pc?.old ?? null} dust={pc?.k ?? 1} opacity={sc?.back ? 0.45 : line === 14 && !ret && fresh ? within(t, Math.min(0.5, c * 0.025), 0.3) : 1} />
-							{/if}
+						{@const p = at(c)}
+						{@const q = at(c, 'targetCounts')}
+						{@const rg = g.row(g.rowOf(c))}
+						{@const st = swapPos(c, 'targets')}
+						{@const sc = swapPos(c, 'targetCounts')}
+						<svg class="car" style:left="{p.x - g.carW / 2}px" width={g.carW} height={h} shape-rendering="crispEdges" aria-hidden="true">
+							<rect class="deck" x="0" y={rg.deck} width={g.carW} height="4" />
+							<rect class="wheel" x="1" y={rg.deck + 5} width="5" height="5" />
+							<rect class="wheel" x={g.carW - 6} y={rg.deck + 5} width="5" height="5" />
+							<line class="rail" x1="-5" x2={g.carW} y1={rg.deck + 12} y2={rg.deck + 12} />
+						</svg>
+						<span class="index" style:left="{p.x}px" style:top="{rg.deck + 4}px">{c}</span>
+						{@const pt = pressOf('targets', c)}
+						<Box x={st?.x ?? p.x} y={st?.y ?? p.y} w={g.carW - 2} h={g.pH} kind="plate" text={text(tv)} lit={lit('targets', c)} old={pt?.old ?? null} dust={pt?.k ?? 1} opacity={st?.back ? 0.45 : 1} />
+						{#if counts.length}
+							{@const pc = pressOf('targetCounts', c)}
+							<Box x={sc?.x ?? q.x} y={sc?.y ?? q.y} w={g.carW - 2} h={g.pH} kind="plate" text={text(counts[c])} lit={lit('targetCounts', c)} old={pc?.old ?? null} dust={pc?.k ?? 1} opacity={sc?.back ? 0.45 : line === 14 && !ret && fresh ? within(t, Math.min(0.5, c * 0.025), 0.3) : 1} />
 						{/if}
 					{/each}
 				</div>
 			</div>
 		{/if}
-		{#if lamp}
-			<span class="lamp" class:small={!!fl} style:left="{lamp.x}px" style:top="{fl ? lamp.y + (fl.g.cell * 2) / 2 + 2 : g.deck - 1}px" style:opacity={lampOn}></span>
+		{#if lamp && lamp.on > 0}
+			{#if fl}
+				<span class="frame" style:left="{lamp.x}px" style:top="{lamp.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={lamp.on}></span>
+			{:else}
+				<span class="lamp" style:left="{lamp.x}px" style:top="{lamp.y - 1}px" style:opacity={lamp.on}></span>
+			{/if}
 		{/if}
-		{#if jMark}
-			<span class="jmark" class:small={!!fl} style:left="{jMark.x}px" style:top="{jMark.y}px">{#if !fl}j{/if}</span>
+		{#if jMark && jMark.on > 0}
+			{#if fl}
+				<span class="frame gold" style:left="{jMark.x}px" style:top="{jMark.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={jMark.on}></span>
+			{:else}
+				<span class="jmark" style:left="{jMark.x}px" style:top="{jMark.y}px" style:opacity={jMark.on}>j</span>
+			{/if}
 		{/if}
-		{#if verdict && !fl}
-			{@const x = g.x0 + verdict.c * g.pitch + g.pitch / 2 - scroll}
-			<span class="verdict" class:yes={verdict.yes} style:left="{x}px" style:top="{g.jY}px" style:opacity={fresh ? within(t, 0.2, 0.3) : 1}>{verdict.text}</span>
+		{#if verdict && !fl && verdict.on > 0}
+			{@const p = verdictX(verdict)}
+			<span class="verdict" class:yes={verdict.yes} style:left="{p.x}px" style:top="{g.row(g.rowOf(verdict.c)).jY}px" style:opacity={verdict.on}>{verdict.text}</span>
 		{/if}
-		{#if crane && !mine}
+		{#if crane}
 			<Hook x={crane.x} y={crane.y} rail={g.rail} {w} busy={crane.busy} />
-			{#if crane.spread}
+			{#if 'spread' in crane && crane.spread}
 				<span class="spreader" style:left="{crane.x - crane.spread / 2}px" style:top="{crane.y}px" style:width="{crane.spread}px"></span>
 			{/if}
 		{/if}
@@ -288,17 +327,13 @@
 	.field {
 		position: absolute;
 	}
-	/* The window onto the train: whole cars at rest; cars scroll through its edges. */
+	/* The window the cars roll in through: whole cars at rest. */
 	.strip {
 		position: absolute;
-		top: 0;
-		bottom: 0;
 		overflow: hidden;
 	}
 	.inner {
 		position: absolute;
-		top: 0;
-		bottom: 0;
 	}
 	.car {
 		position: absolute;
@@ -333,9 +368,17 @@
 		background: var(--warm-a);
 		box-shadow: 0 0 10px rgba(255, 226, 122, 0.7);
 	}
-	.lamp.small {
-		width: 6px;
-		height: 3px;
+	/* On the developer's input: a lit frame around the cell the code looks at. */
+	.frame {
+		position: absolute;
+		transform: translate(-50%, -50%);
+		box-sizing: border-box;
+		border: 1px solid var(--warm-a);
+		box-shadow: 0 0 8px rgba(255, 226, 122, 0.7);
+	}
+	.frame.gold {
+		border-color: var(--warm-b);
+		box-shadow: 0 0 8px rgba(255, 159, 90, 0.7);
 	}
 	.jmark {
 		position: absolute;
@@ -347,11 +390,6 @@
 		color: var(--bg);
 		background: var(--warm-b);
 		box-shadow: 0 0 8px rgba(255, 159, 90, 0.6);
-	}
-	.jmark.small {
-		width: 6px;
-		height: 3px;
-		padding: 0;
 	}
 	.verdict {
 		position: absolute;
@@ -370,13 +408,6 @@
 		height: 2px;
 		background: var(--warm-a);
 		opacity: 0.7;
-	}
-	.mover {
-		position: absolute;
-		transform: translate(-50%, -50%);
-		box-sizing: border-box;
-		border: 1px solid var(--warm-a);
-		box-shadow: 0 0 8px rgba(255, 226, 122, 0.6);
 	}
 	.flying {
 		position: absolute;

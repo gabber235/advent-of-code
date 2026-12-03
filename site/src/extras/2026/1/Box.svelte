@@ -43,6 +43,15 @@
 		font?: number;
 	} = $props();
 
+	/**
+	 * The text keeps inside its box: no taller than the box less its edges, no wider than its glyphs
+	 * allow (VT323 draws about half an em per glyph, the mono slips about 0.62).
+	 */
+	const edge = $derived(kind === 'crate' ? 2 : 1);
+	const fit = $derived(Math.min(font, (h - 2 * edge) / 1.3, (w - 2 * edge - 2) / (Math.max(1, text.length) * (kind === 'slip' ? 0.62 : 0.52))));
+	const size = $derived(Math.max(10, fit));
+	/** Room for the glyphs' line box, but never taller than the box (a phone's smallest slips hit the 10 px floor). */
+	const leading = $derived(`${Math.min(size * 1.3, h - 2 * edge)}px`);
 	const press = $derived(old !== null && dust < 1);
 	/** The new number is pressed on in the second half of the stencil: it lands a little large and settles. */
 	const ink = $derived(press ? Math.max(0, (dust - 0.45) / 0.55) : 1);
@@ -59,7 +68,8 @@
 	style:transform="translate(-50%, -50%) rotate({rotate}deg)"
 	style:--lit={Math.min(1, lit)}
 	style:filter={lit > 1 ? `brightness(${lit})` : null}
-	style:font-size="{Math.max(10, font)}px"
+	style:font-size="{size}px"
+	style:--leading={leading}
 >
 	{#if hidden}
 		<span class="ink"><Redact hidden width={2} />{text}</span>
@@ -118,10 +128,10 @@
 		--edge: var(--dim);
 		background: color-mix(in srgb, var(--text) 5%, var(--bg));
 	}
-	/* The glyphs' own line box is as tall as the font draws them, so nothing reads as trimmed. */
+	/* The glyphs' own line box is as tall as the font draws them (`fit` keeps it inside the box), so nothing reads as trimmed. */
 	.ink {
 		display: inline-block;
-		line-height: 1.3;
+		line-height: var(--leading);
 	}
 	.dust {
 		position: absolute;

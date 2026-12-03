@@ -19,8 +19,7 @@
 	const body = $derived(Math.max(24, h - 14));
 	const plateH = $derived(Math.max(16, Math.min(30, body * 0.5)));
 	/** The plate's digits shrink to fit its width (a long product on a phone). */
-	const font = $derived(Math.max(10, Math.min(24, plateH * 0.8, (w - 52) / (Math.max(1, String(value ?? 0).length) * 0.72))));
-</script>
+	const font = $derived(Math.max(10, Math.min(24, plateH * 0.8, (w - 52) / (Math.max(1, String(value ?? 0).length) * 0.6))));</script>
 
 <div class="engine" style:left="{x}px" style:width="{w}px" style:height="{h}px" style:--lamp={Math.min(1, lamp)}>
 	<svg width={w} height={h} shape-rendering="crispEdges" aria-hidden="true">

@@ -62,23 +62,39 @@ const between = (line: number, from: number, to: number) => line >= from && line
 /** A scan pass in v3 (the lamp moving on, reading a plate, testing it) changes little; a run of them speeds up. */
 const scan = (line: number) => [18, 19, 20, 25, 54, 55, 56, 61].includes(line);
 
+/** The reduce's last fold: the finish of a part, so the product rolls in, the lamp warms and it holds. */
+const last = (s: StageStep) => (s.data as Record<string, unknown> | undefined)?.last === true;
+
 export const pace: Record<number, PaceHints<StageStep>> = {
-	// Counting a code takes four steps on four lines; the codes speed up as they pass.
+	// Counting a code takes four steps on four lines; the slips speed up as they pass, but the crane's
+	// carry (9) keeps its time so it never outruns a load. The sort (11) and the take (12) are one crane
+	// trip each; the return's last fold holds its product to the end of the part.
 	1: {
-		hold: (s) => [14, 26].includes(s.line) && 1700,
-		same: (a, b) => a.part === b.part && ((between(a.line, 6, 9) && between(b.line, 6, 9)) || (between(a.line, 18, 21) && between(b.line, 18, 21))),
-		rush: 0.98,
-		min: 300
+		hold: (s) => ([14, 26].includes(s.line) ? (last(s) ? 4800 : 2800) : [9, 21].includes(s.line) ? 820 : [11, 12, 23, 24].includes(s.line) && 1400),
+		same: (a, b) => a.part === b.part && ((between(a.line, 6, 8) && between(b.line, 6, 9)) || (between(a.line, 18, 20) && between(b.line, 18, 21))),
+		rush: 0.97,
+		min: 340
 	},
-	// A stencil (25, 26, 28, 29) gives the crane time to come over, carry and press without leaps.
-	2: { hold: (s) => (s.line === 34 ? 1700 : [25, 26, 28, 29].includes(s.line) && 1000), same: (a, b) => a.part === b.part && [11, 12].includes(a.line) && [11, 12].includes(b.line), rush: 0.97, min: 320 },
+	// A stencil (25, 26, 28, 29) gives the crane time to come over, carry and press without leaps; so
+	// does each carry onto the floor (12), one trip at a time.
+	2: {
+		hold: (s) => (s.line === 34 ? (last(s) ? 4800 : 2800) : [25, 26, 28, 29].includes(s.line) ? 1000 : s.line === 12 && 900),
+		same: (a, b) => a.part === b.part && [11, 12].includes(a.line) && b.line === 11,
+		rush: 0.95,
+		min: 340
+	},
 	// Each bubble's swaps hold a little so the half turn reads; the whole run fits two and a half minutes.
 	3: {
-		// The crane's carry (21) and press (22) keep enough time for the hook to travel smoothly.
-		hold: (s) => ([43, 83].includes(s.line) ? 3200 : [31, 32, 67, 68].includes(s.line) ? 900 : [21, 22, 57, 58].includes(s.line) && 750),
+		// The crane's carry (21) and press (22) keep enough time for the hook to travel smoothly; the
+		// cars roll in (13) at a heavy train's pace; each product trip (41, 79) is one crane trip.
+		hold: (s) =>
+			[43, 83].includes(s.line) ? 3200 : [41, 79].includes(s.line) ? 1500 : [13, 49].includes(s.line) ? 1400 : [31, 32, 67, 68].includes(s.line) ? 900 : [21, 22, 57, 58].includes(s.line) ? 750 : [11, 12, 47, 48].includes(s.line) && 1000,
 		same: (a, b) => a.part === b.part && scan(a.line) && scan(b.line),
 		rush: 0.82,
 		min: 170,
 		budget: 150_000
 	}
 };
+
+/** The lines that only look at the input (v3): it counts the line breaks, then wraps the lazy `numbers` round them. */
+export const SETUP: Record<number, { count: readonly number[]; lazy: readonly number[] }> = { 3: { count: [11, 47], lazy: [12, 48] } };

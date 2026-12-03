@@ -1,17 +1,19 @@
 <script lang="ts">
-	import { easeIn, easeInOut, easeOut, glowLevel, hoist } from '#lib/replay/index.js';
+	import { easeIn, easeInOut, easeOut, glowLevel } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Bins from './Bins.svelte';
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
 	import { floor } from './floor';
-	import { along, codesOf, entriesOf, finalOf, inputCells, lastOn, mix, moment, numbers, within, type Point } from './world';
+	import { codesOf, entriesOf, finalOf, inputCells, mix, moment, numbers, route, swing, within, type Point } from './world';
 
 	/**
 	 * v2's `counts`, the map the count loop fills, as the shed floor: one column per key with its floor
 	 * tag `key → count` and that many crates. Each pass reads the next line as the crate `number`: its
 	 * slip drifts down from the input and lands in the crane's cradle as a crate (line 11); the crane
-	 * carries it onto its column, where a new key opens a tag at 1 and an old one counts up (12). While
+	 * carries it onto its column, where a new key opens a tag at 1 and an old one counts up, and rides back
+	 * to its park beside the cradle before the next slip comes down (12). The cradle stands in the middle,
+	 * so no carry crosses more than half the floor. While
 	 * the top 3 loop reads the map, the entry it is on lights. On the developer's input the floor is a
 	 * pixel field, one cell per code, bright by its count, and the crates are hidden.
 	 */
@@ -30,9 +32,9 @@
 	const most = $derived(Math.max(1, ...(mine ? numbers(final) : finalPairs.map(([, c]) => c))));
 	const keys = $derived(finalPairs.map(([k]) => k));
 
-	/** The cradle where `number` waits, top left under the rail; the lane below it; the floor under that. */
+	/** The cradle where `number` waits, in the middle under the rail; the lane below it; the floor under that. */
 	const crate = $derived({ w: Math.max(30, Math.min(54, w * 0.12)), h: Math.max(18, Math.min(26, h * 0.12)) });
-	const cradle = $derived({ x: 16 + crate.w / 2 + 64, y: RAIL + 12 + crate.h / 2 });
+	const cradle = $derived({ x: w / 2, y: RAIL + 12 + crate.h / 2 });
 	const lane = $derived(cradle.y + crate.h / 2 + 12);
 	const top = $derived(lane + 12);
 	/** The map's name sits under its tags, where no crate ever passes. */
@@ -64,6 +66,10 @@
 		return { x: p.x - me.x, y: p.y - me.y, s: cells.size };
 	});
 
+	/** Line 12 in three trips of one crane: over to the cradle, carrying the crate, back to its park. */
+	const REACH = 0.12;
+	const CARRY = 0.56;
+	const BACK = 0.6;
 	/** The crate `number`: drifting down into the cradle (line 11), then on the crane's hook (12). */
 	const item = $derived.by(() => {
 		if (m.line === 11) {
@@ -72,36 +78,29 @@
 			return { x: mix(from.x, cradle.x, easeOut(f)), y: mix(from.y, cradle.y, easeIn(f)), w: mix((from.s ?? crate.h) * 1.12, crate.w, easeOut(f)), h: mix((from.s ?? crate.h) * 0.78, crate.h, easeOut(f)), slip: 1 - within(f, 0.55, 0.35), hook: false, fade: 1, inked: within(f, 0.35, 0.3) };
 		}
 		if (m.line === 12) {
-			const f = easeInOut(within(t, 0.25, 0.7));
-			const p = mine ? cradle : along([cradle, { x: cradle.x, y: lane }, { x: landing.x, y: lane }, landing], f);
-			return { ...p, w: mix(crate.w, fl.crate * 1.6, f), h: mix(crate.h, fl.crate, f), slip: 0, hook: !mine, fade: mine ? 1 - within(t, 0.3, 0.5) : 1 };
+			const f = within(t, REACH, CARRY - REACH);
+			const p = mine ? cradle : route([cradle, { x: cradle.x, y: lane }, { x: landing.x, y: lane }, landing], f);
+			return { ...p, w: mix(crate.w, fl.crate * 1.6, easeInOut(f)), h: mix(crate.h, fl.crate, easeInOut(f)), slip: 0, hook: !mine, fade: mine ? 1 - within(t, 0.3, 0.5) : 1 };
 		}
 		return null;
 	});
-	const landed = $derived(m.line !== 12 || within(t, 0.25, 0.7) >= 1);
+	const landed = $derived(m.line !== 12 || within(t, REACH, CARRY - REACH) >= 1);
 	const shown = (kk: string, c: number) => (kk === key && !landed && (was.find(([x]) => x === kk)?.[1] ?? 0) < c ? c - 1 : c);
 
 	/**
-	 * The crane parks up beside the cradle, out of the way of the slip coming down. On line 12 it comes
-	 * over, grips the crate and carries it to its column; it rides back to its park during the next
-	 * line 11, so one trip never hurries into the next.
+	 * The crane parks beside the cradle, out of the way of the slip coming down. On line 12 it comes
+	 * over, grips the crate, carries it to its column and rides back to its park, all in the one step,
+	 * so it waits at its park while the next slip drifts down.
 	 */
+	const park = $derived({ x: cradle.x + crate.w + 14, y: RAIL + 10 });
 	const crane = $derived.by(() => {
 		if (mine) return null;
-		const park = { x: cradle.x + crate.w + 14, y: RAIL + 10 };
 		const grip = { x: cradle.x, y: cradle.y - crate.h / 2 - 3 };
-		if (m.line === 12 && item) {
-			if (t < 0.25) return { ...hoist(park, grip, within(t, 0, 0.25), { clear: RAIL + 10 }), busy: 0.4 };
-			return { x: item.x, y: item.y - item.h / 2 - 3, busy: 1 - within(t, 0.9, 0.1) };
-		}
-		const last = lastOn(view.steps, m.i, [12]);
-		if (last < 0) return { ...park, busy: 0 };
-		const kk = String((view.steps.slice(0, last + 1).filter((s) => s.part === m.part && s.line === 11).at(-1)?.data as Record<string, unknown> | undefined)?.number ?? '');
-		const c = entriesOf((view.steps[last].data as Record<string, unknown>).counts).find(([x]) => x === kk)?.[1] ?? 1;
-		const p = slot(Math.max(0, keys.indexOf(kk)), c - 1);
-		const drop = { x: p.x, y: p.y - fl.crate / 2 - 3 };
-		if (m.line === 11 && m.i - last === 1) return { ...hoist(drop, park, view.prev.index === m.i - 1 ? within(t, 0, 0.9) : 1, { clear: RAIL + 10 }), busy: 0 };
-		return { ...(m.line === 11 ? park : drop), busy: 0 };
+		if (m.line !== 12 || !item) return { ...park, busy: 0 };
+		if (t < REACH) return { ...swing(park, grip, RAIL + 10, within(t, 0, REACH)), busy: 0.4 };
+		const drop = { x: landing.x, y: landing.y - fl.crate / 2 - 3 };
+		if (t < CARRY) return { x: item.x, y: item.y - item.h / 2 - 3, busy: 1 };
+		return { ...swing(drop, park, RAIL + 10, within(t, BACK, 1 - BACK)), busy: 0 };
 	});
 
 	/** The floor's crane is done once the count is; it fades as the train's crane takes over. */
@@ -115,7 +114,7 @@
 </script>
 
 <div class="floor" style:opacity={fade * dress} style:transform="scaleY({sy})">
-	<span class="label" style:left="8px" style:top="{cradle.y - 7}px">number</span>
+	<span class="label before" style:left="{cradle.x - crate.w / 2 - 10}px" style:top="{cradle.y - 7}px">number</span>
 	<span class="cradle" style:left="{cradle.x}px" style:top="{cradle.y}px" style:width="{crate.w + 8}px" style:height="{crate.h + 6}px"></span>
 	<span class="label" style:left="8px" style:top="{h - 14}px">counts<span class="type">: MutableMap&lt;Int, Int&gt;</span></span>
 	{#if mine}
@@ -164,6 +163,10 @@
 		line-height: 14px;
 		color: var(--cool-b);
 		white-space: nowrap;
+	}
+	/* A name that stands left of its thing, ending just before it. */
+	.label.before {
+		transform: translateX(-100%);
 	}
 	.type {
 		color: var(--dim);
