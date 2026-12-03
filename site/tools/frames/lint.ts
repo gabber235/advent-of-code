@@ -108,26 +108,35 @@ const sized = (s: Step) => s.dims.some((d) => d.dim === 'width' || d.dim === 'he
 export function unseenSteps(samples: readonly Sample[]): Map<string, Set<number>> {
 	const out = new Map<string, Set<number>>();
 	const mark = (label: string, i: number) => (out.get(label) ?? out.set(label, new Set()).get(label)!).add(i);
-	const gap = (a: Rect4, b: Rect4) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
-	for (let i = 1; i < samples.length; i++) {
-		const now = samples[i].nodes;
-		const before = samples[i - 1].nodes;
-		const kinds = new Map<string, string[]>();
-		for (const label of Object.keys(before)) if (visible(before[label])) (kinds.get(tagOf(label)) ?? kinds.set(tagOf(label), []).get(tagOf(label))!).push(label);
-		for (const [label, n] of Object.entries(now)) {
-			const p = before[label];
+	for (let i = 1; i < samples.length; i++)
+		for (const [label, n] of Object.entries(samples[i].nodes)) {
+			const p = samples[i - 1].nodes[label];
 			if (!visible(n) || !visible(p)) continue;
-			if (Math.min(n.o, p.o) < 0.1) {
-				mark(label, i);
-				continue;
-			}
-			const own = gap(n.b, p.b);
-			if (own < 2) continue;
-			const kin = kinds.get(tagOf(label)) ?? [];
-			if (kin.some((other) => other !== label && gap(n.b, before[other].b) <= Math.max(1, 0.25 * own))) mark(label, i);
+			if (Math.min(n.o, p.o) < 0.1) mark(label, i);
+			else if (gap(n.b, p.b) >= 2 && heldBy(samples, i, label, n.b, gap(n.b, p.b))) mark(label, i);
 		}
-	}
 	return out;
+}
+
+const gap = (a: Rect4, b: Rect4) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
+
+/**
+ * Whether another element with the same tag as `label` was at `box` in sample `i - 1`, or would have
+ * been by sample `i` at the speed it moved: `label` took over its place (a list keyed by index).
+ * `own` is how far `label` itself moved; the match must be much closer than that.
+ */
+function heldBy(samples: readonly Sample[], i: number, label: string, box: Rect4, own: number): boolean {
+	const tag = tagOf(label);
+	const before = samples[i - 1].nodes;
+	const earlier = samples[i - 2]?.nodes;
+	const near = Math.max(1, 0.25 * own);
+	for (const [other, o] of Object.entries(before)) {
+		if (other === label || tagOf(other) !== tag || !visible(o)) continue;
+		if (gap(box, o.b) <= near) return true;
+		const e = earlier?.[other];
+		if (e && visible(e) && gap(box, o.b.map((v, k) => 2 * v - e.b[k]) as Rect4) <= near) return true;
+	}
+	return false;
 }
 
 /**
@@ -136,6 +145,9 @@ export function unseenSteps(samples: readonly Sample[]): Map<string, Set<number>
  * ancestor: content snapping to its new size. A size jump is an error; a place jump is a warning, and
  * is left out when it comes from an ancestor's jump or a size jump elsewhere in the same frame. Jumps
  * inside an ancestor that jumps in the same frame fold into the ancestor's finding.
+ *
+ * A place jump is only reported on an element that glides along that axis elsewhere in the run: one
+ * that only ever moves in jumps (a text cursor, a pixel sprite) steps by design.
  *
  * Only what a viewer sees counts: a size jump on an element that paints nothing itself (a group, a
  * wrapper the content sets the size of) or whose text changed in that frame (a digit, a line of an
@@ -152,6 +164,8 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 	const labels = [...new Set(samples.flatMap((s) => Object.keys(s.nodes)))];
 	const findings: Finding[] = [];
 	const steps = new Map<string, Step[]>();
+	/** Per label, the place dimensions it glides along somewhere in the run. */
+	const glides = new Map<string, Set<string>>();
 	const unseen = unseenSteps(samples);
 	const EPS = 0.25;
 
@@ -194,6 +208,9 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 			found.push(step);
 		}
 		if (found.length) steps.set(label, found);
+		// Glides: three frames running of small steps. Something that only ever moves in jumps (a text
+		// cursor hopping cell to cell, a pixel sprite) moves in steps by design.
+		glides.set(label, new Set(['x', 'y'].filter((dim) => runs(nodes.length, (i) => moves(i) && Math.abs(delta(i, dim as 'x')) > EPS && Math.abs(delta(i, dim as 'x')) < limits.jump).some(([a, b]) => b - a >= 2))));
 
 		// Jerks, per dimension, inside runs of frames where it keeps changing. Only for what paints itself
 		// (a group's box turns with its content), and for a line or path only while it keeps its size:
@@ -266,9 +283,14 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 		const areas = nodes.map((n) => (n && !hiddenBecause(n) ? area(n.b) : 0)).filter((a) => a > 0);
 		const typical = median(areas);
 		const sudden = (n: Node | undefined) => !!n && n.o >= 0.3 && area(n.b) >= 0.25 * typical;
+		// Gone where another element of its kind goes on, or back where one just was, is a list keyed by
+		// index handing a thing from one element to the next, not a blink.
+		const handed = (i: number, box: Rect4) => heldBy(samples, i, label, box, Math.max(box[2], box[3], 4));
 		for (const [from, to] of runs(nodes.length, (i) => reasons[i] !== null)) {
 			if (from === 0 || to === nodes.length - 1) continue;
-			if (!sudden(nodes[from - 1]) && !sudden(nodes[to + 1])) continue;
+			const gone = sudden(nodes[from - 1]) && !handed(from + 1, nodes[from - 1]!.b);
+			const back = sudden(nodes[to + 1]) && !handed(to + 1, nodes[to + 1]!.b);
+			if (!gone && !back) continue;
 			const most = [...reasons.slice(from, to + 1)].sort().at(-1)!;
 			findings.push({ rule: 'vanishes', severity: 'warn', element: label, times: samples.slice(from, to + 1).map((s) => s.t), detail: most });
 		}
@@ -308,7 +330,8 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 	}
 	for (const [label, { steps: all, folded }] of kept) {
 		// What a viewer does not see is a cause only: what it moved folds into it, and nothing is said.
-		const list = all.filter((s) => !s.quiet);
+		const smooth = glides.get(label);
+		const list = all.filter((s) => !s.quiet && (sized(s) || s.dims.some((d) => smooth?.has(d.dim))));
 		if (!list.length) continue;
 		const big = list.filter(sized);
 		const severity: Severity = big.length ? 'error' : 'warn';
@@ -362,7 +385,11 @@ function stillness(details: readonly Detail[]): boolean[] {
 	});
 }
 
-/** Layout findings over the full samples: overlap, cut, small, contrast, overflow, escape, idle. */
+/**
+ * Layout findings over the full samples: overlap, cut, small, contrast, overflow, escape, idle. Text
+ * with no letter or digit (the strokes of an ASCII scene) is drawing and is not held to `small` or
+ * `contrast`; contrast is measured where the text is at its fullest opacity.
+ */
 export function layoutFindings(track: Track): Finding[] {
 	const details = [...track.details].sort((a, b) => a.t - b.t);
 	const still = stillness(details);
@@ -389,6 +416,10 @@ export function layoutFindings(track: Track): Finding[] {
 			}
 	}
 
+	// Each element's highest opacity over the run.
+	const fullest = new Map<string, number>();
+	for (const d of details) for (const [label, n] of Object.entries(d.nodes)) fullest.set(label, Math.max(fullest.get(label) ?? 0, n.o));
+
 	details.forEach((d, i) => {
 		const texts: { label: string; r: Rect4 }[] = [];
 		const regions = new Map<string, Rect4>();
@@ -412,14 +443,18 @@ export function layoutFindings(track: Track): Finding[] {
 			const t = f.text;
 			const shownPart = meet(t.r, f.clip ?? [0, 0, 0, 0]);
 			const share = area(t.r) ? (shownPart ? area(shownPart) : 0) / area(t.r) : 1;
-			if (share > 0.02 && share < 0.97) {
+			// Visibly cut: a sliver at a window's edge or a trimmed line box (the glyphs sit inside it) is not.
+			if (share >= 0.15 && share <= 0.85) {
 				const prev = details[i - 1]?.nodes[label];
 				if (prev && prev.b.every((v, k) => Math.abs(v - n.b[k]) < 0.25)) hit('cut', 'error', label, i, `"${t.s}" shows ${Math.round(share * 100)}%`);
 			}
 			if (share < 0.5) continue;
 			texts.push({ label, r: shownPart ?? t.r });
+			// Text with no letter or digit is drawing (the strokes of an ASCII scene), not reading.
+			if (!/[\p{L}\p{N}]/u.test(t.s)) continue;
 			if (t.fs < 10) hit('small', 'warn', label, i, `"${t.s}" is ${round(t.fs)} px`);
-			if (t.ratio < 3) hit('contrast', 'warn', label, i, `"${t.s}" is ${t.ratio.toFixed(1)}:1`).min = 2;
+			// Measured at its fullest: text fading in or out is dim on its way.
+			if (t.ratio < 3 && n.o >= 0.95 * (fullest.get(label) ?? 1)) hit('contrast', 'warn', label, i, `"${t.s}" is ${t.ratio.toFixed(1)}:1`).min = 2;
 		}
 		// overlap: two texts, neither inside the other, covering a fifth of the smaller.
 		for (let a = 0; a < texts.length; a++)
@@ -437,6 +472,9 @@ export function layoutFindings(track: Track): Finding[] {
 	for (const { rule, severity, element, list, min } of hits.values()) {
 		if (list.length < min) continue;
 		const rest = list.some((h) => h.still);
+		// Texts crossing on their way (labels gliding past each other) cover each other for a moment;
+		// an overlap that stays is the problem: at rest, or in three pictures.
+		if (rule === 'overlap' && !rest && list.length < 3) continue;
 		const during = list.some((h) => !h.still);
 		findings.push({ rule, severity, element, times: list.map((h) => h.t), detail: list[0].detail, phase: rest && during ? 'both' : rest ? 'rest' : 'during' });
 	}

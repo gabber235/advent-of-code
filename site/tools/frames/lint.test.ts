@@ -32,12 +32,17 @@ describe('jump', () => {
 	});
 
 	it('calls a place snap a warning, and does not repeat it for a child that moves with its parent', () => {
-		const t = xs(10, 10, 30, 30);
-		t.samples.forEach((s, i) => (s.nodes['.child'] = node([i < 2 ? 12 : 32, 100, 10, 10])));
+		// It glides first, then snaps.
+		const t = xs(10, 11, 12, 13, 13, 33, 33, 33);
+		t.samples.forEach((s) => (s.nodes['.child'] = node([s.nodes['.box'].b[0] + 2, 100, 10, 10])));
 		t.parents['.child'] = '.box';
 		const findings = motionFindings(t);
-		expect(findings).toEqual([expect.objectContaining({ rule: 'jump', severity: 'warn', element: '.box', times: [32] })]);
+		expect(findings).toEqual([expect.objectContaining({ rule: 'jump', severity: 'warn', element: '.box', times: [80] })]);
 		expect(findings[0].detail).not.toMatch(/inside or beside/);
+	});
+
+	it('lets something that only ever moves in jumps pass, as a text cursor hopping cell to cell', () => {
+		expect(motionFindings(xs(0, 0, 0, 20, 20, 20, 40, 40, 40, 0, 0, 0))).toEqual([]);
 	});
 
 	it('lets a frame the machine drew late pass: the same speed over a longer frame', () => {
@@ -212,11 +217,32 @@ describe('layout rules', () => {
 		expect(rules).toEqual(expect.arrayContaining(['overlap .a both', 'small .b both', 'contrast .b both']));
 	});
 
+	it('holds drawing in text to nothing, and text to its contrast at its fullest', () => {
+		const frame = (s: string, o: number) => ({ '.t': { b: [0, 0, 100, 20] as Rect4, o, full: { clip: [0, 0, 100, 20] as Rect4, text: text([0, 0, 100, 20], { s, fs: 8, ratio: 2 }) } } });
+		expect(layoutFindings(layout([frame('|_|-.', 1), frame('|_|-.', 1)]))).toEqual([]);
+		// Dim while it fades in, readable once in: no contrast finding.
+		const fading = layoutFindings(layout([frame('cm 2', 0.3), frame('cm 2', 0.6), frame('cm 2', 1)].map((f, i) => (i < 2 ? f : { '.t': { ...f['.t'], full: { ...f['.t'].full, text: text([0, 0, 100, 20], { s: 'cm 2' }) } } }))));
+		expect(fading.filter((f) => f.rule === 'contrast')).toEqual([]);
+	});
+
+	it('lets texts crossing on their way pass, but not an overlap that stays', () => {
+		const at = (x: number, y: number) => ({ b: [x, y, 60, 20] as Rect4, full: { clip: [x, y, 60, 20] as Rect4, text: text([x, y, 60, 20]) } });
+		const crossing = [0, 1].map((k) => ({ '.a': at(10 + 40 * k, 10), '.b': at(50 - 40 * k, 14) }));
+		expect(layoutFindings(layout(crossing)).filter((f) => f.rule === 'overlap')).toEqual([]);
+		const stays = [0, 1].map(() => ({ '.a': at(10, 10), '.b': at(20, 14) }));
+		expect(layoutFindings(layout(stays))).toContainEqual(expect.objectContaining({ rule: 'overlap', element: '.a' }));
+	});
+
 	it('finds text cut while it holds still, not while it rolls through a window', () => {
 		const cut = { '.t': { b: [0, 0, 100, 20] as Rect4, full: { clip: [0, 0, 100, 10] as Rect4, text: text([0, 0, 100, 20]) } } };
 		expect(layoutFindings(layout([cut, cut]))).toContainEqual(expect.objectContaining({ rule: 'cut', severity: 'error', detail: '"label" shows 50%' }));
 		const rolling = [0, 5].map((y) => ({ '.t': { b: [0, y, 100, 20] as Rect4, full: { clip: [0, y, 100, 10] as Rect4, text: text([0, y, 100, 20]) } } }));
 		expect(layoutFindings(layout(rolling)).filter((f) => f.rule === 'cut')).toEqual([]);
+		// A sliver at a window's edge, or a line box trimmed by a pixel, is not cut text.
+		for (const h of [1, 19]) {
+			const edge = { '.t': { b: [0, 0, 100, 20] as Rect4, full: { clip: [0, 0, 100, h] as Rect4, text: text([0, 0, 100, 20]) } } };
+			expect(layoutFindings(layout([edge, edge])).filter((f) => f.rule === 'cut')).toEqual([]);
+		}
 	});
 
 	it('finds an element that leaves its box, or the region data-in names, but not one drawn outside from the start', () => {
