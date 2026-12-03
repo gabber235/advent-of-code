@@ -29,11 +29,13 @@
 <stage.StageReplay {link} year={2026} day={2} {script} renderers={{ input, chips, ring, piles, result }} {value} />
 
 <style>
+	/* A new colour fades in, so the value changes without a jump in colour. */
 	.color {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		color: var(--ink);
+		transition: color 300ms var(--ease-out);
 	}
 	.color i {
 		display: grid;
@@ -42,7 +44,17 @@
 		height: 18px;
 		font-style: normal;
 		font-size: 16px;
+		line-height: 1;
 		border: 1px solid var(--ink);
 		background: color-mix(in srgb, var(--ink) 14%, transparent);
+		transition:
+			border-color 300ms var(--ease-out),
+			background-color 300ms var(--ease-out);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.color,
+		.color i {
+			transition: none;
+		}
 	}
 </style>

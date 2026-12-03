@@ -1,6 +1,6 @@
 /**
  * The stage's slots: named places an actor stands in. The stage gives room only to the slots in use,
- * so when an actor leaves the rest reflow into its space (and glide there, see `ActorBox`).
+ * so when an actor leaves the rest reflow into its space (and glide there over the step, see `Stage`).
  *
  * A slot takes a band off one edge of the room the slots before it left, or fills what is left. The
  * defaults, which a staging script may replace with its own (`staging({ slots })`):

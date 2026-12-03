@@ -20,16 +20,25 @@
 	const color = $derived(isColor(vars.color) ? vars.color : null);
 	const count = $derived(!view.leaving && line === 27 && color ? { from: ordinal(current), to: ordinal(color), tone: 'warm' as const, hops: true } : null);
 
+	/**
+	 * The needle turns clockwise for the move `current = color` makes (line 28). On the developer's input
+	 * the loop is sampled, so `current` also changes between samples, where it skipped iterations; that
+	 * change takes the short way, as a catch up, not one long clockwise move.
+	 */
+	const turn = $derived(line === 28 ? 'cw' : 'short');
 	/** The beam's sweep, in degrees of the dial drawn. */
 	const sweep = $derived(view.leaving ? 360 * (1 - easeIn(within(view.t, 0, 0.7))) : view.entering ? 360 * easeOut(view.t) : 360);
 	/** The label comes and goes with the dial. */
 	const shown = $derived(sweep / 360);
-	/** The dial leaves room round it for the count's numbers outside the boxes. */
-	const side = $derived(Math.max(40, Math.min(view.size.w, view.size.h - LABEL) * 0.8));
+	/**
+	 * The dial leaves room round it for the count's marks and numbers outside the boxes (they reach about
+	 * 0.6 of its side from the centre), so they stay clear of the title and the box edges.
+	 */
+	const side = $derived(Math.max(40, Math.min(view.size.w, view.size.h - LABEL) / 1.25));
 </script>
 
 <div class="ring">
-	<span class="label" style:opacity={shown}>Color.entries<span class="type"> · distance counts clockwise</span></span>
+	<span class="label" style:opacity={shown}>Color.entries<span class="type"> · clockwise</span></span>
 	<div
 		class="dial"
 		style:width="{side}px"
@@ -37,7 +46,7 @@
 		style:top="{LABEL + (view.size.h - LABEL - side) / 2}px"
 		style:mask-image={sweep >= 360 ? null : `conic-gradient(#000 ${sweep}deg, transparent ${sweep}deg)`}
 	>
-		<Ring size={6} items={COLORS} text={(c) => LETTER[c]} tone={(c) => TONE[c]} pointer={ordinal(current)} turn="cw" ticks={false} arc={count} label="colour ring" />
+		<Ring size={6} items={COLORS} text={(c) => LETTER[c]} tone={(c) => TONE[c]} pointer={ordinal(current)} {turn} ticks={false} arc={count} label="colour ring" />
 	</div>
 </div>
 

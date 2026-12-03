@@ -265,7 +265,8 @@
 			position: sticky;
 			top: 8px;
 			z-index: 2;
-			height: min(50dvh, 400px);
+			/* Tall enough for a replay's stage, its watch and its transport at once; the code scrolls below. */
+			height: min(62dvh, 540px);
 			background: #051510;
 		}
 	}

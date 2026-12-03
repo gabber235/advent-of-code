@@ -110,6 +110,9 @@
 	);
 	const t = $derived.by(() => {
 		const { from, to } = move;
+		// The move's clock restarts in an effect, after the frame that first shows the new step: that
+		// frame is the start of the move (when it plays), not the end of the last one.
+		if (to.index !== index || to.steps !== steps) return index === to.index + 1 && steps === to.steps ? 0 : 1;
 		const fresh = to.index === from.index + 1 && (to.steps === from.steps || from.index === -1);
 		return fresh ? move.t : 1;
 	});
@@ -151,8 +154,10 @@
 		outline: 1px dashed var(--cool-b);
 		outline-offset: -2px;
 	}
+	/* The chapter line has a row of its own, so its width changing never rewraps the row (and the stage) below. */
 	header > :global(.phases) {
 		min-width: 0;
+		flex: 1 1 100%;
 	}
 	header {
 		min-width: 0;

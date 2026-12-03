@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { Redact, arc, easeInOut } from '#lib/replay/index.js';
+	import { Redact, easeInOut } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { INK, LETTER, listOf, type Color } from './colors';
-	import { cells, LABEL, within } from './geometry';
+	import { along, cells, cellsIn, LABEL, lanePath, within } from './geometry';
 
 	/**
-	 * `program`, the list `input.map { it.toColor() }` builds: one step per letter. The letter rises out
-	 * of the input text, turns into its colour on an arc over to the end of the list, and lands as a chip.
+	 * `program`, the list `input.map { it.toColor() }` builds: one step per letter. The letter drops out
+	 * of the input text into the free lane at the top of the list, turns into its colour on the way, and
+	 * slides into its place from the empty side, so it never crosses a chip or a word. Its name sits at
+	 * the bottom of its box, out of the way of everything that flies in.
 	 * While the loop walks the list, the chip being read is framed warm and the ones already read dim.
 	 * On the developer's input the list is a hidden block with its size.
 	 */
@@ -20,7 +22,7 @@
 		const last = parse.at(-1)?.data.program;
 		return Array.isArray(last) ? last.length : (list?.length ?? 0);
 	});
-	const grid = $derived(cells(total, view.size.w, view.size.h, 40, view.rect));
+	const grid = $derived(cellsIn(total, view, 40, LABEL));
 
 	/** Where the input text stands, to lift the newest letter out of it. */
 	const source = $derived(view.place('input'));
@@ -29,29 +31,36 @@
 
 	/** How many chips the part 1 loop has read so far (examples are traced in full). */
 	const read = $derived(view.steps.slice(0, view.now.index + 1).filter((s) => s.part === 1 && s.line === 26).length);
+	/** The type sits beside the name only where the whole title fits (12px mono runs about 7.3px a letter). */
+	const typed = $derived(('program: List<Color>'.length + (list ? 0 : ` · ${n}`.length)) * 7.3 + 16 <= view.size.w);
+	/** Without the type, the size on the developer's input still needs its own room. */
+	const counted = $derived(typed || `program · ${n}`.length * 7.3 + 16 <= view.size.w);
 	const fade = $derived(view.leaving ? 1 - within(view.t, 0, 0.5) : 1);
 
-	/** The newest chip's flight: up out of its letter (a quarter), then an arc over to its place. */
+	/** The newest chip's flight, and its size: small while it travels, its own size as it lands. */
 	function flight(i: number) {
 		const to = grid.at(i);
-		if (!growing || i !== n - 1 || !letters || !source || view.t >= 1) return { ...to, f: 1 };
-		const f = within(view.t, 0, 0.85);
+		const s = grid.size * 0.86;
+		if (!growing || i !== n - 1 || !letters || !source || view.t >= 1) return { ...to, f: 1, s };
+		const f = easeInOut(within(view.t, 0, 0.85));
 		const o = letters.at(i);
 		const start = { x: source.x - view.rect.x + o.x, y: source.y - view.rect.y + o.y };
-		if (f < 0.25) return { x: start.x, y: start.y - 12 * easeInOut(f / 0.25), f };
-		return { ...arc({ x: start.x, y: start.y - 12 }, to, easeInOut((f - 0.25) / 0.75), 36), f };
+		const small = Math.min(18, s);
+		const side = Math.max(to.x, grid.right + small);
+		const p = along(lanePath(start, to, LABEL / 2, side), f);
+		return { ...p, f, s: small + (s - small) * within(f, 0.85, 0.15) };
 	}
 </script>
 
 <div class="chips" style:opacity={fade}>
-	<span class="label">program<span class="type">: List&lt;Color&gt;</span>{#if !list}<span class="type"> · {n}</span>{/if}</span>
+	<span class="label">program<span class="type kind" class:hide={!typed}>: List&lt;Color&gt;</span>{#if !list}<span class="type kind" class:hide={!counted}> · {n}</span>{/if}</span>
 	{#if list}
 		{#each list as c, i (i)}
 			{@const p = flight(i)}
-			{@render chip(c, p.x, p.y, grid.size * 0.86, within(p.f, 0.25, 0.5), read > 0 && i === read - 1, read > 0 && i < read - 1)}
+			{@render chip(c, p.x, p.y, p.s, within(p.f, 0.2, 0.4), read > 0 && i === read - 1, read > 0 && i < read - 1)}
 		{/each}
 	{:else}
-		<span class="secret" style:top="{LABEL + (view.size.h - LABEL) / 2}px"><Redact hidden width={Math.max(6, Math.min(18, Math.floor(view.size.w / 12)))} /></span>
+		<span class="secret" style:top="{view.size.h / 2}px"><Redact hidden width={Math.max(6, Math.min(18, Math.floor(view.size.w / 16)))} /></span>
 	{/if}
 </div>
 
@@ -79,7 +88,7 @@
 	.label {
 		position: absolute;
 		left: 8px;
-		top: 4px;
+		bottom: 4px;
 		font-family: var(--mono);
 		font-size: 12px;
 		color: var(--cool-b);
@@ -87,6 +96,20 @@
 	}
 	.type {
 		color: var(--dim);
+	}
+	/* The type folds away (and back) when the box grows too narrow for it, so the title never jumps. */
+	.kind {
+		display: inline-block;
+		vertical-align: bottom;
+		overflow: hidden;
+		max-width: 20ch;
+		transition:
+			max-width 320ms var(--ease-out),
+			opacity 320ms var(--ease-out);
+	}
+	.kind.hide {
+		max-width: 0;
+		opacity: 0;
 	}
 	.chip {
 		position: absolute;
@@ -120,7 +143,8 @@
 		font-size: 26px;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.chip {
+		.chip,
+		.kind {
 			transition: none;
 		}
 	}

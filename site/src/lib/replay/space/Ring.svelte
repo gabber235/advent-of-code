@@ -68,28 +68,42 @@
 		() => duration
 	);
 	const t = $derived(move.t);
+	// The needle keeps its own clock: a change to the items or the arc alone leaves it standing.
+	const swing = new Transit(
+		() => needle,
+		() => duration
+	);
 
+	// A new place that comes while the needle still swings sets off from where it stands, not from the
+	// place it was heading for, so a fast run never makes it jump.
+	let shownAngle: number | null = null;
+	let heading: number | null = null;
+	let begin: number | null = null;
 	const angle = $derived.by(() => {
-		const a = move.from.needle;
-		const b = move.to.needle;
-		if (b == null) return null;
-		if (a == null || a === b) return b;
+		const b = swing.to;
+		if (b == null) return (shownAngle = heading = begin = null);
+		if (b !== heading) {
+			begin = shownAngle ?? swing.from ?? b;
+			heading = b;
+		}
+		const a = begin;
+		if (a == null || a === b) return (shownAngle = b);
 		const ease = Math.abs(b - a) > 40 ? anticipate : overshoot;
-		return mix(a, b, ease(t));
+		return (shownAngle = mix(a, b, ease(swing.t)));
 	});
 
 	/** How bright the tick at `deg` is: lit as the needle passes and fading over the next 70 degrees. */
 	function afterglow(deg: number): number {
-		const a = move.from.needle;
-		const b = move.to.needle;
-		if (a == null || b == null || angle == null || a === b || t >= 1) return 0;
+		const a = swing.from;
+		const b = swing.to;
+		if (a == null || b == null || angle == null || a === b || swing.t >= 1) return 0;
 		const dir = Math.sign(b - a);
 		const travelled = (angle - a) * dir;
 		const reach = ((((deg - a) * dir) % 360) + 360) % 360;
 		const turns = Math.floor((travelled - reach) / 360);
 		if (travelled < reach) return 0;
 		const behind = travelled - reach - turns * 360;
-		return Math.max(0, 1 - behind / 70) * (1 - phase(t, 0.7, 1));
+		return Math.max(0, 1 - behind / 70) * (1 - phase(swing.t, 0.7, 1));
 	}
 
 	const tickList = $derived.by(() => {
@@ -130,6 +144,14 @@
 			return [{ key: keyOf ? keyOf(v) : i, x: p.x, y: p.y, up, chip, label, born, font: chip * Math.min(0.72, 1.3 / Math.max(1, label.length)), color: toneVar(tone?.(v, i), 'cool') }];
 		});
 	});
+
+	/** Where a ray from the centre at `deg` leaves the box of the item it points at. */
+	const edge = (deg: number) => {
+		const rad = (deg * Math.PI) / 180;
+		return R + chip / 2 / Math.max(Math.abs(Math.cos(rad)), Math.abs(Math.sin(rad)));
+	};
+	/** The needle's tip: short of the items' boxes at any angle, so it never crosses their letters. */
+	const tip = $derived(items ? R - chip * 0.71 - 3 : R - 16);
 
 	/** The brace's radius: clear of the items' boxes (their corners included), or just outside the ticks. */
 	const RB = $derived(items ? R + chip * 0.72 + 6 : R + 13);
@@ -204,26 +226,32 @@
 	{#if hops}
 		{@const head = hops.start + hops.n * hops.step * hops.draw}
 		{@const color = toneVar(hops.tone, 'warm')}
-		{@const reached = Math.floor(hops.n * hops.draw + 1e-6)}
+		{@const run = hops.n * hops.draw}
 		<g class="hops" style:color style:opacity={hops.opacity}>
 			<!-- It sets off from the edge of the first item's box and runs round outside the boxes. -->
-			<line x1={pointAt(hops.start, R + chip * 0.5).x} y1={pointAt(hops.start, R + chip * 0.5).y} x2={pointAt(hops.start, RB).x} y2={pointAt(hops.start, RB).y} />
+			<line x1={pointAt(hops.start, edge(hops.start)).x} y1={pointAt(hops.start, edge(hops.start)).y} x2={pointAt(hops.start, RB).x} y2={pointAt(hops.start, RB).y} />
 			{#if hops.draw > 0}
 				<path d={arcPath(hops.start, Math.max(hops.start + 0.01, Math.min(head, hops.start + 359.5)), RB)} />
 			{/if}
-			{#each { length: reached } as _, k (k)}
+			<!-- Each place's mark and number fade in as the head reaches it; the last, the distance, is larger. -->
+			{#each { length: hops.n } as _, k (k)}
 				{@const deg = hops.start + (k + 1) * hops.step}
 				{@const last = k + 1 === hops.n}
-				{@const l = pointAt(deg, RB + 11)}
-				{#if last}
-					{@const tip = pointAt(deg, R + chip * 0.5 + 1)}
-					{@const back = pointAt(deg, RB)}
-					<line x1={back.x} y1={back.y} x2={tip.x} y2={tip.y} />
-					<polygon points="{tip.x},{tip.y} {pointAt(deg - 3, R + chip * 0.5 + 7).x},{pointAt(deg - 3, R + chip * 0.5 + 7).y} {pointAt(deg + 3, R + chip * 0.5 + 7).x},{pointAt(deg + 3, R + chip * 0.5 + 7).y}" />
-				{:else}
-					<line x1={pointAt(deg, RB - 4).x} y1={pointAt(deg, RB - 4).y} x2={pointAt(deg, RB + 4).x} y2={pointAt(deg, RB + 4).y} />
+				{@const seen = Math.max(0, Math.min(1, (run - k - 1) * 3 + 1))}
+				{@const l = pointAt(deg, RB + (last ? 19 : 15))}
+				{#if seen > 0}
+					<g opacity={seen}>
+						{#if last}
+							{@const tip = pointAt(deg, edge(deg) + 1)}
+							{@const back = pointAt(deg, RB)}
+							<line x1={back.x} y1={back.y} x2={tip.x} y2={tip.y} />
+							<polygon points="{tip.x},{tip.y} {pointAt(deg - 3, edge(deg) + 7).x},{pointAt(deg - 3, edge(deg) + 7).y} {pointAt(deg + 3, edge(deg) + 7).x},{pointAt(deg + 3, edge(deg) + 7).y}" />
+						{:else}
+							<line x1={pointAt(deg, RB - 4).x} y1={pointAt(deg, RB - 4).y} x2={pointAt(deg, RB + 4).x} y2={pointAt(deg, RB + 4).y} />
+						{/if}
+						<text x={l.x} y={l.y} class="hop" class:last>+{k + 1}</text>
+					</g>
 				{/if}
-				<text x={l.x} y={l.y} class="hop" class:last>+{k + 1}</text>
 			{/each}
 		</g>
 	{/if}
@@ -239,7 +267,7 @@
 	{/each}
 	{#if angle != null}
 		<g transform="rotate({angle})" class="needle">
-			<polygon points="-6,-3 {R - 22},-1 {R - 16},0 {R - 22},1 -6,3" />
+			<polygon points="-6,-3 {tip - 6},-1 {tip},0 {tip - 6},1 -6,3" />
 		</g>
 		<rect x="-5" y="-5" width="10" height="10" class="cap" />
 	{/if}
@@ -304,12 +332,12 @@
 		fill: currentColor;
 	}
 	.hop {
-		font-size: 10px;
+		font-size: 17px;
 		fill: currentColor;
 		opacity: 0.7;
 	}
 	.hop.last {
-		font-size: 14px;
+		font-size: 21px;
 		opacity: 1;
 		filter: drop-shadow(0 0 3px currentColor);
 	}

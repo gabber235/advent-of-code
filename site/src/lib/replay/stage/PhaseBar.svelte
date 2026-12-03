@@ -60,9 +60,10 @@
 	button {
 		flex: none;
 		display: inline-flex;
-		align-items: baseline;
-		gap: 6px;
-		padding: 5px 9px 4px;
+		align-items: center;
+		height: 28px;
+		box-sizing: border-box;
+		padding: 0 9px;
 		border: 1px solid transparent;
 		background: none;
 		color: var(--dim);
@@ -73,9 +74,12 @@
 			border-color 320ms var(--ease-out),
 			text-shadow 320ms var(--ease-out);
 	}
+	/* A chapter this run never reaches: struck through, still readable. */
 	button:disabled {
-		opacity: 0.45;
 		cursor: default;
+	}
+	button:disabled .title {
+		text-decoration: line-through;
 	}
 	button.past {
 		color: var(--cool-mid);
@@ -90,23 +94,44 @@
 	}
 	.n {
 		font-size: 14px;
-		opacity: 0.7;
 	}
-	/* On a phone the chapters not shown keep only their number, so the whole line fits beside the current one. */
-	@media (max-width: 560px) {
-		button:not(.now) .title,
-		button:not(.now) .line {
-			display: none;
-		}
+	/*
+	 * Only the current chapter shows its lines of code, so the whole line fits a wide stage; on a phone
+	 * the others keep only their number. A part that comes or goes slides open or shut, never jumps.
+	 */
+	.title,
+	.line {
+		display: inline-block;
+		overflow: hidden;
+		white-space: nowrap;
+		vertical-align: baseline;
+		max-width: 14ch;
+		margin-left: 6px;
+		transition:
+			max-width 320ms var(--ease-out),
+			margin-left 320ms var(--ease-out),
+			opacity 320ms var(--ease-out);
 	}
 	.line {
-		white-space: nowrap;
 		font-family: var(--mono);
 		font-size: 11px;
-		opacity: 0.7;
+	}
+	button:not(.now) .line {
+		max-width: 0;
+		margin-left: 0;
+		opacity: 0;
+	}
+	@media (max-width: 560px) {
+		button:not(.now) .title {
+			max-width: 0;
+			margin-left: 0;
+			opacity: 0;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		button {
+		button,
+		.title,
+		.line {
 			transition: none;
 		}
 	}

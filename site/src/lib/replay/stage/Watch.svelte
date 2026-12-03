@@ -9,13 +9,17 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { slide } from 'svelte/transition';
 	import WatchValue from './WatchValue.svelte';
 
 	/**
 	 * The watch: the code's important variables, under their names in the code, always in view, like a
 	 * debugger's watch pane on a terminal. Numbers roll on odometer wheels; a day can draw values its own
 	 * way (`value`, which may use `WatchValue` for the ones it leaves alone). On the developer's input a
-	 * value the trace recorded as null was withheld there (an answer), and shows as hidden. A name appearing for a new chapter types itself in.
+	 * value the trace recorded as null was withheld there (an answer), and shows as hidden. A variable
+	 * that comes or goes with a chapter slides open or shut, its spacing with it, so the others glide aside.
+	 * On a phone the names stand above their values so the watch stays one row.
 	 */
 	let {
 		entries,
@@ -26,8 +30,8 @@
 
 <dl class="watch" aria-label="Variables">
 	{#each entries as entry (entry.name)}
-		<div class="var">
-			<dt style:--chars={entry.name.length}>{entry.name}</dt>
+		<div class="var" transition:slide={{ axis: 'x', duration: prefersReducedMotion.current ? 0 : 320 }}>
+			<dt>{entry.name}</dt>
 			<dd>
 				{#if value}
 					{@render value({ ...entry, mine })}
@@ -44,19 +48,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px 22px;
+		row-gap: 6px;
 		margin: 0;
 		min-height: 34px;
 	}
-	/* On a phone a chapter's watch may take two rows; keeping room for both stops the stage jumping. */
-	@media (max-width: 560px) {
-		.watch {
-			min-height: 64px;
-			align-content: flex-start;
-		}
-	}
 	.var {
 		display: inline-flex;
+		white-space: nowrap;
+		margin-right: 22px;
 		align-items: center;
 		gap: 8px;
 	}
@@ -66,8 +65,6 @@
 		color: var(--cool-b);
 		white-space: nowrap;
 		overflow: hidden;
-		width: calc((var(--chars) + 2) * 1ch);
-		animation: type calc(var(--chars) * 45ms) steps(var(--chars)) both;
 	}
 	dt::after {
 		content: ' =';
@@ -82,14 +79,25 @@
 		color: var(--text);
 		min-width: 1ch;
 	}
-	@keyframes type {
-		from {
-			width: 0;
+	/* On a phone each name stands above its value, so a chapter's watch stays one row: entries never
+	   wrap to another row as others come or go, and the stage above keeps its height. */
+	@media (max-width: 560px) {
+		.watch {
+			flex-wrap: nowrap;
+			overflow: hidden;
+			min-height: 46px;
 		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		dt {
-			animation: none;
+		.var {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 3px;
+			margin-right: 18px;
+		}
+		dt::after {
+			content: none;
+		}
+		dd {
+			font-size: 18px;
 		}
 	}
 </style>

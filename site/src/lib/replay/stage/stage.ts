@@ -135,11 +135,14 @@ export interface StageState {
 	vars: Readonly<Record<string, unknown>>;
 	/** The beat of every actor that enters, moves or leaves on this step, by id. */
 	beats: Readonly<Record<string, Beat>>;
-	/** When the slots take their new layout (after the leavers are gone, as the movers set off). */
-	reflow: number;
+	/**
+	 * When the actors that stay glide to their new places and sizes (after the leavers are gone, as the
+	 * movers set off); empty (start equal to end) when the layout does not change.
+	 */
+	glide: Beat;
 }
 
-export const EMPTY: StageState = { index: -1, phase: -1, part: null, actors: [], left: [], vars: {}, beats: {}, reflow: 0 };
+export const EMPTY: StageState = { index: -1, phase: -1, part: null, actors: [], left: [], vars: {}, beats: {}, glide: { start: 0, end: 0 } };
 
 const opens = (p: PhaseDef, step: StageStep<unknown>) => p.part === step.part && p.lines.includes(step.line);
 
@@ -171,8 +174,8 @@ function applyCue(actors: Actor[], left: Actor[], cue: Cue, index: number): void
 	else actors[at] = { ...actors[at], slot: cue.slot };
 }
 
-/** The beats of one step's cues (see `Beat`), and when the layout reflows. */
-export function sequence(cues: readonly Cue[], actors: readonly Actor[], left: readonly Actor[], before: readonly Actor[] = []): { beats: Record<string, Beat>; reflow: number } {
+/** The beats of one step's cues (see `Beat`), and when the actors that stay glide to their new layout. */
+export function sequence(cues: readonly Cue[], actors: readonly Actor[], left: readonly Actor[], before: readonly Actor[] = []): { beats: Record<string, Beat>; glide: Beat } {
 	const shown = new Set([...actors, ...left].map((a) => a.id));
 	const enters = cues.filter((c): c is Extract<Cue, { op: 'enter' }> => c.op === 'enter' && shown.has(c.id));
 	const parents = new Set(enters.map((c) => c.from).filter((id): id is string => !!id));
@@ -183,11 +186,12 @@ export function sequence(cues: readonly Cue[], actors: readonly Actor[], left: r
 	const reflow = leaves.length ? BEAT.leave : 0;
 	for (const a of leaves) beats[a.id] = { start: 0, end: reflow };
 
-	// An entrance into a slot that was empty makes the actors that stay give it room: they glide first.
-	const used = new Set(before.map((a) => a.slot));
+	// When the slots in use change (a slot empties or opens), the actors that stay glide to their new
+	// room before anyone enters it.
+	const slotsOf = (list: readonly Actor[]) => [...new Set(list.map((a) => a.slot))].sort().join(' ');
 	const stays = actors.some((a) => before.some((b) => b.id === a.id));
-	const crowds = stays && enters.some((c) => !used.has(c.slot));
-	const settled = reflow + (moves.length || crowds ? BEAT.move : 0);
+	const relayout = stays && slotsOf(before) !== slotsOf(actors);
+	const settled = reflow + (moves.length || relayout ? BEAT.move : 0);
 	for (const a of moves) beats[a.id] = { start: reflow, end: settled };
 
 	// Each actor enters one generation after the actor it is born from, when that one entered too.
@@ -199,7 +203,7 @@ export function sequence(cues: readonly Cue[], actors: readonly Actor[], left: r
 		beats[c.id] = { start, end: start + span };
 		if (c.from && left.some((a) => a.id === c.from)) beats[c.from] = beats[c.id];
 	}
-	return { beats, reflow };
+	return { beats, glide: { start: reflow, end: settled } };
 }
 
 /** The stage after one more step. Pure: the state passed in is never changed. */

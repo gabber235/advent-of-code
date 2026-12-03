@@ -119,11 +119,11 @@ describe('stage', () => {
 
 describe('sequencing', () => {
 	it('lets leavers go first, then moves, then entrances', () => {
-		const { beats, reflow } = stageAt(script, steps, 1);
+		const { beats, glide } = stageAt(script, steps, 1);
 		expect(beats.input).toEqual({ start: 0, end: BEAT.leave });
 		expect(beats.list).toEqual({ start: BEAT.leave, end: BEAT.leave + BEAT.move });
 		expect(beats.ring).toEqual({ start: BEAT.leave + BEAT.move, end: 1 });
-		expect(reflow).toBe(BEAT.leave);
+		expect(glide).toEqual({ start: BEAT.leave, end: BEAT.leave + BEAT.move });
 	});
 
 	it('enters a born actor after its parent, and a parent that leaves goes as its child is born', () => {
@@ -144,7 +144,7 @@ describe('sequencing', () => {
 
 	it('has no beats on a step that changes no phase', () => {
 		expect(stageAt(script, steps, 2).beats).toEqual({});
-		expect(stageAt(script, steps, 2).reflow).toBe(0);
+		expect(stageAt(script, steps, 2).glide).toEqual({ start: 0, end: 0 });
 	});
 
 	it('spreads a wave of items over a beat', () => {

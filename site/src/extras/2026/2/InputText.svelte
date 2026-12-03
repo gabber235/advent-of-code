@@ -2,7 +2,7 @@
 	import { Redact, easeIn, easeOut } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { takenOf } from './colors';
-	import { cells, LABEL, within } from './geometry';
+	import { cellsIn, LABEL, within } from './geometry';
 
 	/**
 	 * `input`, as the terminal printed it. It types itself in; then the code takes it letter by letter
@@ -14,7 +14,7 @@
 
 	const text = $derived(typeof view.actor.value === 'string' ? view.actor.value : null);
 	const n = $derived(text?.length ?? 0);
-	const grid = $derived(cells(n, view.size.w, view.size.h, 34, view.rect));
+	const grid = $derived(cellsIn(n, view, 34));
 	const typing = $derived(view.entering ? within(view.t, 0, 0.8) : 1);
 	const shown = $derived(Math.floor(n * typing));
 
@@ -54,7 +54,6 @@
 		position: absolute;
 		inset: 0;
 		transform-origin: 50% 55%;
-		border: 1px dashed var(--line);
 	}
 	.label {
 		position: absolute;
@@ -78,10 +77,10 @@
 			color 260ms var(--ease-out),
 			opacity 260ms var(--ease-out);
 	}
+	/* Taken: dim but still readable, so the text reads as the input it was. */
 	.ch.gone {
 		color: var(--dim);
 		text-shadow: none;
-		opacity: 0.4;
 	}
 	.cursor {
 		position: absolute;

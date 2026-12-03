@@ -8,9 +8,15 @@ export interface ActorView {
 	/** The stage now, and as it was one step before (for drawing a change between the two). */
 	now: StageState;
 	prev: StageState;
-	/** Its box in stage px (the target; `size` is the size shown while gliding). */
+	/** Its box in stage px where it is headed this step; `size` is the size of the box shown now. */
 	rect: Rect;
 	size: { w: number; h: number };
+	/**
+	 * While it glides to a new slot or a new size this step: the box it comes from and how far it has
+	 * come (eased, 0 to 1), so a renderer can morph its own layout (a row of chips becoming two) along
+	 * with the box. Null when its box does not change.
+	 */
+	glide: { from: Rect; k: number } | null;
 	/** For an actor born on this step, where its origin stood, in stage px; else null. */
 	origin: Rect | null;
 	/** It entered on this step (play its entrance with `t`). */
