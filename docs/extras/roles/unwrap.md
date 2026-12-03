@@ -32,6 +32,12 @@ unwrap is judged mostly on motion), then `story.md`.
 - It owns no timers past `onopened`, and under reduced motion it calls `onopened` at once.
 - The default unwrap in `site/src/lib/components/Code.svelte` shows the expected quality bar.
 
+## Plan first
+
+When asked to plan (the `plan` stage), write `site/src/extras/<year>/<day>/plan-unwrap.md`, commit only that, and stop. The developer reads it before anything is built and may send it back with notes. When asked to build, build what the approved plan says; where you must depart from it, say so in the hand back.
+
+The unwrap plan holds the story moment and its physical motion (step 1 below), the key poses as a rough sketch, and the beat table with start and end in ms.
+
 ## How
 
 1. Name the story moment and the physical motion in one sentence.

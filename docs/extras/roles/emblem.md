@@ -32,6 +32,12 @@ first, then `story.md` and `story-so-far.md`.
 - One frame, or two to four frames for a small idle loop that plays on hover (a flame flickers, a dial
   ticks). The first frame is the still.
 
+## Plan first
+
+When asked to plan (the `plan` stage), write `site/src/extras/<year>/<day>/plan-emblem.md`, commit only that, and stop. The developer reads it before anything is built and may send it back with notes. When asked to build, build what the approved plan says; where you must depart from it, say so in the hand back.
+
+The emblem plan holds the object and why it stands for the day (step 1 below), the palette with its one warm accent, and a rough sketch: a small pixel grid in text, or the silhouette described in a few lines. Say whether it moves, and how.
+
 ## How
 
 1. Name the object and why it stands for the day, in one sentence.
