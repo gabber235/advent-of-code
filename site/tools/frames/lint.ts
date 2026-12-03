@@ -281,7 +281,7 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 
 		// Blinks: a drawn element hidden between two frames where it shows, and gone or back at once on
 		// one side (a fade or a shrink to nothing and back is not a blink; a group is as visible as what
-		// it holds, which has its own finding).
+		// it holds, which has its own finding; a cursor blinking on a beat blinks on purpose).
 		const reasons = nodes.map((n) => (drawn ? hiddenBecause(n) : null));
 		const areas = nodes.map((n) => (n && !hiddenBecause(n) ? area(n.b) : 0)).filter((a) => a > 0);
 		const typical = median(areas);
@@ -289,8 +289,13 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 		// Gone where another element of its kind goes on, or back where one just was, is a list keyed by
 		// index handing a thing from one element to the next, not a blink.
 		const handed = (i: number, box: Rect4) => heldBy(samples, i, label, box, Math.max(box[2], box[3], 4));
-		for (const [from, to] of runs(nodes.length, (i) => reasons[i] !== null)) {
-			if (from === 0 || to === nodes.length - 1) continue;
+		const hidden = runs(nodes.length, (i) => reasons[i] !== null).filter(([from, to]) => from > 0 && to < nodes.length - 1);
+		// Blinking on a beat (three blinks or more, as long and as far apart each time) is a cursor
+		// blinking on purpose.
+		const span = (a: number, b: number) => samples[b].t - samples[a].t;
+		const steady = (values: number[]) => values.length > 0 && Math.max(...values) <= 1.3 * Math.min(...values) + 20;
+		const beat = hidden.length >= 3 && steady(hidden.map(([a, b]) => span(a - 1, b + 1))) && steady(hidden.slice(1).map(([a], k) => span(hidden[k][0], a)));
+		for (const [from, to] of beat ? [] : hidden) {
 			const gone = sudden(nodes[from - 1]) && !handed(from + 1, nodes[from - 1]!.b);
 			const back = sudden(nodes[to + 1]) && !handed(to + 1, nodes[to + 1]!.b);
 			if (!gone && !back) continue;
@@ -493,9 +498,9 @@ export function layoutFindings(track: Track): Finding[] {
 }
 
 /**
- * `idle`: a drawn element whose paint never changes over the run while at least twice as many elements
- * of its kind (same tag and classes) change as hold still: the third bar that never fills. A hint,
- * since it may be on purpose.
+ * `idle`: a drawn element in a small set of peers (at most 12 of its kind, same tag and classes) whose
+ * paint never changes over the run while at least twice as many of them change as hold still: the
+ * third bar that never fills. A hint, since it may be on purpose.
  */
 export function idleFindings(details: readonly Detail[]): Finding[] {
 	if (details.length < 3) return [];
@@ -514,9 +519,11 @@ export function idleFindings(details: readonly Detail[]): Finding[] {
 		if (details.some((d) => !d.full[label]?.sig)) continue;
 		// The odd one out: most of its kind change. Where many hold still (cells away from the action,
 		// edges not on the path) holding still is what they do.
+		// A small set of peers (the bars of a chart, a few gauges); in a big collection (cells, ticks,
+		// regions) some holding still is what they do.
 		const moved = kin.filter(([, c]) => c).length;
 		const still = kin.length - moved + 1;
-		if (moved > 0 && moved >= 2 * still)
+		if (kin.length + 1 <= 12 && moved > 0 && moved >= 2 * still)
 			findings.push({ rule: 'idle', severity: 'hint', element: label, times: [details[0].t, details.at(-1)!.t], detail: `never changes while ${moved} of its kind move` });
 	}
 	return findings;

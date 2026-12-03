@@ -203,6 +203,12 @@ describe('vanishes and fast', () => {
 		expect(motionFindings(blink)).toContainEqual(expect.objectContaining({ rule: 'vanishes', detail: 'opacity 0' }));
 	});
 
+	it('lets a cursor blinking on a beat pass', () => {
+		const o = Array.from({ length: 40 }, (_, i) => (Math.floor(i / 5) % 2 ? 0 : 1));
+		const cursor: Track = { samples: o.map((v, i) => ({ t: i * 16, nodes: { '.cursor': node([0, 0, 8, 16], { o: v }) } })), details: [], parents: { '.cursor': null }, region: null };
+		expect(motionFindings(cursor).filter((f) => f.rule === 'vanishes')).toEqual([]);
+	});
+
 	it('calls a move fast only when it lasts two frames', () => {
 		expect(motionFindings(xs(0, 1, 2, 120, 121, 122)).filter((f) => f.rule === 'fast')).toEqual([]);
 	});
@@ -300,6 +306,11 @@ describe('layout rules', () => {
 		});
 		const details = layout([frame(10), frame(50), frame(90)]).details;
 		expect(idleFindings(details)).toEqual([expect.objectContaining({ rule: 'idle', severity: 'hint', element: 'rect.band#3' })]);
+	});
+
+	it('lets a big collection be, where some hold still (the ticks of a dial)', () => {
+		const frame = (w: number) => Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`line.tick#${k + 2}`, { b: [k * 5, 0, 1, 10] as Rect4, full: { clip: null, sig: k === 0 ? 'still' : `w${w}` } }]));
+		expect(idleFindings(layout([frame(10), frame(50), frame(90)]).details)).toEqual([]);
 	});
 
 	it('lets elements of a kind that mostly hold still be (cells away from the action)', () => {
