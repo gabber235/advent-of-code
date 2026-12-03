@@ -31,6 +31,10 @@ contract a replay meets is in `docs/extras/roles/replay.md`. Import everything f
 - `sprite.ts`: `AsciiSprite(poses, { tone, glyphs, solid, masks })` holds multi row poses that must share one footprint (it throws otherwise); `pose(name, { flipX })` mirrors with `/ \ ( ) < > [ ] { }` swapped, `cycle(names, t, { laps })` steps a tumble or a walk.
 - `ascii.ts`: `toneRamp(level)` turns a glow level (0 to 1) into a tone along `dim`, `mid`, `warm`, `hot` plus halo rings (`+`, then `·`), each a step dimmer, so every light fades the same way.
 
+## Recipes (`recipe/`)
+
+Ready combinations of parts for the shapes days keep coming back to (kit.md, section 7), exported as one namespace: `<Recipe.Search>`, `<Recipe.Rank>`. Each takes plain data for the current step, lays its parts out in `Scene.svelte` (the stage, then a meters row that wraps at phone width) and adds no motion of its own; every part has pass through props (`gridProps`, `tapeProps`, ...) and what a day restyles is a snippet with a default (`ground`, `marks`, `overlay`, `agent`, `faller`, `crate`, `optic`, `line`, `hit`, `meters`). `Search`, `Simulation`, `Gravity`, `Flood`, `Beams` sit on Grid2D; `Cycle` puts any space beside a Ring of seen states; `Ranges` on NumberLine; `Machine`, `Memo` (Tree), `Table`, `Stacks`, `Merge` (Graph) and `Window` (Tape) are thin wrappers of one part with its meters; `Rank` carries Tape cards into order; `Solve` meets lines on a Plane. Each has a demo on `/kit`.
+
 ## Spaces, marks and meters
 
 - `space/README.md`: Grid2D, Voxels, Plane and the plane shapes, plus the shared position interface.
