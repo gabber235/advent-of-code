@@ -3,17 +3,18 @@
 
 	/**
 	 * Day 3, Foggy Forest: the code is wrapped in the Elves' folded tree map, held shut by a gold
-	 * surveyor's string looped round four trees that make a square. Unwrapping twists the string from a
-	 * square into a diamond (the part 2 tilt) until it slips off the trunks and drops with its petrichor
-	 * jar; freed, the map's two halves swing open on their outer creases like a gatefold, overshoot, settle
-	 * and slide away, while the draft pushes the fog off and the code powers on behind.
+	 * surveyor's string tied round four trees that make a square. Unwrapping lifts the string off the
+	 * trunks and twists it from a square into a diamond (the part 2 tilt); the diamond hangs there slack
+	 * for a beat, then drops with its petrichor jar. Freed, the map's two halves swing open toward the
+	 * reader on their outer creases like a gatefold and leave past the panel's edges, the fog on them
+	 * thinning in the draft, while the code powers on behind.
 	 *
 	 * Everything is drawn in whole art pixels sized from the panel, so it stays crisp at any width.
 	 */
 	let { opening, onopened }: UnwrapProps = $props();
 
-	/** The whole scene; every keyframe below is a share of it (ms / 16). */
-	const OPEN_MS = 1600;
+	/** The whole scene; every keyframe below is a share of it (ms / 14). */
+	const OPEN_MS = 1400;
 
 	$effect(() => {
 		if (!opening) return;
@@ -96,9 +97,15 @@
 				if ((lone && !clear(x, y) && Math.abs(y - rowY) > cell) || inRow) sprite(TREE, at(x), y, u, scattered);
 			}
 
-		// The four corner trees, the present's knot.
-		const corner: Layers = {};
-		for (const x of [seam - half, seam + half]) for (const y of [cy - half, cy + half]) sprite(CORNER, at(x), y, u, corner);
+		// The four corner trees, the present's knot. Each leans on its own, pivoting where the string is
+		// tied (the middle of its upper trunk pixel), so the knot never leaves the trunk.
+		const trees: { key: string; dir: number; x: number; y: number; paths: Layers }[] = [];
+		for (const x of [seam - half, seam + half])
+			for (const y of [cy - half, cy + half]) {
+				const paths: Layers = {};
+				sprite(CORNER, at(x), y, u, paths);
+				trees.push({ key: `${x},${y}`, dir: x < seam ? 1 : -1, x: at(x) + u / 2, y: y + u / 2, paths });
+			}
 
 		const jar: Layers = {};
 		pixels(JAR, 0, 0, u, jar);
@@ -108,9 +115,12 @@
 			seam,
 			half,
 			cy,
+			/** The square's centre, on the trunks' centres, where the string's sides run. */
+			rx: at(seam) + u / 2,
+			ry: cy + u / 2,
 			dots,
 			scattered,
-			corner,
+			trees,
 			jar,
 			/** Far enough down that the string, jar and tag have left the frame. */
 			drop: h - cy + 2 * half + 30 * u,
@@ -155,30 +165,48 @@
 	}
 </script>
 
-{#snippet map()}
-	<svg width={w} height={h} viewBox="0 0 {w} {h}" aria-hidden="true">
+{#snippet half()}
+	<svg class="map" width={w} height={h} viewBox="0 0 {w} {h}" aria-hidden="true">
 		<path class="dot" d={scene.dots} />
 		<path class="tree-a" d={scene.scattered.a} />
 		<path class="tree-b" d={scene.scattered.b} />
 		<path class="tree-t" d={scene.scattered.t} />
-		<g class="corner">
-			<path class="corner-a" d={scene.corner.a} />
-			<path class="corner-b" d={scene.corner.b} />
-			<path class="corner-t" d={scene.corner.t} />
-		</g>
-		<g class="corner hot">
-			<path class="hot-a" d={scene.corner.a} />
-			<path class="hot-b" d={scene.corner.b} />
-		</g>
-		<g class="corner flare">
-			<path class="flare-a" d={scene.corner.a} />
-			<path class="flare-b" d={scene.corner.b} />
-			<path class="flare-t" d={scene.corner.t} />
-		</g>
+		{#each scene.trees as tree (tree.key)}
+			<g class="ct" style:--dir={tree.dir} style:transform-origin="{tree.x}px {tree.y}px">
+				<path class="corner-a" d={tree.paths.a} />
+				<path class="corner-b" d={tree.paths.b} />
+				<path class="corner-t" d={tree.paths.t} />
+				<g class="hot">
+					<path class="hot-a" d={tree.paths.a} />
+					<path class="hot-b" d={tree.paths.b} />
+				</g>
+				<g class="flare">
+					<path class="flare-a" d={tree.paths.a} />
+					<path class="flare-b" d={tree.paths.b} />
+					<path class="flare-t" d={tree.paths.t} />
+				</g>
+			</g>
+		{/each}
 		<!-- The thin lighter edge each half shows along the fold. -->
 		<rect class="edge" x={scene.seam - scene.u} y="0" width={scene.u} height={h} />
 		<rect class="edge" x={scene.seam} y="0" width={scene.u} height={h} />
 	</svg>
+	<!-- Low fog lying on the map: it rides each half as it lifts and thins in the draft. -->
+	{#each [0, 1] as band (band)}
+		<div class="band band-{band}">
+			<div class="drift">
+				<svg width={w + scene.tile} height={14 * scene.u} viewBox="0 0 {w + scene.tile} {14 * scene.u}">
+					{#each [0, 1, 2] as k (k)}
+						<g transform="translate({k * scene.tile} 0)">
+							{#each scene.fog as layer (layer.tone)}
+								<path d={layer.d} style:fill="var({layer.tone})" />
+							{/each}
+						</g>
+					{/each}
+				</svg>
+			</div>
+		</div>
+	{/each}
 {/snippet}
 
 <div
@@ -187,49 +215,42 @@
 	bind:clientWidth={w}
 	bind:clientHeight={h}
 	style:--u="{scene.u}px"
+	style:--w="{w}px"
 	style:--seam="{scene.seam}px"
 	style:--half="{scene.half}px"
+	style:--rx="{scene.rx}px"
+	style:--ry="{scene.ry}px"
 	style:--cy="{scene.cy}px"
 	style:--drop="{scene.drop}px"
 	style:--tile="{scene.tile}px"
-	style:--depth="{Math.max(700, Math.round(w * 1.2))}px"
+	style:--depth="{Math.round(w * 1.2)}px"
 	aria-hidden="true"
 >
 	<div class="stage">
 		<div class="half left">
-			<div class="sheet">{#if w}{@render map()}{/if}</div>
+			<div class="sheet">{#if w}{@render half()}{/if}</div>
 		</div>
 		<div class="half right">
-			<div class="sheet">{#if w}{@render map()}{/if}</div>
+			<div class="sheet">{#if w}{@render half()}{/if}</div>
 		</div>
 	</div>
 
 	{#if w}
-		{#each [0, 1] as band (band)}
-			<div class="band band-{band}">
-				<div class="drift">
-					<svg width={w + scene.tile} height={14 * scene.u} viewBox="0 0 {w + scene.tile} {14 * scene.u}">
-						{#each [0, 1, 2] as k (k)}
-							<g transform="translate({k * scene.tile} 0)">
-								{#each scene.fog as layer (layer.tone)}
-									<path d={layer.d} style:fill="var({layer.tone})" />
-								{/each}
-							</g>
-						{/each}
-					</svg>
-				</div>
-			</div>
-		{/each}
-
 		<div class="rig">
-			<div class="tight">
-				<div class="string">
-					<span class="loop"></span>
-					{#each ['tl', 'tr', 'bl', 'br'] as at (at)}
-						<span class="knot {at}"></span>
+			<div class="string">
+				<!-- Each side is two halves pivoting on the corners, so the string can go slack. -->
+				<span class="loop">
+					{#each [0, 90, 180, 270] as turn (turn)}
+						<span class="side" style:rotate="{turn}deg"><span class="seg a"></span><span class="seg b"></span></span>
 					{/each}
-					<span class="anchor">
-						<span class="hang">
+				</span>
+				<!-- Where the string is tied round a trunk: a ring the trunk shows through. -->
+				{#each ['tl', 'tr', 'bl', 'br'] as at (at)}
+					<span class="knot {at}"></span>
+				{/each}
+				<span class="anchor">
+					<span class="hang">
+						<span class="column">
 							<span class="thread"></span>
 							<svg class="jar" width={7 * scene.u} height={9 * scene.u} viewBox="0 0 {7 * scene.u} {9 * scene.u}">
 								<path class="jar-l" d={scene.jar.l} />
@@ -241,7 +262,7 @@
 							<span class="tag"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span>
 						</span>
 					</span>
-				</div>
+				</span>
 			</div>
 		</div>
 	{/if}
@@ -287,13 +308,9 @@
 		inset: 0;
 		background: radial-gradient(120% 90% at 50% 45%, #0f3d2e 40%, #0b2f24 100%);
 	}
-	.left .sheet {
-		transform-origin: 100% 50%;
-	}
-	.right .sheet {
-		transform-origin: 0 50%;
-	}
-	.right svg {
+	/* Both halves draw the whole map; the right one shifts it so the two meet at the seam. */
+	.right .map,
+	.right .band {
 		margin-left: calc(var(--seam) * -1);
 	}
 	.dot {
@@ -307,6 +324,9 @@
 	}
 	.tree-t {
 		fill: var(--bg);
+	}
+	.ct {
+		transform-box: view-box;
 	}
 	.corner-a {
 		fill: var(--cool-mid);
@@ -341,22 +361,23 @@
 		fill: var(--warm-b);
 	}
 
-	/* Fog: two soft bands drifting slowly sideways, one low, one behind the tag. */
+	/* Fog: two soft bands drifting slowly sideways, one through the square, one low. */
 	.band {
+		--fog: 0.16;
 		position: absolute;
 		left: 0;
-		right: 0;
+		width: var(--w);
 		height: calc(var(--u) * 14);
 		overflow: hidden;
-		opacity: 0.16;
+		opacity: var(--fog);
 		pointer-events: none;
 	}
 	.band-0 {
 		top: calc(var(--cy) - var(--half) + var(--u) * 8);
 	}
 	.band-1 {
+		--fog: 0.2;
 		top: 72%;
-		opacity: 0.2;
 	}
 	.drift {
 		width: max-content;
@@ -372,16 +393,17 @@
 		}
 	}
 
-	/* The surveyor's string: a gold square round the four trunks, holding both halves shut. */
+	/* The surveyor's string: a gold square through the four trunks, holding both halves shut. */
 	.rig {
 		position: absolute;
-		left: var(--seam);
-		top: var(--cy);
+		left: var(--rx);
+		top: var(--ry);
 		width: 0;
 		height: 0;
 	}
-	.tight,
 	.string,
+	.loop,
+	.side,
 	.anchor,
 	.hang {
 		position: absolute;
@@ -390,30 +412,35 @@
 		width: 0;
 		height: 0;
 	}
-	.tight {
-		transition: transform 0.2s var(--ease-out);
-	}
 	.loop {
 		--t: max(2px, calc(var(--u) * 0.67));
-		position: absolute;
-		left: calc(var(--half) * -1 - var(--t) / 2);
-		top: calc(var(--half) * -1 - var(--t) / 2);
-		width: calc(var(--half) * 2 + var(--t));
-		height: calc(var(--half) * 2 + var(--t));
-		border: var(--t) solid var(--warm-a);
-		box-shadow:
-			0 0 0 1px var(--warm-b),
-			inset 0 0 0 1px var(--warm-b),
-			0 0 calc(var(--u) * 2) rgba(255, 200, 100, 0.45);
+		filter: drop-shadow(0 0 calc(var(--u) * 1.5) rgba(255, 200, 100, 0.45));
 	}
-	/* Where the string loops round a trunk. */
-	.knot {
+	.seg {
 		position: absolute;
-		width: calc(var(--u) * 2);
-		height: calc(var(--u) * 2);
-		margin: calc(var(--u) * -1) 0 0 calc(var(--u) * -1);
+		top: calc(var(--half) * -1 - var(--t) / 2);
+		width: calc(var(--half) * 1.03 + var(--t) / 2);
+		height: var(--t);
 		background: var(--warm-a);
 		box-shadow: 0 0 0 1px var(--warm-b);
+	}
+	.a {
+		left: calc(var(--half) * -1 - var(--t) / 2);
+		transform-origin: calc(var(--t) / 2) 50%;
+	}
+	.b {
+		left: calc(var(--half) * -0.03);
+		transform-origin: calc(100% - var(--t) / 2) 50%;
+	}
+	.knot {
+		position: absolute;
+		width: calc(var(--u) * 3);
+		height: calc(var(--u) * 3);
+		margin: calc(var(--u) * -1.5) 0 0 calc(var(--u) * -1.5);
+		border: var(--u) solid var(--warm-a);
+		box-shadow:
+			0 0 0 1px var(--warm-b),
+			inset 0 0 0 1px var(--warm-b);
 	}
 	.tl,
 	.bl {
@@ -431,23 +458,23 @@
 	.br {
 		top: var(--half);
 	}
+	/* The jar hangs from the top right knot, with the tag hanging from the jar. */
 	.anchor {
 		left: var(--half);
-		top: calc(var(--half) * -1);
+		top: calc(var(--half) * -1 + var(--u) * 1.5);
 	}
-	/* The jar hangs from the top right corner, with the tag hanging from the jar. */
-	.hang {
+	.column {
+		position: absolute;
+		top: 0;
+		left: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		width: auto;
-		height: auto;
 		transform: translateX(-50%);
-		transform-origin: 50% 0;
 	}
 	.thread {
 		width: max(1px, calc(var(--u) / 3));
-		height: calc(var(--u) * 3);
+		height: calc(var(--u) * 2);
 		background: var(--warm-b);
 	}
 	.thread.short {
@@ -488,12 +515,16 @@
 		font-size: 0.8em;
 	}
 
+	/* Hover: the string pulls, so the four trees lean in on their tied trunks and brighten. */
 	@media (prefers-reduced-motion: no-preference) {
+		.ct {
+			transition: transform 0.2s var(--ease-out);
+		}
 		.hot {
 			transition: opacity 0.2s var(--ease-out);
 		}
-		:global(.present:hover) .tight {
-			transform: scale(0.975);
+		:global(.present:hover) .ct {
+			transform: skewX(calc(var(--dir) * -5deg));
 		}
 		:global(.present:hover) .hot {
 			opacity: 1;
@@ -506,192 +537,214 @@
 	}
 
 	/*
-	 * The unwrap, 1600 ms; keyframe shares are ms / 16.
-	 *   0 to 160    the four corner trees flare gold
-	 *   60 to 300   the string winds back 6 deg, the halves pinch toward the seam
-	 *   300 to 520  the square twists to a diamond, slips off the trunks and drops with the jar
-	 *   520 to 1200 the halves swing open on their outer edges (the main action)
-	 *   1200 to 1600 they settle back from 84 to 74 deg (by 1344) and slide out; the draft pushes the fog off
+	 * The unwrap, 1400 ms; keyframe shares are ms / 14.
+	 *   0 to 150     the four corner trees flare gold (quiet)
+	 *   0 to 100     wind up: the string pulls and the trees lean in on their tied trunks
+	 *   100 to 170   the string lifts off the trunks (it grows and casts a shadow); the trees spring back
+	 *   140 to 340   it twists to a 45 deg diamond, past to 47 and back
+	 *   270 to 410   the diamond hangs centred on the trees and goes slack; the jar swings and settles
+	 *   410 to 610   the weight takes it: string, jar and tag drop out of the frame
+	 *   460 to 1390  the halves swing open toward the reader and out past the panel's edges (main action)
+	 *   500 to 900   the fog on them thins in the draft
 	 */
 	.opening .flare {
-		animation: flare 1.6s both;
+		animation: flare 1.4s var(--ease-out) both;
 	}
 	@keyframes flare {
 		0% {
 			opacity: 0;
-			animation-timing-function: var(--ease-out);
 		}
-		10% {
+		10.714%,
+		100% {
 			opacity: 1;
 		}
-		32.5% {
-			opacity: 1;
+	}
+
+	/* No 0% frame: the lean starts from wherever hover left it. */
+	.opening .ct {
+		animation: tug 1.4s var(--ease-out) both;
+	}
+	@keyframes tug {
+		7.143% {
+			transform: skewX(calc(var(--dir) * -12deg));
 			animation-timing-function: ease-in-out;
 		}
-		56.25%,
+		16.429% {
+			transform: skewX(calc(var(--dir) * 3deg));
+			animation-timing-function: ease-in-out;
+		}
+		23.571%,
 		100% {
-			opacity: 0.4;
+			transform: skewX(0deg);
 		}
 	}
 
 	.opening .string {
-		animation: twist 1.6s both;
+		animation:
+			lift 1.4s both,
+			twist 1.4s both;
+	}
+	@keyframes lift {
+		0%,
+		7.143% {
+			scale: 1;
+			filter: drop-shadow(0 0 0 rgba(2, 8, 6, 0));
+			animation-timing-function: var(--ease-out);
+		}
+		12.143%,
+		100% {
+			scale: 1.04;
+			filter: drop-shadow(calc(var(--u) * 1.5) calc(var(--u) * 2) 0 rgba(2, 8, 6, 0.55));
+		}
 	}
 	@keyframes twist {
 		0%,
-		3.75% {
-			transform: rotate(0deg) scale(1);
-			animation-timing-function: var(--ease-out);
+		10% {
+			rotate: 0deg;
+			animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
 		}
-		18.75% {
-			transform: rotate(-6deg) scale(0.97);
-			animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
-		}
-		29.375% {
-			transform: rotate(48deg) scale(1.06);
+		19.286% {
+			rotate: 47deg;
 			animation-timing-function: ease-in-out;
 		}
-		32.5%,
+		24.286%,
 		100% {
-			transform: rotate(45deg) scale(1.1);
+			rotate: 45deg;
 		}
 	}
-	/* The jar stays hanging: it turns back by what the string turned, plus a lagging swing. */
+	/*
+	 * The jar keeps hanging: it turns back by what the string turned, plus a lagging swing (it hangs
+	 * at 0, 10, 3 and 0 deg, settling without swinging back through the middle). Its frames share the
+	 * twist's times and curves, so the two add up smoothly. It also undoes the lift's growth, so the
+	 * tag never changes size.
+	 */
 	.opening .hang {
-		animation: hang 1.6s both;
+		animation:
+			hang 1.4s both,
+			hang-size 1.4s both;
 	}
 	@keyframes hang {
 		0%,
-		3.75% {
-			transform: translateX(-50%) rotate(0deg);
-			animation-timing-function: var(--ease-out);
+		10% {
+			rotate: 0deg;
+			animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
 		}
-		18.75% {
-			transform: translateX(-50%) rotate(10deg);
-			animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
-		}
-		29.375% {
-			transform: translateX(-50%) rotate(-62deg);
+		19.286% {
+			rotate: -37deg;
 			animation-timing-function: ease-in-out;
 		}
-		32.5%,
+		24.286% {
+			rotate: -42deg;
+			animation-timing-function: ease-in-out;
+		}
+		29.286%,
 		100% {
-			transform: translateX(-50%) rotate(-52deg);
+			rotate: -45deg;
+		}
+	}
+	@keyframes hang-size {
+		0%,
+		7.143% {
+			scale: 1;
+			animation-timing-function: var(--ease-out);
+		}
+		12.143%,
+		100% {
+			scale: 0.9615;
+		}
+	}
+	/* Slack: each side's two halves sag toward the middle. */
+	.opening .a {
+		animation: slack-a 1.4s both;
+	}
+	.opening .b {
+		animation: slack-b 1.4s both;
+	}
+	@keyframes slack-a {
+		0%,
+		19.286% {
+			rotate: 0deg;
+			animation-timing-function: var(--ease-out);
+		}
+		28.571%,
+		100% {
+			rotate: 10deg;
+		}
+	}
+	@keyframes slack-b {
+		0%,
+		19.286% {
+			rotate: 0deg;
+			animation-timing-function: var(--ease-out);
+		}
+		28.571%,
+		100% {
+			rotate: -10deg;
 		}
 	}
 	.opening .rig {
-		animation: drop 1.6s both;
+		animation: drop 1.4s both;
 	}
 	@keyframes drop {
 		0%,
-		20.625% {
-			transform: translateY(0) scaleY(1);
+		29.286% {
+			translate: 0 0;
 			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
 		}
-		32.5%,
+		43.571%,
 		100% {
-			transform: translateY(var(--drop)) scaleY(1.06);
+			translate: 0 var(--drop);
 		}
 	}
 
-	.opening .sheet {
-		animation: pinch 1.6s both;
-	}
-	@keyframes pinch {
-		0%,
-		3.75% {
-			transform: scaleX(1);
-			animation-timing-function: var(--ease-out);
-		}
-		18.75%,
-		32.5% {
-			transform: scaleX(0.99);
-			animation-timing-function: var(--ease-out);
-		}
-		37.5%,
-		100% {
-			transform: scaleX(1);
-		}
-	}
+	/*
+	 * A gatefold opens toward the reader. Seen from the middle, a half's free edge leaves the panel at
+	 * about 68.5 deg; this curve moves that edge steadily outward from a slow start and out of the
+	 * frame at about 1390 ms, so the readable range takes the whole swing.
+	 */
 	.opening .left {
-		animation: swing-left 1.6s both;
+		animation: swing-left 1.4s both;
 	}
 	.opening .right {
-		animation: swing-right 1.6s both;
+		animation: swing-right 1.4s both;
 	}
 	@keyframes swing-left {
 		0%,
-		32.5% {
-			transform: translateX(0) rotateY(0deg);
+		32.857% {
+			transform: rotateY(0deg);
 			filter: brightness(1);
-			animation-timing-function: cubic-bezier(0.25, 0.4, 0.3, 1);
-		}
-		75% {
-			transform: translateX(0) rotateY(84deg);
-			filter: brightness(0.55);
-			animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
-		}
-		84% {
-			transform: translateX(0) rotateY(74deg);
-			filter: brightness(0.5);
-			animation-timing-function: cubic-bezier(0.45, 0, 0.85, 0.5);
+			animation-timing-function: cubic-bezier(0.3, 0.25, 0.7, 0.9);
 		}
 		100% {
-			transform: translateX(-40cqw) rotateY(74deg);
-			filter: brightness(0.5);
+			transform: rotateY(-69deg);
+			filter: brightness(0.8);
 		}
 	}
 	@keyframes swing-right {
 		0%,
-		32.5% {
-			transform: translateX(0) rotateY(0deg);
+		32.857% {
+			transform: rotateY(0deg);
 			filter: brightness(1);
-			animation-timing-function: cubic-bezier(0.25, 0.4, 0.3, 1);
-		}
-		75% {
-			transform: translateX(0) rotateY(-84deg);
-			filter: brightness(0.55);
-			animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
-		}
-		84% {
-			transform: translateX(0) rotateY(-74deg);
-			filter: brightness(0.5);
-			animation-timing-function: cubic-bezier(0.45, 0, 0.85, 0.5);
+			animation-timing-function: cubic-bezier(0.3, 0.25, 0.7, 0.9);
 		}
 		100% {
-			transform: translateX(40cqw) rotateY(-74deg);
-			filter: brightness(0.5);
+			transform: rotateY(69deg);
+			filter: brightness(0.8);
 		}
 	}
-
 	.opening .band {
-		animation: draft-left 1.6s both;
+		animation: thin 1.4s both;
 	}
-	.opening .band-1 {
-		animation-name: draft-right;
-	}
-	@keyframes draft-left {
+	@keyframes thin {
 		0%,
-		75% {
-			transform: translateX(0);
-			opacity: 0.16;
-			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+		35.714% {
+			opacity: var(--fog);
+			animation-timing-function: var(--ease-out);
 		}
+		64.286%,
 		100% {
-			transform: translateX(-60%);
-			opacity: 0;
-		}
-	}
-	@keyframes draft-right {
-		0%,
-		75% {
-			transform: translateX(0);
-			opacity: 0.2;
-			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
-		}
-		100% {
-			transform: translateX(60%);
 			opacity: 0;
 		}
 	}
 </style>
+
