@@ -249,6 +249,10 @@ pieces:
   - id: kit-fixes-2
     status: building
     note: "real part problems the checker found (developer approved): Tape width snap and cut digit, Tree nodes through parent label, Highlight jump, Tally sparse, small Graph and Ring labels, Buckets and Tape overflow. Branch kit-fixes-2."
+  - id: extras-skill
+    status: building
+    decision: "developer: no automatic start; a skill they invoke per day with checkpoints (plans and storyboard approved first, then build, then review rounds on their feedback, then ship)"
+    note: "aoc run only hints; aoc extras <day> opens an interactive /extras session; workflow split into stages story, plan, build, fix, ship. Branch extras-skill."
   - id: frames-round-4
     status: open
     note: "developer: later, when the machine is quiet"
