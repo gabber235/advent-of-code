@@ -1,6 +1,7 @@
 <script lang="ts" generics="V">
 	import { clearance, trip, type Box } from '../motion/hoist';
 	import { DURATION } from '../motion/motion';
+	import { SizeTween } from '../motion/size.svelte';
 	import type { Tone } from '../surface/ascii';
 	import { flightPose, flights, type Flight, type StackMove } from './stacks';
 	import { phase } from './structural-motion';
@@ -8,8 +9,8 @@
 
 	/**
 	 * Columns of crates on a floor. Given the `move` that led to the current `stacks`, a crane lowers its
-	 * hook, each crate dips as the cable takes its weight, lifts clear of every stack in between, swings
-	 * across and drops onto its place gaining speed; crates are hard, so they do not squash, but they
+	 * hook, each crate dips as the cable takes its weight, lifts clear of every stack in between, travels
+	 * across and is lowered onto its place, each leg leaving and arriving at rest (`hoist`); crates are hard, so they do not squash, but they
 	 * land with a small jolt and kick up dust. One crane makes one trip at a time: crate by crate for a
 	 * `single` grip, the whole pile in one trip for a `stack` grip.
 	 */
@@ -65,12 +66,15 @@
 	});
 
 	const tallest = $derived(Math.max(1, ...stacks.map((s) => s.length), ...transit.from.stacks.map((s) => s.length)));
-	const crate = $derived(Math.max(8, Math.min(maxCrate, Math.floor((width - 8) / (stacks.length * 1.3)), Math.floor((maxHeight - 40) / (tallest + 2.4)))));
+	// The crate size and the head room glide (`SizeTween`), so a pile growing taller than the frame, or a
+	// grip that must swing higher, makes the scene ease to its new size instead of jumping.
+	const crateGoal = $derived(Math.max(8, Math.min(maxCrate, Math.floor((width - 8) / (stacks.length * 1.3)), Math.floor((maxHeight - 40) / (tallest + 2.4)))));
+	const crateSize = new SizeTween(() => crateGoal);
+	const crate = $derived(crateSize.value);
 	const pitch = $derived(crate * 1.3);
 	const left = $derived((width - pitch * stacks.length) / 2 + (pitch - crate) / 2);
 	/** Room above the floor for the highest crate in flight, so a tall grip never leaves the frame. */
 	const headroom = $derived(Math.max(tallest + 2.2, ...plan.map((f) => clearFor(f) + 1.4)));
-	const floor = $derived(crate * headroom);
 
 	const x = (col: number) => left + col * pitch;
 	const y = (row: number) => floor - (row + 1) * crate;
@@ -82,6 +86,9 @@
 		transit.to.stacks.forEach((column, col) => column.forEach((_, row) => moving.has(`${col}:${row}`) || out.push({ x: col, y: row, w: 1, h: 1 })));
 		return out;
 	});
+
+	const floorAt = new SizeTween(() => crateGoal * headroom);
+	const floor = $derived(floorAt.value);
 
 	/**
 	 * The row a flight's crate travels at: a little above every resting crate it passes. A crate higher

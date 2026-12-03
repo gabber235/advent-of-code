@@ -1,9 +1,9 @@
 <script lang="ts" generics="V">
 	import { compact } from './numberLine';
 	import { angleBetween, angleOf, nearestTurn, pointAt, turnTo } from './ring';
-	import { anticipate, lift, overshoot, phase } from './structural-motion';
+	import { anticipate, overshoot, phase } from './structural-motion';
 	import { mix, toneVar, Transit } from './transit.svelte';
-	import { easeOut, DURATION } from '../motion/motion';
+	import { DURATION, easeInOut } from '../motion/motion';
 	import type { Tone } from '../surface/ascii';
 
 	/**
@@ -98,7 +98,9 @@
 		const before = move.from.items;
 		const where = new Map<unknown, number>();
 		if (keyOf && before && before !== now) before.forEach((v, i) => v != null && where.set(keyOf(v), i));
-		const chip = Math.min(22, ((2 * Math.PI * (R - 14)) / size) * 0.82);
+		// Items sit on the rim like beads on a string, each centred on its place; a jump lifts off the
+		// string toward the middle, where nothing sits, travels round inside and sets back down.
+		const chip = Math.min(28, ((2 * Math.PI * R) / size) * 0.6);
 		return now.flatMap((v, i) => {
 			if (v == null) return [];
 			const was = keyOf ? where.get(keyOf(v)) : undefined;
@@ -107,12 +109,13 @@
 			if (was !== undefined && was !== i) {
 				const steps = Math.abs(nearestTurn(angleOf(was, size), deg) - angleOf(was, size)) / (360 / size);
 				// A jump lifts off the rim first, travels while up, and sets down after it arrives.
-				const local = steps > 1.5 ? easeOut(phase(t, 0.22, 0.78)) : easeOut(t);
+				const local = steps > 1.5 ? easeInOut(phase(t, 0.2, 0.8)) : easeInOut(t);
 				deg = angleBetween(was, i, size, local);
-				if (steps > 1.5) up = Math.min(1, 1.6 * lift(phase(t, 0, 1)));
+				if (steps > 1.5) up = easeInOut(phase(t, 0, 0.2)) * (1 - easeInOut(phase(t, 0.8, 1)));
 			}
-			const p = pointAt(deg, R - 14 + up * 22);
-			return [{ key: keyOf ? keyOf(v) : i, x: p.x, y: p.y, up, chip, label: text(v, i), color: toneVar(tone?.(v, i), 'cool') }];
+			const p = pointAt(deg, R - up * chip * 1.25);
+			const label = text(v, i);
+			return [{ key: keyOf ? keyOf(v) : i, x: p.x, y: p.y, up, chip, label, font: chip * Math.min(0.72, 1.3 / Math.max(1, label.length)), color: toneVar(tone?.(v, i), 'cool') }];
 		});
 	});
 </script>
@@ -141,7 +144,7 @@
 		<g transform="translate({item.x} {item.y})" class:up={item.up > 0.05}>
 			{#if item.chip >= 10}
 				<rect x={-item.chip / 2} y={-item.chip / 2} width={item.chip} height={item.chip} class="chip" style:stroke={item.color} />
-				<text class="label" style:fill={item.color} style:font-size="{item.chip * 0.78}px">{item.label}</text>
+				<text class="label" style:fill={item.color} style:font-size="{item.font}px">{item.label}</text>
 			{:else}
 				<rect x={-1.5} y={-1.5} width={3} height={3} style:fill={item.color} />
 			{/if}

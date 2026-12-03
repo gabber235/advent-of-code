@@ -216,8 +216,14 @@ pieces:
     evidence: [commit 28782f3, /tmp/extras-frames/fix-<Name>, /tmp/extras-frames/real-fix-<Name>, shared Grow and SoftGlow parts]
     note: "developer review of /kit: Machine layout wrong, Tree size jumps and jerks, Beam glow hard square, Counter Result Tally width jerks, Progress broken, Span third stripe idle. Fix in the parts, one shared size animation helper, audit every demo. Branch kit-fixes."
   - id: frames-lint
-    status: building
+    status: done
+    evidence: [commits e8a8d1c a8f139e, extras-frames kit, /tmp/extras-frames/kit/report.txt]
+    open: "jerk rule noisy (tube squeeze, digit wraps); jump sees knock on growth in the same grid row; Beat demos use setInterval so seek differs; hard-edge on Ghost, Grid2D, Path unchecked; small and cut untuned; craft.md mentions a nonexistent --real flag"
     note: "the frames tool missed most of the developer's kit issues. Round 2 after Presentor (lint.dart, probe, take, scrub tests): jump and jerk, sparse, hard edge, idle, overlap, cut, contrast, escape; seek equals play; readable sheets, diff strips, motion charts, a film; a kit sweep. Branch frames-lint."
+  - id: kit-polish
+    status: done
+    evidence: [site/src/lib/replay/motion/size.ts, motion/hoist.ts, space/Ring.svelte, space/Stacks.svelte, /tmp/extras-frames/p-Ring, /tmp/extras-frames/p-Stacks]
+    note: "developer review round 2: Ring list boxes badly placed on the circle, Stacks jumps when it needs more height, Grow easing not quite nice, Hoist easing not what you would expect. Sizes now move as a critically damped spring that keeps its speed on retarget; hoist legs ease in and out with time from leg length; Ring items sit on the rim and lift inward; Stacks glides crate size and floor."
   - id: day1-redo
     status: open
     note: "rerun the replay, unwrap and story beat for day 1 with the improvements"

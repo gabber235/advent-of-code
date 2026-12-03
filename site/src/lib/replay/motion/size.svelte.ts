@@ -5,7 +5,7 @@ import { DURATION } from './motion';
 import { retargetSize, sizeAt, sizeMoving, stillSize, type SizeMove } from './size';
 
 /**
- * A size that glides with the craft easing whenever `read` gives a new one, for a part whose box grows
+ * A size that glides like a soft spring (see `size.ts`) whenever `read` gives a new one, for a part whose box grows
  * or shrinks with its content (a counter gaining a digit, a tree gaining a level). The first size is
  * taken as is; each later one starts a move from the size shown at that moment, so a change in the
  * middle of a move never jerks back. Under reduced motion it jumps. While the page is frozen (see
@@ -63,7 +63,7 @@ export class SizeTween {
 
 	/** Whether it is between two sizes now. */
 	get moving(): boolean {
-		if (typeof frozen.time === 'number') return this.#move.ms > 0 && this.#move.from !== this.#move.to && frozen.time < this.#move.ms;
+		if (typeof frozen.time === 'number') return sizeMoving(this.#move, this.#move.start + frozen.time);
 		return sizeMoving(this.#move, this.#now);
 	}
 }

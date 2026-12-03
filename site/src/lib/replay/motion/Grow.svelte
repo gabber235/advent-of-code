@@ -4,8 +4,8 @@
 	import { SizeTween } from './size.svelte';
 
 	/**
-	 * A box that glides to the size of what it holds. It measures its content and tweens its own width,
-	 * height or both with the craft easing, so a counter gaining a digit or a list gaining a row pushes
+	 * A box that glides to the size of what it holds. It measures its content and glides its own width,
+	 * height or both like a soft spring (`SizeTween`), so a counter gaining a digit or a list gaining a row pushes
 	 * its neighbours aside smoothly instead of jumping. While it moves, content past the box is clipped:
 	 * with `anchor` at `start` the new part is uncovered from the far edge, at `end` from the near edge
 	 * (a number grows to the left). Under reduced motion it follows the content at once.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearance, hoist, overlaps, sweepOverlaps, trip, tripAt, tripWindow, type Box } from './hoist';
+import { clearance, hoist, hoistLegs, overlaps, sweepOverlaps, trip, tripAt, tripWindow, type Box } from './hoist';
 
 // A floor scene on a screen (y grows downward, the floor at y 10): a crate on the left, a tall wall in
 // the middle, a low pile on the right that the crate lands on.
@@ -45,23 +45,38 @@ describe('hoist', () => {
 		expect(hoist(start, end, 0.4, { clear, reduced: true })).toEqual(end);
 	});
 
-	it('lifts straight up, travels level, then lowers straight down', () => {
-		for (let t = 0; t < 0.3; t += 0.01) expect(at(t).x).toBe(start.x);
-		for (let t = 0.31; t < 0.69; t += 0.01) expect(at(t).y).toBe(clear);
-		for (let t = 0.71; t <= 1; t += 0.01) expect(at(t).x).toBe(end.x);
+	const { lift, lower } = hoistLegs(start, end, { clear });
+	const land = 1 - lower;
+
+	it('splits the time by the legs: the long travel takes longest', () => {
+		expect(lift).toBeGreaterThan(0);
+		expect(lower).toBeGreaterThan(0);
+		expect(1 - lift - lower).toBeGreaterThan(Math.max(lift, lower));
+		// The deeper leg takes longer: here the lift (8 rows) is deeper than the lower (6).
+		expect(lift).toBeGreaterThan(lower);
+		expect(hoistLegs(start, end, { clear, lift: 0.3, lower: 0.2 })).toMatchObject({ lift: 0.3, lower: 0.2 });
 	});
 
-	it('starts and ends every leg slowly, so the corners do not snap', () => {
+	it('lifts straight up, travels level, then lowers straight down', () => {
+		for (let t = 0; t < lift; t += 0.01) expect(at(t).x).toBe(start.x);
+		for (let t = lift + 0.01; t < land - 0.01; t += 0.01) expect(at(t).y).toBe(clear);
+		for (let t = land + 0.01; t <= 1; t += 0.01) expect(at(t).x).toBe(end.x);
+	});
+
+	it('starts and ends every leg at rest, so no corner snaps and the set down is soft', () => {
 		const speed = (a: number, b: number) => Math.hypot(at(b).x - at(a).x, at(b).y - at(a).y);
-		expect(speed(0.29, 0.3)).toBeLessThan(speed(0.0, 0.01));
-		expect(speed(0.3, 0.31)).toBeLessThan(speed(0.49, 0.5));
-		expect(speed(0.69, 0.7)).toBeLessThan(speed(0.49, 0.5));
-		expect(speed(0.7, 0.71)).toBeLessThan(speed(0.99, 1));
+		const mid = (lift + land) / 2;
+		expect(speed(0, 0.005)).toBeLessThan(speed(lift / 2, lift / 2 + 0.005));
+		expect(speed(lift - 0.005, lift)).toBeLessThan(speed(lift / 2, lift / 2 + 0.005));
+		expect(speed(lift, lift + 0.005)).toBeLessThan(speed(mid, mid + 0.005));
+		expect(speed(land - 0.005, land)).toBeLessThan(speed(mid, mid + 0.005));
+		expect(speed(0.995, 1)).toBeLessThan(speed((land + 1) / 2, (land + 1) / 2 + 0.005));
 	});
 
 	it('never lifts lower than the higher rest', () => {
-		expect(hoist({ x: 0, y: 2 }, { x: 5, y: 9 }, 0.5, { clear: 6 }).y).toBe(2);
-		expect(hoist({ x: 0, y: 2 }, { x: 5, y: 1 }, 0.5, { clear: 1.5, yUp: true }).y).toBe(2);
+		const ts = Array.from({ length: 101 }, (_, i) => i / 100);
+		expect(Math.min(...ts.map((t) => hoist({ x: 0, y: 2 }, { x: 5, y: 9 }, t, { clear: 6 }).y))).toBe(2);
+		expect(Math.max(...ts.map((t) => hoist({ x: 0, y: 2 }, { x: 5, y: 1 }, t, { clear: 1.5, yUp: true }).y))).toBe(2);
 	});
 
 	it('crosses nothing it does not belong to, at any moment', () => {
@@ -74,7 +89,8 @@ describe('hoist', () => {
 		const hits = sweepOverlaps(pose, [wall, pile], 100);
 		expect(hits.length).toBeGreaterThan(0);
 		expect(new Set(hits.map((h) => h.resting))).toEqual(new Set([wall]));
-		expect(hits.every((h) => h.t > 0.3 && h.t < 0.7)).toBe(true);
+		const low = hoistLegs(start, end, { clear: 7 });
+		expect(hits.every((h) => h.t > low.lift && h.t < 1 - low.lower)).toBe(true);
 	});
 
 	it('carries a pile as one block when each box keeps its place in the grip', () => {

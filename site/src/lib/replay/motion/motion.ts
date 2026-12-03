@@ -64,6 +64,8 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): Eas
 
 export const easeOut: Ease = cubicBezier(0.22, 1, 0.36, 1);
 export const easeIn: Ease = cubicBezier(0.55, 0, 1, 0.45);
+/** Leaves at rest and arrives at rest with no kick in between (half a cosine): a carried load, a bead lifted and set down. */
+export const easeInOut: Ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
 export const linear: Ease = (t) => Math.max(0, Math.min(1, t));
 /** Discrete jumps, for things a real screen draws in steps: typing, a cursor, a beam drawing rows. */
 export const steps =

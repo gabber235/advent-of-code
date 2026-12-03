@@ -4,7 +4,7 @@
  * caller draws in. By default y grows downward (screen and character grids); pass `yUp` for spaces
  * that count rows from the floor up.
  */
-import { easeIn, easeOut, type Point } from './motion';
+import { easeInOut as smooth, type Point } from './motion';
 
 /**
  * An axis aligned box from its low corner (`x`, `y`) spanning `w` by `h`: the top left on a screen,
@@ -47,7 +47,7 @@ export interface HoistOptions {
 	/** The anchor y to travel at, usually from `clearance`; the higher rest wins if it is higher still. */
 	clear: number;
 	yUp?: boolean;
-	/** Share of the move spent lifting and lowering; travel takes the rest. */
+	/** Share of the move spent lifting and lowering; travel takes the rest. By default from the legs' lengths (see `hoistLegs`). */
 	lift?: number;
 	lower?: number;
 	/** Gives the end of the move. */
@@ -55,27 +55,33 @@ export interface HoistOptions {
 }
 
 /**
- * Where a carried thing is `t` (0 to 1) of the way through a hoist. It lifts straight up to `clear`
- * with a slow start and a soft stop (ease out from rest), travels across slow in and slow out, and
- * lowers onto `to` gaining speed under its weight (ease in). Each leg starts and ends at rest, so the
- * corners never snap.
+ * The shares of a hoist spent lifting and lowering, the way a crane with a top speed and a firm grip
+ * would split it: each leg speeds up and brakes, so its time grows with the square root of its length.
+ * A short lift before a long travel is quick; a deep lower takes its time.
  */
-export function hoist(from: Point, to: Point, t: number, { clear, yUp = false, lift = 0.3, lower = 0.3, reduced = false }: HoistOptions): Point {
-	if (reduced || t >= 1) return { ...to };
-	if (t <= 0) return { ...from };
+export function hoistLegs(from: Point, to: Point, { clear, yUp = false, lift, lower }: Omit<HoistOptions, 'reduced'>): { lift: number; lower: number; top: number } {
 	const top = yUp ? Math.max(clear, from.y, to.y) : Math.min(clear, from.y, to.y);
-	const travel = 1 - lift - lower;
-	if (t < lift) return { x: from.x, y: from.y + (top - from.y) * easeOut(t / lift) };
-	if (t < lift + travel) {
-		const u = (t - lift) / travel;
-		return { x: from.x + (to.x - from.x) * smooth(u), y: top };
-	}
-	return { x: to.x, y: top + (to.y - top) * easeIn((t - lift - travel) / lower) };
+	const up = Math.sqrt(Math.abs(top - from.y));
+	const across = Math.sqrt(Math.abs(to.x - from.x));
+	const down = Math.sqrt(Math.abs(to.y - top));
+	const total = up + across + down || 1;
+	return { lift: lift ?? up / total, lower: lower ?? down / total, top };
 }
 
-/** Slow in and slow out, symmetric: a carrier picking up speed and braking. */
-function smooth(u: number): number {
-	return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2;
+/**
+ * Where a carried thing is `t` (0 to 1) of the way through a hoist: it lifts straight up to `clear`,
+ * travels across, and lowers straight onto `to`. Each leg leaves at rest, speeds up, and brakes to rest
+ * (a sine ease in and out), the way a crane moves a load it must not swing, so no corner snaps and the
+ * set down is soft. A thing that falls belongs to a drop, not a hoist.
+ */
+export function hoist(from: Point, to: Point, t: number, options: HoistOptions): Point {
+	if (options.reduced || t >= 1) return { ...to };
+	if (t <= 0) return { ...from };
+	const { lift, lower, top } = hoistLegs(from, to, options);
+	const travel = 1 - lift - lower;
+	if (t < lift) return { x: from.x, y: from.y + (top - from.y) * smooth(t / lift) };
+	if (t < lift + travel) return { x: from.x + (to.x - from.x) * smooth((t - lift) / travel), y: top };
+	return { x: to.x, y: top + (to.y - top) * smooth((t - lift - travel) / lower) };
 }
 
 /**

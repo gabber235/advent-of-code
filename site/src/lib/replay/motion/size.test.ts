@@ -1,16 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { easeOut } from './motion';
-import { retargetSize, sizeAt, sizeMoving, stillSize } from './size';
+import { retargetSize, sizeAt, sizeMoving, sizeState, stillSize } from './size';
 
 describe('size tween', () => {
-	it('glides from the old size to the new one with the craft easing', () => {
+	it('leaves at rest, covers most of the way early and settles on the new size', () => {
 		const m = retargetSize(stillSize(40), 100, 1000, 600);
 		expect(sizeAt(m, 1000)).toBe(40);
-		expect(sizeAt(m, 1300)).toBeCloseTo(40 + 60 * easeOut(0.5));
+		// No snap at the start: it leaves at rest, and the first frame moves only a few pixels.
+		expect(sizeState(m, 1000).v).toBe(0);
+		expect(sizeAt(m, 1016) - 40).toBeLessThan(2);
+		expect(sizeAt(m, 1200)).toBeGreaterThan(40 + 60 * 0.8);
+		expect(sizeAt(m, 1599)).toBeCloseTo(100, 1);
 		expect(sizeAt(m, 1600)).toBe(100);
 		expect(sizeAt(m, 5000)).toBe(100);
 		expect(sizeMoving(m, 1300)).toBe(true);
 		expect(sizeMoving(m, 1600)).toBe(false);
+	});
+
+	it('never passes the target', () => {
+		const m = retargetSize(stillSize(0), 200, 0, 600);
+		for (let now = 0; now <= 600; now += 5) expect(sizeAt(m, now)).toBeLessThanOrEqual(200);
+	});
+
+	it('keeps its speed when the target changes in the middle of a move', () => {
+		const a = retargetSize(stillSize(40), 100, 0, 600);
+		const b = retargetSize(a, 160, 200, 600);
+		expect(sizeState(b, 200).v).toBeCloseTo(sizeState(a, 200).v);
 	});
 
 	it('starts a change in the middle of a move from the size shown then', () => {
