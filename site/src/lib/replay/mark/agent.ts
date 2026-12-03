@@ -1,5 +1,5 @@
 /** Agent's and trail's pure parts: moving between positions, facing, the walk cycle, a fading trail. */
-import { easeOut, type Point } from '../motion/motion';
+import { easeIn, easeOut, type Point } from '../motion/motion';
 
 export type Facing = 'left' | 'right' | 'up' | 'down';
 
@@ -9,18 +9,25 @@ export interface Moving extends Point {
 }
 
 export interface MoveOptions {
-	/** `arc` hops on a curve like a walker or a thrown thing; `step` snaps over and settles, like a piece on a board. */
-	mode?: 'arc' | 'step';
+	/**
+	 * `arc` hops on a curve like a walker or a thrown thing; `step` snaps over and settles, like a piece on
+	 * a board; `fall` drops under its weight (easing in) and arrives at `FALL_LANDS`, leaving the rest of
+	 * the move for the landing.
+	 */
+	mode?: 'arc' | 'step' | 'fall';
 	/** The hop's height in cells, for `arc`. */
 	hop?: number;
 	reduced?: boolean;
 }
 
+/** How far into a `fall` move the thing lands; the rest is its landing squash. */
+export const FALL_LANDS = 0.8;
+
 /** Where a thing moving from `from` to `to` is at `t` (0 to 1). */
 export function moveBetween(from: Point, to: Point, t: number, { mode = 'arc', hop = 0.3, reduced = false }: MoveOptions = {}): Moving {
 	if (reduced || t >= 1) return { x: to.x, y: to.y, lift: 0 };
 	if (t <= 0) return { x: from.x, y: from.y, lift: 0 };
-	const e = easeOut(t);
+	const e = mode === 'fall' ? easeIn(Math.min(1, t / FALL_LANDS)) : easeOut(t);
 	return {
 		x: from.x + (to.x - from.x) * e,
 		y: from.y + (to.y - from.y) * e,
@@ -56,4 +63,10 @@ export function fadeTrail<P extends Point>(points: readonly P[], length: number,
 		if (alpha > 1e-9) out.push({ ...points[i], alpha: Math.min(1, alpha) });
 	}
 	return out;
+}
+
+/** A falling soft thing's height scale at `t` through its move: round while it falls, flattened as it lands, back to round. */
+export function landSquash(t: number): number {
+	if (t <= FALL_LANDS || t >= 1) return 1;
+	return 1 - 0.24 * Math.sin((Math.PI * (t - FALL_LANDS)) / (1 - FALL_LANDS));
 }

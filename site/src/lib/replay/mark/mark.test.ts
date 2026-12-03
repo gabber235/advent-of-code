@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facingOf, fadeTrail, moveBetween, walkFrame } from './agent';
+import { FALL_LANDS, facingOf, fadeTrail, landSquash, moveBetween, walkFrame } from './agent';
 import { mirrorOptics, stepBeams, traceBeams, type BeamHead } from './beam';
 import { frontierAt, splitFrontier } from './frontier';
 import { heatIndex } from './heat';
@@ -240,5 +240,28 @@ describe('heat and ghost', () => {
 		expect(ghostLevel(1)).toBe(0);
 		expect(1 - ghostLevel(0.25)).toBeGreaterThan(ghostLevel(0.25) - ghostLevel(0.5));
 		expect(ghostLevel(0.5, true)).toBe(0);
+	});
+});
+
+describe('fall', () => {
+	const from = { x: 2, y: 0 };
+	const to = { x: 2, y: 8 };
+
+	it('starts slowly and gathers speed, landing at FALL_LANDS and resting after', () => {
+		const at = (t: number) => moveBetween(from, to, t, { mode: 'fall' }).y;
+		expect(at(0.2) - at(0)).toBeLessThan(at(FALL_LANDS) - at(FALL_LANDS - 0.2));
+		expect(at(FALL_LANDS)).toBeCloseTo(8);
+		expect(at(0.9)).toBeCloseTo(8);
+		expect(moveBetween(from, to, 0.5, { mode: 'fall' }).lift).toBe(0);
+	});
+
+	it('squashes only while landing, and is round again at rest', () => {
+		expect(landSquash(0.5)).toBe(1);
+		expect(landSquash(FALL_LANDS + (1 - FALL_LANDS) / 2)).toBeLessThan(0.8);
+		expect(landSquash(1)).toBe(1);
+	});
+
+	it('is at rest under reduced motion', () => {
+		expect(moveBetween(from, to, 0.3, { mode: 'fall', reduced: true })).toEqual({ x: 2, y: 8, lift: 0 });
 	});
 });
