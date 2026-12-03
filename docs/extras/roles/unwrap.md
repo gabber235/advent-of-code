@@ -12,8 +12,9 @@ unwrap is judged mostly on motion), then `story.md`.
 - It comes from the story: the crane lifts the lid, the dial clicks round and the safe swings open,
   the snow is shovelled off. Still a present, still this site's CRT.
 - It invites a click while wrapped: a small idle motion and a short label ("unwrap the code").
-- It plays in 0.8 to 1.8 seconds, with anticipation, a main action, follow through, and the code
-  powering on behind it.
+- It plays in 2.2 to 3.5 seconds, with anticipation, a main action of at least 1 second, follow
+  through, and the code powering on behind it. A reader sees it once per day, so every beat must be
+  readable on first watch; an unwrap that is over before the eye has found it is too fast.
 - It passes the polish checklist; a rough unwrap is worse than the default one.
 
 ## Contract

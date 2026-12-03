@@ -20,8 +20,10 @@ export const DURATION = {
 	press: 180,
 	/** A small part moving: a step lighting up, a counter ticking. */
 	small: 300,
-	/** A scene: an unwrap, a page drawing in. */
+	/** A scene: a page drawing in. */
 	scene: 1200,
+	/** An unwrap, seen once per day, so every beat must read on first watch. */
+	unwrap: 2800,
 	/** Text that must be read stays at least this long. */
 	read: 2500
 } as const;

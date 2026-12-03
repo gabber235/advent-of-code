@@ -63,7 +63,8 @@ A rough version handed in as finished is the worst outcome: the developer would 
 | --- | --- |
 | A hover or press answering the pointer | 120 to 250 ms |
 | A small part moving (a step lighting up, a counter ticking) | 200 to 400 ms |
-| A scene (an unwrap, a page drawing in) | 0.8 to 1.8 s |
+| A scene (a page drawing in) | 0.8 to 1.8 s |
+| An unwrap | 2.2 to 3.5 s, its main action at least 1 s |
 | Text that must be read | at least 2.5 s on screen, or until dismissed |
 
 - Stagger a group 40 to 110 ms per item, in the order the eye should read.

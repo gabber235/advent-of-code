@@ -52,6 +52,20 @@ describe('schedule', () => {
 		expect(s.durations.every((d) => d === 30)).toBe(true);
 	});
 
+	it('plays a kind slowly the first times, speeds up as it repeats, and slows again for something new', () => {
+		// A loop over lines 1 and 2, five times, then line 3 for the first time.
+		const loop = [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 3].map((line) => ({ line, data: { v: line } }));
+		const s = schedule(loop, { base: 100, min: 10, kind: (step) => step.line, learn: 2, first: 2, fade: 0.5, fast: 0.2 });
+		expect(s.durations).toEqual([200, 200, 100, 100, 50, 50, 25, 25, 20, 20, 200]);
+	});
+
+	it('speeds up gradually but slows down at once', () => {
+		const loop = [1, 1, 1, 1, 2].map((line) => ({ line, data: { v: line } }));
+		const s = schedule(loop, { base: 100, min: 1, kind: (step) => step.line, learn: 1, first: 1, fade: 0.25, fast: 0.01, ease: 0.5 });
+		// Familiarity alone would give 100, 25, 6.25, 1.56; the ease keeps each at least half the last.
+		expect(s.durations).toEqual([100, 50, 25, 12.5, 100]);
+	});
+
 	it('is empty for no steps', () => {
 		expect(schedule([], {})).toEqual({ durations: [], starts: [], total: 0 });
 	});

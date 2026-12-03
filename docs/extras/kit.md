@@ -45,7 +45,9 @@ geometry, and grid with Dijkstra.
 
 - `loadTrace(day, input)`: the trace for an input, with key frames every N steps so seeking is fast.
 - `player`: play, pause, step, scrub, speed, loop; keyboard (space, arrows, home, end); a step can
-  carry a hold time so important moments linger.
+  carry a hold time so important moments linger. `schedule` paces by familiarity: a kind of step
+  (its line) plays slowly the first times, faster on every repeat, and slow again when something
+  new runs; it speeds up gradually and slows down at once.
 - `codeLink`: the current step lights its line in the code panel; a click on a line seeks to its
   first step. Several lines (a call and its body) can light at once.
 - `inputSwitch`: example, example 2, the developer's input.

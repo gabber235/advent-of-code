@@ -123,7 +123,12 @@ every example file, `mine`), each holding every traced part and version:
 - While the code is still wrapped, the lit line glows faintly through the paper at its height, so
   nothing is spoiled.
 - It plays by itself at a pace that can be followed: important steps hold longer, long stretches of
-  sameness speed up. It can be paused, stepped, and scrubbed; keys work while the replay has focus.
+  sameness speed up, and the pace follows familiarity. The first two or three times a line of code
+  runs it plays slowly enough to see what it does; each repeat after that is a little faster, so the
+  tenth round of a loop never bores; a line that runs for the first time (a new branch, the next
+  part) slows the run down again. The stage layer does this by itself (`kind` in `schedule`, keyed
+  by line); a staging script never adds its own pace file or timers. Steer it through the `pace`
+  prop only when a day needs a different key (such as a line and an event kind). It can be paused, stepped, and scrubbed; keys work while the replay has focus.
   Under reduced motion it does not autoplay, but play still works.
 - It switches between every example and the developer's input. On the developer's input, the kit's
   redaction style covers raw input and answers, and no bar or row of cells lets a reader count a

@@ -5,7 +5,7 @@
 	import InputSwitch from '../timeline/InputSwitch.svelte';
 	import { Player } from '../timeline/player.svelte';
 	import { shortcuts } from '#lib/keys.svelte.js';
-	import { schedule, type PaceHints } from '../timeline/schedule';
+	import { PACE, schedule, type PaceHints } from '../timeline/schedule';
 	import { keyframes } from '../timeline/keyframes';
 	import { isMine, partsOf, selectRun, traces, type InputName, type Trace } from '../timeline/trace';
 	import type { CodeLink } from '../timeline/codeLink.svelte';
@@ -64,10 +64,20 @@
 	const frames = $derived(keyframes(steps, EMPTY, (at, step, i) => advance(script, at, step, i), { every: 32 }));
 	const starts = $derived(phaseStarts(script, steps));
 	const marks = $derived(starts.filter((s): s is number => s !== null));
-	// A chapter's first step holds while its cues play; a run of steps on one line (a map over every
-	// letter) speeds up as it goes, so a long input passes quickly but its first items can be followed.
+	// A chapter's first step holds while its cues play. Each line of code plays slowly the first times
+	// it runs and a little faster on every repeat, so a loop's first rounds can be followed and its
+	// tenth does not bore; a line that has not run before slows the run down again. A run of steps on
+	// one line (a map over every letter) speeds up on top of that.
 	const plan = $derived(
-		schedule(steps, { base: 620, hold: (_, i) => marks.includes(i) && 3400, same: (a, b) => a.part === b.part && a.line === b.line, rush: 0.9, ...pace })
+		schedule(steps, {
+			base: 620,
+			hold: (_, i) => marks.includes(i) && 2400,
+			same: (a, b) => a.part === b.part && a.line === b.line,
+			rush: 0.9,
+			kind: (step) => step.line,
+			ease: PACE.ease,
+			...pace
+		})
 	);
 
 	const player = new Player();
