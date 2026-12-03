@@ -225,7 +225,9 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 		const resized = [...here.values()].some((s) => s.dims.some((d) => d.dim === 'width' || d.dim === 'height'));
 		for (const [label, step] of here) {
 			const sized = step.dims.some((d) => d.dim === 'width' || d.dim === 'height');
-			const owner = ancestors(label, track.parents).filter((a) => here.has(a)).at(-1) ?? null;
+			// A size jump only folds into an ancestor's size jump; a place jump into any ancestor's jump.
+			const isSized = (st: Step) => st.dims.some((d) => d.dim === 'width' || d.dim === 'height');
+			const owner = ancestors(label, track.parents).filter((a) => here.has(a) && (!sized || isSized(here.get(a)!))).at(-1) ?? null;
 			if (owner || (!sized && resized)) {
 				const into = owner ?? [...here.entries()].find(([, s]) => s.dims.some((d) => d.dim === 'width' || d.dim === 'height'))![0];
 				const entry = kept.get(into) ?? { steps: [], folded: 0 };

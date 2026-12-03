@@ -110,7 +110,7 @@ export function probe(args: ProbeArgs): Probe {
 
 	// Elements an animation of position or size runs on right now (a frozen one counts while its time
 	// is inside the animation).
-	const GEOMETRY = /^(transform|translate|scale|rotate|width|height|inset|top|left|right|bottom|margin|padding|d|x|y|cx|cy|r|font|grid|flex|offset)/i;
+	const GEOMETRY = /^(transform|translate|scale|rotate|width|height|minwidth|minheight|maxwidth|maxheight|inset.*|top|left|right|bottom|margin.*|padding.*|d|x|y|cx|cy|r|rx|ry|fontsize|gridtemplate.*|flex.*|offset.*)$/;
 	const animations = document.getAnimations();
 	const moving = new Set<Element>();
 	for (const animation of animations) {
@@ -122,9 +122,11 @@ export function probe(args: ProbeArgs): Probe {
 		const start = Number(timing.delay ?? 0);
 		const active = local >= start && local < start + Number(timing.activeDuration ?? 0);
 		if (!active) continue;
-		const props = effect.getKeyframes().flatMap((k) => Object.keys(k));
+		// Every keyframe also carries offset, computedOffset, easing and composite, which are not properties.
+		const META = new Set(['offset', 'computedOffset', 'easing', 'composite']);
+		const props = effect.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !META.has(p)));
 		if ((animation as CSSTransition).transitionProperty) props.push((animation as CSSTransition).transitionProperty);
-		if (props.some((p) => GEOMETRY.test(p.replace(/-/g, '')))) moving.add(target);
+		if (props.some((p) => GEOMETRY.test(p.replace(/-/g, '').toLowerCase()))) moving.add(target);
 	}
 	const movingUp = new Map<Element, boolean>();
 	const isMoving = (el: Element | null): boolean => {

@@ -129,6 +129,20 @@ const probeArgs = (plan: Plan, full: boolean): ProbeArgs => ({
 	text: plan.options.text
 });
 
+/**
+ * Pauses the page clock a little ahead of its time: the clock keeps running while the time is read and
+ * cannot go back, so on a busy machine (the kit runs passes side by side) it tries again further ahead.
+ */
+async function pause(page: Page) {
+	for (const ahead of [100, 400, 1600]) {
+		try {
+			return await page.clock.pauseAt((await page.evaluate(() => Date.now())) + ahead);
+		} catch (error) {
+			if (!String(error).includes('fast-forward to the past') || ahead === 1600) throw error;
+		}
+	}
+}
+
 /** The visible part of the crop box, or the whole viewport without a crop. */
 const clip = (box: Rect4 | null, viewport: Viewport) => {
 	if (!box) return undefined;
@@ -169,8 +183,7 @@ export async function frozenPass(browser: Browser, plan: Plan, viewport: Viewpor
 		if (!(await page.evaluate(() => typeof (window as unknown as Hooked).frames?.freeze === 'function')))
 			throw new Error('the page has no window.frames.freeze; is the preview built from this branch?');
 		for (const action of plan.options.actions) await act(page, action);
-		// Pause a little ahead: the clock keeps running while the page time is read, and cannot go back.
-		await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+		await pause(page);
 		const pictures = new Set(plan.times);
 		const span = Math.max(...plan.times);
 		const dense = [...new Set([...plan.times, ...Array.from({ length: Math.floor(span / plan.every) + 1 }, (_, i) => i * plan.every)])].sort((a, b) => a - b);
@@ -287,7 +300,7 @@ export async function seekCheck(browser: Browser, plan: Plan, viewport: Viewport
 	const { context, page } = await open(browser, { ...plan, video: null }, viewport, false, true);
 	try {
 		for (const action of plan.options.actions) await act(page, action);
-		await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+		await pause(page);
 		// The diff of every pick at every nudge, then the one nudge that fits all picks best: the
 		// screencast and the page clock are a few frames apart, by the same amount for every picture.
 		const NUDGES = Array.from({ length: 21 }, (_, k) => (k - 10) * 16);

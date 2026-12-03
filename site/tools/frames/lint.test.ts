@@ -56,6 +56,14 @@ describe('jump folding', () => {
 	});
 });
 
+describe('jump inside a moving parent', () => {
+	it('keeps a size jump when its parent only moves in that frame', () => {
+		const t = widths(40, 40, 60, 60);
+		t.samples.forEach((s, i) => (s.nodes['.root'] = node([i < 2 ? 0 : -10, 0, 1000, 800])));
+		expect(motionFindings(t)).toContainEqual(expect.objectContaining({ rule: 'jump', severity: 'error', element: '.box' }));
+	});
+});
+
 describe('jerk', () => {
 	it('finds a move that goes back before it goes forward', () => {
 		const findings = motionFindings(xs(100, 100, 92, 84, 100, 130, 160, 180, 190, 190));
