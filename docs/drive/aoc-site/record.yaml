@@ -243,11 +243,15 @@ pieces:
     tries:
       - "prototype 1 (stage-proto 1e5789a): phases, actors, slots, watch, pure seek on day 2; works; rough: hand timed beats, part 2 only on mine, chip wrap, phone scroll; leaked exact pile counts on mine"
       - "developer on prototype 1: ring distance arc overlaps the boxes and sits between them, should run box to box; parse skips the map step; no clear finish and no sense of the code stepping through; bench first, switch to the replay on unwrap; overall the way visualizations are generated has problems (briefs to update after round 2)"
-      - "round 2 (stage-proto): redact counts and uncountable bars on mine (developer decided), stage sequences entrances, watch carries forward, day slots, every example file loadable, layout fixes"
+      - "round 2 done (stage-proto c4d8a80 08f72da): stage sequencing, day slots, carried watch, all example files, ring distance box to box with hop count, map and count item by item, lit line walks each statement, finish beat per part, bench first; developer accepted percent shares in the mine trace. Shown at localhost:4180 from a scratch copy; awaiting the developer's look"
+      - "round 2 asked (stage-proto): redact counts and uncountable bars on mine (developer decided), stage sequences entrances, watch carries forward, day slots, every example file loadable, layout fixes"
     decision: "A: the trace records the code's values by their names; a staging file per day directs phases, actors, slots and the watch panel (developer picked over stage commands in the trace and over hand made replays)"
     note: "developer: visualize what my code is doing, not a generic algorithm; values and elements in the code and the process both visible; phases (parsing, part 1, part 2); stage things in and out; as if stepping through the code. Model after Presentor: phases like slides, persistent actors that enter, change, move and leave, named slots, seek as a pure function. Prototype on 2026 day 2, branch stage-proto."
   - id: kit-fixes-2
-    status: building
+    status: done
+    evidence: [commits fad9068 a9536cb, /tmp/extras-frames/kit-after, /tmp/extras-frames/after]
+    decision: "developer: keep Graph's rounded box cluster outlines"
+    open: "Tape flying digit cut fixed in code, not confirmed in frames"
     note: "real part problems the checker found (developer approved): Tape width snap and cut digit, Tree nodes through parent label, Highlight jump, Tally sparse, small Graph and Ring labels, Buckets and Tape overflow. Branch kit-fixes-2."
   - id: extras-skill
     status: done
