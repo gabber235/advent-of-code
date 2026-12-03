@@ -142,7 +142,7 @@
 </script>
 
 <div class="grid2d" bind:clientWidth={boxWidth} bind:clientHeight={boxHeight} style:aspect-ratio="{size.w} / {size.h}">
-	<div class="viewport" class:zoomed={view.scale > 1} role="img" aria-label={label} style:width="{fit.width}px" style:height="{fit.height}px">
+	<div class="viewport" class:zoomed={view.scale > 1} class:wrapped={wrap} role="img" aria-label={label} style:width="{fit.width}px" style:height="{fit.height}px">
 		<div
 			class="world"
 			style:width="{win.cols * win.cell}px"
@@ -169,8 +169,13 @@
 	.viewport {
 		position: relative;
 	}
-	/* Clip only when zoomed in; at rest, thrown sparks may fly past the board's edge. */
-	.zoomed {
+	/*
+	 * Clip only when zoomed in, or on a wrapping board, where a thing crossing an edge is drawn on both
+	 * sides and the copy past the edge must not show outside the board; at rest, thrown sparks may fly
+	 * past an ordinary board's edge.
+	 */
+	.zoomed,
+	.wrapped {
 		overflow: hidden;
 	}
 	.world {

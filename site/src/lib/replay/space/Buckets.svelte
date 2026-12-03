@@ -37,6 +37,8 @@
 	const H = 20;
 	const GAP = 10;
 	const PAD = 4;
+	/** The line under a bin holding its name. */
+	const LABEL = 16;
 
 	const move = new Transit(
 		() => buckets,
@@ -53,6 +55,9 @@
 	);
 	const boxH = $derived(depth.value);
 	const lineH = $derived(boxH + 22 + GAP);
+	/** Every line of bins, the last one down to the bottom of its names, with room above the first for items lifted out. */
+	const lines = $derived(Math.ceil(buckets.length / perLine));
+	const totalH = $derived((lines - 1) * lineH + H + 4 + boxH + 2 + LABEL);
 	const offsetX = $derived((width - (Math.min(perLine, buckets.length) * (boxW + GAP) - GAP)) / 2);
 
 	const boxAt = (b: number) => ({ x: offsetX + (b % perLine) * (boxW + GAP), y: Math.floor(b / perLine) * lineH + H + 4 });
@@ -116,9 +121,10 @@
 	bind:clientWidth={width}
 	role="img"
 	aria-label={label}
-	style:height="{Math.ceil(buckets.length / perLine) * lineH}px"
+	style:height="{totalH}px"
 	style:--chip="{chip}px"
 	style:--h="{H}px"
+	style:--label="{LABEL}px"
 >
 	{#each buckets as _, b (b)}
 		{@const box = boxAt(b)}
@@ -165,6 +171,7 @@
 		left: 0;
 		text-align: center;
 		font-size: 13px;
+		line-height: var(--label);
 		color: var(--dim);
 		text-shadow: none;
 	}
