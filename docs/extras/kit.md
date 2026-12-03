@@ -169,6 +169,17 @@ new keyed items struck onto the rim; Tape's `carry: 'hoist'` (`carryPlan`: a run
 slides, every other moved cell is lifted over the rest, two crossing carried cells in two lanes);
 Ring and Tape fade tone changes.
 
+### 8. Stage (`stage/`, prototype)
+
+A replay as chapters of the developer's run, proven on 2026 day 2. A short staging script names
+**phases** (a part and the lines that open it), the **actors** that `enter`, `move` between slots
+(`source`, `main`, `side`) and `leave` when a phase begins (an actor can be born `from` another), and the
+code's variables to **watch** by their names in the code. `stageAt(script, steps, i)` is a pure fold,
+so seeking always shows the same stage; `StageReplay` plays it with the phase line, the watch and the
+transport, and a day registers one renderer snippet per actor kind (kit parts such as `Ring` inside).
+Actor boxes glide between slots with `SizeTween`; entrances and exits play only on a step forward.
+Aurora tones gained `rose` (`--red-b`) for a sixth hue.
+
 ## Rules for growing the kit
 
 - A day adds to the kit only what another day could use, with a line in this file.

@@ -79,6 +79,8 @@ export function toneVar(tone: Tone | undefined, fallback: Tone = 'text'): string
 			return 'var(--warm-b)';
 		case 'red':
 			return 'var(--red-a)';
+		case 'rose':
+			return 'var(--red-b)';
 	}
 }
 

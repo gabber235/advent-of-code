@@ -44,3 +44,5 @@ export * from './mark-structural/index';
 export * from './meter/index';
 // Recipes, as one namespace: `<Recipe.Search>` (see recipe/index.ts).
 export * as Recipe from './recipe/index';
+// The stage layer: a replay as chapters with actors on a stage (see stage/stage.ts).
+export * as stage from './stage/index';

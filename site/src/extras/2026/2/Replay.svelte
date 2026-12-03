@@ -1,0 +1,46 @@
+<script lang="ts">
+	import { stage, type CodeLink } from '#lib/replay/index.js';
+	import Chips from './Chips.svelte';
+	import ColorRing from './ColorRing.svelte';
+	import InputText from './InputText.svelte';
+	import Piles from './Piles.svelte';
+	import { INK, LETTER, isColor } from './colors';
+	import script from './staging';
+
+	/** Day 2: the staging script plays on the stage; this file only says how each actor looks. */
+	let { link }: { link: CodeLink } = $props();
+</script>
+
+{#snippet input(view: stage.ActorView)}<InputText {view} />{/snippet}
+{#snippet chips(view: stage.ActorView)}<Chips {view} />{/snippet}
+{#snippet ring(view: stage.ActorView)}<ColorRing {view} />{/snippet}
+{#snippet piles(view: stage.ActorView)}<Piles {view} />{/snippet}
+
+{#snippet value({ value }: { name: string; value: unknown })}
+	{#if isColor(value)}
+		<span class="color" style:--ink={INK[value]}><i>{LETTER[value]}</i>{value}</span>
+	{:else}
+		<stage.WatchValue {value} />
+	{/if}
+{/snippet}
+
+<stage.StageReplay {link} year={2026} day={2} {script} renderers={{ input, chips, ring, piles }} {value} />
+
+<style>
+	.color {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--ink);
+	}
+	.color i {
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		font-style: normal;
+		font-size: 16px;
+		border: 1px solid var(--ink);
+		background: color-mix(in srgb, var(--ink) 14%, transparent);
+	}
+</style>
