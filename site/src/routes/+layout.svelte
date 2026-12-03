@@ -17,6 +17,9 @@
 		const params = new URLSearchParams(location.search);
 		if (!params.has('frames')) return;
 		const frames = installFreeze();
+		// When the page's clocks started, about: the seek check turns a playing frame's time into the
+		// time to freeze at with it.
+		Object.assign(window, { __framesStarted: performance.now() });
 		const t = params.get('t');
 		if (t !== null) frames.freeze(Number(t) || 0);
 	});

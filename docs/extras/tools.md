@@ -2,30 +2,48 @@
 
 ## extras-frames
 
-One command to see motion on the site: frame strips at frozen times or at real speed, at both screen
-sizes, with a short report of what looks wrong. Makers use it while polishing; critics use it for their
+One command to see motion on the site and to judge it without a person: frame sheets at frozen times
+or at real speed, at both screen sizes, a lint of every element and every picture at rest and during
+motion, diff strips, motion charts and a video. Makers use it while polishing; critics use it for their
 frame strips. It lives in `site/tools/frames/` and runs from `site/`:
 
 ```sh
 devenv shell -- extras-frames <frozen|real> <path> [flags]
+devenv shell -- extras-frames kit [flags]
 ```
 
 It opens `<path>` on a preview that is already running (default `http://localhost:4179`), runs the
-`--do` actions, then captures a frame at every time. Time 0 is the moment the last action ran. The first
-run installs Chromium into the devenv state folder.
+`--do` actions, then probes the page at every frame and takes a picture at every capture time. Time 0
+is the moment the last action ran. The first run installs Chromium into the devenv state folder.
 
 Build and start a preview first: `devenv shell -- site-build`, then `bunx vite preview --port 4179`.
 Restart the preview after every build; it does not see new files.
 
+### Judge your own motion
+
+Tests and a short report are not a verdict. Before you call motion done:
+
+1. **Read every lint finding**, at rest and during motion (each line says which), at both viewports,
+   and give each a verdict: fixed, intended and why, or the lint is wrong. Errors first. "No new
+   findings" is not a check, and neither is "no findings": a rule only sees what it measures.
+2. **Read the pictures yourself**: the `around findings` sheet, then the `run` sheets, then the diff
+   strip and the motion chart. Two blank pictures are pixel identical; a box squeezed into a corner is
+   still a picture.
+3. For anything that moves on a clock, run `real --seek` once: a freeze hook that misses a clock makes
+   every frozen strip lie.
+
 ### Modes
 
-- **frozen**: each frame freezes the page at that time through `window.frames.freeze(t)` (below), so
-  frames are exact and do not depend on how fast the machine is. Page timers (`setTimeout`,
-  `setInterval`) are held too, so nothing driven by a timer moves between frames. Use it to judge
-  poses, arcs and overlaps.
-- **real**: the real clock. A screencast records the page while it plays, and each frame is the picture
-  on screen at that time. Use it to judge timing: whether a move takes as long as it should, and when
-  the motion really ends.
+- **frozen**: each picture freezes the page at that time through `window.frames.freeze(t)` (below), so
+  pictures are exact and do not depend on how fast the machine is. Page timers (`setTimeout`,
+  `setInterval`) are held too, so nothing driven by a timer moves between frames. Between pictures the
+  page is probed every `--probe-every` ms (16 by default) for the motion rules. Use it to judge poses,
+  arcs and overlaps.
+- **real**: the real clock. A screencast records the page while it plays and each picture is what was
+  on screen at that time; the page is probed on every animation frame. Use it to judge timing, motion
+  driven by timers, and when the motion really ends.
+- **kit**: every demo on `/kit` at every viewport, on the real clock, with lint and the seek check
+  (below).
 
 ### Flags
 
@@ -34,55 +52,122 @@ Restart the preview after every build; it does not see new files.
 | `--base <url>` | The running preview. Default `http://localhost:4179`. |
 | `--serve` | Start `vite preview` on the base port for this run and stop it after. Build first. |
 | `--do <action>` | Run before capturing; repeat for several, in order. `click:<sel>`, `hover:<sel>`, `waitfor:<sel>`, `wait:<ms>`, `press:<key>`, `seek:<step>` (moves a replay's scrub bar). |
-| `--at <ms,...>` | Capture at these times. |
-| `--every <ms>` `--for <ms>` | Capture every so many ms through `--for`. Defaults: every 80 for 1600 (frozen), every 100 for 2000 (real). |
+| `--at <ms,...>` | Take pictures at these times. |
+| `--every <ms>` `--for <ms>` | A picture every so many ms through `--for`. Defaults: every 80 for 1600 (frozen), every 100 for 2000 (real). |
+| `--probe-every <ms>` | Frozen: the probe step between pictures. Default 16. |
 | `--viewports <WxH,...>` | Default `1440x900,390x844`; both every run. |
 | `--reduced` | Also capture each viewport under `prefers-reduced-motion`, with the same actions, on the real clock. The report says whether the picture still changed. |
-| `--crop <sel>` | Capture only this element (scrolled into view first). |
-| `--text <sel>` | Also write the element's text per frame to `text/<viewport>.txt`, for ASCII scenes. |
-| `--watch <sel>` | Elements the report measures. Default: every element an animation runs on. |
-| `--within <sel>` | Report watched elements that leave this element's box. Default: the viewport. |
+| `--crop <sel>` | Pictures of only this element (scrolled into view first); the lint measures what is inside it. |
+| `--stage <sel>` | The box the picture rules (`sparse`, `hard-edge`) judge. Default: the crop. |
+| `--text <sel>` | Also write the element's text per picture to `text/<viewport>.txt`, for ASCII scenes. |
+| `--watch <sel>` | Only these elements (inside the crop) are measured and charted. Default: every element. |
+| `--within <sel>` | The box elements may not leave (`escape`). Default: the crop. |
 | `--settle <ms>` | Wait after the page loads, before the actions. Default 800. |
-| `--jump <share>` | Report a size change between neighbouring frames above this share of the element's largest size. Default 0.5. Changes under 4 px are ignored. |
-| `--speed <px/ms>` | Report moves faster than this. Default 3. |
+| `--jump <px>` | The smallest one frame change that can be a `jump`. Default 3. |
+| `--speed <px/ms>` | Report moves faster than this (`fast`). Default 3. |
+| `--video` | Real: also write the run as a WebM (`run-<viewport>.webm`), cut to the crop. |
+| `--seek` | Real: also compare frozen pictures with the playing ones (seek equals play). |
 | `--name <name>` `--out <dir>` | Output folder. Default `/tmp/extras-frames/<path>-<mode>`; it is emptied first. |
 
-CSS selectors only (`--crop`, `--text`, `--watch`, `--within` run inside the page); `--do` also takes
-Playwright selectors such as `button:has-text("part 2")`. A `--crop`, `--text` or `--within` that
-matches nothing stops the run.
+`kit` takes `--only <Name,...>`, `--for` (default 6000), `--every` (default 100), `--viewports`,
+`--settle`, `--video`, `--no-seek`, `--parallel <n>` (demos run side by side, default 3), `--base`,
+`--serve` and `--out` (default `/tmp/extras-frames/kit`).
+
+CSS selectors only (`--crop`, `--stage`, `--text`, `--watch`, `--within` run inside the page); `--do`
+also takes Playwright selectors such as `button:has-text("part 2")`. A `--crop`, `--stage`, `--text`
+or `--within` that matches nothing stops the run.
 
 ### Output
 
 ```
 <out>/
-  sheet-1440x900.png           every frame, labelled with its time
-  sheet-390x844.png
-  sheet-1440x900-reduced.png   with --reduced
-  frames/<viewport>/00080.png  the single frames
+  report.txt                   the report: findings per viewport, most severe first
+  report.json                  every finding, every picture's numbers, every option
+  sheet-1440x900-1.png         contact sheets, 12 pictures each: first "around findings",
+  sheet-1440x900-2.png         then the run spread over two "run" sheets
+  diff-1440x900.png            the diff strip
+  chart-1440x900.png           the motion chart (also as .svg)
+  run-1440x900.webm            with --video
+  frames/<viewport>/00080.png  every single picture
   text/<viewport>.txt          with --text
-  report.txt                   the short report
-  report.json                  the same, plus every option
 ```
 
-### The report
+The report ends each viewport with `look at:` and the files to open.
 
-One line per finding with the frame times; the same finding on elements of one kind (the bars of a
-chart) is one line.
+### Reading the sheets, diff strips and charts
 
-- `vanishes`: the element shows, then cannot be seen (zero size, opacity 0, `visibility: hidden`,
-  gone from the page, or its backface turned away under `backface-visibility: hidden`), then shows
-  again. This is the blink rule ("nothing pops") checked by script.
-- `jumps`: its size changes too much between neighbouring frames.
-- `fast`: its centre moves faster than `--speed`.
-- `leaves`: it goes outside the viewport or the `--within` box after being inside.
-- `animations end by`: when the last finite animation on the page ends.
-- `picture last changed at` (real): the last frame whose picture differs from the one before. Ambient
-  motion (snow) keeps changing it; crop to the piece to read it.
-- `still under reduced motion` or `STILL MOVES under reduced motion` (`--reduced`), and how many
-  animations still run.
+- **Contact sheets** hold at most 12 pictures, scaled up so the text in a small crop reads. The first
+  sheet shows the pictures around the most severe findings (the one before, at and after each); its
+  captions name the rule found near that time. The `run` sheets spread the whole run evenly.
+- **The diff strip** shows, for pairs of neighbouring pictures, the later picture dimmed and grey with
+  every changed pixel in magenta, captioned with the share that changed. Pairs around findings come
+  first, then the busiest. A jump is a magenta outline that appears in one pair and not around it; a
+  smooth move is a thin magenta edge in every pair; a still part stays grey. A whole box outlined in
+  magenta means the box itself resized.
+- **The motion chart** has one row per element (the ones with motion findings, one of each kind, or the
+  `--watch` elements, or the ones that move most) and one plot per measure: x, y, width, height,
+  opacity over the run, each scaled to its own range, with the times of that element's findings as red
+  lines. A jump is a vertical cliff with flat line on both sides; a jerk is a notch, a spike or a line
+  that dips before it rises; an animated change is a slope.
 
-A finding is a lead, not a verdict: a paper meant to fall off the screen `leaves` it, and a blinking
-cursor `vanishes`. Look at those frames on the sheet.
+### The lint
+
+Each finding is one line: severity, rule, element, what is wrong, the times, and whether it was seen at
+rest (the scope did not move since the picture before), during motion, or both. The same finding on
+elements of one kind (the bars of a chart) is one line; a child that moves with its parent folds into
+the parent's finding. Lines are sorted by severity and frequency and capped at 12 per viewport; the
+last line counts the rest, which `report.json` keeps.
+
+Severities: **error** is something a viewer sees as broken; **warn** is probably unintended; **hint**
+may well be on purpose.
+
+| Rule | Severity | What it finds | Reads |
+| --- | --- | --- | --- |
+| `jump` | error (size), warn (place) | A box changes size or place by at least `--jump` px in one frame, with almost no change in the frames either side, while no animation or transition of position or size runs on it or an ancestor: content snapping to its new size instead of animating. A place jump that comes from a size jump in the same frame folds into it (`with N inside or beside it`). | every frame |
+| `jerk` | error, warn | During a move, the box reverses at speed (fast both sides of the turn, unlike a soft overshoot that slows to a stop), goes back before it moves on (snap, then animate from the old place), or takes one step over three times the speed of the frames either side. Place is measured from the parent, so a child does not repeat its parent's move. On something that moves in most frames (particles, a following camera) it is a warning: `jitters while it keeps moving`. | every frame |
+| `sparse` | error, warn | The paint fills under 6% of a 12 by 8 grid over the stage (a few marks in an empty box), or sits in a thin column (at most 5 of 12 columns, 5 or more of 8 rows, under 18% filled); under 12% is a warning. Also errors: the picture never changes over a kit run, and a blank frame. | pictures |
+| `hard-edge` | error | A glow or halo that stops at a straight hard edge (a box around it) instead of fading: a brightness step much larger than the change either side of it, from dim to a glow that keeps rising to a bright core, along a straight line of 10 px or more; 40 px in a frame is a finding. | pictures |
+| `idle` | hint | A drawn element (shape, filled box, text) whose paint never changes over the run while another of its kind moves: the third bar that does nothing. | pictures |
+| `overlap` | error | Two texts, neither inside the other, cover a fifth of the smaller. | pictures |
+| `cut` | error | Text partly cut off by an `overflow` ancestor or the viewport, in a picture where it held still (text rolling through a window is fine). | pictures |
+| `small` | warn | Text under 10 px. | pictures |
+| `contrast` | warn | Text under 3:1 against the background colours behind it, after its opacity; in two pictures or more. Transparent text painted by a gradient is not measured. | pictures |
+| `overflow` | warn | A box with `overflow: visible` whose content is larger than it; in two pictures or more. | pictures |
+| `escape` | warn | A visible part of an element outside its region: the element marked `data-region="name"` when it has `data-in="name"`, else the crop or `--within` box after it was inside it. Parts cut off by an `overflow` ancestor, invisible elements, and decorations drawn outside from the start do not count. | pictures |
+| `vanishes` | warn | Shows, then cannot be seen (zero size, opacity 0, hidden, gone, or its backface turned away), then shows again: the blink rule ("nothing pops"). | every frame |
+| `fast` | warn | Its centre moves faster than `--speed`. | every frame |
+| `seek` | error | Seek equals play: the frozen picture at the clock time of a playing picture differs from it by more than 2% of the pixels, at the one time offset (within 160 ms) that fits all compared pictures best and after the best shift of up to 4 px (a neighbour of another height moves the layout); `seek-<viewport>.png` shows each moment playing, frozen and the difference. A motion the freeze hook does not hold, such as a `setInterval` beat. | `--seek`, kit |
+
+Besides findings, each viewport says when the picture last changed (real), when the last finite
+animation ends, and under `--reduced` whether the picture still changed and how many animations still
+ran.
+
+A finding is a lead, not a verdict: a paper meant to fall off the screen `escape`s, and a blinking
+cursor `vanishes`. Look at those pictures before you change anything.
+
+Mark the regions a piece must stay inside so `escape` can check them:
+
+```svelte
+<div class="lane" data-region="lane">
+	<span class="packet" data-in="lane">…</span>
+</div>
+```
+
+### The kit sweep
+
+`extras-frames kit` runs every demo on `/kit` (each panel has the class `demo-<Name>`; the picture rules
+judge its `.stage`) at both viewports for 6 seconds on the real clock, with the lint and the seek check,
+and writes:
+
+```
+/tmp/extras-frames/kit/
+  report.txt          one ranked table: demo, rule, severity, count, viewports, an example
+  report.json         the same rows, and any demo that failed to run
+  <Name>/report.txt   that demo's findings per viewport
+  <Name>/sheet-*.png  its sheets, diff strips and charts, as for a single run
+```
+
+Read the table from the top; open a demo's folder for the pictures. `--only Beam,Tree` reruns some.
 
 ### Freezing a page by hand
 
@@ -94,8 +179,11 @@ Any page opened with `?frames` gets `window.frames`, installed by the root layou
   them (entrances long done) stay as they are.
 - `await window.frames.freeze(null)` lets the clocks run again.
 - `?frames&t=<ms>` opens the page frozen at that time; `/kit?t=<ms>` is short for it on the kit.
+- `window.__framesStarted` is when the layout mounted, about when the page's clocks started; the seek
+  check uses it to find the frozen time of a playing picture.
 
-The hook does not hold page timers; the tool does that in frozen mode.
+The hook does not hold page timers; the tool does that in frozen mode. Motion driven by a timer
+therefore stands still in frozen pictures, and the seek check reports it.
 
 ### Replay deep links
 
@@ -111,10 +199,10 @@ An unwrap on day 1, frozen, both sizes, cropped to the code panel:
 devenv shell -- extras-frames frozen /2026/1 --do hover:.present --do click:.present --crop .code --every 80 --for 1800
 ```
 
-The same at real speed, with the reduced motion check:
+The same at real speed, with the reduced motion check, the seek check and a video:
 
 ```sh
-devenv shell -- extras-frames real /2026/1 --do hover:.present --do click:.present --crop .code --reduced
+devenv shell -- extras-frames real /2026/1 --do hover:.present --do click:.present --crop .code --reduced --seek --video
 ```
 
 A replay step: step 40 on the second example, frozen through the move into it, then the same move at
@@ -125,9 +213,10 @@ devenv shell -- extras-frames frozen '/2026/1?step=40&input=example-2' --crop .r
 devenv shell -- extras-frames real '/2026/1?step=39&input=example-2' --do click:'button[aria-label="Step forward"]' --crop .replay --every 40 --for 1200
 ```
 
-A kit demo (each kit panel has the class `demo-<Name>`), with its text for an ASCII part:
+One kit demo, with its text for an ASCII part, and every demo:
 
 ```sh
-devenv shell -- extras-frames frozen /kit --crop .demo-Particles --at 0,200,400,800,1200,1600
+devenv shell -- extras-frames real /kit --crop .demo-Counter --stage '.demo-Counter .stage' --for 6000 --seek
 devenv shell -- extras-frames frozen /kit --crop .demo-Tape --text .demo-Tape --at 0,500,1000
+devenv shell -- extras-frames kit
 ```

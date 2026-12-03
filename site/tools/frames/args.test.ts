@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseArgs, slug, spaced } from './args.ts';
+import { parseArgs, parseKit, slug, spaced } from './args.ts';
 
 describe('parseArgs', () => {
 	it('fills the defaults', () => {
@@ -41,5 +41,17 @@ describe('helpers', () => {
 	it('spaces times and names folders', () => {
 		expect(spaced(40, 120)).toEqual([0, 40, 80, 120]);
 		expect(slug('/2026/1?step=4&input=mine')).toBe('2026-1-step-4-input-mine');
+	});
+});
+
+describe('parseKit', () => {
+	it('fills the defaults and reads the demos to run', () => {
+		expect(parseKit([])).toMatchObject({ span: 6000, every: 100, seek: true, video: false, parallel: 3, only: null, out: '/tmp/extras-frames/kit' });
+		expect(parseKit(['--only', 'Beam, Tree', '--no-seek', '--video'])).toMatchObject({ only: ['Beam', 'Tree'], seek: false, video: true });
+		expect(() => parseKit(['--crop', '.x'])).toThrow(/unknown flag --crop/);
+	});
+
+	it('reads the new single run switches', () => {
+		expect(parseArgs(['real', '/kit', '--seek', '--video', '--stage', '.s'])).toMatchObject({ seek: true, video: true, stage: '.s', jump: 3, probeEvery: 16 });
 	});
 });
