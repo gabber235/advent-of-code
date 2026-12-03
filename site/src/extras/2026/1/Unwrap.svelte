@@ -6,14 +6,15 @@
 	 * hinges, and a wedge of daylight spills across the dark inside while the code list resolves out
 	 * of black as the eyes adjust.
 	 *
-	 * The door is drawn on a pixel grid sized to the panel and swings on its left hinge in 3D. The
-	 * ribbon, tag, snow, rust and cobweb sit in front of it and leave the door on their own; the light
+	 * The door is drawn on a pixel grid sized to the panel and swings on its left hinge in 3D, with a
+	 * plank thick latch edge. The ribbon and tag are tied to it and ride its tug (same hinge, same
+	 * keys) until they slip off; the snow, rust and cobweb sit in front of it on the frame; the light
 	 * and its dust sit behind it, so only the gap the door uncovers shows them.
 	 *
 	 * Beats (ms): anticipation 0 to 300 (latch lifts, the door tugs and judders, rust drops), ribbon
-	 * and tag fall 120 to 520, the swing 300 to 1100 (two rusty hitches), light and dust 340 to 1150
-	 * (the cobweb snaps at 520), follow through 1100 to 1250 (the door bumps the wall), settle 1250 to
-	 * 1420, then `onopened`.
+	 * and tag fall 100 to 400, the swing 300 to 1100 (two rusty hitches), light and dust 340 to 1150
+	 * (the cobweb stretches from 330 and snaps at 520), follow through 1100 to 1250 (the door bumps
+	 * the wall), settle 1250 to 1420, then `onopened`.
 	 */
 	let { opening, onopened }: UnwrapProps = $props();
 
@@ -164,41 +165,58 @@
 		'..o.........o..'
 	]);
 
-	/** The cobweb in the top right corner, as two halves that part when it snaps. */
-	const web = (() => {
-		const C = { x: 23, y: 0 };
-		const ends = [
-			{ x: 0, y: 0 },
-			{ x: 3, y: 10 },
-			{ x: 13, y: 17 },
-			{ x: 23, y: 18 }
+	/**
+	 * The cobweb in the frame's top right corner, as drawn poses swapped on the opening clock, so
+	 * every pose is redrawn on the grid (never scaled or rotated). Its hub sits in the corner; one
+	 * strand runs along the lintel, one down the jamb, and the two between are stuck to the door. As
+	 * the door pulls away those two stretch, then the web snaps between them and each half swings on
+	 * its frame strand until it hangs.
+	 */
+	const WEB = { w: 30, h: 22 };
+	const webPoses = (() => {
+		type P = { x: number; y: number };
+		const C: P = { x: 29, y: 0 };
+		const lintel: P = { x: 6, y: 0 };
+		const jamb: P = { x: 29, y: 18 };
+		const at = (e: P, f: number): P => ({ x: Math.round(C.x + (e.x - C.x) * f), y: Math.round(C.y + (e.y - C.y) * f) });
+		const strand = (e: P) => line(C.x, C.y, e.x, e.y);
+		const rings = (a: P, b: P) => [0.45, 0.8].map((f) => line(at(a, f).x, at(a, f).y, at(b, f).x, at(b, f).y)).join('');
+		/** Torn threads hang a little below the loose strand's end and its ring knots. */
+		const tails = (e: P) => [0.45, 0.8, 1].map((f) => line(at(e, f).x, at(e, f).y + 1, at(e, f).x, at(e, f).y + 2)).join('');
+		const whole = (a: P, b: P) => strand(lintel) + strand(a) + strand(b) + strand(jamb) + rings(lintel, a) + rings(a, b) + rings(b, jamb);
+		const halves = (a: P, b: P) => strand(lintel) + strand(a) + rings(lintel, a) + tails(a) + strand(b) + strand(jamb) + rings(b, jamb) + tails(b);
+		// Start ms, then the two door strands' ends (or the loose halves' ends after the snap).
+		const poses: [number, string][] = [
+			[0, whole({ x: 9, y: 10 }, { x: 19, y: 17 })],
+			[330, whole({ x: 7, y: 12 }, { x: 17, y: 19 })],
+			[420, whole({ x: 5, y: 14 }, { x: 15, y: 21 })],
+			[520, halves({ x: 18, y: 6 }, { x: 24, y: 9 })],
+			[590, halves({ x: 22, y: 10 }, { x: 27, y: 14 })],
+			[700, halves({ x: 15, y: 10 }, { x: 22, y: 13 })],
+			[830, halves({ x: 19, y: 11 }, { x: 25, y: 14 })]
 		];
-		const at = (e: { x: number; y: number }, f: number) => ({ x: Math.round(C.x + (e.x - C.x) * f), y: Math.round(C.y + (e.y - C.y) * f) });
-		const strands = ends.map((e) => line(C.x, C.y, e.x, e.y));
-		const ring = (a: number, b: number, f: number) => {
-			const p = at(ends[a], f);
-			const q = at(ends[b], f);
-			return line(p.x, p.y, q.x, q.y);
-		};
-		const half = (a: number, b: number, f: number) => {
-			const p = at(ends[a], f);
-			const q = at(ends[b], f);
-			return line(p.x, p.y, Math.round((p.x + q.x) / 2), Math.round((p.y + q.y) / 2));
-		};
-		return {
-			top: strands[0] + strands[1] + ring(0, 1, 0.45) + ring(0, 1, 0.8) + half(1, 2, 0.45) + half(1, 2, 0.8),
-			side: strands[2] + strands[3] + ring(2, 3, 0.45) + ring(2, 3, 0.8) + half(2, 1, 0.45) + half(2, 1, 0.8)
-		};
+		return poses.map(([t, d], i) => ({ t, d, end: poses[i + 1]?.[0] }));
 	})();
 
-	/** Snow blowing past: height (% of panel), seconds per crossing, how far into it at the start. */
+	/** The latch edge of the door: its thickness in art pixels, and grain specks down it. */
+	const EDGE = 3;
+	const edgeGrain = $derived.by(() => {
+		let d = '';
+		for (let k = 0; k * 11 < H; k++) d += cell(1 + Math.floor(hash(k + 0.4) * 2), k * 11 + Math.floor(hash(k + 0.8) * 6), 1, 3 + Math.floor(hash(k + 0.2) * 4));
+		return d;
+	});
+
+	/**
+	 * Snow falling past outside, straight down like the site's own snow: across (% of panel),
+	 * seconds per fall, how far into it at the start.
+	 */
 	const snow = [
-		{ y: 9, s: 3.6, at: 0.1 },
-		{ y: 24, s: 4.4, at: 0.55 },
-		{ y: 38, s: 3.2, at: 0.8 },
-		{ y: 57, s: 4.8, at: 0.3 },
-		{ y: 69, s: 3.9, at: 0.65 },
-		{ y: 86, s: 4.2, at: 0.05 }
+		{ x: 9, s: 7.2, at: 0.1 },
+		{ x: 24, s: 8.8, at: 0.55 },
+		{ x: 41, s: 6.4, at: 0.8 },
+		{ x: 58, s: 9.6, at: 0.3 },
+		{ x: 73, s: 7.8, at: 0.65 },
+		{ x: 90, s: 8.4, at: 0.05 }
 	];
 
 	/** Rust shaken off the hinge knuckles by the tug: which hinge, sideways and down in art pixels, start ms. */
@@ -253,7 +271,7 @@
 
 		<div class="hinge">
 			<div class="door">
-				<svg width={W * u} height={H * u} viewBox="0 0 {W} {H}" shape-rendering="crispEdges">
+				<svg class="face" width={W * u} height={H * u} viewBox="0 0 {W} {H}" shape-rendering="crispEdges">
 					<path class="wood-1" d={door.tone[0]} />
 					<path class="wood-2" d={door.tone[1]} />
 					<path class="wood-3" d={door.tone[2]} />
@@ -281,34 +299,45 @@
 					</g>
 					<path class="nail" d={door.pivot} />
 				</svg>
+				<!-- The latch edge: a plank's thickness at 90 deg to the face, so the turned door has a side. -->
+				<svg class="edge" style:left="{W * u}px" width={EDGE * u} height={H * u} viewBox="0 0 {EDGE} {H}" shape-rendering="crispEdges">
+					<path class="edge-wood" d={cell(0, 0, EDGE, H)} />
+					<path class="grain" d={edgeGrain} />
+					<path class="lit" d={cell(0, 0, 1, H)} />
+				</svg>
 			</div>
 		</div>
 
-		<!-- In front of the door: the cobweb in the frame's corner, rust, the ribbon and tag, snow. -->
-		<svg class="web" width={24 * u} height={19 * u} viewBox="0 0 24 19" shape-rendering="crispEdges">
-			<path class="web-top" d={web.top} />
-			<path class="web-side" d={web.side} />
+		<!-- The ribbon and tag are tied to the door, so they ride its tug until they slip off: the same
+		     hinge, perspective and keys as the door, painted on top of it. -->
+		<div class="ride">
+			<div class="ribbon" style:left="{(knot.x - 7) * u}px" style:top="{(knot.y - 5) * u}px">
+				<svg width={15 * u} height={14 * u} viewBox="0 0 15 14" shape-rendering="crispEdges">
+					<path class="bow-o" d={bow.o} />
+					<path class="bow-b" d={bow.b} />
+					<path class="bow-a" d={bow.a} />
+				</svg>
+			</div>
+
+			<div class="tag" style:left="{(knot.x + 0.5) * u}px" style:top="{(knot.y + 3) * u}px">
+				<span class="sway"><span class="card"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span></span>
+			</div>
+		</div>
+
+		<!-- In front of the door: the cobweb in the frame's corner, rust off the hinge knuckles, snow. -->
+		<svg class="web" width={WEB.w * u} height={WEB.h * u} viewBox="0 0 {WEB.w} {WEB.h}" shape-rendering="crispEdges">
+			{#each webPoses as p, i (i)}
+				<path class="pose" class:first={i === 0} class:last={p.end === undefined} d={p.d} style:--t="{p.t}ms" style:--d="{(p.end ?? 1420) - p.t}ms" />
+			{/each}
 		</svg>
 
 		{#each flakes as f, i (i)}
 			<span class="flake" style:left="{u}px" style:top="{(rails[f.hinge] + 3) * u}px" style:--dx="{f.dx * u}px" style:--dy="{f.dy * u}px" style:--at="{f.at}ms"><i></i></span>
 		{/each}
 
-		<div class="ribbon" style:left="{(knot.x - 7) * u}px" style:top="{(knot.y - 5) * u}px">
-			<svg width={15 * u} height={14 * u} viewBox="0 0 15 14" shape-rendering="crispEdges">
-				<path class="bow-o" d={bow.o} />
-				<path class="bow-b" d={bow.b} />
-				<path class="bow-a" d={bow.a} />
-			</svg>
-		</div>
-
-		<div class="tag" style:left="{(knot.x + 0.5) * u}px" style:top="{(knot.y + 3) * u}px">
-			<span class="sway"><span class="card"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span></span>
-		</div>
-
 		<div class="snow">
 			{#each snow as s, i (i)}
-				<span class="flurry" style:left="{s.at * 100}%" style:top="{s.y}%" style:--f={s.at} style:--s="{s.s}s" style:--at="{-s.at * s.s}s"><i></i></span>
+				<span class="flurry" style:left="{s.x}%" style:--f={s.at} style:--s="{s.s}s" style:--at="{-s.at * s.s}s"><i></i></span>
 			{/each}
 		</div>
 
@@ -340,8 +369,26 @@
 		inset: 0;
 		transform-origin: 0 50%;
 	}
-	.hinge {
+	/* Everything in the hinge shares one 3D space: the face and its latch edge. No
+	   opacity or filter on the hinge or door, which would flatten it; the face and edge fade
+	   themselves. */
+	.hinge,
+	.door {
 		transform-style: preserve-3d;
+	}
+	.edge {
+		position: absolute;
+		top: 0;
+		transform-origin: 0 50%;
+		transform: rotateY(-90deg);
+	}
+	.edge-wood {
+		fill: color-mix(in srgb, var(--wood-3) 70%, var(--bg));
+	}
+	.ride {
+		position: absolute;
+		inset: 0;
+		transform-origin: 0 50%;
 	}
 	.wood-1 {
 		fill: var(--wood-1);
@@ -392,8 +439,10 @@
 	}
 	.web path {
 		fill: color-mix(in srgb, var(--text) 30%, var(--bg));
-		transform-box: view-box;
-		transform-origin: 24px 0;
+		opacity: 0;
+	}
+	.web .first {
+		opacity: 1;
 	}
 	.flake,
 	.mote,
@@ -412,7 +461,7 @@
 	}
 	.ribbon {
 		position: absolute;
-		filter: drop-shadow(0 0 calc(var(--u) * 1.5) rgba(255, 200, 100, 0.35));
+		filter: drop-shadow(0 0 calc(var(--u) * 1.5) rgba(255, 200, 100, 0.35)) brightness(1);
 	}
 	.bow-o {
 		fill: var(--bg);
@@ -464,15 +513,18 @@
 		transform-origin: 100% 0;
 	}
 
-	/* Snow blowing past outside. */
+	/* Snow falling past outside, in the same still air as the site's own snow. */
 	.snow {
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
+		container-type: size;
 	}
 	.flurry {
 		position: absolute;
-		animation: blow var(--s) linear var(--at) infinite;
+		top: 0;
+		transform: translateY(calc(var(--f) * 100cqh));
+		animation: fall var(--s) linear var(--at) infinite;
 	}
 	.flurry i {
 		display: block;
@@ -480,26 +532,14 @@
 		height: var(--u);
 		background: var(--cool-b);
 		opacity: 0.7;
-		animation: bob calc(var(--s) / 3) ease-in-out var(--at) infinite alternate;
 	}
-	@keyframes blow {
-		from {
-			transform: translateX(calc(var(--f) * -100cqw - var(--u) * 3));
-		}
-		to {
-			transform: translateX(calc((1 - var(--f)) * 100cqw + var(--u) * 3));
-		}
-	}
-	@keyframes bob {
+	@keyframes fall {
 		from {
 			transform: translateY(calc(var(--u) * -2));
 		}
 		to {
-			transform: translateY(calc(var(--u) * 2));
+			transform: translateY(calc(100cqh + var(--u)));
 		}
-	}
-	.snow {
-		container-type: inline-size;
 	}
 
 	/* The light and the dust behind the door. */
@@ -521,9 +561,9 @@
 		display: block;
 		width: var(--u);
 		height: var(--u);
-		background: var(--warm-a);
-		opacity: 0.75;
-		box-shadow: 0 0 var(--u) var(--warm-b);
+		background: var(--cool-b);
+		opacity: 0.6;
+		box-shadow: 0 0 var(--u) color-mix(in srgb, var(--cool-b) 45%, transparent);
 	}
 
 	/* Idle: the tag sways in the wind. Hover or focus: the latch lifts a notch and the door gives a
@@ -538,7 +578,9 @@
 			transform: translateY(-1px);
 		}
 		:global(.present:hover) .hinge,
-		:global(.present:focus-visible) .hinge {
+		:global(.present:focus-visible) .hinge,
+		:global(.present:hover) .ride,
+		:global(.present:focus-visible) .ride {
 			animation: try 0.2s var(--ease-out);
 		}
 	}
@@ -552,38 +594,82 @@
 	}
 	@keyframes try {
 		45% {
-			transform: rotateY(-2deg);
+			transform: rotateY(-3deg);
 		}
 	}
 
 	/* The opening, all on one clock from the moment `go` is set. */
 	.go .door {
+		animation: swing 1250ms both;
+	}
+	.go .face {
 		animation:
-			swing 1250ms both,
+			dim 1250ms both,
 			fade 170ms ease-in 1250ms both;
+	}
+	.go .edge {
+		animation: fade 170ms ease-in 1250ms both;
+	}
+	/* The ribbon and tag ride the anticipation with the door (the same keys as the swing's first
+	   300 ms); by then they have slipped off and fall on their own. */
+	.go .ride {
+		animation: ride 300ms both;
+	}
+	@keyframes ride {
+		0% {
+			transform: rotateY(0deg);
+			animation-timing-function: var(--ease-out);
+		}
+		30% {
+			transform: rotateY(-6deg);
+			animation-timing-function: ease-in-out;
+		}
+		53.3% {
+			transform: rotateY(-3.5deg);
+			animation-timing-function: ease-in-out;
+		}
+		76.7% {
+			transform: rotateY(-6.5deg);
+			animation-timing-function: ease-in-out;
+		}
+		100% {
+			transform: rotateY(-5deg);
+		}
+	}
+	/* The face darkens as it turns away from the daylight outside. */
+	@keyframes dim {
+		0%,
+		24% {
+			filter: brightness(1);
+		}
+		88% {
+			filter: brightness(0.6);
+		}
+		100% {
+			filter: brightness(0.55);
+		}
 	}
 	/* Anticipation: a tug out and two judders against the rust. The swing: inward, with two hitches
 	   where the hinges groan, easing out toward edge on. Follow through: a bump off the wall. */
 	@keyframes swing {
 		0% {
 			transform: rotateY(0deg);
-			filter: brightness(1);
 			animation-timing-function: var(--ease-out);
 		}
 		7.2% {
-			transform: rotateY(-3deg);
+			transform: rotateY(-6deg);
 			animation-timing-function: ease-in-out;
 		}
 		12.8% {
-			transform: rotateY(-1.6deg);
+			transform: rotateY(-3.5deg);
 			animation-timing-function: ease-in-out;
 		}
 		18.4% {
-			transform: rotateY(-3.2deg);
+			transform: rotateY(-6.5deg);
 			animation-timing-function: ease-in-out;
 		}
 		24% {
-			transform: rotateY(-2.4deg);
+			transform: rotateY(-5deg);
 			animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.8);
 		}
 		38.4% {
@@ -604,12 +690,10 @@
 		}
 		88% {
 			transform: rotateY(84deg);
-			filter: brightness(0.6);
 			animation-timing-function: var(--ease-out);
 		}
 		100% {
 			transform: rotateY(78deg);
-			filter: brightness(0.55);
 		}
 	}
 	@keyframes fade {
@@ -651,9 +735,13 @@
 			transform: translateY(var(--dy));
 		}
 	}
-	/* The ribbon slips off the lifted latch and drops, bending as it falls; the tag follows. */
+	/* The ribbon slips off the lifted latch and drops, bending as it falls; the tag follows. Both
+	   are gone from the door's middle before the swing gets going, and their glow dies as they
+	   fall out of the light from the snow, so the swing has the stage to itself. */
 	.go .ribbon {
-		animation: slip 400ms 120ms both;
+		animation:
+			slip 300ms 100ms both,
+			glow-out 160ms ease-in 100ms both;
 	}
 	@keyframes slip {
 		0% {
@@ -668,11 +756,25 @@
 			transform: translate(calc(var(--u) * 5), calc(var(--h) * 0.62)) rotate(24deg) scale(0.92, 1.12);
 		}
 	}
+	@keyframes glow-out {
+		to {
+			filter: drop-shadow(0 0 calc(var(--u) * 1.5) rgba(255, 200, 100, 0)) brightness(0.7);
+		}
+	}
 	/* It drops under its own weight (translate) while it tips one way and then the other (rotate). */
 	.go .tag {
 		animation:
-			tag-drop 380ms cubic-bezier(0.55, 0, 1, 0.45) 140ms both,
-			tag-tip 380ms ease-in-out 140ms both;
+			tag-drop 280ms cubic-bezier(0.55, 0, 1, 0.45) 120ms both,
+			tag-tip 280ms ease-in-out 120ms both;
+	}
+	.go .card {
+		animation: card-out 160ms ease-in 120ms both;
+	}
+	@keyframes card-out {
+		to {
+			box-shadow: 0 0 12px rgba(255, 159, 90, 0);
+			filter: brightness(0.7);
+		}
 	}
 	@keyframes tag-drop {
 		to {
@@ -690,76 +792,23 @@
 			rotate: -16deg;
 		}
 	}
-	/* The cobweb stretches as the door pulls away, snaps, and its halves swing and settle. */
+	/* The cobweb: each drawn pose shows for its own window on the opening clock (stretch, stretch
+	   taut, snap, swing, swing back, hang), then the hanging web fades with the door. */
+	.go .web .pose {
+		opacity: 0;
+		animation: pose var(--d) linear var(--t);
+	}
+	.go .web .last {
+		animation-fill-mode: forwards;
+	}
+	@keyframes pose {
+		from,
+		to {
+			opacity: 1;
+		}
+	}
 	.go .web {
-		transform-origin: 100% 0;
-		animation: stretch 1420ms both;
-	}
-	@keyframes stretch {
-		0%,
-		21% {
-			transform: scale(1);
-			opacity: 1;
-			animation-timing-function: ease-in;
-		}
-		36.6% {
-			transform: scale(1.5, 1.35);
-			animation-timing-function: var(--ease-out);
-		}
-		44% {
-			transform: scale(0.9);
-			animation-timing-function: ease-in-out;
-		}
-		52% {
-			transform: scale(1);
-		}
-		88% {
-			opacity: 1;
-		}
-		100% {
-			transform: scale(1);
-			opacity: 0;
-		}
-	}
-	.go .web-top {
-		animation: web-top 730ms 520ms both;
-	}
-	.go .web-side {
-		animation: web-side 730ms 520ms both;
-	}
-	@keyframes web-top {
-		0% {
-			transform: rotate(0deg);
-			animation-timing-function: var(--ease-out);
-		}
-		30% {
-			transform: rotate(-28deg);
-			animation-timing-function: ease-in-out;
-		}
-		62% {
-			transform: rotate(-12deg);
-			animation-timing-function: ease-in-out;
-		}
-		100% {
-			transform: rotate(-19deg);
-		}
-	}
-	@keyframes web-side {
-		0% {
-			transform: rotate(0deg);
-			animation-timing-function: var(--ease-out);
-		}
-		30% {
-			transform: rotate(-12deg);
-			animation-timing-function: ease-in-out;
-		}
-		62% {
-			transform: rotate(-4deg);
-			animation-timing-function: ease-in-out;
-		}
-		100% {
-			transform: rotate(-8deg);
-		}
+		animation: fade 170ms ease-in 1250ms both;
 	}
 	/* Daylight widens through the gap; dust puffs off the frame and drifts on arcs in it. */
 	.go .light {
@@ -786,7 +835,7 @@
 		}
 	}
 	.go .mote {
-		animation: mote-x calc(1150ms - var(--at)) var(--ease-out) var(--at) both;
+		animation: mote-x calc(1150ms - var(--at)) cubic-bezier(0.3, 0, 0.2, 1) var(--at) both;
 	}
 	.go .mote i {
 		animation: mote-y calc(1150ms - var(--at)) var(--at) both;
@@ -806,7 +855,7 @@
 	@keyframes mote-y {
 		0% {
 			transform: translateY(0);
-			animation-timing-function: var(--ease-out);
+			animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
 		}
 		40% {
 			transform: translateY(calc(var(--dy) * -0.4));
