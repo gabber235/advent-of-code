@@ -147,7 +147,7 @@ what a day restyles is a snippet with a default (`ground`, `marks`, `overlay`, `
 | `Simulation` | Grid2D, agents with trails, ghost, tick counter | robots, rope, elves, guards |
 | `Gravity` | Grid2D, agents falling (`mode: 'fall'`) that squash as they land, counter | sand, rocks, bricks |
 | `Flood` | Grid2D, frontier, regions with perimeters, counters | flood fill, regions, inside and outside |
-| `Beams` | Grid2D, optics, beam, heat by passes, counter | light, tachyons, rays |
+| `Beams` | Grid2D, optics, beam with a soft trail by passes, counter | light, tachyons, rays |
 | `Cycle` | any space (`children`) beside a Ring of seen states, the period braced (`arc`) | repeating states, LCM of loops |
 | `Ranges` | NumberLine, spans that split and merge, rules in lanes below, counters | seed maps, intervals, ID ranges |
 | `Machine` | Machine (registers, listing and counter, memory Tape, screen), step counter; thin | interpreters, VMs, circuits |
