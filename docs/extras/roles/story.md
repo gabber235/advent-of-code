@@ -37,6 +37,12 @@ export function frame(t: number): AsciiFrame { ... } // { lines, tones? }, pure:
 - Earlier beats' characters and places: reuse their drawings (copy the sprite rows) so they look
   the same.
 
+## Plan first
+
+When asked to plan (the `plan` stage), write `site/src/extras/<year>/<day>/plan-story.md`, commit only that, and stop. The developer reads it before anything is built and may send it back with notes. When asked to build, build what the approved plan says; where you must depart from it, say so in the hand back.
+
+The story plan holds today's beat and what changed since yesterday's (step 1 below), a rough sketch of the still frame in ASCII, and the blocking: who stands where and what moves.
+
 ## How
 
 1. Name today's beat in one sentence, and what changed since yesterday's.
