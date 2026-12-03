@@ -123,27 +123,35 @@ may well be on purpose.
 
 | Rule | Severity | What it finds | Reads |
 | --- | --- | --- | --- |
-| `jump` | error (size), warn (place) | A box changes size or place by at least `--jump` px in one frame, with almost no change in the frames either side, while no animation or transition of position or size runs on it or an ancestor: content snapping to its new size instead of animating. A place jump that comes from a size jump in the same frame folds into it (`with N inside or beside it`). | every frame |
-| `jerk` | error, warn | During a move, the box reverses at speed (fast both sides of the turn, unlike a soft overshoot that slows to a stop), goes back before it moves on (snap, then animate from the old place), or takes one step over three times the speed of the frames either side. Place is measured from the parent, so a child does not repeat its parent's move. On something that moves in most frames (particles, a following camera) it is a warning: `jitters while it keeps moving`. | every frame |
-| `sparse` | error, warn | The paint fills under 6% of a 12 by 8 grid over the stage (a few marks in an empty box), or sits in a thin column (at most 5 of 12 columns, 5 or more of 8 rows, under 18% filled); under 12% is a warning. Also errors: the picture never changes over a kit run, and a blank frame. | pictures |
-| `hard-edge` | error | A glow or halo that stops at a straight hard edge (a box around it) instead of fading: a brightness step much larger than the change either side of it, from dim to a glow that keeps rising to a bright core, along a straight line of 10 px or more; 40 px in a frame is a finding. | pictures |
-| `idle` | hint | A drawn element (shape, filled box, text) whose paint never changes over the run while another of its kind moves: the third bar that does nothing. | pictures |
-| `overlap` | error | Two texts, neither inside the other, cover a fifth of the smaller. | pictures |
-| `cut` | error | Text partly cut off by an `overflow` ancestor or the viewport, in a picture where it held still (text rolling through a window is fine). | pictures |
-| `small` | warn | Text under 10 px. | pictures |
-| `contrast` | warn | Text under 3:1 against the background colours behind it, after its opacity; in two pictures or more. Transparent text painted by a gradient is not measured. | pictures |
-| `overflow` | warn | A box with `overflow: visible` whose content is larger than it; in two pictures or more. | pictures |
+| `jump` | error (size), warn (place) | A box changes size or place by at least `--jump` px in one frame, moving at least four times as fast as in the frames either side (by speed, so a frame the machine drew late is not a jump), with a measured frame on both sides (the first step after it appears has nothing to compare with), while no animation or transition of position or size runs on it or an ancestor: content snapping to its new size instead of animating. Only what a viewer sees counts: a size jump on an element that paints nothing itself (a group, a wrapper such as `Grow`'s inner box) or whose text changed in that frame (a digit, a line of an ASCII scene) says nothing, but what it pushed aside folds into it and says nothing either. A place jump is only reported on an element that glides along that axis elsewhere in the run: one that only ever moves in jumps (a text cursor hopping cell to cell, a pixel sprite) steps by design. The same holds for the size of an outline (a line, a path): one that only ever changes shape in one go is drawn in steps (a step chart taking its next value, a strike drawn stroke by stroke). A place jump that comes from a size jump in the same frame folds into it (`with N inside or beside it`). | every frame |
+| `jerk` | error, warn | A stutter in a moving box: it reverses at speed and turns back again within two frames, goes back in a frame or two before it moves on (snap, then animate from the old place), or takes one step, the way it moves, over three times the speed of the frames either side. One deliberate turn (the picture tube squeezing shut and opening again, a needle winding up before it swings, a bounce) moves for several frames each way and passes; so does a wrap (a rolling strip starting over, a leg over four times its neighbours). Only for elements that paint or hold text, for a line or path only while it keeps its size (a curve between two moving ends has a box that is no position), and not across a step where its text changed. Place is measured from the parent, so a child does not repeat its parent's move. On something that moves in most frames (particles, a following camera) it is a warning: `jitters while it keeps moving`. | every frame |
+| `sparse` | error, warn | The paint fills under 6% of a 12 by 8 grid over the stage (a few marks in an empty box), or sits in a thin column (at most 5 of 12 columns, 5 or more of 8 rows, under 18% filled); under 12% is a warning, unless the paint spans the stage's width or height (a meter's one row). Also errors: the picture never changes over a kit run, and a blank frame between painted ones (a blank frame inside a fade, the picture tube switching off, is fine). | pictures |
+| `hard-edge` | error | A glow or halo that stops at a straight hard edge (a box around it) instead of fading: along a straight line of 10 px or more, a one pixel step from a flat dim side to a glow that keeps rising to a bright core of its own colour, and that shines as far on the core's other side (or stops there too); 40 px in a frame is a finding. Brightness is compared 3 px apart, the scanline period, so a smooth glow seen through scanlines passes; so do a flat box of another colour beside a bright mark (a wall under a glowing line) and a box of light over the near part of a glow (a ghost copy beside its block). | pictures |
+| `idle` | hint | A drawn element (shape, filled box, text) in a small set of peers (at most 12 of its kind) whose paint never changes over the run while at least twice as many of them change as hold still: the odd one out, the third bar that does nothing. In a big collection (cells, ticks, regions), or where many hold still (cells away from the action, edges off the path), that is what they do. | pictures |
+| `overlap` | error | Two texts, neither inside the other, cover a fifth of the smaller, at rest or in three pictures or more (labels crossing on their way are fine). | pictures |
+| `cut` | error | Text visibly cut by an `overflow` ancestor or the viewport (15% to 85% of it shows), in a picture where it held still. Text rolling through a window, a sliver at a window's edge and a line box trimmed by a pixel are fine. | pictures |
+| `small` | warn | Text under 10 px as drawn (an SVG's text is scaled by its `viewBox`), where it is at its largest (text growing in is small on its way). Text with no letter or digit (the strokes of an ASCII scene) is drawing and is not measured. | pictures |
+| `contrast` | warn | Text under 3:1 against the background colours behind it, after its opacity, where it is at its fullest opacity (text fading in or out is dim on its way); in two pictures or more. Transparent text painted by a gradient, and text with no letter or digit, are not measured. | pictures |
+| `overflow` | warn | A box with `overflow: visible` whose content is larger than it, where an ancestor does not clip that part away; in two pictures or more. | pictures |
 | `escape` | warn | A visible part of an element outside its region: the element marked `data-region="name"` when it has `data-in="name"`, else the crop or `--within` box after it was inside it. Parts cut off by an `overflow` ancestor, invisible elements, and decorations drawn outside from the start do not count. | pictures |
-| `vanishes` | warn | Shows, then cannot be seen (zero size, opacity 0, hidden, gone, or its backface turned away), then shows again: the blink rule ("nothing pops"). | every frame |
-| `fast` | warn | Its centre moves faster than `--speed`. | every frame |
-| `seek` | error | Seek equals play: the frozen picture at the clock time of a playing picture differs from it by more than 2% of the pixels, at the one time offset (within 160 ms) that fits all compared pictures best and after the best shift of up to 4 px (a neighbour of another height moves the layout); `seek-<viewport>.png` shows each moment playing, frozen and the difference. A motion the freeze hook does not hold, such as a `setInterval` beat. | `--seek`, kit |
+| `vanishes` | warn | A drawn element shows, then cannot be seen (zero size, opacity 0, hidden, gone, or its backface turned away), then shows again, and is gone or back at once on one side: the blink rule ("nothing pops"). A fade out and in, a shrink to nothing and back, and a list keyed by index handing a thing to the next element (it goes on where another element of its kind now is) are not blinks; neither is a cursor blinking on a beat (three blinks or more, as long and as far apart each time). | every frame |
+| `fast` | warn | Its centre moves faster than `--speed` in two frames running (one step is a jump or a teleport). | every frame |
+| `seek` | error | Seek equals play: the frozen picture at the moment a playing picture was painted (the screencast frame's own time, which lags its sample time on a busy machine) differs from it by more than 2% of the pixels, at the one time offset (within 160 ms) that fits all compared pictures best, stage on stage (both cut to their stage boxes, centred on each other, as a neighbour of another height stretches or moves the stage) and after the best shift of up to 4 px; `seek-<viewport>.png` shows each moment playing, frozen and the difference. A motion the freeze hook does not hold, such as a `setInterval` beat. | `--seek`, kit |
+
+The motion rules leave out steps a viewer does not see as motion: one taken while the element is
+nearly transparent (a particle respawning), and one onto the place another element with the same tag
+held the frame before, or would hold by now at the speed it moved (a list keyed by index and
+reordered, such as the faces of a voxel scene sorted by depth or particles shifting one element over
+when one dies: the elements swap roles, the picture does not move).
 
 Besides findings, each viewport says when the picture last changed (real), when the last finite
 animation ends, and under `--reduced` whether the picture still changed and how many animations still
 ran.
 
 A finding is a lead, not a verdict: a paper meant to fall off the screen `escape`s, and a blinking
-cursor `vanishes`. Look at those pictures before you change anything.
+cursor `vanishes`. Look at those pictures before you change anything. When a rule is wrong about a
+kind of motion, fix the rule (and add the case to `lint.test.ts` or `pixels.test.ts`), never by
+skipping a demo or an element by name.
 
 Mark the regions a piece must stay inside so `escape` can check them:
 
@@ -183,7 +191,9 @@ Any page opened with `?frames` gets `window.frames`, installed by the root layou
   check uses it to find the frozen time of a playing picture.
 
 The hook does not hold page timers; the tool does that in frozen mode. Motion driven by a timer
-therefore stands still in frozen pictures, and the seek check reports it.
+therefore stands still in frozen pictures, and the seek check reports it. A demo's step counter should
+be a count of time, like `Clock.now`: the kit's `Beat` (space/structural-demo.svelte.ts) reads the
+frozen time, so it holds too.
 
 ### Replay deep links
 

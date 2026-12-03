@@ -161,6 +161,26 @@ export function shiftedDifference(a: Picture, b: Picture, reach = 4, tolerance =
 	return best;
 }
 
+/** The part of a picture inside `r` (clamped to it). */
+export function cropPicture(picture: Picture, r: Rect): Picture {
+	const a = clampRect(r, picture);
+	const data = new Uint8Array(a.width * a.height * 4);
+	for (let y = 0; y < a.height; y++) data.set(picture.data.subarray(((a.y + y) * picture.width + a.x) * 4, ((a.y + y) * picture.width + a.x + a.width) * 4), y * a.width * 4);
+	return { width: a.width, height: a.height, data };
+}
+
+/**
+ * Two pictures cut to their stage boxes, centred on each other at the size they share: a stage that a
+ * neighbour of another height stretched or moved shows the same content in the middle.
+ */
+export function onStages(a: Picture, as: Rect | null, b: Picture, bs: Rect | null): [Picture, Picture] {
+	if (!as || !bs) return [a, b];
+	const width = Math.floor(Math.min(as.width, bs.width));
+	const height = Math.floor(Math.min(as.height, bs.height));
+	const centred = (s: Rect): Rect => ({ x: s.x + (s.width - width) / 2, y: s.y + (s.height - height) / 2, width, height });
+	return [cropPicture(a, centred(as)), cropPicture(b, centred(bs))];
+}
+
 /**
  * `b` dimmed to a third and grey, with every pixel that changed from `a` painted magenta, so a jump
  * or a jerk shows as a bright patch on a diff strip.
@@ -197,14 +217,22 @@ export interface HardEdge {
 
 /** A straight hard edge counts from this many px. */
 const MIN_RUN = 10;
+/** The scanline period: one dark row in three (Crt.svelte, PixelCanvas.svelte). */
+const STRIDE = 3;
 
 /**
  * Glows and halos that stop at a straight hard edge instead of fading out. A hard step is a pixel
- * where the brightness jumps several times more than it changes on either side of it, from a dim side
- * to a glow side that keeps getting brighter for a few px until it reaches a bright mark (the glow's
- * core). A straight run of at least `MIN_RUN` such steps is an edge: a glow cut off by a box. A 1 px
- * border line, a flat filled box and the edge of a bright glyph are not, since the first has no depth,
- * the second no rise toward a core and the third no glow level.
+ * where the brightness jumps from a flat dim side to a glow side that keeps getting brighter until it
+ * reaches a bright mark (the glow's core). A straight run of at least `MIN_RUN` such steps is an edge:
+ * a glow cut off by a box. A 1 px border line, a flat filled box and the edge of a bright glyph are
+ * not, since the first has no depth, the second no rise toward a core and the third no glow level;
+ * neither is a box of another colour beside a bright mark (a wall under a glowing line), since a glow
+ * has its core's colour, nor a box of light over the near part of a glow (a ghost copy beside its
+ * block), since a glow shines as far on the core's other side.
+ *
+ * Brightness is compared `STRIDE` px apart, the period of the screens' scanlines (one dark row in
+ * three), so a smooth glow seen through scanlines is not a row of small hard steps: across one period
+ * a fading glow changes about as much as across the next, a cut glow much more.
  */
 export function hardEdges(picture: Picture, area: Rect = whole(picture)): HardEdge {
 	const a = clampRect(area, picture);
@@ -225,26 +253,53 @@ export function hardEdges(picture: Picture, area: Rect = whole(picture)): HardEd
 	if (top - lb < 0.15) return { edges, length: 0 };
 	const L = (x: number, y: number) => (x < 0 || y < 0 || x >= a.width || y >= a.height ? lb : lum[y * a.width + x]);
 	const REACH = 40;
+	const S = STRIDE;
+
+	// A glow is a dimmer copy of its core's colour; a flat box of another colour beside a bright mark (a
+	// ghost copy, a wall under a glowing line) is not one.
+	const sameHue = (x0: number, y0: number, x1: number, y1: number) => {
+		const off = (x: number, y: number) => {
+			const i = ((y + a.y) * width + x + a.x) * 4;
+			return [data[i] - br, data[i + 1] - bg, data[i + 2] - bb];
+		};
+		const [p, q] = [off(x0, y0), off(x1, y1)];
+		const dot = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+		return dot > 0 && dot / (Math.hypot(...p) * Math.hypot(...q)) >= 0.95;
+	};
 
 	/** Is there a hard step at (x, y), dim behind it and a glow rising ahead in direction (dx, dy)? */
 	const step = (x: number, y: number, dx: number, dy: number) => {
-		const here = L(x, y);
-		const behind = L(x - dx, y - dy);
+		const at = (k: number) => L(x + k * dx, y + k * dy);
+		const here = at(0);
+		const behind = at(-S);
 		const jump = here - behind;
 		if (jump < 0.02 || here - lb > 0.45 * (top - lb)) return false;
-		const before = Math.abs(behind - L(x - 2 * dx, y - 2 * dy));
-		const after = Math.abs(L(x + dx, y + dy) - here);
-		if (jump < 3 * Math.max(before, after, 0.002)) return false;
-		// Ahead: brighter and brighter until a bright core, mostly rising.
+		// The step itself is one pixel wide, here: not spread over the period.
+		if (here - at(-1) < 0.5 * jump) return false;
+		// Flat behind, and not a smooth climb that goes on as steeply ahead.
+		const before = Math.abs(behind - at(-2 * S));
+		const after = at(S) - here;
+		if (jump < 3 * Math.max(before, 0.002) || jump < 1.2 * after) return false;
+		// Ahead: brighter and brighter, period by period, until a bright core.
 		let rises = 0;
 		let previous = here;
 		for (let k = 1; k < REACH; k++) {
-			const l = L(x + k * dx, y + k * dy);
+			const l = at(k);
 			if (l < here - 0.25 * jump) return false;
 			// The core: well lit, and several times brighter than the glow where it is cut.
-			if (l - lb >= Math.max(0.15, 3 * (here - lb))) return k >= 4 && rises >= 0.6 * (k - 1);
-			if (l > previous + 0.002) rises++;
-			previous = l;
+			if (l - lb >= Math.max(0.15, 3 * (here - lb))) {
+				if (k < 4 || rises < 0.6 * Math.floor((k - 1) / S) || !sameHue(x, y, x + k * dx, y + k * dy)) return false;
+				// Past the core, as far again (up to the pixel before, where a glow cut on both sides ends):
+				// a glow still shines there. A box of light over a glow (a ghost copy) is dim there, the
+				// glow having faded at that distance.
+				let end = k;
+				while (end < k + REACH && at(end) - lb >= 0.5 * (l - lb)) end++;
+				return [-2, -1, 0].some((o) => at(end + k + o) - lb >= 0.5 * (here - lb));
+			}
+			if (k % S === 0) {
+				if (l > previous + 0.004) rises++;
+				previous = l;
+			}
 		}
 		return false;
 	};
