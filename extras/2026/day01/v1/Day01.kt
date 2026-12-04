@@ -42,9 +42,10 @@ fun chain(input: String, at: Int, name: String, sort: (List<Map.Entry<Int, Int>>
     } // trace
 } // trace
 
-fun part1(input: String): Any? {
-    chain(input, 6, "sortedByDescending { it.value }") { it.sortedByDescending { e -> e.value } } // trace
-    return input.lineSequence()
+fun part1(input: String): Any? =
+    input
+        .also { s -> chain(s, 7, "sortedByDescending { it.value }") { it.sortedByDescending { e -> e.value } } } // trace
+        .lineSequence()
         .map { it.toInt() }
         .groupingBy { it }
         .eachCount()
@@ -53,11 +54,11 @@ fun part1(input: String): Any? {
         .take(3)
         .map { it.key }
         .reduce { acc, i -> acc * i }
-}
 
-fun part2(input: String): Any? {
-    chain(input, 18, "sortedBy { it.value }") { it.sortedBy { e -> e.value } } // trace
-    return input.lineSequence()
+fun part2(input: String): Any? =
+    input
+        .also { s -> chain(s, 19, "sortedBy { it.value }") { it.sortedBy { e -> e.value } } } // trace
+        .lineSequence()
         .map { it.toInt() }
         .groupingBy { it }
         .eachCount()
@@ -66,6 +67,5 @@ fun part2(input: String): Any? {
         .take(3)
         .map { it.key }
         .reduce { acc, i -> acc * i }
-}
 
 fun main() = solve(1)

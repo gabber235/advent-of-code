@@ -59,10 +59,10 @@
 	/** A stencil this step: which plate it is pressed onto, and where it is cut from. */
 	const stencil = $derived.by(() => {
 		if (i === null) return null;
-		const row = m.line === 25 || m.line === 28 ? 'targets' : m.line === 26 || m.line === 29 ? 'targetCounts' : null;
+		const row = m.line === 30 || m.line === 33 ? 'targets' : m.line === 31 || m.line === 34 ? 'targetCounts' : null;
 		if (!row) return null;
-		const d = m.line === 25 || m.line === 26 ? i - 1 : i;
-		const from = m.line === 25 || m.line === 26 ? plate(row, i) : m.line === 28 ? cradle.key : cradle.value;
+		const d = m.line === 30 || m.line === 31 ? i - 1 : i;
+		const from = m.line === 30 || m.line === 31 ? plate(row, i) : m.line === 33 ? cradle.key : cradle.value;
 		const now = row === 'targets' ? targets : counts;
 		const before = row === 'targets' ? prevTargets : prevCounts;
 		return { row, d, from, to: plate(row, d), value: now[d], old: before[d] ?? null };
@@ -76,14 +76,14 @@
 		let rest: Point = { x: cradle.value.x, y: lane - sH / 2 - 3 };
 		for (let k = m.i - (stencil ? 1 : 0); k >= 0 && view.steps[k].part === m.part; k--) {
 			const s = view.steps[k];
-			if (![25, 26, 28, 29].includes(s.line)) continue;
-			const ii = num((view.steps.slice(0, k + 1).filter((x) => x.part === m.part && x.line === 22).at(-1)?.data as Record<string, unknown> | undefined)?.i) ?? 0;
-			const d = s.line === 25 || s.line === 26 ? ii - 1 : ii;
-			const p = plate(s.line === 25 || s.line === 28 ? 'targets' : 'targetCounts', d);
+			if (![30, 31, 33, 34].includes(s.line)) continue;
+			const ii = num((view.steps.slice(0, k + 1).filter((x) => x.part === m.part && x.line === 27).at(-1)?.data as Record<string, unknown> | undefined)?.i) ?? 0;
+			const d = s.line === 30 || s.line === 31 ? ii - 1 : ii;
+			const p = plate(s.line === 30 || s.line === 33 ? 'targets' : 'targetCounts', d);
 			rest = { x: p.x, y: p.y - sH / 2 - 3 };
 			break;
 		}
-		if (m.line === 34) {
+		if (m.line === 39) {
 			// Over to each car in turn, then over the cab into the plate, one trip at a time.
 			let at = folds === 1 ? rest : hookOver(plateIn);
 			for (const c of trips) {
@@ -103,26 +103,26 @@
 		return { x: p.x, y: p.y - sH / 2 - 3 + down, busy: 1 - within(t, 0.85, 0.15) };
 	});
 
-	/** Line 23: `compare(value, targetCounts[i])` lights the two and shows what it gave. */
-	const comparing = $derived(m.line === 23 && i !== null);
+	/** Line 28: `compare(value, targetCounts[i])` lights the two and shows what it gave. */
+	const comparing = $derived(m.line === 28 && i !== null);
 	const verdict = $derived(m.vars['compare(value, targetCounts[i])'] === true);
 	const cmpGlow = $derived(comparing ? glowLevel(within(t, 0, 0.6)) : 0);
 
-	/** How many folds of the product have run in this part (line 34). */
-	const folds = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === 34).length);
-	/** The lamp on car `i`'s deck, moving car to car on line 22. */
-	const lampX = $derived(i === null ? null : m.line === 22 && prevI !== null && prevI !== i ? mix(g.car(prevI).x, g.car(i).x, easeOut(t)) : g.car(i).x);
-	const lampOn = $derived(i === null ? 0 : m.line === 22 && prevI === null ? within(t, 0, 0.5) : m.line === 23 && !verdict ? 1 - within(t, 0.5, 0.5) * 0.6 : m.line === 34 && folds === 1 && fresh ? 1 - within(t, 0, 0.2) : m.line >= 34 ? 0 : 1);
+	/** How many folds of the product have run in this part (line 39). */
+	const folds = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === 39).length);
+	/** The lamp on car `i`'s deck, moving car to car on line 27. */
+	const lampX = $derived(i === null ? null : m.line === 27 && prevI !== null && prevI !== i ? mix(g.car(prevI).x, g.car(i).x, easeOut(t)) : g.car(i).x);
+	const lampOn = $derived(i === null ? 0 : m.line === 27 && prevI === null ? within(t, 0, 0.5) : m.line === 28 && !verdict ? 1 - within(t, 0.5, 0.5) * 0.6 : m.line === 39 && folds === 1 && fresh ? 1 - within(t, 0, 0.2) : m.line >= 39 ? 0 : 1);
 
-	/** Line 18 presses the starting count onto every plate, car by car. */
-	const pressed = (c: number) => (m.line === 18 ? within(t, c * 0.12, 0.6) : 1);
+	/** Line 23 presses the starting count onto every plate, car by car. */
+	const pressed = (c: number) => (m.line === 23 ? within(t, c * 0.12, 0.6) : 1);
 
 	/**
-	 * Line 34: each fold has the crane set the next car's code into the engine's plate: the first fold
+	 * Line 39: each fold has the crane set the next car's code into the engine's plate: the first fold
 	 * two codes one after the other, the last fold one, early, so its product rolls in, the head lamp
 	 * warms and the result holds to the end of the part.
 	 */
-	const trips = $derived(m.line === 34 ? (folds === 1 ? [0, 1] : [folds]) : []);
+	const trips = $derived(m.line === 39 ? (folds === 1 ? [0, 1] : [folds]) : []);
 	const REACH = 0.35;
 	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
 	const engineH = $derived(th - (yC - pH / 2) + 2);
@@ -142,35 +142,35 @@
 		const k = trips.indexOf(c);
 		return k >= 0 && (!fresh || t >= tripSlot(k)[1]);
 	};
-	const used = (c: number) => m.line === 34 && c < (folds === 1 ? 0 : folds);
+	const used = (c: number) => m.line === 39 && c < (folds === 1 ? 0 : folds);
 	const acc = $derived(num(m.vars.acc));
 	const product = $derived(num(m.vars['acc * i']));
-	const result = $derived(m.line !== 34 ? null : folds === 1 ? (landedBy(1) ? product : landedBy(0) ? acc : null) : landedBy(folds) ? product : acc);
-	const lamp = $derived(m.line === 34 && folds === 2 ? glowLevel(fresh ? within(t, 0.42, 0.16) : 1) : 0);
-	/** The loop is done at line 34: the entry it last read leaves the cradle as the crane comes over. */
-	const cradleLevel = $derived(m.line !== 34 ? 1 : folds === 1 && fresh ? 1 - within(t, 0, 0.2) : 0);
+	const result = $derived(m.line !== 39 ? null : folds === 1 ? (landedBy(1) ? product : landedBy(0) ? acc : null) : landedBy(folds) ? product : acc);
+	const lamp = $derived(m.line === 39 && folds === 2 ? glowLevel(fresh ? within(t, 0.42, 0.16) : 1) : 0);
+	/** The loop is done at line 39: the entry it last read leaves the cradle as the crane comes over. */
+	const cradleLevel = $derived(m.line !== 39 ? 1 : folds === 1 && fresh ? 1 - within(t, 0, 0.2) : 0);
 
 	/** What the last compare gave stays a moment into the next step and fades, never popping off. */
-	const lastVerdict = $derived(m.was === 23 && fresh && m.line !== 23 && num(m.prev.i) !== null ? { c: num(m.prev.i)!, yes: m.prev['compare(value, targetCounts[i])'] === true } : null);
+	const lastVerdict = $derived(m.was === 28 && fresh && m.line !== 28 && num(m.prev.i) !== null ? { c: num(m.prev.i)!, yes: m.prev['compare(value, targetCounts[i])'] === true } : null);
 
 	/** It rolls in from the right end of its track at speed and brakes to rest (its nose shows at once), and leaves out to the left; its track window clips it at the box edges. */
 	const shiftX = $derived(view.entering ? (1 - within(view.t, 0, 1)) ** 2 * (w - 6) : view.leaving ? -easeIn(within(view.t, 0, 1)) * (w + 40) : 0);
 </script>
 
 <div class="window"><div class="train" style:height="{th}px" style:transform="translateX({shiftX}px)">
-	<Engine x={g.engineX} w={g.engineW} h={engineH} value={mine ? null : result} name="acc" hidden={mine && m.line === 34} {lamp} />
+	<Engine x={g.engineX} w={g.engineW} h={engineH} value={mine ? null : result} name="acc" hidden={mine && m.line === 39} {lamp} />
 	<!-- The cradle over the engine: the entry the loop is reading. -->
 	{#if m.vars.value !== undefined && cradleLevel > 0}
 		<div class="cradle" style:opacity={cradleLevel}>
-		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} hidden={mine} lit={m.line === 21 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
-		<Box x={cradle.value.x} y={cradle.value.y} w={cW} h={sH} kind="plate" text={text(num(m.vars.value))} lit={m.line === 21 ? glowLevel(within(t, 0, 0.6)) - 1 : cmpGlow} />
+		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} hidden={mine} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
+		<Box x={cradle.value.x} y={cradle.value.y} w={cW} h={sH} kind="plate" text={text(num(m.vars.value))} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : cmpGlow} />
 		<span class="name" style:left="{cradle.key.x}px" style:top="{lane + sH / 2 + 2}px">key</span>
 		<span class="name" style:left="{cradle.value.x}px" style:top="{lane + sH / 2 + 2}px">value</span>
 		</div>
 	{/if}
 	{#if !legend}
 		<Name name="targets" x={w - GUTTER + 6} y={yT} room={GUTTER - 8} />
-		{#if counts.length}<Name name="targetCounts" x={w - GUTTER + 6} y={yC} room={GUTTER - 8} opacity={m.line === 18 && fresh ? within(t, 0, 0.3) : 1} />{/if}
+		{#if counts.length}<Name name="targetCounts" x={w - GUTTER + 6} y={yC} room={GUTTER - 8} opacity={m.line === 23 && fresh ? within(t, 0, 0.3) : 1} />{/if}
 	{/if}
 	{#each [0, 1, 2] as c (c)}
 		{@const x = g.carX(c)}
@@ -190,11 +190,11 @@
 			<span class="ghost" style:left="{tp.x}px" style:top="{tp.y}px" style:width="{pW}px" style:height="{pH}px"></span>
 		{:else}
 			{@const pressing = stencil && stencil.row === 'targets' && stencil.d === c}
-			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 19 && c === i ? 1 : 0} />
+			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 24 && c === i ? 1 : 0} />
 		{/if}
 		{#if counts.length}
 			{@const pressing = stencil && stencil.row === 'targetCounts' && stencil.d === c}
-			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={text(counts[c])} opacity={pressed(c)} old={pressing ? text(stencil!.old) : m.line === 18 ? '' : null} dust={pressing ? press : m.line === 18 ? pressed(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
+			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={text(counts[c])} opacity={pressed(c)} old={pressing ? text(stencil!.old) : m.line === 23 ? '' : null} dust={pressing ? press : m.line === 23 ? pressed(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
 		{/if}
 	{/each}
 	{#if lampX !== null && lampOn > 0}
@@ -226,7 +226,7 @@
 	<!-- Which plate is which, under the train: the upper left one is `targets`, the lower right one `targetCounts`. -->
 	<span class="legend" style:right="6px" style:top="{th + 8}px">
 		<span class="key"><svg width="13" height="11" aria-hidden="true"><rect class="on" x="0.5" y="0.5" width="6" height="4" /><rect x="6.5" y="6.5" width="6" height="4" /></svg>targets</span>
-		{#if counts.length}<span class="key" style:opacity={m.line === 18 && fresh ? within(t, 0, 0.3) : 1}><svg width="13" height="11" aria-hidden="true"><rect x="0.5" y="0.5" width="6" height="4" /><rect class="on" x="6.5" y="6.5" width="6" height="4" /></svg>targetCounts</span>{/if}
+		{#if counts.length}<span class="key" style:opacity={m.line === 23 && fresh ? within(t, 0, 0.3) : 1}><svg width="13" height="11" aria-hidden="true"><rect x="0.5" y="0.5" width="6" height="4" /><rect class="on" x="6.5" y="6.5" width="6" height="4" /></svg>targetCounts</span>{/if}
 	</span>
 {/if}
 

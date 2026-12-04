@@ -19,24 +19,24 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 const v1 = staging({
 	slots: [slot('source', band('top', 0.2, 44, 110)), slot('track', band('bottom', 0.26, 66, 130)), fill('main')],
 	phases: [
-		phase('count', { part: 1, lines: range(6, 9) }, [enter('input', 'input', 'source'), enter('chain', 'chain', 'main', { bind: null })], { watch: ['it', 'it.toInt()'] }),
-		phase('order', { part: 1, lines: range(10, 13) }, [leave('input'), enter('train', 'train1', 'track', { bind: null })], { watch: ['it.value', 'it.key'] }),
-		phase('return', { part: 1, lines: [14] }, [], { watch: ['acc', 'i'] }),
-		phase('count', { part: 2, lines: range(18, 21) }, [leave('train'), leave('chain'), enter('input', 'input', 'source'), enter('chain 2', 'chain', 'main', { bind: null })], { watch: ['it', 'it.toInt()'] }),
-		phase('order', { part: 2, lines: range(22, 25) }, [leave('input'), enter('train', 'train1', 'track', { bind: null })], { watch: ['it.value', 'it.key'] }),
-		phase('return', { part: 2, lines: [26] }, [], { watch: ['acc', 'i'] })
+		phase('count', { part: 1, lines: range(7, 10) }, [enter('input', 'input', 'source'), enter('chain', 'chain', 'main', { bind: null })], { watch: ['it', 'it.toInt()'] }),
+		phase('order', { part: 1, lines: range(11, 14) }, [leave('input'), enter('train', 'train1', 'track', { bind: null })], { watch: ['it.value', 'it.key'] }),
+		phase('return', { part: 1, lines: [15] }, [], { watch: ['acc', 'i'] }),
+		phase('count', { part: 2, lines: range(19, 22) }, [leave('train'), leave('chain'), enter('input', 'input', 'source'), enter('chain 2', 'chain', 'main', { bind: null })], { watch: ['it', 'it.toInt()'] }),
+		phase('order', { part: 2, lines: range(23, 26) }, [leave('input'), enter('train', 'train1', 'track', { bind: null })], { watch: ['it.value', 'it.key'] }),
+		phase('return', { part: 2, lines: [27] }, [], { watch: ['acc', 'i'] })
 	]
 });
 
 const v2 = staging({
 	slots: [slot('source', band('top', 0.2, 44, 110)), slot('track', band('bottom', 0.42, 112, 220)), fill('floor')],
 	phases: [
-		phase('count', { part: 1, lines: [10, 11, 12, 14] }, [enter('input', 'input', 'source'), enter('counts', 'floor', 'floor', { bind: null })], { watch: ['number', 'v'] }),
-		phase('top 3', { part: 1, lines: range(17, 29) }, [leave('input'), enter('train', 'train2', 'track', { bind: null })], { watch: ['key', 'value', 'i'] }),
-		phase('return', { part: 1, lines: [34] }, [], { watch: ['acc', 'i'] }),
-		phase('count', { part: 2, lines: [10, 11, 12, 14] }, [leave('train'), leave('counts'), enter('input', 'input', 'source'), enter('counts 2', 'floor', 'floor', { bind: null })], { watch: ['number', 'v'] }),
-		phase('top 3', { part: 2, lines: range(17, 29) }, [leave('input'), enter('train', 'train2', 'track', { bind: null })], { watch: ['key', 'value', 'i'] }),
-		phase('return', { part: 2, lines: [34] }, [], { watch: ['acc', 'i'] })
+		phase('count', { part: 1, lines: [15, 16, 17, 19] }, [enter('input', 'input', 'source'), enter('counts', 'floor', 'floor', { bind: null })], { watch: ['number', 'v'] }),
+		phase('top 3', { part: 1, lines: range(22, 34) }, [leave('input'), enter('train', 'train2', 'track', { bind: null })], { watch: ['key', 'value', 'i'] }),
+		phase('return', { part: 1, lines: [39] }, [], { watch: ['acc', 'i'] }),
+		phase('count', { part: 2, lines: [15, 16, 17, 19] }, [leave('train'), leave('counts'), enter('input', 'input', 'source'), enter('counts 2', 'floor', 'floor', { bind: null })], { watch: ['number', 'v'] }),
+		phase('top 3', { part: 2, lines: range(22, 34) }, [leave('input'), enter('train', 'train2', 'track', { bind: null })], { watch: ['key', 'value', 'i'] }),
+		phase('return', { part: 2, lines: [39] }, [], { watch: ['acc', 'i'] })
 	]
 });
 
@@ -55,7 +55,7 @@ const v3 = staging({
 export const scripts = { 1: v1, 2: v2, 3: v3 };
 
 /** The lines each version reads a code on: the input tears off a slip for each. */
-export const TAKES: Record<number, readonly number[]> = { 1: [6, 18], 2: [11], 3: [17, 53] };
+export const TAKES: Record<number, readonly number[]> = { 1: [7, 19], 2: [16], 3: [17, 53] };
 
 /** The lines that only look at the input (v3): it counts the line breaks, then wraps the lazy `numbers` round them. */
 export const SETUP: Record<number, { count: readonly number[]; lazy: readonly number[] }> = { 3: { count: [11, 47], lazy: [12, 48] } };

@@ -10,19 +10,19 @@
 	/**
 	 * v1's pipeline, `input.lineSequence().map { it.toInt() }.groupingBy { it }.eachCount()`, then
 	 * `.entries.sorted…`. The sequence is lazy, so each code goes through every station before the next
-	 * one starts: its paper slip drifts down from the input into `lineSequence()` (line 6), slides into
-	 * `map` and turns into a crate (7), slides into `groupingBy` where its key tag swings on (8), and the
-	 * crane carries it onto its column of the `eachCount()` floor, whose tag counts up (9). Then each
-	 * stack folds into its tag and the tag flips over where it stands into an entry card (10), and the
-	 * crane lays the sorted list in a new row, card by card in result order (11): each card goes up out of
-	 * its slot, along the lane between the rows and up into its new slot. From line 12 the train's crane
+	 * one starts: its paper slip drifts down from the input into `lineSequence()` (line 7), slides into
+	 * `map` and turns into a crate (8), slides into `groupingBy` where its key tag swings on (9), and the
+	 * crane carries it onto its column of the `eachCount()` floor, whose tag counts up (10). Then each
+	 * stack folds into its tag and the tag flips over where it stands into an entry card (11), and the
+	 * crane lays the sorted list in a new row, card by card in result order (12): each card goes up out of
+	 * its slot, along the lane between the rows and up into its new slot. From line 13 the train's crane
 	 * (the same crane, drawn by the train so it can reach down to the cars) takes over. On the
 	 * developer's input the floor and both rows are pixel fields, one cell per code, bright by count.
 	 */
 	let { view }: { view: ActorView } = $props();
 
 	const m = $derived(moment(view));
-	const at = $derived(m.part === 2 ? 18 : 6);
+	const at = $derived(m.part === 2 ? 19 : 7);
 	const sortedName = $derived(m.part === 2 ? 'sortedBy { it.value }' : 'sortedByDescending { it.value }');
 	const off = $derived(m.line - at);
 	/** Counting runs from the first line read; the part's first step only takes the input. */
@@ -97,7 +97,7 @@
 			const f = easeInOut(within(t, 0, 0.6));
 			return { x: mix(s1.x, s2.x, f), y: s1.y, w: size.w, h: size.h, crate: 1, tag: within(t, 0.45, 0.55), rotate: 0, hook: false, fade: 1 };
 		}
-		// Line 9: the crane comes over, grips the crate and lowers it through the lane onto its column.
+		// Line 10: the crane comes over, grips the crate and lowers it through the lane onto its column.
 		const f = within(t, 0.2, 0.75);
 		// Once set down it is one of its stack's crates, drawn by the floor.
 		if (f >= 1 && !mine) return null;
@@ -116,7 +116,7 @@
 		};
 	});
 
-	/** Where the hook rested after the last line 9 before step `i` of this part: over the crate it set down. */
+	/** Where the hook rested after the last line 10 before step `i` of this part: over the crate it set down. */
 	const lastDrop = (i: number): Point | null => {
 		const last = lastOn(view.steps, i, [at + 3]);
 		if (last < 0) return null;
@@ -155,7 +155,7 @@
 	});
 	/** A card the train takes this step leaves its slot as the train's crane lifts it. */
 	const takingNow = $derived(off === 6 ? (fresh && t < REACH ? taken - 1 : taken) : taken);
-	/** The steps of this part on line 12: the `k`th takes card `k`. */
+	/** The steps of this part on line 13: the `k`th takes card `k`. */
 	const takeSteps = $derived(view.steps.flatMap((s, i) => (s.part === m.part && s.line === at + 6 ? [i] : [])));
 	/** The dashed trace a taken card leaves in its slot: there while it goes, fading over the next step, then gone. */
 	const slotGhost = (s: number) => {
@@ -166,8 +166,8 @@
 	};
 
 	/**
-	 * The crane while the chain is on stage, in this box: carrying a crate (line 9), riding to its park
-	 * at the top right while the floor folds (10), then laying each sorted card (11). From line 12 on the
+	 * The crane while the chain is on stage, in this box: carrying a crate (line 10), riding to its park
+	 * at the top right while the floor folds (11), then laying each sorted card (12). From line 13 on the
 	 * train draws it.
 	 */
 	const crane = $derived.by((): { x: number; y: number; busy: number } | null => {
@@ -185,7 +185,7 @@
 			if (!drop) return { ...countPark, busy: 0 };
 			if (off === 3) return { ...drop, busy: fresh ? 1 - within(t, 0.75, 0.25) : 0 };
 			// After setting a crate down it rides back to its park while the next slip drifts down.
-			// The ride spans the next code's first two steps (lines 6 and 7), which run quickly, so it never darts.
+			// The ride spans the next code's first two steps (lines 7 and 8), which run quickly, so it never darts.
 			const since = m.i - lastOn(view.steps, m.i, [at + 3]);
 			if ((off === 0 && since === 1) || (off === 1 && since === 2)) {
 				const k = (off === 0 ? 0 : 0.5) + 0.5 * (fresh ? within(t, 0, 0.95) : 1);
@@ -199,7 +199,7 @@
 			const from = mine ? park : (lastDrop(m.i) ?? countPark);
 			return { ...hoist(from, park, fresh ? within(t, 0, 0.8) : 1, { clear: RAIL + 8 }), busy: 0 };
 		}
-		// Line 11: over to the card in `entries`, then up out of its slot, along the lane, up into its slot.
+		// Line 12: over to the card in `entries`, then up out of its slot, along the lane, up into its slot.
 		if (mine || laying < 0 || layFrom < 0) return { ...park, busy: 0 };
 		const rest = laying === 0 ? park : hookOver(rw.sorted(laying - 1), rw.cardH);
 		const card = cardAt();
@@ -208,7 +208,7 @@
 		return { ...swing(rest, grip, RAIL + 10, within(t, 0, REACH)), busy: 0.4 };
 	});
 
-	/** The card being laid this step (line 11), with its place and size along its carry. */
+	/** The card being laid this step (line 12), with its place and size along its carry. */
 	function cardAt() {
 		if (laying < 0 || layFrom < 0) return null;
 		const from = rw.entries(layFrom);
@@ -293,7 +293,7 @@
 	{/if}
 
 	{#if !mine && (!ordering || off <= 5 || (off === 6 && taken === 1 && fresh))}
-		<!-- The floor: stacks of crates on their tags; from line 10 each tag flips over into an entry card where it stands. -->
+		<!-- The floor: stacks of crates on their tags; from line 11 each tag flips over into an entry card where it stands. -->
 		{#each keys as kk, c (kk)}
 			{@const n = pairs.find(([x]) => x === kk)?.[1] ?? 0}
 			{@const s = ordering ? n : shown(kk, n)}

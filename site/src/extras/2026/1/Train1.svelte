@@ -12,16 +12,16 @@
 	 * v1's `.take(3).map { it.key }.reduce { acc, i -> acc * i }` on the train. The shed's crane (the
 	 * one that laid the sorted row; the train draws it from here on, so it can reach down to the cars)
 	 * lowers each of the first three sorted cards straight down out of its slot onto the flat car standing
-	 * under it (line 12; on an example the cars stand under the row's first three slots, so its cable only
-	 * ever passes the slot it empties); `map { it.key }` knocks the `=count` half off each card, leaving the key on a crate (13);
+	 * under it (line 13; on an example the cars stand under the row's first three slots, so its cable only
+	 * ever passes the slot it empties); `map { it.key }` knocks the `=count` half off each card, leaving the key on a crate (14);
 	 * each fold of `reduce` has the crane lift the next car's key over the cab and set it into the
-	 * engine's plate, which turns over to the product (14). The last fold lights the head lamp and the
+	 * engine's plate, which turns over to the product (15). The last fold lights the head lamp and the
 	 * product holds: the part is done. On the developer's input keys and products are hidden.
 	 */
 	let { view }: { view: ActorView } = $props();
 
 	const m = $derived(moment(view));
-	const at = $derived(m.part === 2 ? 18 : 6);
+	const at = $derived(m.part === 2 ? 19 : 7);
 	const off = $derived(m.line - at);
 	const t = $derived(view.leaving ? 1 : view.t);
 	const fresh = $derived(view.prev.index === view.now.index - 1 && !view.leaving);
@@ -65,7 +65,7 @@
 	/** The step's trips: the hook reaches over (the first share), then carries. */
 	const REACH = 0.35;
 
-	/** Line 12: card `c` from its slot in the sorted row onto car `c`: straight down on an example, through the lane under the field on the developer's input. */
+	/** Line 13: card `c` from its slot in the sorted row onto car `c`: straight down on an example, through the lane under the field on the developer's input. */
 	const taking = $derived.by(() => {
 		if (off !== 6 || !rw) return null;
 		const c = top.length - 1;
@@ -77,7 +77,7 @@
 		return { c, p, f, w: mix(rw.cardW, cardW, easeInOut(f)), h: mix(rw.cardH, cardH, easeInOut(f)), grip: hookOver(from, rw.cardH) };
 	});
 
-	/** Line 14: the trips of this fold (the first fold sets two keys into the plate, the second one), one at a time. */
+	/** Line 15: the trips of this fold (the first fold sets two keys into the plate, the second one), one at a time. */
 	const trips = $derived(off === 8 ? (folds === 1 ? [0, 1] : [2]) : []);
 	/** Each trip's share of the step: the first fold's two one after another, the last fold's early, so its product holds. */
 	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
@@ -105,7 +105,7 @@
 	/** The finish beat: the product rolls in, then the head lamp warms and the result holds to the end of the part. */
 	const lamp = $derived(finished ? glowLevel(fresh ? within(t, 0.42, 0.16) : 1) : 0);
 
-	/** The crane, in this box, from line 12 on. */
+	/** The crane, in this box, from line 13 on. */
 	const crane = $derived.by((): { x: number; y: number; busy: number } | null => {
 		if (off < 6 || !rw) return null;
 		if (off === 6 && taking) {
@@ -116,7 +116,7 @@
 			return { ...hookOver(taking.p, taking.h), busy: taking.f >= 1 ? 0 : 1 };
 		}
 		if (off === 7) return { ...hookOver(spot(2), cardH), busy: 0 };
-		// Line 14: over to each car in turn, then over the cab into the plate.
+		// Line 15: over to each car in turn, then over the cab into the plate.
 		let rest = folds === 1 ? hookOver(spot(2), cardH) : hookOver(plateIn, cardH);
 		for (const c of trips) {
 			const trip = tripOf(c)!;

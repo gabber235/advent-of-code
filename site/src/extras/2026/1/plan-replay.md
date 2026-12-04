@@ -27,45 +27,45 @@ tells an example (at most 200 characters) from the developer's input.
 
 ## v1: the pipeline (`Day01.kt`)
 
-`part1` is one `return` chain, so its trace lines go just above `:6`, recompute each stage, and
+`part1` is one expression chain, so its trace lines go just above `:7`, recompute each stage, and
 name the chain line they show. The chain is a lazy `Sequence` until `eachCount`, so the real order is
-**one line at a time through `:6` to `:9`**, then each later operator over its whole collection.
+**one line at a time through `:7` to `:10`**, then each later operator over its whole collection.
 
 **Slots.** `source` band on top (the input), `main` fill (one labelled row per stage, stacked),
 `track` band at the bottom (the three flat cars and the engine).
 
-### 1. count (part 1, `:6` to `:9`), 4 steps per line, 84 on the example
+### 1. count (part 1, `:7` to `:10`), 4 steps per line, 84 on the example
 
-- `:6` `lineSequence()`: the next line tears off the input as a slip `"57"` into the
+- `:7` `lineSequence()`: the next line tears off the input as a slip `"57"` into the
   `lineSequence()` row. Watch `it`.
-- `:7` `map { it.toInt() }`: that slip turns into a crate `57` in the `map` row. Watch `it.toInt()`.
-- `:8` `groupingBy { it }`: the crate gets its key tag (`57`, itself). Watch `it`.
-- `:9` `eachCount()`: the hook sets the crate on its tag in the `eachCount()` map; a new key opens a
+- `:8` `map { it.toInt() }`: that slip turns into a crate `57` in the `map` row. Watch `it.toInt()`.
+- `:9` `groupingBy { it }`: the crate gets its key tag (`57`, itself). Watch `it`.
+- `:10` `eachCount()`: the hook sets the crate on its tag in the `eachCount()` map; a new key opens a
   new tag at `1`, an old one rolls up. Ends as `57→6, 55→1, 76→4, 78→3, 45→2, 43→5` (map order).
 - **Actors:** `input` (source); `lines`, `ints` and `counts` (main), each born from the row above.
 
-### 2. order (part 1, `:10` to `:13`)
+### 2. order (part 1, `:11` to `:14`)
 
-- `:10` `.entries` (1 step): each tag flips into an entry card `57=6`, in map order, in a row.
-- `:11` `sortedByDescending { it.value }` (6 steps): a new `sorted` row fills **in result order**,
+- `:11` `.entries` (1 step): each tag flips into an entry card `57=6`, in map order, in a row.
+- `:12` `sortedByDescending { it.value }` (6 steps): a new `sorted` row fills **in result order**,
   one card per step, hoisted from `entries` (kit `Rank` carry). The library sort is not traced
   inside, so the replay never pretends to show its compares. Watch `it.value`.
   Result: `57=6, 43=5, 76=4, 78=3, 45=2, 55=1`.
-- `:12` `take(3)` (3 steps): each of the first three cards rolls onto a flat car; the rest dim.
-- `:13` `map { it.key }` (3 steps): on each car the `=value` half drops off, leaving the key.
+- `:13` `take(3)` (3 steps): each of the first three cards rolls onto a flat car; the rest dim.
+- `:14` `map { it.key }` (3 steps): on each car the `=value` half drops off, leaving the key.
   Watch `it.key`. Cars: `57, 43, 76`.
-- **Actors:** `ints` and `input` leave at `:10`; `counts` becomes `entries` (moved, not remade);
+- **Actors:** `ints` and `input` leave at `:11`; `counts` becomes `entries` (moved, not remade);
   `sorted` (main); `top` (track) born from `sorted`.
 
-### 3. return (part 1, `:14`), 2 steps
+### 3. return (part 1, `:15`), 2 steps
 
 - Each fold: the engine plate takes `acc` and car `i` couples on: `57 × 43 = 2451`, then
   `× 76 = 186276`. **Finish beat:** the lamp warms, the result holds. Watch `acc`, `i`.
 
-### 4 to 6. part 2 (`:18` to `:26`)
+### 4 to 6. part 2 (`:19` to `:27`)
 
 The same steps on part 2's lines; the rows clear and refill (counting rushes, it was just seen).
-`:23` `sortedBy` fills ascending: `55=1, 45=2, 78=3, …`; cars `55, 45, 78`; `55 × 45 = 2475`,
+`:24` `sortedBy` fills ascending: `55=1, 45=2, 78=3, …`; cars `55, 45, 78`; `55 × 45 = 2475`,
 `× 78 = 193050`.
 
 ## v2: map, then two fixed arrays (`v2/Day01.kt`)
@@ -74,30 +74,30 @@ The same steps on part 2's lines; the rows clear and refill (counting rushes, it
 flat cars `0 1 2`, each carrying a `targets` plate over a `targetCounts` plate, both rows labelled;
 a cradle above the train holds `key` and `value`; a lamp below marks car `i`.
 
-### 1. count (part 1, `:10` to `:14`)
+### 1. count (part 1, `:15` to `:19`)
 
-- `:10` (1 step): an empty `counts` floor appears, its label chalked on. Watch `counts` (`{}`).
-- `:11` (21 steps): the next line becomes the crate `number`. Watch `number`.
-- `:12` (21 steps): `compute` sets the crate on its tag; `v == null` opens a new tag at `1`,
+- `:15` (1 step): an empty `counts` floor appears, its label chalked on. Watch `counts` (`{}`).
+- `:16` (21 steps): the next line becomes the crate `number`. Watch `number`.
+- `:17` (21 steps): `compute` sets the crate on its tag; `v == null` opens a new tag at `1`,
   otherwise the tag rolls `v → v + 1`. Watch `v`.
-- `:14` (1 step): the input dims; `counts` settles as above.
+- `:19` (1 step): the input dims; `counts` settles as above.
 
-### 2. top 3 (part 1, `:17` to `:29`)
+### 2. top 3 (part 1, `:22` to `:34`)
 
-- `:17` (1 step): three flat cars roll in; their `targets` plates read `-1`.
-- `:18` (1 step): their `targetCounts` plates flip to `start` (`-1`).
-- `:21` (per entry): the entry's tag lights; `key` and `value` are chalked on the cradle.
-- `:22` (per pass): the lamp moves to car `i`. Watch `i`.
-- `:23` (per pass): `value` and `targetCounts[i]` glow side by side with `>` and `true`/`false`.
+- `:22` (1 step): three flat cars roll in; their `targets` plates read `-1`.
+- `:23` (1 step): their `targetCounts` plates flip to `start` (`-1`).
+- `:26` (per entry): the entry's tag lights; `key` and `value` are chalked on the cradle.
+- `:27` (per pass): the lamp moves to car `i`. Watch `i`.
+- `:28` (per pass): `value` and `targetCounts[i]` glow side by side with `>` and `true`/`false`.
   On `false` the lamp goes out (`break`).
-- `:25` (when `i > 0`): stencil `targets[i]` onto `targets[i - 1]`.
-- `:26`: stencil `targetCounts[i]` onto `targetCounts[i - 1]`.
-- `:28`: stencil `key` from the cradle onto `targets[i]`.
-- `:29`: stencil `value` onto `targetCounts[i]`.
+- `:30` (when `i > 0`): stencil `targets[i]` onto `targets[i - 1]`.
+- `:31`: stencil `targetCounts[i]` onto `targetCounts[i - 1]`.
+- `:33`: stencil `key` from the cradle onto `targets[i]`.
+- `:34`: stencil `value` onto `targetCounts[i]`.
 - Example: 57 rides to car 2; 55 and 76 push in behind it; 78 replaces 55 at car 0; 45 fails at
   car 0; 43 shifts 76 down to car 0. Cars `76 43 57` over `4 5 6`. 66 steps.
 
-### 3. return (part 1, `:34`), 2 steps
+### 3. return (part 1, `:39`), 2 steps
 
 - `76 × 43 = 3268`, `× 57 = 186276`; finish beat. Watch `acc`, `i`.
 
@@ -162,8 +162,8 @@ small values: counts as a list of numbers, never whole long arrays. The trace fi
 
 | Version | What changes on screen | What is sampled | Steps |
 | --- | --- | --- | --- |
-| v1 | The 500 map entries become a pixel strip of bins in map order, brightness = count. `sorted` is a second strip filling in result order. | `:6` to `:9` one line in 50 (each of its 4 steps); `:11` one card in 25; `:12`, `:13`, `:14` in full. | about 380 |
-| v2 | `counts` is the same pixel strip; the three cars keep their cells, `targets` redacted. | `:11`, `:12` one in 40. Top 3: the entries that change a car (8 in part 1, 9 in part 2) every statement; the other entries `:21` to `:23` one in 50. | about 580 |
+| v1 | The 500 map entries become a pixel strip of bins in map order, brightness = count. `sorted` is a second strip filling in result order. | `:7` to `:10` one line in 50 (each of its 4 steps); `:12` one card in 25; `:13`, `:14`, `:15` in full. | about 380 |
+| v2 | `counts` is the same pixel strip; the three cars keep their cells, `targets` redacted. | `:16`, `:17` one in 40. Top 3: the entries that change a car (8 in part 1, 9 in part 2) every statement; the other entries `:26` to `:28` one in 50. | about 580 |
 | v3 | The train of about 2,000 cars is two pixel strips; `targets` shows only filled or empty, `targetCounts` by brightness. | See below. | about 1,000 |
 
 **v3 and its 98,000 swaps.** Stored per swap it would be 200,000 steps. Instead:

@@ -58,7 +58,7 @@ export function countFloor(w: number, h: number, cols: number, most: number) {
 
 /**
  * The two rows of the ordering. On an example, `entries` is the floor's own tag row (each tag flips
- * into its entry card where it stands, line 10) and the sorted list fills a row near the top, named in
+ * into its entry card where it stands, line 11) and the sorted list fills a row near the top, named in
  * the gutter. Between them runs the lane the crane carries cards in: a card leaves its row straight out
  * of its own slot, travels in the lane and goes straight into its new slot. The sorted row's slots
  * stand `pitch` apart from the train's first car, so its first three slots stand right over the three
