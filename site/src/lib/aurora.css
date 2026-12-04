@@ -15,6 +15,11 @@
 	--warm-b: #ff9f5a;
 	--red-a: #ff7a7a;
 	--red-b: #ff4f8b;
+	--cool-c: #6f9bff;
+	--violet-a: #b99cff;
+	--violet-b: #e98bff;
+	/* The one true white: lightning, a flash, the single hottest point. A few pixels at most. */
+	--spark: #f4fff8;
 	--pixel: 'VT323', ui-monospace, monospace;
 	--mono: 'IBM Plex Mono', ui-monospace, monospace;
 	/* Fast start, long soft landing: every movement on the site eases with this. */
@@ -58,7 +63,8 @@ a:hover {
 /* Gradient text keeps its glow through a drop shadow, since text-shadow would show through the clip. */
 .gt-cool,
 .gt-warm,
-.gt-red {
+.gt-red,
+.gt-violet {
 	background-clip: text;
 	-webkit-background-clip: text;
 	color: transparent;
@@ -73,6 +79,9 @@ a:hover {
 }
 .gt-red {
 	background-image: linear-gradient(90deg, var(--red-a), var(--red-b));
+}
+.gt-violet {
+	background-image: linear-gradient(90deg, var(--violet-a), var(--violet-b));
 }
 
 :focus-visible {
@@ -134,7 +143,7 @@ main {
 	width: 3px;
 	height: 3px;
 	translate: -50% -50%;
-	background: #f4fff8;
+	background: var(--spark);
 	box-shadow:
 		0 0 6px 2px var(--cool-a),
 		0 0 18px 6px var(--glow);

@@ -121,10 +121,34 @@ drawing, and nothing pops.
 - Draw on an integer grid and render with crisp edges (`shape-rendering: crispEdges`, or canvas with
   `imageSmoothingEnabled = false`). No anti-aliased curves.
 - Silhouette first: the shape must read as one solid colour at its smallest size.
-- Use the Aurora palette: two or three tones plus one warm accent. Gradients run along the token
-  ramps (cool: `--cool-a` to `--cool-mid` to `--cool-b`; warm: `--warm-a` to `--warm-b`).
+- Use the Aurora palette (below). Every colour has a job: a tone that does not separate, group or
+  light something is noise. Gradients run along the token ramps.
 - One pixel outlines only where the shape would otherwise melt into the background.
 - Check it at 1x before scaling up.
+
+## The Aurora palette
+
+The tokens live in `site/src/lib/aurora.css`; ASCII scenes and replay marks use the tone names. Use
+any of them, as long as each colour has a job: telling two things apart, grouping what belongs
+together, or showing where the light is.
+
+| Family | Tone names (tokens) | Typical job |
+| --- | --- | --- |
+| Cool | `cool` (`--cool-a`), `mid` (`--cool-mid`), `ice` (`--cool-b`), `deep` (`--cool-c`) | the default world; `deep` for water, night, or a cool group apart from teal and ice |
+| Warm | `warm` (`--warm-a`), `hot` (`--warm-b`) | light, heat, the thing to look at |
+| Red | `red` (`--red-a`), `rose` (`--red-b`) | danger, a wrong step, a second warm group |
+| Violet | `violet` (`--violet-a`), `orchid` (`--violet-b`) | magic, portals, a second team or path |
+| Highlight | `spark` (`--spark`) | the one true white: lightning, a flash, the hottest point; a few pixels at most |
+| Base | `text`, `dim`, `line` | text, quiet scenery, walls and grid lines |
+
+- Ramps for gradients: cool `--cool-a` to `--cool-mid` to `--cool-b` (on to `--cool-c` for a deeper
+  end); warm `--warm-a` to `--warm-b`; red `--red-a` to `--red-b`; violet `--violet-a` to
+  `--violet-b`. Each has a `.gt-*` gradient text class (`gt-cool`, `gt-warm`, `gt-red`, `gt-violet`).
+- `text` and `cool` are nearly the same green, as are `rose` and `orchid` at a glance in small type:
+  never use such a pair to tell two things apart.
+- Never add a colour outside the tokens. When a day needs a tone the palette lacks, propose it for
+  `aurora.css` (and the tone maps in `replay/surface/ascii.ts`, `AsciiGrid.svelte`,
+  `replay/mark/tone.ts`, `replay/space/transit.svelte.ts`) instead.
 
 ## Pace over a long run
 

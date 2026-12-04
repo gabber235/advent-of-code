@@ -80,6 +80,22 @@
 		color: var(--red-b);
 		text-shadow: 0 0 6px rgba(255, 79, 139, 0.5);
 	}
+	.t-deep {
+		color: var(--cool-c);
+		text-shadow: 0 0 6px rgba(111, 155, 255, 0.5);
+	}
+	.t-violet {
+		color: var(--violet-a);
+		text-shadow: 0 0 6px rgba(185, 156, 255, 0.5);
+	}
+	.t-orchid {
+		color: var(--violet-b);
+		text-shadow: 0 0 6px rgba(233, 139, 255, 0.5);
+	}
+	.t-spark {
+		color: var(--spark);
+		text-shadow: 0 0 8px rgba(244, 255, 248, 0.6);
+	}
 	/* A block cursor that blinks in steps, as a real terminal's does. */
 	.cursor {
 		color: var(--bg);

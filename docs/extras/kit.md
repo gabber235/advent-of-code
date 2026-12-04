@@ -193,6 +193,9 @@ Aurora tones gained `rose` (`--red-b`) for a sixth hue. When a day's versions bu
 `StageReplay` takes one script per version (`script={{ 1: v1, 2: v2 }}`, `forVersion`), and plays
 the one for the version the code panel shows (2026 day 1).
 
+Aurora tones gained `deep` (`--cool-c`), `violet` (`--violet-a`), `orchid` (`--violet-b`) and the
+white highlight `spark` (`--spark`), with a `gt-violet` gradient; `craft.md` lists every tone and its job.
+
 ## Rules for growing the kit
 
 - A day adds to the kit only what another day could use, with a line in this file.

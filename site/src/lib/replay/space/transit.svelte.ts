@@ -84,6 +84,14 @@ export function toneVar(tone: Tone | undefined, fallback: Tone = 'text'): string
 			return 'var(--red-a)';
 		case 'rose':
 			return 'var(--red-b)';
+		case 'deep':
+			return 'var(--cool-c)';
+		case 'violet':
+			return 'var(--violet-a)';
+		case 'orchid':
+			return 'var(--violet-b)';
+		case 'spark':
+			return 'var(--spark)';
 	}
 }
 
