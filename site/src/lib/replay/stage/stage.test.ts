@@ -226,10 +226,4 @@ describe('forVersion', () => {
 		expect(forVersion(scripts, 7)).toBe(two);
 		expect(forVersion(scripts, null)).toBe(one);
 	});
-
-	it('takes pace hints as one set or per version', () => {
-		expect(forVersion({ base: 300 }, 2)).toEqual({ base: 300 });
-		expect(forVersion({}, 2)).toEqual({});
-		expect(forVersion({ 1: { base: 300 }, 2: { base: 500 } }, 2)).toEqual({ base: 500 });
-	});
 });

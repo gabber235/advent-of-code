@@ -13,7 +13,7 @@
 	import PhaseBar from './PhaseBar.svelte';
 	import Stage from './Stage.svelte';
 	import Watch, { type WatchEntry } from './Watch.svelte';
-	import { advance, EMPTY, forVersion, phaseStarts, watchOf, type PerVersion, type Scripts, type StageStep } from './stage';
+	import { advance, EMPTY, forVersion, phaseStarts, watchOf, type Scripts, type StageStep } from './stage';
 	import type { Renderers } from './view';
 
 	/**
@@ -29,7 +29,7 @@
 		script: scripts,
 		renderers,
 		value,
-		pace: paces = {}
+		pace = {}
 	}: {
 		link: CodeLink;
 		year: number;
@@ -39,8 +39,7 @@
 		renderers: Renderers;
 		/** Draws a watched value its own way (see `Watch`). */
 		value?: Snippet<[WatchEntry]>;
-		/** Pace hints, or one set per version; a `hold` adds to the chapter holds, never replaces them. */
-		pace?: PerVersion<PaceHints<StageStep>>;
+		pace?: PaceHints<StageStep>;
 	} = $props();
 
 	const inputs = untrack(() => traces.inputs(year, day));
@@ -60,9 +59,8 @@
 		return first ? trace.runs.filter((r) => r.version === first.version).sort((a, b) => a.part - b.part) : [];
 	});
 	const version = $derived(runs[0]?.version ?? null);
-	/** The script and pace of the version played: the chapter line, the cues and the watch follow it. */
+	/** The script of the version played: the chapter line, the cues and the watch follow it. */
 	const script = $derived(forVersion(scripts, version));
-	const pace = $derived(forVersion(paces, version));
 	const steps: StageStep[] = $derived(runs.flatMap((r) => r.steps.map((s) => ({ part: r.part, line: s.line, data: s.data }))));
 	const mine = $derived(trace ? isMine(trace) : false);
 

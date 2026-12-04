@@ -7,7 +7,7 @@
 	import Input from './Input.svelte';
 	import Train1 from './Train1.svelte';
 	import Train2 from './Train2.svelte';
-	import { pace, scripts, SETUP, TAKES } from './staging';
+	import { scripts, SETUP, TAKES } from './staging';
 
 	/** Day 1: each version's staging script plays on the stage; this file only says how each actor looks. */
 	let { link }: { link: CodeLink } = $props();
@@ -25,7 +25,7 @@
 <!-- A loop variable out of scope (v3's `i` and `j` when a return starts) is traced as "·" and shows unset, never its last loop value. -->
 {#snippet value(entry: stage.WatchEntry)}{#if entry.value === '·'}<span class="unset">·</span>{:else}<stage.WatchValue value={entry.value} mine={entry.mine} />{/if}{/snippet}
 
-<stage.StageReplay {link} year={2026} day={1} script={scripts} renderers={{ input, chain, train1, floor, train2, cars, engine3 }} {pace} {value} />
+<stage.StageReplay {link} year={2026} day={1} script={scripts} renderers={{ input, chain, train1, floor, train2, cars, engine3 }} {value} />
 
 <style>
 	.unset {
