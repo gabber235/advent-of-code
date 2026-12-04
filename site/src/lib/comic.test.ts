@@ -1,65 +1,91 @@
 import { describe, expect, it } from 'vitest';
-import { COLUMNS, packTiers, WEIGHT, type PanelSize } from './comic';
+import { COLUMNS, layoutComic, type ComicLayout, type PanelSize } from './comic';
 
-const SIZES: PanelSize[] = ['small', 'wide', 'splash'];
+const SIZES: PanelSize[] = ['small', 'wide', 'tall', 'splash'];
 
-/** Every sequence of sizes up to `length` panels long. */
+/** Every sequence of sizes exactly `length` long. */
 function* sequences(length: number): Generator<PanelSize[]> {
 	if (length === 0) return yield [];
-	for (const rest of sequences(length - 1)) {
-		yield rest;
-		if (rest.length === length - 1) for (const size of SIZES) yield [...rest, size];
-	}
+	for (const rest of sequences(length - 1)) for (const size of SIZES) yield [...rest, size];
 }
 
-const shapes = (sizes: PanelSize[], capacity: number) => packTiers(sizes, capacity).map((t) => t.panels.map((p) => p.span));
-
-describe('packTiers', () => {
-	for (const capacity of [1, 2, 3]) {
-		it(`fills every tier, keeps the order, and respects the limits at capacity ${capacity}`, () => {
-			for (const sizes of sequences(7)) {
-				const tiers = packTiers(sizes, capacity);
-				// No holes: the panels of every tier add up to the full width.
-				for (const tier of tiers) expect(tier.panels.reduce((a, p) => a + p.span, 0)).toBe(COLUMNS);
-				// At most three panels side by side, and never more weight than the tier holds.
-				for (const tier of tiers) {
-					expect(tier.panels.length).toBeLessThanOrEqual(3);
-					expect(tier.panels.reduce((a, p) => a + Math.min(WEIGHT[sizes[p.index]], capacity), 0)).toBeLessThanOrEqual(capacity);
-				}
-				// Every day once, in reading order.
-				expect(tiers.flatMap((t) => t.panels.map((p) => p.index))).toEqual(sizes.map((_, i) => i));
+/** Which panel covers each cell of the grid; throws on an overlap. */
+function cells(layout: ComicLayout): number[][] {
+	const grid = Array.from({ length: layout.rows }, () => new Array<number>(COLUMNS).fill(-1));
+	for (const p of layout.panels)
+		for (let r = p.row; r < p.row + p.rows; r++)
+			for (let c = p.col; c < p.col + p.cols; c++) {
+				if (grid[r][c] !== -1) throw new Error(`panels ${grid[r][c]} and ${p.index} overlap at ${r},${c}`);
+				grid[r][c] = p.index;
 			}
+	return grid;
+}
+
+function check(sizes: PanelSize[], capacity: number) {
+	const layout = layoutComic(sizes, capacity);
+	const grid = cells(layout);
+	// No holes: every cell of every row belongs to a panel.
+	expect(grid.flat().includes(-1), `hole in ${sizes} at ${capacity}`).toBe(false);
+	// Never more panels side by side than the screen holds.
+	for (const row of grid) expect(new Set(row).size).toBeLessThanOrEqual(capacity);
+	// Every day once, and in reading order: row by row, left to right, by each panel's top left corner.
+	const read = [...layout.panels].sort((a, b) => a.row - b.row || a.col - b.col).map((p) => p.index);
+	expect(read).toEqual(sizes.map((_, i) => i));
+	return layout;
+}
+
+describe('layoutComic', () => {
+	for (const capacity of [1, 2, 3]) {
+		it(`fills the page, keeps the order and the row limit at capacity ${capacity}, for every sequence of sizes`, () => {
+			for (let length = 1; length <= 6; length++) for (const sizes of sequences(length)) check(sizes, capacity);
 		});
 	}
 
+	it('holds for whole years', () => {
+		for (const length of [12, 25])
+			for (const capacity of [1, 2, 3]) {
+				check(Array(length).fill('small'), capacity);
+				check(Array.from({ length }, (_, i) => SIZES[(i * 7) % 4]), capacity);
+			}
+	});
+
 	it('is deterministic', () => {
-		const sizes: PanelSize[] = ['splash', 'small', 'wide', 'small', 'small', 'small', 'wide', 'small', 'small', 'small', 'small', 'splash'];
-		expect(packTiers(sizes, 3)).toEqual(packTiers([...sizes], 3));
+		const sizes: PanelSize[] = ['splash', 'small', 'tall', 'small', 'small', 'wide', 'small', 'small', 'small', 'small', 'small', 'splash'];
+		expect(layoutComic(sizes, 3)).toEqual(layoutComic([...sizes], 3));
 	});
 
-	it('lays twelve small days out as four full tiers of three', () => {
-		expect(shapes(Array(12).fill('small'), 3)).toEqual(Array(4).fill([2, 2, 2]));
+	it('never lays out a row of equal boxes for a year of small days', () => {
+		for (const capacity of [2, 3]) {
+			const { panels } = layoutComic(Array(12).fill('small'), capacity);
+			const rows = Map.groupBy(
+				panels.filter((p) => p.rows === 1),
+				(p) => p.row
+			);
+			for (const row of rows.values()) if (row.length > 1) expect(new Set(row.map((p) => p.cols)).size).toBe(row.length);
+		}
 	});
 
-	it('never leaves one small panel alone at the end when it can share', () => {
-		const tiers = shapes(Array(25).fill('small'), 3);
-		expect(tiers.every((t) => t.length >= 2)).toBe(true);
+	it('mixes shapes: a year of small days gets tall panels too', () => {
+		expect(layoutComic(Array(12).fill('small'), 3).panels.some((p) => p.rows === 2)).toBe(true);
 	});
 
-	it('re-flows when a day grows: a splash takes a tier of its own', () => {
+	it('gives a day at least the room its hint asks for', () => {
+		const sizes: PanelSize[] = ['small', 'wide', 'small', 'tall', 'small', 'small', 'splash', 'small'];
+		const { panels } = layoutComic(sizes, 3);
+		expect(panels[1].cols).toBeGreaterThanOrEqual(7);
+		expect(panels[3].rows).toBe(2);
+		// A splash is two rows high and at least two thirds of the page, sharing its block with at most one day.
+		expect(panels[6].rows).toBe(2);
+		expect(panels[6].cols).toBeGreaterThanOrEqual(8);
+	});
+
+	it('re-flows when a day grows', () => {
 		const sizes: PanelSize[] = Array(12).fill('small');
+		const before = layoutComic(sizes, 3);
 		sizes[1] = 'splash';
-		const tiers = packTiers(sizes, 3);
-		expect(tiers.find((t) => t.panels.some((p) => p.index === 1))?.panels).toEqual([{ index: 1, span: 6 }]);
-	});
-
-	it('cuts a splash to the full width on a narrow screen', () => {
-		expect(shapes(['small', 'splash', 'small'], 2)).toEqual([[6], [6], [6]]);
-		expect(shapes(['small', 'small', 'splash', 'small', 'small'], 2)).toEqual([[3, 3], [6], [3, 3]]);
-	});
-
-	it('stands a tier with a big panel taller', () => {
-		const [splash, smalls] = packTiers(['splash', 'small', 'small', 'small'], 3);
-		expect(splash.height).toBeGreaterThan(smalls.height);
+		const after = layoutComic(sizes, 3);
+		expect(after.panels[1].rows).toBe(2);
+		expect(after.panels[1].cols).toBeGreaterThanOrEqual(8);
+		expect(after).not.toEqual(before);
 	});
 });
