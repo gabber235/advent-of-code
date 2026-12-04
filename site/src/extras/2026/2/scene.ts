@@ -45,7 +45,7 @@
  * 4150 of the idle loop's 9050 ms.
  */
 import { Canvas } from '#lib/scene.js';
-import { toneRamp, type Tone } from '#lib/replay/surface/ascii.js';
+import { HALO_GLYPHS, type Tone } from '#lib/replay/surface/ascii.js';
 import { COLORS, LETTER, TONE, type Color } from './colors.js';
 
 export const core = { cols: 48, rows: 4 };
@@ -338,6 +338,34 @@ const CATCHER = 8;
 /** The strike's brightness `ms` into the idle hold: a flash, held, dying away; dark at the still. */
 const strikeLevel = (ms: number | null) => (ms === null || ms < 200 ? 0 : ms < 260 ? (ms - 200) / 60 : ms < 380 ? 1 : ms < 680 ? (680 - ms) / 300 : 0);
 
+/**
+ * The catcher's tip at a strike level (0 at rest, 1 at the flash's peak). The lightning has no colour
+ * of its own and `warm` and `hot` are waypoint colours here, so it climbs the grid's colourless tones:
+ * the tip rests on `mid` and goes to the bright `text`, and its rings come in `dim`, step to `mid` and
+ * peak in `text`, each ring a step dimmer than the one inside it. The steps sit evenly on the flash's
+ * 60 ms rise, so each lasts longer than a frame.
+ */
+function strikeGlow(level: number): { tone: Tone; rings: { glyph: string; tone: Tone }[] } {
+	if (level > 0.8)
+		return {
+			tone: 'text',
+			rings: [
+				{ glyph: HALO_GLYPHS[0], tone: 'text' },
+				{ glyph: HALO_GLYPHS[1], tone: 'mid' }
+			]
+		};
+	if (level > 0.5)
+		return {
+			tone: 'text',
+			rings: [
+				{ glyph: HALO_GLYPHS[0], tone: 'mid' },
+				{ glyph: HALO_GLYPHS[1], tone: 'dim' }
+			]
+		};
+	if (level > 0.2) return { tone: 'mid', rings: [{ glyph: HALO_GLYPHS[0], tone: 'dim' }] };
+	return { tone: 'mid', rings: [] };
+}
+
 export function frame(t: number, grid: { cols: number; rows: number }, hover: number | null) {
 	const canvas = new Canvas(grid.cols, grid.rows);
 	const ox = Math.floor((grid.cols - core.cols) / 2);
@@ -405,7 +433,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	const tipY = far ? oy - 2 : oy;
 	for (const cx of catchers) {
 		const y = cx === ox + CATCHER && far ? oy - 2 : oy;
-		const glow = toneRamp(cx === struck ? 0.3 + 0.7 * level : 0.3);
+		const glow = strikeGlow(cx === struck ? level : 0);
 		canvas.set(cx, y, 'Y', glow.tone);
 		glow.rings.forEach((ring, r) =>
 			[cx - r - 1, cx + r + 1].forEach((x) => {
@@ -413,11 +441,12 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 			})
 		);
 	}
-	// The flash lights the clouds nearest the struck catcher, brightest over it and fading outward.
+	// The flash lights the clouds nearest the struck catcher in the grid's colourless tones, `mid` then
+	// `text`, brightest over it and fading outward.
 	if (level > 0) {
 		for (const [x, y] of cloudCells) {
 			const v = level - Math.abs(x - struck) / 7 - Math.max(0, tipY - 1 - y) / 4;
-			if (v > 0.6) canvas.set(x, y, canvas.lines[y][x], 'warm');
+			if (v > 0.6) canvas.set(x, y, canvas.lines[y][x], 'text');
 			else if (v > 0.25) canvas.set(x, y, canvas.lines[y][x], 'mid');
 		}
 	}
