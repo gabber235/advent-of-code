@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as scene from './scene';
 
-const { WIDE, STACKED, PLANS, H_RESET } = scene._plans;
+const { WIDE, STACKED, PLANS, SYNC, H_RESET } = scene._plans;
 const CORE = { ...scene.core, core: scene.core };
 const TALL = { ...scene.cores[0], core: scene.cores[0] };
 /** Each arrangement on its own core and on a bigger grid, with the layout it draws. */
@@ -182,20 +182,79 @@ describe('Dusty Shed panel scene', () => {
 				const { x, y } = hook(rows);
 				expect(x, `${t} ms`).toBeLessThanOrEqual(31);
 				// Below the floor, the hook is only ever in the hatch.
-				if (y >= 11) expect(x, `${t} ms`).toBe(14);
-				expect(rows[11].slice(13, 16).replace(/[:J[\]\d]/g, ' '), `${t} ms`).toBe('   ');
+				if (y >= 11) expect(x, `${t} ms`).toBe(17);
+				expect(rows[11].slice(16, 19).replace(/[:J[\]\d]/g, ' '), `${t} ms`).toBe('   ');
 			}
 	});
 
 	it('stacked: the hook lowers each pile through the hatch onto the car the train brought under it', () => {
 		const { loads } = PLANS.get(STACKED)!.idle;
 		// Each load is set down on the car under the hatch: the train has pulled that car there.
-		for (const { set } of loads) expect(lines(set, null, TALL)[16].slice(13, 16), `${set} ms`).toMatch(/^\[\d\]$/);
+		for (const { set } of loads) expect(lines(set, null, TALL)[16].slice(16, 19), `${set} ms`).toMatch(/^\[\d\]$/);
 		// In the end the three tallest stand on the cars under the floor: 3 went first, on the car by
 		// the engine, then 6, then 1.
 		const end = lines(loads[2].set + 700, null, TALL);
-		expect(end[16].slice(13, 30)).toMatch(/^\[1\]  \[6\]  \[3\]/);
-		expect(end[13].slice(23, 26)).toBe('[3]');
+		expect(end[16].slice(6, 19)).toBe('[3]  [6]  [1]');
+		expect(end[13].slice(6, 9)).toBe('[3]');
+	});
+
+	it('stacked: the singles stand at the far end, so the hook carries each one over the tallest pile', () => {
+		const tallest = STACKED.piles[1];
+		const hatch = STACKED.hatch![0];
+		for (const i of [3, 4, 5]) expect(STACKED.piles[i], `single ${i}`).toBeLessThan(tallest);
+		expect(tallest).toBeLessThan(hatch);
+		const { loads, segs } = PLANS.get(STACKED)!.walk;
+		for (const { grabbed, set } of loads) {
+			// Carrying the single, the trolley crosses the column of pile 3, high enough to clear it.
+			const carried = segs.filter((s) => s.t0 >= grabbed && s.t1 <= set && s.from[0] !== s.to[0]);
+			expect(carried.some((s) => Math.min(s.from[0], s.to[0]) <= tallest && Math.max(s.from[0], s.to[0]) >= tallest + 2)).toBe(true);
+			for (const s of carried) expect(s.to[1] + 1, 'the crate a row above the pile of 4').toBeLessThanOrEqual(11 - 4 - 2);
+		}
+	});
+
+	it('stacked: the engine keeps a cell clear of the end wall, on the track, in every frame', () => {
+		for (const hover of [false, true])
+			for (const { t, frame } of loop(hover, TALL)) {
+				const rows = frame.lines;
+				for (let y = 12; y <= 18; y++) expect(rows[y][32], `${hover ? 'hover' : 'idle'} ${t} ms, row ${y}`).toBe(' ');
+				for (const y of [15, 16, 17, 18]) {
+					const cells = [...rows[y]].map((ch, x) => (ch !== ' ' && x < 32 ? x : -1)).filter((x) => x >= 0);
+					for (const x of cells) expect(rows[19][x], `${t} ms: track under (${x}, ${y})`).toBe('=');
+				}
+			}
+	});
+
+	it('stacked: steam keeps two cells clear of the cargo', () => {
+		for (const hover of [false, true])
+			for (const { t, frame } of loop(hover, TALL)) {
+				const rows = frame.lines;
+				for (let y = 12; y <= 14; y++)
+					[...rows[y]].forEach((ch, x) => {
+						if (!/[oO.]/.test(ch) || x >= 33) return;
+						for (let dy = -1; dy <= 1; dy++)
+							expect(rows[y + dy].slice(Math.max(0, x - 2), x + 3), `${hover ? 'hover' : 'idle'} ${t} ms, steam at (${x}, ${y})`).not.toMatch(/[[\]\d]/);
+					});
+			}
+	});
+
+	it('the stacked arrangement never moves the beats the side by side one keeps', () => {
+		expect(SYNC.beam).toBe(4500);
+		expect(SYNC.hold).toBe(PLANS.get(WIDE)!.walk.dim);
+		expect(PLANS.get(STACKED)!.walk.dim).toBeLessThanOrEqual(SYNC.hold);
+		expect(PLANS.get(WIDE)!.idle.trips.at(-1)!.set).toBeLessThan(SYNC.beam);
+		expect(PLANS.get(STACKED)!.idle.trips.at(-1)!.set).toBeLessThan(SYNC.beam);
+	});
+
+	it('hover: the tall piles dim as soon as the last single lands, in both arrangements', () => {
+		for (const [L, grid, x, y] of [
+			[WIDE, CORE, 21, 10],
+			[STACKED, TALL, 13, 10]
+		] as const) {
+			const { loads, dim } = PLANS.get(L)!.walk;
+			expect(dim - loads[2].set).toBeLessThanOrEqual(100);
+			expect(scene.frame(4000, grid, dim - 16).tones?.[y]?.[x]).toBe('mid');
+			expect(scene.frame(4000, grid, dim + 320).tones?.[y]?.[x]).toBe('line');
+		}
 	});
 
 	it('idle: the beam stops on the tops of 3, 6 and 1, a row above the singles', () => {

@@ -13,8 +13,9 @@
  * order 6 3 6 1 6 3 2 3 9 1 8 3, piling up as 6:3, 3:4, 1:2, 2:1, 9:1, 8:1 (left to right in order
  * of first arrival). Tallest three: 3, 6, 1 (the fourth is 1 tall). Shortest three: 2, 9, 8 (the
  * fourth is 2 tall). The first eight are already piled when the door opens (6:3, 3:3, 1:1, 2:1): 3
- * has just drawn level, but 6 got there first and keeps the glow. The idle loop counts the last four,
- * and 3 takes the lead (the warm pile) only on crate 12, the last.
+ * has just drawn level, but 6 got there first and keeps the glow. The idle loop counts the last four
+ * (the stacked shed the last three, its 9 already piled), and 3 takes the lead (the warm pile) only on
+ * crate 12, the last.
  *
  * Two arrangements of the same shed (`core` and `cores`; the panel picks the one that lands biggest):
  *
@@ -22,9 +23,11 @@
  *   door on the right. Row 0 is the rail, rows 1 to 6 the hook's room, rows 7 to 10 the piles, row 11
  *   the floor and the car decks, row 12 the wheels, row 13 the track. Column 47 is the end wall.
  * - Stacked, 34 by 20, for a narrow one: the shed floor on top (rows 0 to 11, as above), with a hatch
- *   in it (columns 13 to 15) over a lower track (rows 12 to 19) where the train stands. The hook
- *   lowers each pile through the hatch onto the car under it, and the train pulls up a car (5 cells)
- *   between loads. Column 33 is the end wall.
+ *   in it (columns 16 to 18) over a lower track (rows 12 to 19) where the train stands. The hook
+ *   lowers each pile through the hatch onto the car under it, and the train pulls left a car (5
+ *   cells) between loads. The tall piles stand by the hatch (3 on its left, 6 and 1 toward the door)
+ *   and the singles 2, 9, 8 at the far left end, so the long walk passes the pile of 4 for each.
+ *   Column 33 is the end wall.
  *
  * The doorway is on rows 7 to 10 of the end wall, behind a roller shutter; the hook takes crates just
  * inside it. Around the core the shed goes on: roof trusses, more track and rail, dim stacks of other
@@ -48,7 +51,7 @@
  *
  * | motion                                                              | ms             |
  * | the shutter tugs in the dark, then rattles up; the light comes up   | 0 to 760       |
- * | 4 trips: a crate rolls in, the hook lifts it onto its pile          | 300 to ~4300   |
+ * | 4 trips (3, spaced, stacked): a crate rolls in, onto its pile        | 300 to ~4300   |
  * | the beam draws in, then steps down a row per 200 ms; 3, 6, 1 light  | 4500 to 5300   |
  * | 3 trips: the hook lifts each lit pile onto a car                    | 5200 to ~9100  |
  * | the engine puffs, the train jolts a cell and back                   | after the last |
@@ -62,7 +65,8 @@
  * | the six full piles stand in the light                               | 0 to 300       |
  * | the beam draws in on the floor and steps up a row; 2, 9, 8 light    | 300 to 1300    |
  * | 3 trips of the long walk: each single crate to a car                | 1100 to ~5600  |
- * | hold: the singles warm on the cars, the tall piles dim              | 700            |
+ * | hold: the singles warm on the cars; the tall piles dim as the last  | 700            |
+ * | one lands (stacked: as early as its own last single)                |                |
  * | the engine puffs, the train jolts                                   | 220            |
  * | the shutter drops, the light follows it out; dark, the reset        | 440            |
  * | the shutter rattles up on the full piles, the light behind it       | 40, 440        |
@@ -75,8 +79,6 @@ export const PERIOD = 10_000;
 /** The pile codes, left to right in order of first arrival, and which pile each crate goes to. */
 const CODES = [6, 3, 1, 2, 9, 8];
 const ARRIVALS = [0, 1, 0, 2, 0, 1, 3, 1, 4, 2, 5, 1];
-/** Crates already piled when the idle loop opens; it counts the rest. */
-const FIRST = 8;
 /** Crates of pile `i` among the first `k` to arrive. */
 const before = (k: number, i: number) => ARRIVALS.slice(0, k).filter((p) => p === i).length;
 const FULL = CODES.map((_, i) => before(ARRIVALS.length, i));
@@ -117,8 +119,10 @@ interface Layout {
 	drift: number;
 	/** The car each load goes to, in turn. */
 	order: readonly number[];
-	/** Cells the train pulls up between loads; 0 when the hook reaches every car where it stands. */
+	/** Cells the train pulls up between loads (less than 0 to the left); 0 when the hook reaches every car where it stands. */
 	shunt: number;
+	/** Crates already piled when the idle loop opens; it counts the rest. */
+	first: number;
 	/** The first floor column the door's light can reach, and the last column of track drawn. */
 	lit: number;
 	trackTo: number;
@@ -146,29 +150,39 @@ const WIDE: Layout = {
 	// Farthest car first, so nothing passes over a loaded car.
 	order: [0, 1, 2],
 	shunt: 0,
+	first: 8,
 	lit: 20,
 	trackTo: 19
 };
 
-/** Stacked: the shed floor on top with a hatch in it, the train on a lower track under it. */
+/**
+ * Stacked: the shed floor on top with a hatch in it, the train on a lower track under it. The hatch is
+ * near the door and the tall piles stand around it; the lonely singles stand at the far end, so the
+ * hover's long walk passes the tallest pile for each one, as it passes the tall piles side by side.
+ */
 const STACKED: Layout = {
 	core: { cols: 34, rows: 20 },
-	piles: [1, 5, 9, 17, 21, 25],
-	hatch: [13, 15],
+	// Left to right: 2, 9, 8, then 3 by the hatch, then 6 and 1 between the hatch and the door.
+	piles: [20, 12, 24, 0, 4, 8],
+	hatch: [16, 18],
 	deck: 17,
 	track: 19,
 	wall: 33,
 	pick: 30,
 	rollFrom: 35,
 	beam: [0, 28],
-	// The car nearest the engine starts under the hatch; the train pulls right a car at a time.
-	car: (k, shift) => 2 + 5 * k + shift,
-	engine: (shift) => 17 + shift,
-	engineArt: ENGINE_RIGHT,
-	chimney: 3,
-	drift: -1,
-	order: [2, 1, 0],
-	shunt: 5,
+	// The car by the engine starts under the hatch; the train pulls left a car at a time, and ends with
+	// the engine at the left end of the track, the last car well clear of the end wall.
+	car: (k, shift) => 15 + 5 * k + shift,
+	engine: (shift) => 10 + shift,
+	engineArt: ENGINE_LEFT,
+	chimney: 1,
+	drift: 1,
+	order: [0, 1, 2],
+	shunt: -5,
+	// The singles stand at the far end, so a crate's trip there is long: the 9 is already piled when
+	// the door opens, and the idle counts the last three (1, 8, 3) in the time the wide shed counts four.
+	first: 9,
 	lit: 0,
 	trackTo: 32
 };
@@ -366,8 +380,11 @@ function loadCars(L: Layout, hook: Hook, piles: number[], which: readonly number
 		});
 		loads.push({ pile, car, ...r });
 		if (L.shunt && k < which.length - 1) {
-			// Out of the hatch before the train moves on.
-			hook.move([hook.at[0], ABOVE], EMPTY);
+			// Out of the hatch before the train moves on, straight up to the height that clears the piles
+			// on the way to the next one (at least clear of the floor).
+			const next = L.piles[which[k + 1]] + 1;
+			const rest = piles.map((h, i) => (i === which[k + 1] ? 0 : h));
+			hook.move([hook.at[0], Math.min(ABOVE, FLOOR - 2 - tallest(L, rest, hook.at[0], next))], EMPTY);
 			shunts.push({ t0: hook.t });
 		}
 	});
@@ -380,13 +397,17 @@ interface Sync {
 	hold: number;
 }
 
-/** The idle loop's schedule: every move of the hook, when each crate lands, and the train's moves. */
-function idleSchedule(L: Layout, sync: Sync) {
+/**
+ * The idle loop's schedule: every move of the hook, when each crate lands, and the train's moves. The
+ * next crate rolls in `gap` ms later than it could, so an arrangement with fewer, longer trips spaces
+ * them over the same stretch as the other.
+ */
+function idleSchedule(L: Layout, sync: Sync, gap = 0) {
 	const park = parkOf(L);
-	const piles = CODES.map((_, i) => before(FIRST, i));
+	const piles = CODES.map((_, i) => before(L.first, i));
 	const hook = new Hook(COUNT, park);
 	const trips: Trip[] = [];
-	for (let k = FIRST; k < ARRIVALS.length; k++) {
+	for (let k = L.first; k < ARRIVALS.length; k++) {
 		const pile = ARRIVALS[k];
 		// To the door: clear of the piles, then down onto the crate. The crate rolls in to stop just
 		// before the hook reaches it, once the last one has left the rollers.
@@ -394,7 +415,7 @@ function idleSchedule(L: Layout, sync: Sync) {
 		hook.move([hook.at[0], pass], EMPTY);
 		hook.move([L.pick, pass], EMPTY);
 		const drop = (FLOOR - 2 - hook.at[1]) / EMPTY.vy + EMPTY.ramp;
-		const free = trips.length ? trips[trips.length - 1].grabbed + 100 : COUNT;
+		const free = trips.length ? trips[trips.length - 1].grabbed + 100 + gap : COUNT;
 		const rolled = Math.max(free + ROLL_MS, hook.t + drop - 40);
 		hook.until(rolled - drop + 40);
 		const { grabbed, set } = carry(L, hook, piles, L.pick, 1, 1, L.piles[pile] + 1, { pile, n: 1, tone: 'mid' }, { under: piles[pile] });
@@ -421,19 +442,34 @@ function walkSchedule(L: Layout, sync: Sync) {
 	const park = parkOf(L);
 	const hook = new Hook(WALK, park);
 	const { loads, shunts } = loadCars(L, hook, [...FULL], SINGLES, 'warm');
-	const hold = Math.max(hook.t, sync.hold);
+	// The tall piles dim as the hook lets go of the last single, in each arrangement.
+	const dim = hook.t;
+	const hold = Math.max(dim, sync.hold);
 	hook.move([hook.at[0], park[1]], EMPTY);
 	hook.move(park, EMPTY);
-	return { loads, shunts, hold, parked: hook.t, segs: hook.segs };
+	return { loads, shunts, dim, hold, parked: hook.t, segs: hook.segs };
 }
 
 const LAYOUTS = [WIDE, STACKED];
 const NATURAL: Sync = { beam: 0, hold: 0 };
+/**
+ * Each arrangement's crate spacing: the side by side shed counts at the hook's own pace, and the
+ * other spaces its trips so its last crate lands as soon before the beam as the side by side one's.
+ */
+const lastCount = idleSchedule(WIDE, NATURAL).beam;
+function gapOf(L: Layout) {
+	let gap = 0;
+	while (L !== WIDE && idleSchedule(L, NATURAL, gap + 10).beam <= lastCount) gap += 10;
+	return gap;
+}
+const GAPS = new Map(LAYOUTS.map((L) => [L, gapOf(L)]));
+/** The beam draws in at 4500 ms in both arrangements, or later if one is still counting. */
+const BEAM_AT = 4500;
 const SYNC: Sync = {
-	beam: Math.max(...LAYOUTS.map((L) => idleSchedule(L, NATURAL).beam)),
+	beam: Math.max(BEAM_AT, ...LAYOUTS.map((L) => idleSchedule(L, NATURAL, GAPS.get(L)).beam)),
 	hold: Math.max(...LAYOUTS.map((L) => walkSchedule(L, NATURAL).hold))
 };
-const PLANS = new Map(LAYOUTS.map((L) => [L, { idle: idleSchedule(L, SYNC), walk: walkSchedule(L, SYNC) }]));
+const PLANS = new Map(LAYOUTS.map((L) => [L, { idle: idleSchedule(L, SYNC, GAPS.get(L)), walk: walkSchedule(L, SYNC) }]));
 
 /** At rest: the beam stopped on row 8, the tallest three piles lit, the singles dim below it. */
 export const STILL = SYNC.beam + BEAM_STEP * 4.4;
@@ -531,9 +567,10 @@ interface State {
 	arrival: { x: number; pile: number; since: number } | null;
 	rolled: number;
 	beam: { row: number; to: number; tone: Tone } | null;
-	/** Time into the engine's latest puff, or null, and where the train stood as it puffed. */
+	/** Time into the engine's latest puff, or null, where the train stood as it puffed, and how many puffs it lets out. */
 	puff: number | null;
 	puffShift: number;
+	puffs: number;
 	jolt: number;
 	/** The shared clock this state is at, for the dips and flashes. */
 	t: number;
@@ -552,18 +589,25 @@ function leader(k: number) {
 /** Where the train stands at `t`, after the pulls so far. */
 const shiftAt = (L: Layout, shunts: readonly Shunt[], t: number) =>
 	shunts.reduce((s, sh) => s + L.shunt * travel(t - sh.t0, SHUNT, 200), 0);
-/** Ms into the latest puff at `t`: one as the train pulls up, one when it is ready. */
-function puffAt(L: Layout, shunts: readonly Shunt[], starts: readonly number[], t: number) {
-	const since = starts.filter((s) => s <= t).map((s) => t - s);
-	const u = since.length ? Math.min(...since) : Infinity;
-	return u < PUFF ? { puff: u, puffShift: Math.round(shiftAt(L, shunts, t - u)) } : { puff: null, puffShift: 0 };
+/**
+ * The engine's latest puff at `t`: a single one as the train stops under the hatch, its brakes letting
+ * off steam, and two when it is ready. The train stands still while it puffs (the single one is gone
+ * before the train pulls up again), so the steam never drifts into the cargo behind.
+ */
+function puffAt(L: Layout, shunts: readonly Shunt[], ready: number, t: number) {
+	const none = { puff: null, puffShift: 0, puffs: 0 };
+	const starts = [...shunts.map((s) => ({ at: s.t0 + SHUNT, puffs: 1 })), { at: ready, puffs: 2 }].filter((s) => s.at <= t);
+	if (!starts.length) return none;
+	const last = starts.reduce((a, b) => (b.at > a.at ? b : a));
+	const u = t - last.at;
+	return u < PUFF ? { puff: u, puffShift: Math.round(shiftAt(L, shunts, last.at)), puffs: last.puffs } : none;
 }
 
 function idle(L: Layout, t: number): State {
 	const { trips, loads, shunts, beam: beamAt, ready, segs } = PLANS.get(L)!.idle;
 	// Counting: the crates that have landed, and the one rolling in.
 	const landed = trips.filter((tr) => tr.set <= t).length;
-	const piles = CODES.map((_, i) => before(FIRST + landed, i));
+	const piles = CODES.map((_, i) => before(L.first + landed, i));
 	const roll = L.rollFrom - (L.pick - 1);
 	let arrival: State['arrival'] = null;
 	let rolled = 0;
@@ -600,8 +644,8 @@ function idle(L: Layout, t: number): State {
 	// Tones: the leader glows warm through the counting; a crate flashes as it lands; then the beam
 	// lights the three it reaches, each flaring from the tone it had.
 	const lastTrip = landed > 0 ? trips[landed - 1] : null;
-	const lead = leader(FIRST + landed);
-	const prevLead = leader(FIRST + Math.max(0, landed - 1));
+	const lead = leader(L.first + landed);
+	const prevLead = leader(L.first + Math.max(0, landed - 1));
 	const sinceLanding = lastTrip ? t - lastTrip.set : Infinity;
 	const pileTone = (i: number, k: number): Tone => {
 		let tone: Tone = 'mid';
@@ -632,14 +676,14 @@ function idle(L: Layout, t: number): State {
 		arrival,
 		rolled,
 		beam,
-		...puffAt(L, shunts, [...shunts.map((s) => s.t0), ready], t),
+		...puffAt(L, shunts, ready, t),
 		jolt: t >= ready + 100 && t < ready + 220 ? 1 : 0,
 		t
 	};
 }
 
 function hovered(L: Layout, h: number): State {
-	const { loads, shunts, segs } = PLANS.get(L)!.walk;
+	const { loads, shunts, segs, dim } = PLANS.get(L)!.walk;
 	// The loop starts lit; the shutter drops near its end, and in the dark the shed is set back.
 	const reset = h >= H_RESET;
 	const piles = [...FULL];
@@ -670,7 +714,7 @@ function hovered(L: Layout, h: number): State {
 		if (reset) return 'mid';
 		const at = SINGLES.indexOf(i);
 		if (at >= 0) return flare(h - lit[at], 'mid', 'warm');
-		return h >= SYNC.hold ? stepTone('mid', 'line', h - SYNC.hold, 300) : 'mid';
+		return h >= dim ? stepTone('mid', 'line', h - dim, 300) : 'mid';
 	};
 	return {
 		open: hoverShutter(h),
@@ -687,7 +731,7 @@ function hovered(L: Layout, h: number): State {
 		arrival: null,
 		rolled: 0,
 		beam,
-		...(reset ? { puff: null, puffShift: 0 } : puffAt(L, shunts, [...shunts.map((s) => s.t0), H_READY], h)),
+		...(reset ? { puff: null, puffShift: 0, puffs: 0 } : puffAt(L, shunts, H_READY, h)),
 		jolt: h >= H_READY + 100 && h < H_READY + 220 ? 1 : 0,
 		t: h
 	};
@@ -823,17 +867,17 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 
 	const shift = Math.round(s.shift) + s.jolt;
 	const engine = L.engine(shift);
-	// Steam, behind the train and its cargo: two puffs climb from the chimney on an arc, swelling as
+	// Steam, behind the train and its cargo: one or two puffs climb from the chimney on an arc, swelling as
 	// they rise and thinning as they cool: a step every 200 ms, the second puff leaving once the first is clear, so no cell flickers.
 	// Each step shows in the light there will be as it ends, so a puff only fades as it moves and
 	// never lingers in the dark.
 	if (s.puff !== null)
-		for (let p = 0; p < 2; p++) {
+		for (let p = 0; p < s.puffs; p++) {
 			const u = s.puff - p * 300;
 			const k = Math.floor(u / 200);
 			if (k < 0 || k > 2) continue;
 			const tone = shade(k < 2 ? 'text' : 'dim', s.lightAgo(u - (k + 1) * 200), true);
-			// Out of the chimney the steam hangs where the engine puffed it; the train moves on under it.
+			// Out of the chimney the steam hangs where the engine puffed it.
 			set(L.engine(s.puffShift) + L.chimney + L.drift * [0, 0, 1][k], L.deck - 3 - k, 'oO.'[k], tone);
 		}
 
