@@ -2,6 +2,7 @@
 	import BenchLab from '#lib/components/BenchLab.svelte';
 	import LanguageMark from '#lib/components/LanguageMark.svelte';
 	import Code from '#lib/components/Code.svelte';
+	import Emblem from '#lib/components/Emblem.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Panel from '#lib/components/Panel.svelte';
 	import Picker from '#lib/components/Picker.svelte';
@@ -131,6 +132,7 @@
 			<a class="year dim" href="/{day.year}">{day.year}</a>
 			{#if next}<a href="/{day.year}/{next}" aria-label="Day {next}">›</a>{:else}<span class="dim">›</span>{/if}
 		</nav>
+		{#if dayExtras.emblem}<span class="emblem"><Emblem emblem={dayExtras.emblem} size={36} label="Day {day.day} emblem" /></span>{/if}
 		<h1 class="gt-cool">Day {day.day}</h1>
 		<p class="stars" aria-label="{summary.stars} of 2 stars">
 			{#each { length: 2 } as _, i (i)}
@@ -243,6 +245,10 @@
 	}
 	.year {
 		font-size: 1rem;
+	}
+	.emblem {
+		display: inline-flex;
+		filter: drop-shadow(0 0 6px rgba(125, 255, 168, 0.3));
 	}
 	h1 {
 		margin: 0;

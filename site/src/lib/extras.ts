@@ -1,11 +1,12 @@
 import type { Component } from 'svelte';
+import type { PanelSize } from './comic.js';
 import type { CodeLink } from './replay/index.js';
 
 /**
- * A day's extras, made by the agents in `docs/extras/`: a replay, an unwrap and an emblem, each in
- * `src/extras/<year>/<day>/`. A day has any of them or none; the page falls back to its defaults.
- * Components load lazily so a day page only fetches its own; emblems are small and come eagerly so
- * the calendar doors prerender with them.
+ * A day's extras, made by the agents in `docs/extras/`: a replay, an unwrap, an emblem and the comic
+ * panel's hint, each in `src/extras/<year>/<day>/`. A day has any of them or none; the page falls back
+ * to its defaults. Components load lazily so a day page only fetches its own; emblems and panel hints
+ * are small and come eagerly so the comic page prerenders with them.
  */
 
 /** A pixel picture on a square grid: `.` is empty, every other character a palette key. */
@@ -16,6 +17,14 @@ export interface Emblem {
 	/** One frame, or a few for a small loop on hover; the first is the still. */
 	frames: string[][];
 	fps?: number;
+}
+
+/** How the day's panel sits on the year's comic page (`panel.json`); every field is optional. */
+export interface PanelHint {
+	/** How much room the panel asks for; `small` when absent. */
+	size?: PanelSize;
+	/** The puzzle's title, for the panel's caption. */
+	title?: string;
 }
 
 export type ReplayProps = { link: CodeLink };
@@ -31,15 +40,17 @@ export interface DayExtras {
 	replay?: Loader<ReplayProps>;
 	unwrap?: Loader<UnwrapProps>;
 	emblem?: Emblem;
+	panel?: PanelHint;
 }
 
 type Modules = {
 	components: Record<string, () => Promise<unknown>>;
 	emblems: Record<string, unknown>;
+	panels?: Record<string, unknown>;
 };
 
 /** Looks extras up in glob maps keyed by `/src/extras/<year>/<day>/<file>`. */
-export function extrasFrom({ components, emblems }: Modules): (year: number, day: number) => DayExtras {
+export function extrasFrom({ components, emblems, panels = {} }: Modules): (year: number, day: number) => DayExtras {
 	return (year, day) => {
 		const at = (file: string) => `/src/extras/${year}/${day}/${file}`;
 		const found: DayExtras = {};
@@ -48,14 +59,17 @@ export function extrasFrom({ components, emblems }: Modules): (year: number, day
 		const emblem = emblems[at('emblem.json')];
 		if (replay) found.replay = replay as Loader<ReplayProps>;
 		if (unwrap) found.unwrap = unwrap as Loader<UnwrapProps>;
+		const panel = panels[at('panel.json')];
 		if (emblem) found.emblem = emblem as Emblem;
+		if (panel) found.panel = panel as PanelHint;
 		return found;
 	};
 }
 
 export const extras = extrasFrom({
 	components: import.meta.glob('/src/extras/*/*/{Replay,Unwrap}.svelte'),
-	emblems: import.meta.glob('/src/extras/*/*/emblem.json', { eager: true, import: 'default' })
+	emblems: import.meta.glob('/src/extras/*/*/emblem.json', { eager: true, import: 'default' }),
+	panels: import.meta.glob('/src/extras/*/*/panel.json', { eager: true, import: 'default' })
 });
 
 /** One SVG path of unit squares per colour for a frame (wrapping around), in palette order. */
