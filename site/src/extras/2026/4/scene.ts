@@ -4,8 +4,10 @@
  * each barcode the way the day's code does: it holds a row of slots (its pattern), rides along the
  * strip one chunk of that many stripes at a time, and for each stripe skips it (scoured), copies it
  * into an empty slot (the letter rises into the slot), or checks it against a full one (both flash).
- * On a clash an `x` stamps under the stripe, the printer jolts, its ink drains and it grows one slot
- * wider. When it reaches the end clean it sweeps back, inks every gap and a `+k` floats up.
+ * A dot stays under each stripe it has read, so the trail shows how far a try got. On a clash an `x`
+ * stamps under the stripe, the printer jolts, its ink drains and it rides back to the strip's start
+ * one slot wider. When it reaches the end clean it sweeps back, inks every gap and a `+k` floats up.
+ * Between strips it forgets everything: its ink drains and it starts again with one slot.
  *
  * Idle (part 1): the three barcodes one after another; a near miss or two before each holds.
  * Hover (part 2): copies of the three strips lift into the lane above the roofs and join into one
@@ -17,7 +19,7 @@
  * | A `? ? y b`         | 1     | `y` learns, `b` clashes: miss on stripe 4         |
  * |                     | 2     | holds `[yb]`, inks `ybyb`, `+2`                   |
  * | B `y ? y`           | 1     | holds `[y]`, inks `yyy`, `+1`                     |
- * | C `b y r`           | 1     | `y` clashes with `b`: miss on stripe 2            |
+ * | C `b y r`           | 1     | `b` learns, `y` clashes: miss on stripe 2         |
  * |                     | 2     | `r` clashes with `b`: miss on stripe 3            |
  * |                     | 3     | holds `[byr]`, `+3`                               |
  * | ribbon A B C        | 1     | `b` clashes on stripe 4                           |
@@ -31,23 +33,28 @@
  *
  * | motion                                                         | ms (idle, hover)     |
  * | the printer glides to the next chunk (ease out)                | 120 to 320 by length |
- * | a stripe: skip, learn (the letter rises into its slot), match  | 110, 220, 180        |
- * |                                                                | 80, 150, 120         |
- * | clash: `x` stamps under the stripe, printer jolts a cell back  | 420; 400, held 760   |
- * | grow: slot ink drains, the right bracket pushes out one cell   | 260, 220             |
- * | hold: slots flare                                              | 300, 280             |
- * | ink a gap: a drop falls, the stripe lights                     | 140, 130             |
- * | `+k` floats up two rows (idle) or one (hover) and fades        | 700, 1100            |
- * | idle start: a rest                                             | 300                  |
- * | idle end: the printer runs home and drains (800), then spray   | 800 + 800            |
- * |   gusts across and each inked gap blinks back to `?`           |                      |
- * | hover start: copies lift (90 ms apart), marks drop, they join  | 520 + 720            |
- * | hover end: the ribbon reels off to the right, printer home     | 760                  |
+ * |                                                                | 100 to 260           |
+ * | a stripe: skip, learn (the letter rises into its slot), match  | 100, 270, 180        |
+ * |   (the rise takes 0.65 of a learn: about 90 ms per lane row)   | 70, 150, 120         |
+ * | clash: `x` stamps under the stripe, the printer knocked back   | 380; 360, held 760   |
+ * | grow: ink and trail drain, the printer rides back to the       | 260 or the glide,    |
+ * |   strip's start, the right bracket pushes out one cell         | 220 or the glide     |
+ * | hold: slots and trail flare                                    | 260, 260             |
+ * | ink a gap, sweeping back from the end: a drop falls, it lights | 130, 130             |
+ * | `+k` floats up one row and fades                               | 520, 800             |
+ * | idle start: a rest; after each hold and its inking: a rest     | 140; 160             |
+ * | between strips: standing, the printer drains and pulls in      | 120 + 220            |
+ * |   (120), then glides to the next one                           |                      |
+ * | idle end: the printer forgets and runs home (120 + 480); from  | 100 + 700            |
+ * |   100 spray gusts across the lane rows below, each inked gap   |                      |
+ * |   blinks back to `?`                                           |                      |
+ * | hover start: copies lift (90 ms apart), marks drop, they join  | 480 + 640            |
+ * | hover end: the ribbon reels off to the right, printer home     | 680                  |
  *
  * | loop  | tries                                                     | ms    |
- * | idle  | rest, A 1 miss, A 2 holds, B 1 holds, C 1 miss, C 2 miss, | 11140 |
- * |       | C 3 holds, then home and the gust                         |       |
- * | hover | lift, join, ribbon 1 miss, 2 near miss, 3 miss, 4 holds,  | 12230 |
+ * | idle  | rest, A 1 miss, A 2 holds, B 1 holds, C 1 miss, C 2 miss, | 9990  |
+ * |       | C 3 holds, then home under the gust                       |       |
+ * | hover | lift, join, ribbon 1 miss, 2 near miss, 3 miss, 4 holds,  | 10470 |
  * |       | reel off                                                  |       |
  */
 import { Canvas } from '#lib/scene.js';
@@ -100,16 +107,18 @@ interface State {
 	slots: Stripe[];
 	/** Inked gaps, by `key:i`. */
 	inked: Record<string, Ink>;
+	/** The try under way: its tape and how many of its stripes the printer has read so far. */
+	run: { tape: Tape; upto: number } | null;
 }
 
 type Beat = { start: number; dur: number; st: State } & (
-	| { kind: 'glide'; to: number; k1: number }
+	| { kind: 'glide'; to: number; k1: number; clear: boolean }
 	| { kind: 'check'; tape: Tape; i: number; slot: number; res: 'skip' | 'learn' | 'match' }
 	| { kind: 'clash'; tape: Tape; i: number; slot: number }
-	| { kind: 'grow' }
+	| { kind: 'grow'; to: number }
 	| { kind: 'hold' }
 	| { kind: 'ink'; tape: Tape; i: number; slot: number }
-	| { kind: 'rest' | 'gust' | 'lift' | 'join' | 'reel' }
+	| { kind: 'rest' | 'lift' | 'join' | 'reel' }
 );
 type BeatData = Beat extends infer B ? (B extends Beat ? Omit<B, 'start' | 'dur' | 'st'> : never) : never;
 
@@ -137,25 +146,25 @@ interface Timing {
 }
 
 const IDLE_TIMING: Timing = {
-	skip: 110,
-	learn: 220,
+	skip: 100,
+	learn: 270,
 	match: 180,
-	clash: () => 420,
+	clash: () => 380,
 	grow: 260,
-	hold: 300,
-	ink: 140,
+	hold: 260,
+	ink: 130,
 	glide: (n) => Math.min(320, Math.max(120, 90 + 40 * n))
 };
 const HOVER_TIMING: Timing = {
-	skip: 80,
+	skip: 70,
 	learn: 150,
 	match: 120,
 	// Two slots fail only on the ribbon's last stripe: the near miss, held longest.
-	clash: (k, i) => (k === 2 && i === RIBBON.inks.length - 1 ? 760 : 400),
+	clash: (k, i) => (k === 2 && i === RIBBON.inks.length - 1 ? 760 : 360),
 	grow: 220,
-	hold: 280,
+	hold: 260,
 	ink: 130,
-	glide: (n) => Math.min(280, Math.max(110, 80 + 30 * n))
+	glide: (n) => Math.min(260, Math.max(100, 70 + 30 * n))
 };
 
 /** Lays the beats of a loop end to end, keeping the state each beat starts from. */
@@ -171,20 +180,22 @@ class Timeline {
 		this.at += dur;
 	}
 
-	glide(to: number, dur: number, k1 = this.st.k) {
-		if (to === this.st.px && k1 === this.st.k) return;
-		this.push(dur, { kind: 'glide', to, k1 });
+	/** Rides the printer to `to`; between tapes (`clear`) it forgets its pattern and goes back to `k1` slots. */
+	glide(to: number, dur: number, k1 = this.st.k, clear = false) {
+		if (to === this.st.px && k1 === this.st.k && !clear) return;
+		this.push(dur, { kind: 'glide', to, k1, clear });
 		this.st.px = to;
-		if (k1 !== this.st.k) [this.st.k, this.st.slots] = [k1, new Array<Stripe>(k1).fill(null)];
+		if (clear || k1 !== this.st.k) [this.st.k, this.st.slots] = [k1, new Array<Stripe>(k1).fill(null)];
 	}
 
 	/** The day's search on one tape, from the printer's slots as they are; returns when it holds. */
-	measure(tape: Tape, T: Timing, endOnLast = false) {
+	measure(tape: Tape, T: Timing) {
 		const n = tape.inks.length;
 		const chunkX = (c: number, k: number) => tape.xs[c * k] - 1;
 		for (;;) {
 			const k = this.st.k;
 			let clashed = false;
+			this.st.run = { tape, upto: 0 };
 			for (let c = 0; c * k < n && !clashed; c++) {
 				this.glide(chunkX(c, k), T.glide(Math.abs(chunkX(c, k) - this.st.px)));
 				for (let j = 0; j < k && c * k + j < n; j++) {
@@ -197,21 +208,27 @@ class Timeline {
 						this.st.slots[j] = ink;
 					} else if (have === ink) this.push(T.match, { kind: 'check', tape, i, slot: j, res: 'match' });
 					else {
+						// It grows back at the strip's start, so the wider printer never hangs past the last
+						// container (on a 21 cell panel C's third slot would leave the panel).
 						const dur = T.clash(k, i);
-						this.effects.push({ kind: 'x', start: this.at, end: this.at + dur + T.grow, x: tape.xs[i], y: tape.row + 1 });
+						const back = chunkX(0, k + 1);
+						const grow = Math.max(T.grow, T.glide(Math.abs(back - this.st.px)));
+						this.effects.push({ kind: 'x', start: this.at, end: this.at + dur + grow, x: tape.xs[i], y: tape.row + 1 });
 						this.push(dur, { kind: 'clash', tape, i, slot: j });
-						this.push(T.grow, { kind: 'grow' });
-						[this.st.k, this.st.slots] = [k + 1, new Array<Stripe>(k + 1).fill(null)];
+						this.push(grow, { kind: 'grow', to: back });
+						[this.st.px, this.st.k, this.st.slots, this.st.run] = [back, k + 1, new Array<Stripe>(k + 1).fill(null), null];
 						clashed = true;
 						break;
 					}
+					this.st.run = { tape, upto: i + 1 };
 				}
 			}
 			if (clashed) continue;
 			this.push(T.hold, { kind: 'hold' });
-			const chunks = Math.ceil(n / k);
-			for (let c = 0; c < chunks; c++) {
-				const gaps = [...Array(k).keys()].filter((j) => c * k + j < n && !tape.inks[c * k + j]);
+			this.st.run = null;
+			// It sweeps back from the end, inking every gap on the way.
+			for (let c = Math.ceil(n / k) - 1; c >= 0; c--) {
+				const gaps = [...Array(k).keys()].filter((j) => c * k + j < n && !tape.inks[c * k + j]).reverse();
 				if (!gaps.length) continue;
 				this.glide(chunkX(c, k), T.glide(Math.abs(chunkX(c, k) - this.st.px)));
 				for (const j of gaps) {
@@ -219,44 +236,63 @@ class Timeline {
 					this.st.inked[`${tape.key}:${c * k + j}`] = this.st.slots[j]!;
 				}
 			}
-			if (endOnLast) this.glide(chunkX(chunks - 1, k), T.glide(Math.abs(chunkX(chunks - 1, k) - this.st.px)));
 			return k;
 		}
 	}
 }
 
 const HOME = TAPES[0].xs[0] - 1;
-const GUST_MS = 800;
+const GUST_MS = 700;
+const GUST_DELAY = 100;
 /** How long an inked gap blinks back and forth once the gust reaches it. */
 const BLINK = 100;
-const fresh = (): State => ({ px: HOME, k: 1, slots: [null], inked: {} });
+const HOME_MS = 600;
+/** Leaving a strip, the printer first forgets (drains, pulls in), standing still, before it glides. */
+const FORGET_MS = 120;
+/** A tally's life in idle: gone before the next strip's first copy rises. */
+const TALLY_MS = 520;
+const fresh = (): State => ({ px: HOME, k: 1, slots: [null], inked: {}, run: null });
 
-/** Idle: a rest, the three barcodes in turn, then home and a gust of spray that scours the inked gaps. */
+/**
+ * Idle: a rest, the three barcodes in turn, then the printer runs home while a gust of spray crosses
+ * the lanes below it and scours the inked gaps (printer on the head row, spray on the lane rows, so
+ * they never cross).
+ */
 function idleLoop() {
 	const tl = new Timeline(fresh());
-	tl.push(300, { kind: 'rest' });
+	let gust = 0;
+	tl.push(140, { kind: 'rest' });
 	TAPES.forEach((tape, s) => {
 		const k = tl.measure(tape, IDLE_TIMING);
 		const x = BOX_X[s] + Math.floor((tape.inks.length + 2) / 2) - 1;
-		tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + 700, x, y: LANE2, text: `+${k}`, rise: 2, step: 250 });
-		tl.push(300, { kind: 'rest' });
-		if (s < 2) tl.glide(TAPES[s + 1].xs[0] - 1, 300, 1);
-		else tl.glide(HOME, 800, 1);
+		tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + TALLY_MS, x, y: LANE2, text: `+${k}`, rise: 1, step: 250 });
+		tl.push(160, { kind: 'rest' });
+		if (s < 2) tl.glide(TAPES[s + 1].xs[0] - 1, FORGET_MS + 220, 1, true);
+		else {
+			// The gust sets off once the printer has forgotten, and its front reaches C after `+3` is gone.
+			gust = tl.at + GUST_DELAY;
+			tl.glide(HOME, HOME_MS, 1, true);
+			tl.push(GUST_DELAY + GUST_MS - HOME_MS, { kind: 'rest' });
+		}
 	});
-	tl.push(GUST_MS, { kind: 'gust' });
-	return tl;
+	return Object.assign(tl, { gust });
 }
+
+const LIFT_MS = 480;
+const JOIN_MS = 640;
+/** When the joining copies start to slide, once the break marks have dropped. */
+const JOIN_SLIDE = 180;
 
 /** Hover: the strips lift and join, the ribbon is searched, then it reels away. */
 function hoverLoop() {
 	const tl = new Timeline(fresh());
-	tl.push(520, { kind: 'lift' });
-	tl.push(720, { kind: 'join' });
+	tl.push(LIFT_MS, { kind: 'lift' });
+	tl.push(JOIN_MS, { kind: 'join' });
 	tl.st.px = RIBBON.xs[0] - 1;
-	const k = tl.measure(RIBBON, HOVER_TIMING, true);
-	tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + 1100, x: RIBBON_X + 2, y: HEAD, text: `+${k}`, rise: 1, step: 260 });
-	tl.push(1100, { kind: 'rest' });
-	tl.push(760, { kind: 'reel' });
+	const k = tl.measure(RIBBON, HOVER_TIMING);
+	tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + 800, x: RIBBON_X + 7, y: HEAD, text: `+${k}`, rise: 1, step: 260 });
+	tl.push(800, { kind: 'rest' });
+	tl.push(680, { kind: 'reel' });
 	return tl;
 }
 
@@ -268,7 +304,10 @@ export const PERIOD = IDLE.at;
 export const HOVER = HOVERING.at;
 /** At rest: C has just held, all three barcodes inked, `+3` rising under the printer. */
 export const STILL = IDLE.effects.filter((e) => e.kind === 'tally')[2].start + 270;
-/** Under reduced motion, hovered: four slots hold, the ribbon is inked, `+4` stands over it. */
+/**
+ * Under reduced motion, hovered: four slots hold, back at the ribbon's start after inking, the
+ * ribbon is inked, `+4` stands over it.
+ */
 export const HOVER_STILL = HOVERING.effects.filter((e) => e.kind === 'tally')[0].start + 500;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -295,6 +334,8 @@ interface View {
 	fill: Record<string, Ink>;
 	/** Extra marks drawn over everything, in core cells. */
 	marks: { x: number; y: number; ch: string; tone: Tone }[];
+	/** The dots under the stripes read so far in this try. */
+	read: { x: number; y: number; tone: Tone }[];
 }
 
 function slotsOf(st: State): View['slots'] {
@@ -305,15 +346,19 @@ function slotsOf(st: State): View['slots'] {
 function view(beat: Beat): (u: number) => View {
 	const st = beat.st;
 	return (u) => {
-		const v: View = { px: st.px, k: st.k, slots: slotsOf(st), brackets: 'mid', stripe: {}, fill: {}, marks: [] };
+		const v: View = { px: st.px, k: st.k, slots: slotsOf(st), brackets: 'mid', stripe: {}, fill: {}, marks: [], read: [] };
+		// A trail of dots under the stripes this try has read so far: how far the run got.
+		if (st.run) for (let i = 0; i < st.run.upto; i++) v.read.push({ x: st.run.tape.xs[i], y: st.run.tape.row + 1, tone: 'mid' });
 		const p = u / beat.dur;
 		switch (beat.kind) {
 			case 'glide': {
 				v.px = st.px + (beat.to - st.px) * easeOut(p);
-				if (beat.k1 !== st.k) {
-					// The ink drains first, then the brackets pull in.
-					v.slots = v.slots.map((s) => (s.ch === '_' ? s : p < 0.18 ? { ch: s.ch, tone: 'dim' } : { ch: '_', tone: 'line' }));
-					const k = p < 0.3 ? st.k : Math.round(st.k + (beat.k1 - st.k) * easeOut((p - 0.3) / 0.6));
+				if (beat.clear || beat.k1 !== st.k) {
+					// Standing still, the ink drains and the brackets pull in a cell at a time; only then
+					// does it glide, so the right bracket never steps back against the move.
+					v.px = st.px + (beat.to - st.px) * easeOut((u - FORGET_MS) / (beat.dur - FORGET_MS));
+					v.slots = v.slots.map((s) => (s.ch === '_' ? s : u < 50 ? { ch: s.ch, tone: 'dim' } : { ch: '_', tone: 'line' }));
+					const k = u < 60 ? st.k : Math.max(beat.k1, st.k - 1 - Math.floor((u - 60) / 30));
 					v.k = k;
 					v.slots = v.slots.slice(0, k);
 					while (v.slots.length < k) v.slots.push({ ch: '_', tone: 'line' });
@@ -330,28 +375,34 @@ function view(beat: Beat): (u: number) => View {
 					if (p < 0.6) [slot.tone, v.stripe[key]] = ['hot', 'hot'];
 				} else {
 					// The stripe lights; its letter's copy rises up the open lane rows over the roofs (it
-					// never cuts through the container) and lands bright in its slot.
+					// never cuts through the container) and lands bright in its slot. The rise takes most
+					// of the beat, so each lane row holds the copy for about 100 ms (idle).
 					const low = Math.min(beat.tape.row - 1, LANE2);
 					const lanes = low - HEAD;
-					if (p < 0.45) v.stripe[key] = 'hot';
-					const rise = (p - 0.25) / 0.4;
+					if (p < 0.35) v.stripe[key] = 'hot';
+					const rise = (p - 0.1) / 0.65;
 					if (rise < 0) v.slots[beat.slot] = { ch: '_', tone: 'ice' };
 					else if (rise < 1 && lanes > 0) {
-						const y = low - Math.floor(rise * (lanes + 1));
-						if (y > HEAD) v.marks.push({ x: beat.tape.xs[beat.i], y, ch: ink!, tone: INK[ink!] });
-						v.slots[beat.slot] = y > HEAD ? { ch: '_', tone: 'ice' } : { ch: ink!, tone: 'hot' };
-					} else v.slots[beat.slot] = { ch: ink!, tone: p < 0.9 ? 'hot' : INK[ink!] };
+						v.marks.push({ x: beat.tape.xs[beat.i], y: low - Math.floor(rise * lanes), ch: ink!, tone: INK[ink!] });
+						v.slots[beat.slot] = { ch: '_', tone: 'ice' };
+					} else v.slots[beat.slot] = { ch: ink!, tone: p < 0.92 ? 'hot' : INK[ink!] };
 				}
 				break;
 			}
 			case 'clash': {
-				// A jolt: the printer jumps a cell back and swings home.
-				if (u >= 90 && u < 230) v.px -= 1;
+				// A jolt knocks the printer a cell back; it stays there and rides on back in the grow.
+				if (u >= 90) v.px -= 1;
 				break;
 			}
 			case 'grow': {
+				// The ink and the trail drain, the printer rides back to the strip's start, and the right
+				// bracket pushes out one cell.
 				v.slots = v.slots.map((s) => (s.ch === '_' ? s : u < 70 ? { ch: s.ch, tone: 'dim' } : { ch: '_', tone: 'line' }));
-				if (u >= 140) {
+				v.read = u < 70 ? v.read.map((d) => ({ ...d, tone: 'dim' })) : [];
+				// It goes on from where the clash knocked it, one cell back; every clash comes after the
+				// first chunk, so the strip's start is always at least that far back.
+				v.px = st.px - 1 + (beat.to - st.px + 1) * easeOut(p);
+				if (p >= 0.55) {
 					v.k = st.k + 1;
 					v.slots.push({ ch: '_', tone: 'line' });
 				}
@@ -361,6 +412,8 @@ function view(beat: Beat): (u: number) => View {
 				const tone: Tone = p < 0.35 ? 'hot' : p < 0.7 ? 'warm' : 'mid';
 				v.brackets = tone;
 				if (p < 0.5) v.slots = v.slots.map((s) => ({ ch: s.ch, tone: 'hot' }));
+				// The trail of a clean run lights with the printer, then is gone.
+				v.read = p < 0.7 ? v.read.map((d) => ({ ...d, tone })) : [];
 				break;
 			}
 			case 'ink': {
@@ -377,7 +430,7 @@ function view(beat: Beat): (u: number) => View {
 				break;
 			}
 			case 'join':
-				v.px = st.px + (RIBBON.xs[0] - 1 - st.px) * easeInOut((u - 200) / 520);
+				v.px = st.px + (RIBBON.xs[0] - 1 - st.px) * easeInOut((u - JOIN_SLIDE) / (JOIN_MS - JOIN_SLIDE));
 				break;
 			case 'reel': {
 				v.px = st.px + (HOME - st.px) * easeOut(p);
@@ -438,11 +491,12 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 				set(x0 + n + 1, ROOF + dy, ']', tone);
 			}
 		});
-	for (let x0 = BOX_X[0] - 7; x0 + 5 > left; x0 -= 7) {
+	// Only whole containers: a panel edge never cuts one.
+	for (let x0 = BOX_X[0] - 7; x0 >= left; x0 -= 7) {
 		container(x0, 3, 'line');
 		for (let i = 0; i < 3; i++) set(x0 + 1 + i, BARS, ':', 'dim');
 	}
-	for (let x0 = BOX_X[2] + 7; x0 < right; x0 += 7) {
+	for (let x0 = BOX_X[2] + 7; x0 + 4 < right; x0 += 7) {
 		container(x0, 3, 'line');
 		for (let i = 0; i < 3; i++) set(x0 + 1 + i, BARS, ':', 'dim');
 	}
@@ -457,12 +511,14 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 
 	// The gust: a front of spray crosses the lanes; inked gaps flicker back to scoured as it passes.
 	const sweep = right - left + 16;
-	const front = beat.kind === 'gust' ? left - 4 + sweep * (u / beat.dur) : null;
+	const gu = t - IDLE.gust;
+	// Once it has passed, every inked gap stays scoured until the loop starts over.
+	const front = hover === null && gu >= 0 ? left - 4 + sweep * (Math.min(gu, GUST_MS) / GUST_MS) : null;
 	const shown = (tape: Tape, i: number): Stripe => {
 		const ink = tape.inks[i] ?? inked[`${tape.key}:${i}`] ?? v.fill[`${tape.key}:${i}`] ?? null;
 		if (front === null || tape.inks[i] || !ink) return ink;
 		// Time since the front passed this stripe: scoured, a last blink of ink, scoured for good.
-		const since = ((front - tape.xs[i]) * beat.dur) / sweep;
+		const since = ((front - tape.xs[i]) * GUST_MS) / sweep;
 		return since < 0 || (since > BLINK && since < 2 * BLINK) ? ink : null;
 	};
 
@@ -494,7 +550,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 					return;
 				}
 				const y = rise < 0.7 ? LANE2 : LANE;
-				const slide = beat.kind === 'join' ? easeInOut((u - 200) / 520) : 0;
+				const slide = beat.kind === 'join' ? easeInOut((u - JOIN_SLIDE) / (JOIN_MS - JOIN_SLIDE)) : 0;
 				const dx = Math.round(slide * (RIBBON.xs[0] + TAPES.slice(0, s).reduce((n, t) => n + t.inks.length, 0) - tape.xs[0]));
 				tape.inks.forEach((ink, i) => {
 					const { ch, tone } = letter(ink);
@@ -526,6 +582,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	set(cx, HANG, '|', 'mid');
 	set(cx + 1, HANG, '_', 'mid');
 
+	for (const d of v.read) set(d.x, d.y, '.', d.tone);
 	for (const m of v.marks) set(m.x, m.y, m.ch, m.tone);
 
 	// Stamps and tallies.
