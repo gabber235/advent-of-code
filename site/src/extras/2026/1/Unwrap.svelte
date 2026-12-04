@@ -11,10 +11,10 @@
 	 * keys) until they slip off; the snow, rust and cobweb sit in front of it on the frame; the light
 	 * and its dust sit behind it, so only the gap the door uncovers shows them.
 	 *
-	 * Beats (ms): anticipation 0 to 300 (latch lifts, the door tugs and judders, rust drops), ribbon
-	 * and tag fall 100 to 400, the swing 300 to 1100 (two rusty hitches), light and dust 340 to 1150
-	 * (the cobweb stretches from 330 and snaps at 520), follow through 1100 to 1250 (the door bumps
-	 * the wall), settle 1250 to 1420, then `onopened`.
+	 * Beats (ms): anticipation 0 to 550 (latch lifts, the door tugs and judders, rust drops), ribbon
+	 * and tag fall 180 to 730, the swing 550 to 2010 (two rusty hitches), light and dust 620 to 2110
+	 * (the cobweb stretches from 600 and snaps at 950), the code powers on 1010 to 2290, follow
+	 * through 2010 to 2290 (the door bumps the wall), settle 2290 to 2600, then `onopened`.
 	 */
 	let { opening, onopened }: UnwrapProps = $props();
 
@@ -188,12 +188,15 @@
 		// Start ms, then the two door strands' ends (or the loose halves' ends after the snap).
 		const poses: [number, string][] = [
 			[0, whole({ x: 9, y: 10 }, { x: 19, y: 17 })],
-			[330, whole({ x: 7, y: 12 }, { x: 17, y: 19 })],
-			[420, whole({ x: 5, y: 14 }, { x: 15, y: 21 })],
-			[520, halves({ x: 18, y: 6 }, { x: 24, y: 9 })],
-			[590, halves({ x: 22, y: 10 }, { x: 27, y: 14 })],
-			[700, halves({ x: 15, y: 10 }, { x: 22, y: 13 })],
-			[830, halves({ x: 19, y: 11 }, { x: 25, y: 14 })]
+			[600, whole({ x: 7, y: 12 }, { x: 17, y: 19 })],
+			[770, whole({ x: 5, y: 14 }, { x: 15, y: 21 })],
+			[950, halves({ x: 18, y: 6 }, { x: 24, y: 9 })],
+			[1080, halves({ x: 22, y: 10 }, { x: 27, y: 14 })],
+			// Halfway along each half's arc about the hub, so the swing back never jumps a strand
+			// more than 4 art pixels in one pose.
+			[1180, halves({ x: 19, y: 10 }, { x: 24, y: 14 })],
+			[1280, halves({ x: 15, y: 10 }, { x: 22, y: 13 })],
+			[1520, halves({ x: 19, y: 11 }, { x: 25, y: 14 })]
 		];
 		return poses.map(([t, d], i) => ({ t, d, end: poses[i + 1]?.[0] }));
 	})();
@@ -221,29 +224,29 @@
 
 	/** Rust shaken off the hinge knuckles by the tug: which hinge, sideways and down in art pixels, start ms. */
 	const flakes = [
-		{ hinge: 0, dx: 4, dy: 30, at: 60 },
-		{ hinge: 0, dx: -1, dy: 22, at: 170 },
-		{ hinge: 1, dx: 3, dy: 18, at: 80 },
-		{ hinge: 1, dx: 5, dy: 14, at: 190 },
-		{ hinge: 0, dx: 2, dy: 36, at: 230 }
+		{ hinge: 0, dx: 4, dy: 30, at: 110 },
+		{ hinge: 0, dx: -1, dy: 22, at: 310 },
+		{ hinge: 1, dx: 3, dy: 18, at: 150 },
+		{ hinge: 1, dx: 5, dy: 14, at: 350 },
+		{ hinge: 0, dx: 2, dy: 36, at: 420 }
 	];
 
 	/** Dust puffing off the frame into the light: start (% of panel), drift (% of panel), start ms. */
 	const motes = [
-		{ x: 97, y: 12, dx: -7, dy: 6, at: 360 },
-		{ x: 98, y: 30, dx: -9, dy: -4, at: 380 },
-		{ x: 96, y: 48, dx: -6, dy: 7, at: 400 },
-		{ x: 98, y: 64, dx: -10, dy: -5, at: 430 },
-		{ x: 97, y: 80, dx: -8, dy: 4, at: 450 },
-		{ x: 95, y: 21, dx: -14, dy: 8, at: 520 },
-		{ x: 94, y: 40, dx: -16, dy: -6, at: 560 },
-		{ x: 95, y: 57, dx: -13, dy: 9, at: 590 },
-		{ x: 94, y: 73, dx: -18, dy: -3, at: 620 },
-		{ x: 88, y: 15, dx: -22, dy: 10, at: 680 },
-		{ x: 86, y: 34, dx: -26, dy: -7, at: 710 },
-		{ x: 87, y: 52, dx: -21, dy: 6, at: 740 },
-		{ x: 85, y: 68, dx: -25, dy: -8, at: 770 },
-		{ x: 84, y: 88, dx: -20, dy: -4, at: 800 }
+		{ x: 97, y: 12, dx: -7, dy: 6, at: 660 },
+		{ x: 98, y: 30, dx: -9, dy: -4, at: 700 },
+		{ x: 96, y: 48, dx: -6, dy: 7, at: 730 },
+		{ x: 98, y: 64, dx: -10, dy: -5, at: 790 },
+		{ x: 97, y: 80, dx: -8, dy: 4, at: 820 },
+		{ x: 95, y: 21, dx: -14, dy: 8, at: 950 },
+		{ x: 94, y: 40, dx: -16, dy: -6, at: 1030 },
+		{ x: 95, y: 57, dx: -13, dy: 9, at: 1080 },
+		{ x: 94, y: 73, dx: -18, dy: -3, at: 1140 },
+		{ x: 88, y: 15, dx: -22, dy: 10, at: 1250 },
+		{ x: 86, y: 34, dx: -26, dy: -7, at: 1300 },
+		{ x: 87, y: 52, dx: -21, dy: 6, at: 1350 },
+		{ x: 85, y: 68, dx: -25, dy: -8, at: 1410 },
+		{ x: 84, y: 88, dx: -20, dy: -4, at: 1460 }
 	];
 
 	let done = false;
@@ -260,7 +263,7 @@
 	});
 </script>
 
-<div class="shed" class:go={opening} bind:clientWidth={w} bind:clientHeight={h} style:--u="{u}px" style:--h="{h}px" style:--depth="{Math.max(w, h) * 1.8}px" aria-hidden="true">
+<div class="shed" data-unwrap="2026-1" class:go={opening} bind:clientWidth={w} bind:clientHeight={h} style:--u="{u}px" style:--h="{h}px" style:--depth="{Math.max(w, h) * 1.8}px" aria-hidden="true">
 	{#if w && h}
 		<!-- Behind the door: the daylight and its dust, seen only through the gap. -->
 		<div class="light">
@@ -327,7 +330,7 @@
 		<!-- In front of the door: the cobweb in the frame's corner, rust off the hinge knuckles, snow. -->
 		<svg class="web" width={WEB.w * u} height={WEB.h * u} viewBox="0 0 {WEB.w} {WEB.h}" shape-rendering="crispEdges">
 			{#each webPoses as p, i (i)}
-				<path class="pose" class:first={i === 0} class:last={p.end === undefined} d={p.d} style:--t="{p.t}ms" style:--d="{(p.end ?? 1420) - p.t}ms" />
+				<path class="pose" class:first={i === 0} class:last={p.end === undefined} d={p.d} style:--t="{p.t}ms" style:--d="{(p.end ?? 2600) - p.t}ms" />
 			{/each}
 		</svg>
 
@@ -592,28 +595,31 @@
 			transform: rotate(2.5deg);
 		}
 	}
+	/* A sharp pull out, then an ease in and out back to the frame, so the door settles instead of
+	   springing back at full speed. */
 	@keyframes try {
 		45% {
 			transform: rotateY(-3deg);
+			animation-timing-function: ease-in-out;
 		}
 	}
 
 	/* The opening, all on one clock from the moment `go` is set. */
 	.go .door {
-		animation: swing 1250ms both;
+		animation: swing 2290ms both;
 	}
 	.go .face {
 		animation:
-			dim 1250ms both,
-			fade 170ms ease-in 1250ms both;
+			dim 2290ms both,
+			fade 310ms ease-in 2290ms both;
 	}
 	.go .edge {
-		animation: fade 170ms ease-in 1250ms both;
+		animation: fade 310ms ease-in 2290ms both;
 	}
 	/* The ribbon and tag ride the anticipation with the door (the same keys as the swing's first
-	   300 ms); by then they have slipped off and fall on their own. */
+	   550 ms); by then they have slipped off and fall on their own. */
 	.go .ride {
-		animation: ride 300ms both;
+		animation: ride 550ms both;
 	}
 	@keyframes ride {
 		0% {
@@ -702,7 +708,7 @@
 		}
 	}
 	.go .bar {
-		animation: lift 120ms var(--ease-out) both;
+		animation: lift 220ms var(--ease-out) both;
 	}
 	@keyframes lift {
 		to {
@@ -710,10 +716,10 @@
 		}
 	}
 	.go .flake {
-		animation: flake-x 520ms var(--ease-out) var(--at) both;
+		animation: flake-x 950ms var(--ease-out) var(--at) both;
 	}
 	.go .flake i {
-		animation: flake-y 520ms cubic-bezier(0.55, 0, 1, 0.45) var(--at) both;
+		animation: flake-y 950ms cubic-bezier(0.55, 0, 1, 0.45) var(--at) both;
 	}
 	@keyframes flake-x {
 		0% {
@@ -740,8 +746,8 @@
 	   fall out of the light from the snow, so the swing has the stage to itself. */
 	.go .ribbon {
 		animation:
-			slip 300ms 100ms both,
-			glow-out 160ms ease-in 100ms both;
+			slip 550ms 180ms both,
+			glow-out 290ms ease-in 180ms both;
 	}
 	@keyframes slip {
 		0% {
@@ -764,11 +770,11 @@
 	/* It drops under its own weight (translate) while it tips one way and then the other (rotate). */
 	.go .tag {
 		animation:
-			tag-drop 280ms cubic-bezier(0.55, 0, 1, 0.45) 120ms both,
-			tag-tip 280ms ease-in-out 120ms both;
+			tag-drop 510ms cubic-bezier(0.55, 0, 1, 0.45) 220ms both,
+			tag-tip 510ms ease-in-out 220ms both;
 	}
 	.go .card {
-		animation: card-out 160ms ease-in 120ms both;
+		animation: card-out 290ms ease-in 220ms both;
 	}
 	@keyframes card-out {
 		to {
@@ -808,11 +814,11 @@
 		}
 	}
 	.go .web {
-		animation: fade 170ms ease-in 1250ms both;
+		animation: fade 310ms ease-in 2290ms both;
 	}
 	/* Daylight widens through the gap; dust puffs off the frame and drifts on arcs in it. */
 	.go .light {
-		animation: daylight 1080ms 340ms both;
+		animation: daylight 1980ms 620ms both;
 	}
 	@keyframes daylight {
 		0% {
@@ -835,10 +841,10 @@
 		}
 	}
 	.go .mote {
-		animation: mote-x calc(1150ms - var(--at)) cubic-bezier(0.3, 0, 0.2, 1) var(--at) both;
+		animation: mote-x calc(2110ms - var(--at)) cubic-bezier(0.3, 0, 0.2, 1) var(--at) both;
 	}
 	.go .mote i {
-		animation: mote-y calc(1150ms - var(--at)) var(--at) both;
+		animation: mote-y calc(2110ms - var(--at)) var(--at) both;
 	}
 	@keyframes mote-x {
 		0% {
@@ -867,13 +873,22 @@
 	}
 	/* The snow thins out as the door opens, so the eye stays on the swing. */
 	.go .snow {
-		animation: fade 800ms ease-in 300ms both;
+		animation: fade 1460ms ease-in 550ms both;
+	}
+	/* The code powers on as the eyes adjust: the panel's own power on (Code.svelte, `.opening
+	   .source`), moved onto this door's clock so it starts at the first hitch, when the gap is wide
+	   enough to see it. The panel times it for its default unwrap (0.55 s in, for 0.7 s), which
+	   would play it behind the still closed door. Remove this once the panel lets a day's unwrap
+	   set that time itself. */
+	:global(.code.opening:has(> .present [data-unwrap='2026-1']) > .source) {
+		animation-delay: 1010ms;
+		animation-duration: 1280ms;
 	}
 	.done {
 		position: absolute;
 	}
 	.go .done {
-		animation: clock 1420ms linear both;
+		animation: clock 2600ms linear both;
 	}
 	@keyframes clock {
 		to {
