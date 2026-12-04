@@ -1,21 +1,25 @@
 <script lang="ts">
 	import { emblemLayers, type Emblem } from '#lib/extras.js';
+	import { frozen } from '#lib/replay/mark/clock.svelte.js';
 
 	/**
 	 * A day's pixel emblem, drawn crisp at `size` pixels. While `playing`, an emblem with several
 	 * frames loops through them at its own pace; otherwise, and under reduced motion, it shows its still.
+	 * While the page's time is frozen (the frame tool), it shows the frame for that time instead.
 	 */
 	let { emblem, size = 44, playing = false, label }: { emblem: Emblem; size?: number; playing?: boolean; label?: string } = $props();
 
-	let frame = $state(0);
+	const fps = $derived(emblem.fps ?? 4);
+	let live = $state(0);
 	$effect(() => {
 		if (!playing || emblem.frames.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			frame = 0;
+			live = 0;
 			return;
 		}
-		const timer = setInterval(() => frame++, 1000 / (emblem.fps ?? 4));
+		const timer = setInterval(() => live++, 1000 / fps);
 		return () => clearInterval(timer);
 	});
+	const frame = $derived(playing && emblem.frames.length > 1 && typeof frozen.time === 'number' ? Math.floor((frozen.time * fps) / 1000) : live);
 	const layers = $derived(emblemLayers(emblem, frame));
 </script>
 

@@ -54,7 +54,9 @@ const ALL = [
 const named = only ?? (feedback && Object.keys(feedback)) ?? (stage === 'build' && plans && Object.keys(plans)) ?? null
 const PIECES = named ? ALL.filter((p) => named.includes(p.key)) : ALL
 if (!PIECES.length) throw new Error(`no pieces match ${JSON.stringify(named)}`)
-const pieceBranch = (piece) => `${base}-${piece.key}`
+// The story beat's branch is `-beat`, so it never shares a name with the day's story branch and can be
+// dropped on its own.
+const pieceBranch = (piece) => `${base}-${piece.key === 'story' ? 'beat' : piece.key}`
 const planBranch = (piece) => `${base}-${piece.key}-plan`
 const planPath = (piece) => plans?.[piece.key] ?? `${dayDir}/plan-${piece.key}.md`
 

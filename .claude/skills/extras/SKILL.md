@@ -17,7 +17,7 @@ they approve. The flow and the briefs are in `docs/extras/README.md`.
 - **pieces** (optional): only these of `replay`, `emblem`, `unwrap`, `story`. Default: all four.
 
 Names used below: `DD` is the day with two digits, `base` is `extras/<year>-<DD>`, the story branch is
-`<base>-story`, a plan branch is `<base>-<piece>-plan`, a piece branch is `<base>-<piece>`, and the
+`<base>-story`, a plan branch is `<base>-<piece>-plan`, a piece branch is `<base>-<piece>` (the story beat's is `<base>-beat`), and the
 day folder is `site/src/extras/<year>/<day>/`.
 
 ## Talking to the developer
