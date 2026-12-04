@@ -39,11 +39,21 @@ The scene tells the same mechanism the replay shows, at panel scale.
 { "size": "tall", "title": "Foggy Forest" }
 ```
 
-- **size** is the least room the panel asks for (`small`, `wide`, `tall`, `splash`); the page packer
-  may give it more, never less. A scene needs `tall`: on a phone a tall panel is half the screen wide
-  and about 300 px high, which holds a core of about 21 by 13 cells at 16 px (6 cells across and 3
-  down per map square looks square). `small` and `wide` panels are too short for 16 px type. Use
-  `splash` (a panel across the page) for at most one or two days a year, the year's big moments.
+- **size** is the least room the panel asks for on a wide screen (`small`, `wide`, `tall`, `splash`);
+  the page packer may give it more, never less. Any size works: on a phone or tablet the panel grows
+  as tall as the scene's core needs at 16 px, whatever its size, so the size limits how wide the core
+  can be there and how tall it can be on a desktop (at 22 px). Cores that fit every screen, as
+  measured at 1440 by 900 and 390 by 844 (6 cells across and 3 down per map square looks square):
+
+  | size | core, cols by rows | on a desktop | on a phone |
+  | --- | --- | --- | --- |
+  | `small` | 21 by 4 | a third of the page, one row high | half the screen wide |
+  | `wide` | 48 by 4 | two thirds of the page, one row high | the full width |
+  | `tall` | 21 by 14 | a third of the page, two rows high | half the screen wide |
+  | `splash` | 48 by 14 | two thirds of the page or more, two rows high | the full width |
+
+  Check the font sizes the scene really lands at (the hand back asks for them). Use `splash` for at
+  most one or two days a year, the year's big moments.
 - **title** is the title from `story.md`, as it is there. It sits in the panel's caption beside the
   stars, so keep it to a few words; on a phone it may wrap to two lines.
 

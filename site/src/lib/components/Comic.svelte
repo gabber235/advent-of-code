@@ -60,6 +60,8 @@
 		if (hours >= 1) return `in ${hours}h`;
 		return `in ${Math.max(1, Math.ceil(ms / 60_000))}m`;
 	}
+	/** An open day's scene height in cells, which a phone panel makes room for; null without a scene. */
+	const sceneRows = (day: number, state: string) => (state === 'open' && extras(year, day).scene?.core.rows) || null;
 	const padded = (day: number) => String(day).padStart(2, '0');
 	const next = $derived(days.find((d) => doorState(year, d.day, d.languages.length > 0, now) === 'locked')?.day ?? null);
 
@@ -130,6 +132,8 @@
 			{@const [one, two, three] = pages.map((p) => ({ place: p.panels[i], shape: p.shapes[i] }))}
 			<li
 				class="panel {state}"
+				class:scened={!!sceneRows(day.day, state)}
+				style:--scene-rows={sceneRows(day.day, state)}
 				class:next={day.day === next}
 				class:knocked={knocked === day.day}
 				style:--c1="{one.place.col + 1} / span {one.place.cols}"
@@ -219,7 +223,7 @@
 		padding: 0;
 		display: grid;
 		grid-template-columns: repeat(12, minmax(0, 1fr));
-		grid-auto-rows: clamp(170px, 55cqw, 260px);
+		grid-auto-rows: minmax(clamp(170px, 55cqw, 260px), auto);
 		gap: 16px;
 		--slant: 0px;
 		--ink: 2px;
@@ -232,7 +236,7 @@
 	}
 	@container comic (min-width: 300px) {
 		.grid {
-			grid-auto-rows: clamp(165px, 46cqw, 250px);
+			grid-auto-rows: minmax(clamp(165px, 46cqw, 250px), auto);
 			--slant: 9px;
 		}
 		.panel {
@@ -253,6 +257,22 @@
 			grid-row: var(--r3);
 			--outer: var(--outer-3);
 			--inner: var(--inner-3);
+		}
+	}
+
+	/*
+	 * On a phone or tablet a panel with a scene is at least tall enough for the scene's core at 16px,
+	 * whatever its size hint: the scene box's insets (two slants and the top caption above, two slants
+	 * and a two line bottom caption below) plus its rows. Its grid row grows to fit, and the row's
+	 * other panels stretch with it, so the page keeps no holes. On a wide screen the size hint alone
+	 * sets the height.
+	 */
+	.panel.scened {
+		min-height: calc(var(--scene-rows) * 16px + var(--slant) * 4 + 86px);
+	}
+	@container comic (min-width: 820px) {
+		.panel.scened {
+			min-height: 0;
 		}
 	}
 

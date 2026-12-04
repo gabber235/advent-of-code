@@ -12,8 +12,9 @@ import type { AsciiFrame } from './replay/surface/beat.js';
  *
  * It is drawn in big type: the panel picks the largest font (at most 44 px) at which the scene's
  * `core` still fits, then asks for a frame of however many cells fill the panel at that font. Keep the
- * core small enough that it lands at 22 px or more on a desktop panel and 16 px or more on a phone
- * (about 31 by 13 cells for a tall panel). The scene keeps its picture inside the core box (centred)
+ * core small enough that it lands at 22 px or more on a desktop panel; on a phone the panel grows as
+ * tall as the core needs at 16 px, so there only its width limits the core (docs/extras/roles/scene.md
+ * lists a core per panel size). The scene keeps its picture inside the core box (centred)
  * and fills the cells around it with scenery that repeats (more forest, more fog, more sky), so it
  * reads big at any panel shape.
  */
