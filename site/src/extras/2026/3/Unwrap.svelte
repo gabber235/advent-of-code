@@ -15,8 +15,8 @@
 	 */
 	let { opening, onopened }: UnwrapProps = $props();
 
-	/** The whole scene; every keyframe below is a share of it (ms / 30). */
-	const OPEN_MS = 3000;
+	/** The whole scene; every keyframe below is a share of it (ms / 35). */
+	const OPEN_MS = 3500;
 
 	$effect(() => {
 		if (!opening) return;
@@ -90,17 +90,25 @@
 		const underTag = (x: number, y: number) =>
 			x + 3 * u > seam - tagHalf - cell && x - 2 * u < seam + tagHalf + cell && y + 2 * u > tagTop && y - 5 * u < tagBottom + 2 * u;
 		const floor = h - Math.max(cell, inset + 2 * u);
+		// The drop column: everything the falling string, jar and tag sweep, from the slack diamond's
+		// top corner down out of the frame, as wide as its side corners (lifted, with glow and shadow)
+		// or the tag. No resting tree stands in it but the four corner trees, which the string falls
+		// behind (see .front).
+		const reach = Math.max(Math.ceil(half * 1.04 * Math.SQRT2) + 3 * u, tagHalf + u);
+		const dropTop = cy - Math.round((RISE + 1.04 * Math.SQRT2) * half) - 3 * u;
+		const inDrop = (x: number, y: number) => x + 3 * u > seam - reach - u && x - 2 * u < seam + reach + u && y + 2 * u > dropTop;
 
-		// The neat row: five trees two cells apart in the lower left, where the fog drifts, on the
-		// first grid row below the tag; where the panel is too short for that, it keeps the trees that
-		// stand clear of the tag.
-		const below = rows.find((y) => !underTag(seam, y) && y > tagTop && y < floor);
-		const rowY = below ?? cy + half + Math.max(2, Math.round((h - cy - half) / 2 / cell)) * cell;
+		// The neat row: up to five trees in the lower left, where the fog drifts, beside the drop column
+		// and a cell below the tag. Two cells apart where four or more fit, else one, so on a narrow
+		// panel it still reads as a row.
+		const below = rows.find((y) => y - 5 * u >= tagBottom + cell && y < floor);
+		const rowY = below ?? rows.filter((y) => y < floor && y > tagTop).at(-1) ?? floor;
+		const first = Math.ceil((reach + 5 * u) / cell);
+		// A tree spans 2 art pixels left of its trunk; keep one more clear of the panel's edge.
+		const fit = (step: number) => Math.min(5, Math.floor((seam - first * cell - 3 * u) / (step * cell)) + 1);
+		const step = fit(2) >= 4 ? 2 : 1;
 		const neat = new Set<string>();
-		for (let k = 0; k < 5; k++) {
-			const x = seam - (2 + 2 * k) * cell;
-			if (x > cell && rowY < floor && !underTag(x, rowY)) neat.add(`${x},${rowY}`);
-		}
+		for (let k = 0; k < fit(step); k++) neat.add(`${seam - (first + step * k) * cell},${rowY}`);
 
 		// Scattered trees, kept clear of the square, the jar and tag, the seam and the edges.
 		const scattered: Layers = {};
@@ -111,6 +119,7 @@
 			y > floor ||
 			Math.abs(x - seam) < cell * 1.5 ||
 			underTag(x, y) ||
+			inDrop(x, y) ||
 			(x > seam - half - 2 * cell && x < seam + half + 2 * cell && y > cy - half - 2 * cell && y < cy + half + 2 * cell);
 		for (const x of cols)
 			for (const y of rows) {
@@ -122,10 +131,12 @@
 		// The four corner trees, the present's knot. Each leans on its own, pivoting where the string is
 		// tied (the middle of its upper trunk pixel), so the knot never leaves the trunk.
 		const trees: { key: string; dir: number; x: number; y: number; paths: Layers }[] = [];
+		const front: Layers = {};
 		for (const x of [seam - half, seam + half])
 			for (const y of [cy - half, cy + half]) {
 				const paths: Layers = {};
 				sprite(CORNER, at(x), y, u, paths);
+				sprite(CORNER, at(x), y, u, front);
 				trees.push({ key: `${x},${y}`, dir: x < seam ? 1 : -1, x: at(x) + u / 2, y: y + u / 2, paths });
 			}
 
@@ -145,6 +156,7 @@
 			dots,
 			scattered,
 			trees,
+			front,
 			jar,
 			/**
 			 * Far enough down that the whole loop has left the frame: from where its top corner hangs
@@ -368,6 +380,16 @@
 				</span>
 			</div>
 		</div>
+		<!--
+			The four corner trees again, flared, in front of the string while it drops: it falls behind
+			them, seen dimmed through them, instead of across them. Pixel for pixel the trees on the map,
+			so it shows only where the string is.
+		-->
+		<svg class="front" width={w} height={h} viewBox="0 0 {w} {h}">
+			<path class="flare-a" d={scene.front.a} />
+			<path class="flare-b" d={scene.front.b} />
+			<path class="flare-t" d={scene.front.t} />
+		</svg>
 	{/if}
 </div>
 
@@ -796,36 +818,36 @@
 	}
 
 	/*
-	 * The unwrap, 3000 ms; keyframe shares are ms / 30. Each stage gets its own moment, and the key
-	 * poses (the twisted diamond, the slack diamond, the half open map) hold long enough to be seen.
-	 * Anticipation, all of it inside the first third (0 to 1000):
+	 * The unwrap, 3500 ms; keyframe shares are ms / 35. Each stage gets its own moment, and the key
+	 * poses (the taut diamond, the slack diamond, the half open map) hold long enough to be seen.
+	 * Anticipation, all of it inside the first third (0 to 1167):
 	 *   0 to 200      the four corner trees flare gold (quiet)
-	 *   0 to 150      wind up: the string pulls and the trees lean in on their tied trunks
-	 *   150 to 240    the string lifts off the trunks (it grows and casts a shadow); the trees spring back
-	 *   150 to 380    it rises up and over the crowns, the way a loop comes off its pegs
-	 *   280 to 570    it twists to a 45 deg diamond, past to 47 and back; the jar slides down the lower
-	 *                 side, staying right under the centre, and reaches the lowest corner
-	 *   570 to 660    hold: the taut diamond
-	 *   660 to 780    it goes slack, every side sagging under the jar's gravity, clear of all four crowns
-	 *   780 to 850    hold: the slack diamond
-	 *   850 to 1000   the weight takes it: string, jar and tag drop out of the frame, gone before the
-	 *                 halves move
-	 * Main action (1000 to 2400) and follow through (2400 to 3000):
-	 *   1000 to 1650  the halves swing open toward the reader to 46 deg, the visual midpoint of the swing
-	 *   1650 to 1950  hold: half open, drifting on to 50 deg, keystone, free edge, shading and shadow seen
-	 *   1950 to 3000  they swing on to 72 deg, the free edges leaving the frame at about 2900; from
-	 *                 2650 they also slide out past the panel's edges, so face and rim leave together
-	 *   1000 to 1200  the panel under the map opens from the seam (quiet)
-	 *   1050 to 1900  the fog on them thins in the draft
+	 *   0 to 90       wind up: the string pulls and the trees lean in on their tied trunks
+	 *   90 to 170     the string lifts off the trunks (it grows and casts a shadow); the trees spring back
+	 *   90 to 320     it rises up and over the crowns, the way a loop comes off its pegs
+	 *   110 to 400    rising, it twists to a 45 deg diamond, past to 47 and back; the jar slides down the
+	 *                 lower side, staying right under the centre, and reaches the lowest corner
+	 *   400 to 640    hold: the taut diamond
+	 *   640 to 740    it goes slack, every side sagging under the jar's gravity, clear of all four crowns
+	 *   740 to 960    hold: the slack diamond
+	 *   960 to 1167   the weight takes it: string, jar and tag drop out of the frame, behind the corner
+	 *                 trees (seen dimmed through them), gone before the halves move
+	 * Main action (1167 to 2750) and follow through (2750 to 3500):
+	 *   1167 to 1950  the halves swing open toward the reader to 46 deg, the visual midpoint of the swing
+	 *   1950 to 2250  hold: half open, drifting on to 50 deg, keystone, free edge, shading and shadow seen
+	 *   2250 to 3500  they swing on to 72 deg, the free edges leaving the frame near the end; from 3100
+	 *                 they also slide out past the panel's edges, so face and rim leave together
+	 *   1167 to 1367  the panel under the map opens from the seam (quiet)
+	 *   1220 to 2200  the fog on them thins in the draft
 	 */
 	.opening .flare {
-		animation: flare 3s var(--ease-out) both;
+		animation: flare 3.5s var(--ease-out) both;
 	}
 	@keyframes flare {
 		0% {
 			opacity: 0;
 		}
-		6.667%,
+		5.714%,
 		100% {
 			opacity: 1;
 		}
@@ -833,18 +855,18 @@
 
 	/* No 0% frame: the lean starts from wherever hover left it. */
 	.opening .ct {
-		animation: tug 3s var(--ease-out) both;
+		animation: tug 3.5s var(--ease-out) both;
 	}
 	@keyframes tug {
-		5% {
+		2.571% {
 			transform: skewX(calc(var(--dir) * -12deg));
 			animation-timing-function: ease-in-out;
 		}
-		10% {
+		5.143% {
 			transform: skewX(calc(var(--dir) * 3deg));
 			animation-timing-function: ease-in-out;
 		}
-		14%,
+		7.143%,
 		100% {
 			transform: skewX(0deg);
 		}
@@ -855,18 +877,18 @@
 	}
 	.opening .string {
 		animation:
-			lift 3s both,
-			rise 3s both,
-			twist 3s both;
+			lift 3.5s both,
+			rise 3.5s both,
+			twist 3.5s both;
 	}
 	@keyframes lift {
 		0%,
-		5% {
+		2.571% {
 			scale: 1;
 			filter: drop-shadow(0 0 0 rgba(2, 8, 6, 0));
 			animation-timing-function: var(--ease-out);
 		}
-		8%,
+		4.857%,
 		100% {
 			scale: 1.04;
 			filter: drop-shadow(calc(var(--u) * 1.5) calc(var(--u) * 2) 0 rgba(2, 8, 6, 0.55));
@@ -875,11 +897,11 @@
 	/* Up and over the crowns: the loop rises as it comes off, ending high enough to hang clear of them. */
 	@keyframes rise {
 		0%,
-		5% {
+		2.571% {
 			translate: 0 0;
 			animation-timing-function: var(--ease-out);
 		}
-		12.667%,
+		9.143%,
 		100% {
 			translate: 0 calc(var(--half) * var(--rise) * -1);
 		}
@@ -887,15 +909,15 @@
 	/* The twist turns --tw, so the jar's hanger and the jar itself can follow the string's angle. */
 	@keyframes twist {
 		0%,
-		9.333% {
+		3.143% {
 			--tw: 0deg;
 			animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
 		}
-		16.667% {
+		9.714% {
 			--tw: 47deg;
 			animation-timing-function: ease-in-out;
 		}
-		19%,
+		11.429%,
 		100% {
 			--tw: 45deg;
 		}
@@ -914,42 +936,42 @@
 		rotate: calc(var(--tw) * -1);
 	}
 	.opening .hang {
-		animation: hang-size 3s both;
+		animation: hang-size 3.5s both;
 	}
 	@keyframes hang-size {
 		0%,
-		5% {
+		2.571% {
 			scale: 1;
 			animation-timing-function: var(--ease-out);
 		}
-		8%,
+		4.857%,
 		100% {
 			scale: 0.9615;
 		}
 	}
 	/* Slack: after the taut diamond's hold, every side sags under the jar's gravity (see slackLoop). */
 	.opening .loop {
-		animation: slack 3s both;
+		animation: slack 3.5s both;
 	}
 	@keyframes slack {
 		0%,
-		22% {
+		18.286% {
 			--s: 0;
 			animation-timing-function: var(--ease-out);
 		}
-		26%,
+		21.143%,
 		100% {
 			--s: 1;
 		}
 	}
-	/* After the slack diamond's hold it falls; the whole loop is below the frame at 1000, when the
+	/* After the slack diamond's hold it falls; the whole loop is below the frame at 1167, when the
 	   halves start to turn. */
 	.opening .rig {
-		animation: drop 3s both;
+		animation: drop 3.5s both;
 	}
 	@keyframes drop {
 		0%,
-		28.333% {
+		27.429% {
 			translate: 0 0;
 			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
 		}
@@ -959,18 +981,41 @@
 		}
 	}
 
+	.front {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		pointer-events: none;
+	}
+	/* Only while the string drops; the switch happens with nothing under the trees, so it is unseen. */
+	.opening .front {
+		animation: front 3.5s step-end both;
+	}
+	@keyframes front {
+		0% {
+			opacity: 0;
+		}
+		27.429% {
+			opacity: 0.6;
+		}
+		33.333%,
+		100% {
+			opacity: 0;
+		}
+	}
+
 	/*
 	 * A gatefold opens toward the reader. It starts slowly under the paper's weight and eases into a
 	 * hold at the swing's visual midpoint (46 to 50 deg, where each free edge has covered half its way
 	 * to the panel's edge, as seen from the middle), so the half open map is seen. Then it swings on;
-	 * the free edges leave the frame at about 67 deg. From 2650 the halves also slide outward,
+	 * the free edges leave the frame at about 67 deg. From 3100 the halves also slide outward,
 	 * gathering speed, so the rim behind each face leaves a frame or so after it instead of lingering
 	 * as a bar at the panel's edge.
 	 */
 	.opening .stage {
 		animation:
-			swing 3s both,
-			slide 3s both;
+			swing 3.5s both,
+			slide 3.5s both;
 	}
 	@keyframes swing {
 		0%,
@@ -978,11 +1023,11 @@
 			--a: 0deg;
 			animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
 		}
-		55% {
+		55.714% {
 			--a: 46deg;
 			animation-timing-function: ease-in-out;
 		}
-		65% {
+		64.286% {
 			--a: 50deg;
 			animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.7);
 		}
@@ -992,7 +1037,7 @@
 	}
 	@keyframes slide {
 		0%,
-		88.333% {
+		88.571% {
 			--o: 0;
 			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
 		}
@@ -1002,7 +1047,7 @@
 	}
 	/* The panel under the map opens from the seam just ahead of the halves, as the code powers on. */
 	.opening .table {
-		animation: table 3s both;
+		animation: table 3.5s both;
 	}
 	@keyframes table {
 		0%,
@@ -1010,21 +1055,21 @@
 			clip-path: inset(0 0 0 0);
 			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
 		}
-		40%,
+		39.048%,
 		100% {
 			clip-path: inset(0 50% 0 50%);
 		}
 	}
 	.opening .band {
-		animation: thin 3s both;
+		animation: thin 3.5s both;
 	}
 	@keyframes thin {
 		0%,
-		35% {
+		34.857% {
 			opacity: var(--fog);
 			animation-timing-function: var(--ease-out);
 		}
-		63.333%,
+		62.857%,
 		100% {
 			opacity: 0;
 		}
