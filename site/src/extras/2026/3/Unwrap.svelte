@@ -13,7 +13,7 @@
 	 *
 	 * Everything is drawn in whole art pixels sized from the panel, so it stays crisp at any width.
 	 */
-	let { opening, onopened }: UnwrapProps = $props();
+	let { opening, onopened, compact = false }: UnwrapProps = $props();
 
 	/**
 	 * The string's keyframes are shares of a 3500 ms timeline (ms / 35), the gatefold's of a 2737 ms
@@ -378,7 +378,7 @@
 								<path class="jar-m" d={scene.jar.m} />
 							</svg>
 							<span class="thread short"></span>
-							<span class="tag" bind:offsetWidth={tagW} bind:offsetHeight={tagH}><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span>
+							{#if !compact}<span class="tag" bind:offsetWidth={tagW} bind:offsetHeight={tagH}><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span>{/if}
 						</span>
 					</span>
 				</span>

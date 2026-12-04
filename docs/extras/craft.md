@@ -134,7 +134,7 @@ know what changed since the last moment.
 
 ## On a character grid
 
-The year story and other ASCII scenes move in whole cells, so the principles need numbers:
+Panel scenes and other ASCII pictures move in whole cells, so the principles need numbers:
 
 - A thrown thing travels at least 8 columns and rises at least 3 rows, and changes column on at least
   two thirds of its flight frames (an arc, not up, across, down).
