@@ -41,8 +41,8 @@
  * |   strip's start, the right bracket pushes out one cell         | 220 or the glide     |
  * | hold: slots and trail flare                                    | 260, 260             |
  * | ink a gap, sweeping back from the end: a drop falls, it lights | 130, 130             |
- * | `+k` floats up one row and fades                               | 520, 800             |
- * | idle start: a rest; after each hold and its inking: a rest     | 140; 160             |
+ * | `+k` floats up one row (after 100, 260) and fades              | 520, 800             |
+ * | idle start: a rest; after each hold and its inking: a rest     | 60; 160, C 240       |
  * | between strips: standing, the printer drains and pulls in      | 120 + 220            |
  * |   (120), then glides to the next one                           |                      |
  * | idle end: the printer forgets and runs home (120 + 480); from  | 100 + 700            |
@@ -251,6 +251,9 @@ const HOME_MS = 600;
 const FORGET_MS = 120;
 /** A tally's life in idle: gone before the next strip's first copy rises. */
 const TALLY_MS = 520;
+/** The rest after a strip's hold and inking; C's, the last, is longer: `STILL` sits in its middle. */
+const HELD_MS = 160;
+const LAST_HELD_MS = 240;
 const fresh = (): State => ({ px: HOME, k: 1, slots: [null], inked: {}, run: null });
 
 /**
@@ -261,12 +264,15 @@ const fresh = (): State => ({ px: HOME, k: 1, slots: [null], inked: {}, run: nul
 function idleLoop() {
 	const tl = new Timeline(fresh());
 	let gust = 0;
-	tl.push(140, { kind: 'rest' });
+	let held = 0;
+	tl.push(60, { kind: 'rest' });
 	TAPES.forEach((tape, s) => {
 		const k = tl.measure(tape, IDLE_TIMING);
 		const x = BOX_X[s] + Math.floor((tape.inks.length + 2) / 2) - 1;
-		tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + TALLY_MS, x, y: LANE2, text: `+${k}`, rise: 1, step: 250 });
-		tl.push(160, { kind: 'rest' });
+		tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + TALLY_MS, x, y: LANE2, text: `+${k}`, rise: 1, step: 100 });
+		const rest = s < 2 ? HELD_MS : LAST_HELD_MS;
+		held = tl.at + rest / 2;
+		tl.push(rest, { kind: 'rest' });
 		if (s < 2) tl.glide(TAPES[s + 1].xs[0] - 1, FORGET_MS + 220, 1, true);
 		else {
 			// The gust sets off once the printer has forgotten, and its front reaches C after `+3` is gone.
@@ -275,7 +281,7 @@ function idleLoop() {
 			tl.push(GUST_DELAY + GUST_MS - HOME_MS, { kind: 'rest' });
 		}
 	});
-	return Object.assign(tl, { gust });
+	return Object.assign(tl, { gust, held });
 }
 
 const LIFT_MS = 480;
@@ -290,10 +296,14 @@ function hoverLoop() {
 	tl.push(JOIN_MS, { kind: 'join' });
 	tl.st.px = RIBBON.xs[0] - 1;
 	const k = tl.measure(RIBBON, HOVER_TIMING);
-	tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + 800, x: RIBBON_X + 7, y: HEAD, text: `+${k}`, rise: 1, step: 260 });
+	// `+4` floats up from the lane just past the ribbon's end to the printer's row, two rows clear of
+	// the gantry beam (one row up from the printer's row would sit against the beam).
+	const x = RIBBON.xs[RIBBON.xs.length - 1] + 2;
+	tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + 800, x, y: LANE, text: `+${k}`, rise: 1, step: 260 });
+	const held = tl.at + 400;
 	tl.push(800, { kind: 'rest' });
 	tl.push(680, { kind: 'reel' });
-	return tl;
+	return Object.assign(tl, { held });
 }
 
 const IDLE = idleLoop();
@@ -302,13 +312,16 @@ const HOVERING = hoverLoop();
 export const core = { cols: 21, rows: 13 };
 export const PERIOD = IDLE.at;
 export const HOVER = HOVERING.at;
-/** At rest: C has just held, all three barcodes inked, `+3` rising under the printer. */
-export const STILL = IDLE.effects.filter((e) => e.kind === 'tally')[2].start + 270;
 /**
- * Under reduced motion, hovered: four slots hold, back at the ribbon's start after inking, the
- * ribbon is inked, `+4` stands over it.
+ * At rest: the middle of the rest after C holds, so it moves with that beat when timings change: the
+ * printer holds `[byr]`, all three barcodes are inked, `+3` has risen to the lane under the printer.
  */
-export const HOVER_STILL = HOVERING.effects.filter((e) => e.kind === 'tally')[0].start + 500;
+export const STILL = IDLE.held;
+/**
+ * Under reduced motion, hovered: the middle of the rest after four slots hold; back at the ribbon's
+ * start after inking, the ribbon is inked, `+4` stands past its end.
+ */
+export const HOVER_STILL = HOVERING.held;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const easeOut = (x: number) => 1 - (1 - clamp01(x)) ** 3;
