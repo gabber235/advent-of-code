@@ -16,10 +16,11 @@
 	let { opening, onopened }: UnwrapProps = $props();
 
 	/**
-	 * The keyframes below are shares of a 3500 ms timeline (ms / 35). The map has left the panel by
-	 * about 3340 ms at both sizes, so the scene hands over to the code then, with no still tail.
+	 * The string's keyframes are shares of a 3500 ms timeline (ms / 35), the gatefold's of a 2737 ms
+	 * one (ms / 27.37); both start together. The map has left the panel by about 2620 ms at both
+	 * sizes, so the scene hands over to the code then, with no still tail.
 	 */
-	const OPEN_MS = 3340;
+	const OPEN_MS = 2630;
 
 	$effect(() => {
 		if (!opening) return;
@@ -821,7 +822,8 @@
 	}
 
 	/*
-	 * The unwrap, 3500 ms; keyframe shares are ms / 35. Each stage gets its own moment, and the key
+	 * The unwrap, 2630 ms. The string's keyframe shares are ms / 35 (a 3500 ms timeline, all of it
+	 * done by 1167); the gatefold's are ms / 27.37 (a 2737 ms timeline, cut at the hand over). Each stage gets its own moment, and the key
 	 * poses (the taut diamond, the slack diamond, the half open map) hold long enough to be seen.
 	 * Anticipation, all of it inside the first third (0 to 1167):
 	 *   0 to 200      the four corner trees flare gold (quiet)
@@ -835,14 +837,14 @@
 	 *   740 to 960    hold: the slack diamond
 	 *   960 to 1167   the weight takes it: string, jar and tag drop out of the frame, behind the corner
 	 *                 trees (seen dimmed through them), gone before the halves move
-	 * Main action (1167 to 2750) and follow through (2750 to 3500):
-	 *   1167 to 1950  the halves swing open toward the reader to 46 deg, the visual midpoint of the swing
-	 *   1950 to 2250  hold: half open, drifting on to 50 deg, keystone, free edge, shading and shadow seen
-	 *   2250 to 3340  they swing on toward 72 deg, the free edges leaving the frame near the end; from 3100
+	 * The gatefold (1167 to 2630), quicker than the string so the opening reads as one confident move:
+	 *   1167 to 1687  the halves swing open toward the reader to 46 deg, the visual midpoint of the swing
+	 *   1687 to 1887  hold: half open, drifting on to 50 deg, keystone, free edge, shading and shadow seen
+	 *   1887 to 2630  they swing on toward 72 deg, the free edges leaving the frame near the end; from 2465
 	 *                 they also slide out past the panel's edges, so face and rim leave together; the map
-	 *                 is gone at about 3330 and `onopened` comes at 3340
+	 *                 is gone at about 2620 and `onopened` comes at 2630
 	 *   1167 to 1367  the panel under the map opens from the seam (quiet)
-	 *   1220 to 2200  the fog on them thins in the draft
+	 *   1200 to 1855  the fog on them thins in the draft
 	 */
 	.opening .flare {
 		animation: flare 3.5s var(--ease-out) both;
@@ -1012,26 +1014,26 @@
 	 * A gatefold opens toward the reader. It starts slowly under the paper's weight and eases into a
 	 * hold at the swing's visual midpoint (46 to 50 deg, where each free edge has covered half its way
 	 * to the panel's edge, as seen from the middle), so the half open map is seen. Then it swings on;
-	 * the free edges leave the frame at about 67 deg. From 3100 the halves also slide outward,
+	 * the free edges leave the frame at about 67 deg. From 2465 the halves also slide outward,
 	 * gathering speed, so the rim behind each face leaves a frame or so after it instead of lingering
 	 * as a bar at the panel's edge.
 	 */
 	.opening .stage {
 		animation:
-			swing 3.5s both,
-			slide 3.5s both;
+			swing 2.737s both,
+			slide 2.737s both;
 	}
 	@keyframes swing {
 		0%,
-		33.333% {
+		42.638% {
 			--a: 0deg;
 			animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
 		}
-		55.714% {
+		61.637% {
 			--a: 46deg;
 			animation-timing-function: ease-in-out;
 		}
-		64.286% {
+		68.944% {
 			--a: 50deg;
 			animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.7);
 		}
@@ -1041,7 +1043,7 @@
 	}
 	@keyframes slide {
 		0%,
-		88.571% {
+		90.062% {
 			--o: 0;
 			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
 		}
@@ -1051,29 +1053,29 @@
 	}
 	/* The panel under the map opens from the seam just ahead of the halves, as the code powers on. */
 	.opening .table {
-		animation: table 3.5s both;
+		animation: table 2.737s both;
 	}
 	@keyframes table {
 		0%,
-		33.333% {
+		42.638% {
 			clip-path: inset(0 0 0 0);
 			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
 		}
-		39.048%,
+		49.945%,
 		100% {
 			clip-path: inset(0 50% 0 50%);
 		}
 	}
 	.opening .band {
-		animation: thin 3.5s both;
+		animation: thin 2.737s both;
 	}
 	@keyframes thin {
 		0%,
-		34.857% {
+		43.844% {
 			opacity: var(--fog);
 			animation-timing-function: var(--ease-out);
 		}
-		62.857%,
+		67.775%,
 		100% {
 			opacity: 0;
 		}
