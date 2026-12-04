@@ -15,8 +15,11 @@
 	 */
 	let { opening, onopened }: UnwrapProps = $props();
 
-	/** The whole scene; every keyframe below is a share of it (ms / 35). */
-	const OPEN_MS = 3500;
+	/**
+	 * The keyframes below are shares of a 3500 ms timeline (ms / 35). The map has left the panel by
+	 * about 3340 ms at both sizes, so the scene hands over to the code then, with no still tail.
+	 */
+	const OPEN_MS = 3340;
 
 	$effect(() => {
 		if (!opening) return;
@@ -835,8 +838,9 @@
 	 * Main action (1167 to 2750) and follow through (2750 to 3500):
 	 *   1167 to 1950  the halves swing open toward the reader to 46 deg, the visual midpoint of the swing
 	 *   1950 to 2250  hold: half open, drifting on to 50 deg, keystone, free edge, shading and shadow seen
-	 *   2250 to 3500  they swing on to 72 deg, the free edges leaving the frame near the end; from 3100
-	 *                 they also slide out past the panel's edges, so face and rim leave together
+	 *   2250 to 3340  they swing on toward 72 deg, the free edges leaving the frame near the end; from 3100
+	 *                 they also slide out past the panel's edges, so face and rim leave together; the map
+	 *                 is gone at about 3330 and `onopened` comes at 3340
 	 *   1167 to 1367  the panel under the map opens from the seam (quiet)
 	 *   1220 to 2200  the fog on them thins in the draft
 	 */
