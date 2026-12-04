@@ -13,7 +13,7 @@
 	import PhaseBar from './PhaseBar.svelte';
 	import Stage from './Stage.svelte';
 	import Watch, { type WatchEntry } from './Watch.svelte';
-	import { advance, EMPTY, phaseStarts, watchOf, type Staging, type StageStep } from './stage';
+	import { advance, EMPTY, forVersion, phaseStarts, watchOf, type Scripts, type StageStep } from './stage';
 	import type { Renderers } from './view';
 
 	/**
@@ -26,7 +26,7 @@
 		link,
 		year,
 		day,
-		script,
+		script: scripts,
 		renderers,
 		value,
 		pace = {}
@@ -34,7 +34,8 @@
 		link: CodeLink;
 		year: number;
 		day: number;
-		script: Staging;
+		/** The staging script, or one per version (`{ 1: v1, 2: v2 }`) when the versions build different things. */
+		script: Scripts;
 		renderers: Renderers;
 		/** Draws a watched value its own way (see `Watch`). */
 		value?: Snippet<[WatchEntry]>;
@@ -58,6 +59,8 @@
 		return first ? trace.runs.filter((r) => r.version === first.version).sort((a, b) => a.part - b.part) : [];
 	});
 	const version = $derived(runs[0]?.version ?? null);
+	/** The script of the version played: the chapter line, the cues and the watch follow it. */
+	const script = $derived(forVersion(scripts, version));
 	const steps: StageStep[] = $derived(runs.flatMap((r) => r.steps.map((s) => ({ part: r.part, line: s.line, data: s.data }))));
 	const mine = $derived(trace ? isMine(trace) : false);
 
@@ -153,7 +156,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="replay" tabindex="0" role="group" aria-label="Replay" {@attach player.keys}>
 	<header>
-		<PhaseBar phases={script.phases} {starts} current={now.phase} onseek={(i) => (player.pause(), player.seek(i))} />
+		<!-- A switch to another version is a new run: its chapters and watch replace the old ones at once, never sliding over them. -->
+		{#key version}<PhaseBar phases={script.phases} {starts} current={now.phase} onseek={(i) => (player.pause(), player.seek(i))} />{/key}
 		<span class="grow"></span>
 		{#if version !== null && link.shown !== null && !link.live}
 			<button class="follow" onclick={() => link.follow()}>traced in v{version} ›</button>
@@ -164,7 +168,7 @@
 		<Stage {script} {now} {prev} {t} {mine} {steps} {renderers} />
 	</div>
 	<footer>
-		<Watch entries={watchOf(script, now)} {value} {mine} />
+		{#key version}<Watch entries={watchOf(script, now)} {value} {mine} />{/key}
 		<Controls {player} {marks} />
 	</footer>
 </div>
