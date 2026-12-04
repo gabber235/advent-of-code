@@ -14,12 +14,15 @@
 	 * sit on the board and ride its jolts until the ribbon snaps; the lightning sits behind it, so only
 	 * the dark inside above the board and the gaps between its planks show it.
 	 *
-	 * Beats (ms): rumble 0 to 380 (three growing jolts), the ribbon snaps 380 to 780 (its ends recoil
-	 * and fall, the bow hops off on an arc, the tag drops with it), wind up 700 to 850 (the board leans
-	 * in, the gaps flare), the board falls 850 to 2050 (timed by its top edge on screen: slow at first,
-	 * gathering speed, out through the bottom edge), the flash 950 to 1250, `onreveal` at 1050 (the
-	 * opening is about a tenth of the panel), sparks 2050 to 2600 where the board hits the flat car out
-	 * of frame, then `onopened`.
+	 * Beats (ms): rumble 0 to 380 (three growing jolts, the bow strains on the last), the ribbon snaps
+	 * 380 to 730 (its ends recoil and fall, the bow hops off on an arc, the tag drops with it, all out
+	 * of frame by 730), wind up 740 to 860 (the board leans in, the gaps flare), the board falls 860 to
+	 * 2060 (timed by its top edge on screen: slow at first, gathering speed, out through the bottom
+	 * edge), the flash 960 to 1260 (it lights the opening, the board's top end, the top of its face and
+	 * the edges of its gaps), `onreveal` at 1060 (the opening is about a tenth of the panel), the gaps'
+	 * light fades 1300 to 2000 as the board leaves the crate, and 2060 to 2600 the board hits the flat
+	 * car below the frame: the lightning left in it arcs to the car, a burst of light from the bottom
+	 * edge that flickers and dies away. Then `onopened`.
 	 */
 	let { opening, onopened, onreveal, compact = false }: UnwrapProps = $props();
 
@@ -156,19 +159,6 @@
 		];
 	});
 
-	/** Sparks where the board hits the flat car below: across (% of panel), rise and drift (% of panel), start ms. */
-	const sparks = [
-		{ x: 46, rise: 24, dx: -4, at: 2050 },
-		{ x: 58, rise: 20, dx: 5, at: 2090 },
-		{ x: 33, rise: 18, dx: -6, at: 2130 },
-		{ x: 70, rise: 22, dx: 6, at: 2170 },
-		{ x: 22, rise: 14, dx: -5, at: 2210 },
-		{ x: 81, rise: 15, dx: 4, at: 2250 },
-		{ x: 52, rise: 12, dx: 3, at: 2290 },
-		{ x: 39, rise: 10, dx: -3, at: 2330 }
-	];
-	const SPARK_END = 2600;
-
 	let revealed = false;
 	function reveal(event: AnimationEvent) {
 		if (event.target !== event.currentTarget || revealed) return;
@@ -212,11 +202,22 @@
 							<path class="shade" d={board.battenShade} />
 							<path class="nail" d={board.nails} />
 							<path class="nail-lit" d={board.nailsLit} />
+							<!-- The flash catches the edges of the gaps and spills down from the board's top edge. -->
+							<path class="halo" d={board.gaps} />
+							<defs>
+								<linearGradient id="u2026-2-glare" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={Math.round(H * 0.4)}>
+									<stop offset="0" stop-color="var(--cool-b)" stop-opacity="0.75" />
+									<stop offset="0.35" stop-color="var(--cool-b)" stop-opacity="0.3" />
+									<stop offset="1" stop-color="var(--cool-b)" stop-opacity="0" />
+								</linearGradient>
+							</defs>
+							<rect class="glare" x="0" y="0" width={BW} height={Math.round(H * 0.4)} fill="url(#u2026-2-glare)" />
 						</svg>
 						<!-- The board's top end: a plank's thickness folded back into the crate, seen once it tips. -->
 						<svg class="end" width={BW * u} height={EDGE * u} viewBox="0 0 {BW} {EDGE}" shape-rendering="crispEdges">
 							<path class="end-wood" d={cell(0, 0, BW, EDGE)} />
 							<path class="end-lit" d={cell(0, EDGE - 1, BW, 1)} />
+							<path class="end-glare" d={cell(0, 0, BW, EDGE)} />
 						</svg>
 					</div>
 
@@ -231,7 +232,7 @@
 						</span>
 					{/each}
 
-					<div class="bow" style:left="{(knot.x - 7) * u}px" style:top="{(knot.y - 5) * u}px">
+					<div class="bow" style:width="{15 * u}px" style:height="{14 * u}px" style:left="{(knot.x - 7) * u}px" style:top="{(knot.y - 5) * u}px">
 						<div class="bow-y">
 							<svg width={15 * u} height={14 * u} viewBox="0 0 15 14" shape-rendering="crispEdges">
 								<path class="bow-o" d={bow.o} />
@@ -251,10 +252,9 @@
 			</div>
 		</div>
 
-		<!-- Where the board lands on the flat car below the frame, sparks jump up and wink out. -->
-		{#each sparks as s, i (i)}
-			<span class="spark" style:left="{s.x}%" style:--dx="{(s.dx * w) / 100}px" style:--rise="{(s.rise * h) / 100}px" style:--at="{s.at}ms" style:--d="{SPARK_END - s.at}ms"><i></i></span>
-		{/each}
+		<!-- Where the board lands on the flat car below the frame, the lightning left in it arcs to the
+		     car: its light bursts up from the bottom edge, flickers and dies away. -->
+		<span class="impact"></span>
 
 		<span class="reveal" onanimationend={reveal}></span>
 		<span class="done" onanimationend={finish}></span>
@@ -300,8 +300,23 @@
 		opacity: 0;
 		mix-blend-mode: screen;
 		background:
-			radial-gradient(ellipse 90% 45% at 50% 0%, color-mix(in srgb, var(--cool-b) 85%, transparent), transparent 75%),
-			linear-gradient(180deg, color-mix(in srgb, var(--cool-b) 40%, transparent), transparent 70%);
+			radial-gradient(ellipse 90% 45% at 50% 0%, var(--cool-b), transparent 75%),
+			linear-gradient(180deg, color-mix(in srgb, var(--cool-b) 55%, transparent), transparent 70%);
+	}
+	/* What the flash lights on the board: the edges of its gaps, its top end and the top of its face. */
+	.halo,
+	.glare,
+	.end-glare {
+		opacity: 0;
+	}
+	.halo {
+		fill: var(--cool-b);
+		filter: drop-shadow(0 0 calc(var(--u) * 1.5) var(--cool-b)) drop-shadow(0 0 calc(var(--u) * 3) var(--cool-mid));
+		--peak: 1;
+	}
+	.end-glare {
+		fill: var(--cool-b);
+		--peak: 0.85;
 	}
 
 	/* The board. */
@@ -368,10 +383,13 @@
 	.bow-y {
 		position: absolute;
 	}
+	.bow,
+	.bow-y {
+		transform-origin: 50% 100%;
+	}
 	.bow-y {
 		left: 0;
 		top: 0;
-		transform-origin: 50% 100%;
 	}
 	.ribbon-end,
 	.bow {
@@ -435,23 +453,28 @@
 		transform-origin: 100% 0;
 	}
 
-	.spark,
+	.impact,
 	.reveal,
 	.done {
 		position: absolute;
 	}
-	.spark {
-		top: 100%;
+	/* Lightning arcing to the flat car below the frame: light from the bottom edge, fading upward
+	   well before the top of its box. */
+	.impact {
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 45%;
 		opacity: 0;
+		mix-blend-mode: screen;
+		background: radial-gradient(
+			ellipse 75% 100% at 50% 100%,
+			color-mix(in srgb, var(--cool-b) 95%, transparent),
+			color-mix(in srgb, var(--cool-b) 45%, transparent) 25%,
+			color-mix(in srgb, var(--cool-mid) 18%, transparent) 55%,
+			transparent 85%
+		);
 	}
-	.spark i {
-		display: block;
-		width: var(--u);
-		height: var(--u);
-		background: var(--cool-b);
-		box-shadow: 0 0 var(--u) color-mix(in srgb, var(--cool-b) 60%, transparent);
-	}
-
 	/* Idle: every few seconds the thunder in the crate gives it a jolt, the gaps flicker and the tag
 	   swings after it. Hover or focus: one jolt and the gaps brighten a tone. */
 	@media (prefers-reduced-motion: no-preference) {
@@ -630,7 +653,20 @@
 	.go .gaps {
 		animation:
 			idle-flicker 3.5s 1.2s infinite paused,
-			charge 850ms both;
+			charge 860ms both,
+			discharge 700ms ease-in 1300ms forwards;
+	}
+	/* Once the board has tipped out of the crate, no more light comes through its gaps. Forwards
+	   only, so it does not hold the gaps dark before it starts. */
+	@keyframes discharge {
+		from {
+			fill: var(--cool-b);
+			filter: drop-shadow(0 0 var(--u) var(--cool-b));
+		}
+		to {
+			fill: var(--gap-rest);
+			filter: drop-shadow(0 0 0 transparent);
+		}
 	}
 	@keyframes charge {
 		26% {
@@ -650,7 +686,7 @@
 	.go .inside {
 		animation:
 			idle-glow 3.5s 1.2s infinite paused,
-			inside-charge 1250ms both;
+			inside-charge 1260ms both;
 	}
 	@keyframes inside-charge {
 		82% {
@@ -666,14 +702,14 @@
 	   crate, then drops off under its own weight. */
 	.go .ribbon-end {
 		animation:
-			recoil 380ms var(--ease-out) 380ms both,
-			drop 430ms cubic-bezier(0.55, 0, 1, 0.45) 400ms both;
+			recoil 300ms var(--ease-out) 380ms both,
+			drop 330ms cubic-bezier(0.55, 0, 1, 0.45) 400ms both;
 	}
 	.go .end-down {
-		animation: recoil-down 360ms cubic-bezier(0.55, 0, 1, 0.45) 380ms both;
+		animation: recoil-down 330ms cubic-bezier(0.55, 0, 1, 0.45) 380ms both;
 	}
 	.go .ribbon-end svg {
-		animation: ribbon-tip 430ms ease-in 400ms both;
+		animation: ribbon-tip 330ms ease-in 400ms both;
 	}
 	@keyframes recoil {
 		to {
@@ -696,14 +732,14 @@
 		}
 	}
 	/* The bow strains on the last jolt, then hops off on an arc: squashed on take off, stretched as
-	   it falls, tumbling. */
+	   it falls, tumbling. Its hop only fills forwards, so it does not hold the strain still. */
 	.go .bow {
 		animation:
 			strain 150ms ease-in-out 230ms,
-			bow-x 440ms var(--ease-out) 380ms both;
+			bow-x 350ms var(--ease-out) 380ms forwards;
 	}
 	.go .bow-y {
-		animation: bow-y 440ms 380ms both;
+		animation: bow-y 350ms 380ms both;
 	}
 	@keyframes strain {
 		30% {
@@ -734,8 +770,8 @@
 	/* The tag drops with the bow, tipping one way and then the other. */
 	.go .tag {
 		animation:
-			tag-drop 430ms cubic-bezier(0.55, 0, 1, 0.45) 400ms both,
-			tag-tip 430ms ease-in-out 400ms both;
+			tag-drop 330ms cubic-bezier(0.55, 0, 1, 0.45) 400ms both,
+			tag-tip 330ms ease-in-out 400ms both;
 	}
 	@keyframes tag-drop {
 		to {
@@ -754,65 +790,64 @@
 		}
 	}
 
-	/* Wind up and fall. The board leans in, then tips toward the reader on its bottom hinge. The
-	   angles are solved from where its top edge should be on screen (eye level with that edge,
-	   perspective 2.2 panel heights): the edge moves as the square of time, starting slowly under
-	   the board's weight and gathering speed until it leaves through the bottom edge at about 65 deg,
-	   just before the board would turn edge on. */
+	/* Wind up and fall, once the ribbon has left the frame. The board leans in, then tips toward the
+	   reader on its bottom hinge. The angles are solved from where its top edge should be on screen
+	   (eye level with that edge, perspective 2.2 panel heights), one every 100 ms: the edge moves as
+	   the square of time, starting slowly under the board's weight and gathering speed until it leaves
+	   through the bottom edge at about 65 deg, just before the board would turn edge on. */
 	.go .hinge {
-		animation: fall 2050ms both;
+		animation: fall 1320ms 740ms both;
 	}
 	@keyframes fall {
-		0%,
-		34.1% {
+		0% {
 			transform: rotateX(0deg);
 			animation-timing-function: ease-in-out;
 		}
-		41.5% {
+		9.09% {
 			transform: rotateX(2deg);
 			animation-timing-function: linear;
 		}
-		46.3% {
+		16.67% {
 			transform: rotateX(-6.83deg);
 			animation-timing-function: linear;
 		}
-		51.2% {
+		24.24% {
 			transform: rotateX(-12.94deg);
 			animation-timing-function: linear;
 		}
-		56.1% {
+		31.82% {
 			transform: rotateX(-18.86deg);
 			animation-timing-function: linear;
 		}
-		61% {
+		39.39% {
 			transform: rotateX(-24.56deg);
 			animation-timing-function: linear;
 		}
-		65.9% {
+		46.97% {
 			transform: rotateX(-30.07deg);
 			animation-timing-function: linear;
 		}
-		70.7% {
+		54.55% {
 			transform: rotateX(-35.4deg);
 			animation-timing-function: linear;
 		}
-		75.6% {
+		62.12% {
 			transform: rotateX(-40.6deg);
 			animation-timing-function: linear;
 		}
-		80.5% {
+		69.7% {
 			transform: rotateX(-45.69deg);
 			animation-timing-function: linear;
 		}
-		85.4% {
+		77.27% {
 			transform: rotateX(-50.72deg);
 			animation-timing-function: linear;
 		}
-		90.2% {
+		84.85% {
 			transform: rotateX(-55.72deg);
 			animation-timing-function: linear;
 		}
-		95.1% {
+		92.42% {
 			transform: rotateX(-60.74deg);
 			animation-timing-function: linear;
 		}
@@ -822,7 +857,7 @@
 	}
 	/* The top end is edge on while the board stands; it comes into view as the board tips. */
 	.go .end {
-		animation: end-in 200ms ease-out 900ms both;
+		animation: end-in 200ms ease-out 910ms both;
 	}
 	@keyframes end-in {
 		to {
@@ -831,7 +866,7 @@
 	}
 	/* The face turns down, away from the sky, and darkens. */
 	.go .face {
-		animation: turn-down 1200ms ease-in 850ms both;
+		animation: turn-down 1200ms ease-in 860ms both;
 	}
 	@keyframes turn-down {
 		to {
@@ -839,93 +874,69 @@
 		}
 	}
 
-	/* The lightning flashes out of the opening, flickers twice and fades; a last faint flicker as the
-	   board lands. */
-	.go .flash {
-		animation: flash 1650ms 950ms both;
+	/* The lightning flashes out of the opening, flickers twice and fades. It lights what stands in
+	   its way too: the board's top end, the top of its face and the edges of its gaps. */
+	.go .flash,
+	.go .halo,
+	.go .glare,
+	.go .end-glare {
+		animation: flicker 300ms 960ms both;
 	}
-	@keyframes flash {
+	.flash,
+	.glare {
+		--peak: 1;
+	}
+	@keyframes flicker {
 		0% {
 			opacity: 0;
 		}
-		2.4% {
-			opacity: 1;
+		13% {
+			opacity: var(--peak);
 		}
-		5.5% {
-			opacity: 0.4;
+		30% {
+			opacity: calc(var(--peak) * 0.4);
 		}
-		8% {
-			opacity: 0.85;
+		44% {
+			opacity: calc(var(--peak) * 0.85);
 		}
-		11.5% {
-			opacity: 0.3;
+		63% {
+			opacity: calc(var(--peak) * 0.3);
 		}
-		18.2% {
-			opacity: 0;
-		}
-		75.8% {
-			opacity: 0;
-		}
-		78.5% {
-			opacity: 0.22;
-		}
-		81.5% {
-			opacity: 0.06;
-		}
-		84% {
-			opacity: 0.16;
-		}
-		92%,
 		100% {
 			opacity: 0;
 		}
 	}
 
-	/* Sparks jump up from the bottom edge on arcs (x easing out, y rising then falling) and wink out
-	   along the light ramp, ice to teal to dim. */
-	.go .spark {
-		animation: spark-x var(--d) var(--ease-out) var(--at) both;
+	/* The board hits the flat car: the arc's light flares from the bottom edge, flickers twice like
+	   the flash did and dies away slowly. It is light, not specks, so it reads apart from the snow
+	   and crosses no code line. */
+	.go .impact {
+		animation: impact 540ms 2060ms both;
 	}
-	.go .spark i {
-		animation: spark-y var(--d) var(--at) both;
-	}
-	@keyframes spark-x {
+	@keyframes impact {
 		0% {
 			opacity: 0;
-		}
-		6% {
-			opacity: 1;
-		}
-		70% {
-			opacity: 1;
-		}
-		100% {
-			opacity: 0;
-			transform: translateX(var(--dx));
-		}
-	}
-	@keyframes spark-y {
-		0% {
-			transform: translateY(0);
-			background: var(--cool-b);
 			animation-timing-function: var(--ease-out);
 		}
-		50% {
-			transform: translateY(calc(var(--rise) * -1 - var(--u)));
-			background: var(--cool-mid);
-			animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+		7% {
+			opacity: 1;
+		}
+		16% {
+			opacity: 0.55;
+		}
+		25% {
+			opacity: 0.85;
+			animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
 		}
 		100% {
-			transform: translateY(calc(var(--rise) * -0.7 - var(--u)));
-			background: var(--dim);
-			box-shadow: 0 0 var(--u) transparent;
+			opacity: 0;
 		}
 	}
 
 	/* The code powers on as the opening is about a tenth of the panel (`onreveal`); the panel's power
 	   on then reads as the flash settling. */
 	.go .reveal {
-		animation: clock 1050ms linear both;
+		animation: clock 1060ms linear both;
 	}
 	.go .done {
 		animation: clock 2600ms linear both;
