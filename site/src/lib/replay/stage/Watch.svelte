@@ -26,11 +26,17 @@
 		value,
 		mine = false
 	}: { entries: readonly { name: string; value: unknown }[]; value?: Snippet<[WatchEntry]>; mine?: boolean } = $props();
+
+	/** Slides a variable open or shut and fades it with the slide, so a half shut name never reads as a fragment. */
+	function fold(node: Element, params: { duration: number }) {
+		const s = slide(node, { ...params, axis: 'x' });
+		return { ...s, css: (t: number, u: number) => `${s.css?.(t, u) ?? ''};opacity:${t * t}` };
+	}
 </script>
 
 <dl class="watch" aria-label="Variables">
 	{#each entries as entry (entry.name)}
-		<div class="var" transition:slide={{ axis: 'x', duration: prefersReducedMotion.current ? 0 : 320 }}>
+		<div class="var" transition:fold={{ duration: prefersReducedMotion.current ? 0 : 320 }}>
 			<dt>{entry.name}</dt>
 			<dd>
 				{#if value}
@@ -58,6 +64,9 @@
 		margin-right: 22px;
 		align-items: center;
 		gap: 8px;
+		/* While a variable slides shut its box narrows; its value folds away inside it instead of
+		   spilling over the variable that slides open beside it. */
+		overflow: hidden;
 	}
 	dt {
 		font-family: var(--mono);

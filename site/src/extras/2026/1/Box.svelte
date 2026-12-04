@@ -1,0 +1,148 @@
+<script lang="ts">
+	import { Redact } from '#lib/replay/index.js';
+
+	/**
+	 * One thing in the shed, centred on (`x`, `y`) in its actor's box: a paper `slip` (a String), a
+	 * stencilled `crate` (an Int), a floor `tag`, an entry `card`, or a flat car's `plate`. `lit` (0 to
+	 * about 1.6) warms its edge and glow like a lamp turned on it; `dust` (0 to 1) is a stencilled number
+	 * puffing off as the new one is pressed on: it rises, spreads and fades, never pops.
+	 */
+	let {
+		x,
+		y,
+		w,
+		h = w,
+		kind,
+		text = '',
+		hidden = false,
+		lit = 0,
+		dim = false,
+		opacity = 1,
+		rotate = 0,
+		old = null,
+		dust = 1,
+		inked = 1,
+		font = Math.min(w / Math.max(2, text.length) * 1.5, h * 0.8)
+	}: {
+		x: number;
+		y: number;
+		w: number;
+		h?: number;
+		kind: 'slip' | 'crate' | 'tag' | 'card' | 'plate';
+		text?: string;
+		hidden?: boolean;
+		lit?: number;
+		dim?: boolean;
+		opacity?: number;
+		rotate?: number;
+		/** The number being stencilled over, while `dust` runs. */
+		old?: string | null;
+		dust?: number;
+		/** How much of its text shows (0 to 1): a slip torn off small writes its code in as it grows. */
+		inked?: number;
+		font?: number;
+	} = $props();
+
+	/**
+	 * The text keeps inside its box: no taller than the box less its edges, no wider than its glyphs
+	 * allow (VT323 draws about half an em per glyph, the mono slips about 0.62).
+	 */
+	const edge = $derived(kind === 'crate' ? 2 : 1);
+	const fit = $derived(Math.min(font, (h - 2 * edge) / 1.3, (w - 2 * edge - 2) / (Math.max(1, text.length) * (kind === 'slip' ? 0.62 : 0.52))));
+	const size = $derived(Math.max(10, fit));
+	/** Room for the glyphs' line box, but never taller than the box (a phone's smallest slips hit the 10 px floor). */
+	const leading = $derived(`${Math.min(size * 1.3, h - 2 * edge)}px`);
+	const press = $derived(old !== null && dust < 1);
+	/** The new number is pressed on in the second half of the stencil: it lands a little large and settles. */
+	const ink = $derived(press ? Math.max(0, (dust - 0.45) / 0.55) : 1);
+</script>
+
+<div
+	class="box {kind}"
+	class:dim
+	style:left="{x}px"
+	style:top="{y}px"
+	style:width="{w}px"
+	style:height="{h}px"
+	style:opacity
+	style:transform="translate(-50%, -50%) rotate({rotate}deg)"
+	style:--lit={Math.min(1, lit)}
+	style:filter={lit > 1 ? `brightness(${lit})` : null}
+	style:font-size="{size}px"
+	style:--leading={leading}
+>
+	{#if hidden}
+		<span class="ink"><Redact hidden width={2} />{text}</span>
+	{:else}
+		<span class="ink" style:opacity={ink * inked} style:transform={press ? `scale(${1.25 - 0.25 * ink})` : null}>{text}</span>
+	{/if}
+	{#if press && !hidden}
+		<span class="dust" style:opacity={1 - Math.min(1, dust / 0.5)} style:transform="translate(-50%, calc(-50% - {dust * 0.9}em)) scale({1 + dust * 0.8})" style:filter="blur({dust * 3}px)">{old}</span>
+	{/if}
+</div>
+
+<style>
+	.box {
+		position: absolute;
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		line-height: 1;
+		white-space: nowrap;
+		font-family: var(--pixel);
+		--edge: var(--line);
+		border: 1px solid color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--edge));
+		box-shadow: 0 0 calc(var(--lit) * 14px) color-mix(in srgb, var(--warm-a) calc(var(--lit) * 55%), transparent);
+		color: color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--text));
+		transition: opacity 300ms var(--ease-out);
+	}
+	.box.dim {
+		opacity: 0.38;
+	}
+	/* A String: a torn slip of paper, its text in quotes. */
+	.slip {
+		--edge: var(--dim);
+		border-style: dashed;
+		font-family: var(--mono);
+		background: color-mix(in srgb, var(--text) 7%, var(--bg));
+	}
+	/* An Int: a crate with its code stencilled on, slats behind. */
+	.crate {
+		--edge: var(--cool-mid);
+		border-width: 2px;
+		color: color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--cool-b));
+		background:
+			repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, var(--cool-mid) 14%, transparent) 5px 6px),
+			color-mix(in srgb, var(--cool-mid) 8%, var(--bg));
+	}
+	.tag {
+		--edge: var(--cool-a);
+		color: color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--cool-a));
+		background: var(--bg);
+	}
+	.card {
+		--edge: var(--cool-b);
+		background: color-mix(in srgb, var(--cool-b) 7%, var(--bg));
+	}
+	.plate {
+		--edge: var(--dim);
+		background: color-mix(in srgb, var(--text) 5%, var(--bg));
+	}
+	/* The glyphs' own line box is as tall as the font draws them (`fit` keeps it inside the box), so nothing reads as trimmed. */
+	.ink {
+		display: inline-block;
+		line-height: var(--leading);
+	}
+	.dust {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		color: var(--dim);
+		pointer-events: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.box {
+			transition: none;
+		}
+	}
+</style>

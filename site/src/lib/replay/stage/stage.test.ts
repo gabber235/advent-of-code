@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, BEAT, EMPTY, enter, leave, move, phase, phaseStarts, stageAt, staging, watchOf, wave, type StageStep } from './stage';
+import { advance, BEAT, EMPTY, enter, forVersion, leave, move, phase, phaseStarts, stageAt, staging, watchOf, wave, type StageStep } from './stage';
 import { band, DEFAULT_SLOTS, fill, slot, slotRects, NARROW } from './layout';
 
 const script = staging({
@@ -73,6 +73,19 @@ describe('stage', () => {
 			{ name: 'sum', value: 1 }
 		]);
 		expect(stageAt(script, steps, 4).vars).toEqual({ x: 3, sum: 3, list: { a: 2, b: 1 } });
+	});
+
+	it('watches only what the current part traced, as each part is a new call', () => {
+		const two = staging({ phases: [phase('one', { part: 1, lines: [1] }, [], { watch: ['a', 'b'] }), phase('two', { part: 2, lines: [1] }, [], { watch: ['a', 'b'] })] });
+		const run: StageStep[] = [
+			{ part: 1, line: 1, data: { a: 1, b: 2 } },
+			{ part: 2, line: 1, data: { a: 5 } }
+		];
+		expect(watchOf(two, stageAt(two, run, 1))).toEqual([
+			{ name: 'a', value: 5 },
+			{ name: 'b', value: undefined }
+		]);
+		expect(stageAt(two, run, 1).vars).toEqual({ a: 5, b: 2 });
 	});
 
 	it('seeks to the same stage however it got there', () => {
@@ -193,5 +206,24 @@ describe('slots', () => {
 		const r = slotRects(DEFAULT_SLOTS, ['main', 'side'], NARROW - 1, 700);
 		expect(r.side.w).toBe(r.main.w);
 		expect(r.main.y + r.main.h + 14).toBe(r.side.y);
+	});
+});
+
+describe('forVersion', () => {
+	const one = staging({ phases: [phase('pipeline', { part: 1, lines: [6] })] });
+	const two = staging({ phases: [phase('arrays', { part: 1, lines: [10] })] });
+
+	it('gives a single script for every version', () => {
+		expect(forVersion(one, 3)).toBe(one);
+		expect(forVersion(one, null)).toBe(one);
+	});
+
+	it('picks the script of the version played, the newest below it, or the oldest', () => {
+		const scripts = { 1: one, 3: two };
+		expect(forVersion(scripts, 1)).toBe(one);
+		expect(forVersion(scripts, 2)).toBe(one);
+		expect(forVersion(scripts, 3)).toBe(two);
+		expect(forVersion(scripts, 7)).toBe(two);
+		expect(forVersion(scripts, null)).toBe(one);
 	});
 });

@@ -1,6 +1,6 @@
 // The stage layer: phases, actors in slots, the watch, and a replay host that plays a staging script.
-export { staging, phase, enter, leave, move, advance, stageAt, phaseStarts, phaseOf, watchOf, sequence, wave, EMPTY, BEAT } from './stage';
-export type { Staging, PhaseDef, Cue, Actor, Origin, StageState, StageStep, EnterOptions, Beat } from './stage';
+export { staging, phase, enter, leave, move, advance, stageAt, phaseStarts, phaseOf, watchOf, sequence, wave, forVersion, EMPTY, BEAT } from './stage';
+export type { Staging, PhaseDef, Cue, Actor, Origin, StageState, StageStep, EnterOptions, Beat, Scripts, PerVersion } from './stage';
 export { slotRects, slot, band, fill, DEFAULT_SLOTS } from './layout';
 export type { SlotDef, Band, Edge, Rect as SlotRect } from './layout';
 export type { ActorView, Renderers } from './view';
