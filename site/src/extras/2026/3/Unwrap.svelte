@@ -823,11 +823,13 @@
 
 	/*
 	 * The unwrap, 2630 ms. The string's keyframe shares are ms / 35 (a 3500 ms timeline, all of it
-	 * done by 1167); the gatefold's are ms / 27.37 (a 2737 ms timeline, cut at the hand over). Each stage gets its own moment, and the key
-	 * poses (the taut diamond, the slack diamond, the half open map) hold long enough to be seen.
-	 * Anticipation, all of it inside the first third (0 to 1167):
+	 * done by 1167); the gatefold's are ms / 27.37 (a 2737 ms timeline, cut at the hand over). Each
+	 * stage gets its own moment, and the key poses (the taut diamond, the slack diamond, the half open
+	 * map) hold long enough to be seen.
+	 * Anticipation (0 to 170):
 	 *   0 to 200      the four corner trees flare gold (quiet)
 	 *   0 to 90       wind up: the string pulls and the trees lean in on their tied trunks
+	 * Main action, first part, the release (90 to 1167): the string slips off, its own staged act:
 	 *   90 to 170     the string lifts off the trunks (it grows and casts a shadow); the trees spring back
 	 *   90 to 320     it rises up and over the crowns, the way a loop comes off its pegs
 	 *   110 to 400    rising, it twists to a 45 deg diamond, past to 47 and back; the jar slides down the
