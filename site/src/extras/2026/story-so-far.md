@@ -12,8 +12,8 @@ part and three rare ones.
 **Day 2, Fulminating Farmland.** The first stop is a farm ringed by fields that harvests thunder from
 passing storms; crates of it, rumbling, are loaded onto the train. Walking away from the noise, you
 find Elves fussing over a field robot that tends crops along a long path of waypoints in a repeating
-rainbow of six colours. You work out how far its program sends it, then help reorder the program so
-every step goes as far as it can.
+rainbow of six colours. You work out how far its program sends it, then, since their broken keyboard
+lets them only rearrange it, reorder the program so every step goes as far as it can.
 
 **Day 3, Foggy Forest.** The train stops in a misty forest where the Elves want the finest petrichor,
 which only a natural forest gives. To tell whether this one was planted, you search their tree map
