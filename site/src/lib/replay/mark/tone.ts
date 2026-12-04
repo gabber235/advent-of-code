@@ -11,7 +11,11 @@ const TOKENS: Record<Tone, string> = {
 	warm: '--warm-a',
 	hot: '--warm-b',
 	red: '--red-a',
-	rose: '--red-b'
+	rose: '--red-b',
+	deep: '--cool-c',
+	violet: '--violet-a',
+	orchid: '--violet-b',
+	spark: '--spark'
 };
 
 export type Ink = Tone | `--${string}` | (string & {});

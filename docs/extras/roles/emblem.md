@@ -38,13 +38,13 @@ first, then `story.md` and `story-so-far.md`.
 
 When asked to plan (the `plan` stage), write `site/src/extras/<year>/<day>/plan-emblem.md`, commit only that, and stop. The developer reads it before anything is built and may send it back with notes. When asked to build, build what the approved plan says; where you must depart from it, say so in the hand back.
 
-The emblem plan holds the object and why it stands for the day (step 1 below), the palette with its one warm accent, and a rough sketch: a small pixel grid in text, or the silhouette described in a few lines. Say whether it moves, and how.
+The emblem plan holds the object and why it stands for the day (step 1 below), the palette with the job of each colour, and a rough sketch: a small pixel grid in text, or the silhouette described in a few lines. Say whether it moves, and how.
 
 ## How
 
 1. Name the object and why it stands for the day, in one sentence.
 2. Draw the silhouette in one colour; check it at 1x.
-3. Add the tones and the one warm accent; add frames only if the motion is real.
+3. Add the tones, each with a job (see the palette in `craft.md`); add frames only if the motion is real.
 4. Render it at 1x, 2x and as the seal on the comic page next to the earlier emblems, and look.
 
 ## Hand back
