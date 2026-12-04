@@ -94,13 +94,11 @@ export interface Survey {
 	done: boolean;
 	/**
 	 * A sweep in one step: the squares it closes (an example), or only their number (the developer's
-	 * input). An example sweeps the rest of the tree it is on, or all of a tree in its three steps.
+	 * input). It tries all of a tree's squares, the middle of the tree's three steps.
 	 */
 	sweep: Frame[] | number | null;
 	/** Every square that sweep tries, in the code's order (examples only). */
 	order: Frame[] | null;
-	/** The tree was counted in one step (a long example's last trees): the pin hops, its squares glow once. */
-	batch: boolean;
 	/** The peg being driven on this step. */
 	driving: Pos | null;
 	tries: number;
@@ -123,13 +121,14 @@ const EMPTY_SURVEY: Survey = {
 	done: false,
 	sweep: null,
 	order: null,
-	batch: false,
 	driving: null,
 	tries: 0
 };
 
-/** A tree's first step: its signature line, or the one step a long example's last trees get. */
-const opensTree = (step: StageStep, lines: Lines) => isPos(step.data.startPoint) && (step.data.batch === true || (step.line === lines.tree && !('count' in step.data)));
+/** A tree's first step: its signature line, the pin going in. */
+const opensTree = (step: StageStep, lines: Lines) => isPos(step.data.startPoint) && step.line === lines.tree && !isCount(step);
+/** A tree's count coming back (its return line). Steps that are not one statement set the values they leave behind to null, a count among them. */
+const isCount = (step: StageStep) => typeof step.data.count === 'number' && isPos(step.data.startPoint);
 
 const isPos = (v: unknown): v is Pos => !!v && typeof v === 'object' && typeof (v as Pos).x === 'number' && typeof (v as Pos).y === 'number';
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
@@ -172,15 +171,9 @@ export function survey(steps: readonly StageStep[], index: number, version: numb
 		if (typeof data.tries === 'number') s.tries = data.tries;
 		if (i === start) {
 			s.pin = data.startPoint as Pos;
-			if (data.batch === true) {
-				s.batch = true;
-				s.done = true;
-				s.count = num(data.count) ?? 0;
-				s.closed = frames(data.sweep, version, part);
-			}
 			continue;
 		}
-		if ('count' in data && isPos(data.startPoint)) {
+		if (isCount(steps[i])) {
 			s.count = num(data.count) ?? s.count;
 			s.done = true;
 			continue;
@@ -211,7 +204,9 @@ export function survey(steps: readonly StageStep[], index: number, version: numb
 			s.tray = false;
 		} else if (line === lines.size && num(data.size) !== null) {
 			s.size = num(data.size);
-			s.frame = { main: s.size!, cross: 0 };
+			// v2 clamps its fan before it tries a tilt, so upright may be a square it never tries: the
+			// frame folds away here and comes back on the first tilt the loop tries. v1 tries upright too.
+			s.frame = lines.clamp ? null : { main: s.size!, cross: 0 };
 			s.pegs = [];
 			s.tapes = [];
 			s.tray = false;
@@ -264,7 +259,7 @@ export function countsAt(steps: readonly StageStep[], index: number): Map<string
 	const part = steps[index]?.part;
 	for (let i = 0; i <= index && i < steps.length; i++) {
 		const { data } = steps[i];
-		if (steps[i].part === part && 'count' in data && isPos(data.startPoint) && typeof data.count === 'number') counts.set(key(data.startPoint), data.count);
+		if (steps[i].part === part && isCount(steps[i])) counts.set(key(data.startPoint as Pos), data.count as number);
 	}
 	return counts;
 }
@@ -295,4 +290,84 @@ export function mapOf(v: unknown): MapData | null {
 		blocks: Array.isArray(m.blocks) ? (m.blocks as number[][]) : undefined,
 		parsedRows: num(m.rows) ?? undefined
 	};
+}
+
+/** One pose of a sweep as drawn: the frame and how strongly it shows (dimmed while it travels). */
+export interface SweepPose {
+	frame: Frame;
+	opacity: number;
+}
+
+/** The share of each square's turn a sweep spends travelling to it; the rest it rests there. */
+export const SWEEP_TRAVEL = 0.35;
+
+const side = (f: Frame) => f.main + f.cross;
+const smooth = (k: number) => k * k * (3 - 2 * k);
+
+/** The frame between two poses: its angle and side turn together, so it swings rather than morphs. */
+export function swing(a: Frame | null, b: Frame, k: number): Frame {
+	const angle = Math.atan2(b.cross, b.main);
+	const length = Math.hypot(b.main, b.cross);
+	if (!a) return { main: Math.cos(angle) * length * k, cross: Math.sin(angle) * length * k };
+	const a0 = Math.atan2(a.cross, a.main);
+	const l0 = Math.hypot(a.main, a.cross);
+	const an = a0 + (angle - a0) * k;
+	const ln = l0 + (length - l0) * k;
+	return { main: Math.cos(an) * ln, cross: Math.sin(an) * ln };
+}
+
+/**
+ * An example's sweep at `u` (0 to 1): the frame takes each square the code tries, in its order, one
+ * turn each. It rests on each try at full strength; between two tries of one size (or two upright
+ * squares) it swings across, dimmed; between sizes it fades out at the last try and in at the next,
+ * so it never passes a tilt the code does not try (v2's clamped fan). `flash` is the glow of a square
+ * that closed, only while the frame rests on it; `passed` counts the tries reached so far.
+ */
+export function sweepPose(from: Frame | null, order: readonly Frame[], closed: ReadonlySet<string>, u: number): { poses: SweepPose[]; flash: number; passed: number } {
+	const n = order.length;
+	if (!n) return { poses: [], flash: 0, passed: 0 };
+	const pos = Math.max(0, Math.min(1, u)) * n;
+	const j = Math.min(n - 1, Math.floor(pos));
+	const q = pos - j;
+	const to = order[j];
+	const prior = j === 0 ? from : order[j - 1];
+	if (q >= SWEEP_TRAVEL || (prior && prior.main === to.main && prior.cross === to.cross)) {
+		const rest = Math.max(0, (q - SWEEP_TRAVEL) / (1 - SWEEP_TRAVEL));
+		const shut = closed.has(`${to.main},${to.cross}`);
+		return { poses: [{ frame: to, opacity: 1 }], flash: shut ? Math.sin(Math.PI * Math.min(1, rest)) : 0, passed: j + 1 };
+	}
+	const k = smooth(q / SWEEP_TRAVEL);
+	if (!prior || side(prior) === side(to) || (prior.cross === 0 && to.cross === 0)) {
+		return { poses: [{ frame: swing(prior, to, k), opacity: 0.45 + 0.55 * k ** 3 }], flash: 0, passed: j };
+	}
+	const out = 1 - Math.min(1, 2 * k);
+	const inn = Math.max(0, 2 * k - 1);
+	return { poses: [...(out > 0 ? [{ frame: prior, opacity: out }] : []), ...(inn > 0 ? [{ frame: to, opacity: inn }] : [])], flash: 0, passed: j };
+}
+
+/**
+ * The developer's sweep at block scale, at `u` (0 to 1): only how many squares closed is known, so the
+ * frame grows to `reach` blocks and swings, and never turns solid. v1 swings from most tilted back to
+ * upright, off the map too, as its loop does. v2 stays inside its clamped fan, as its loop does: no
+ * corner further right than one past the map's last column (`w`) or left of column 0, so it swings
+ * only between the two stops, which it returns as tilts (`rotation` at `size`, the size it grows to) for drawing.
+ */
+export function blockSweep(version: number, part: number, pin: Pos, w: number, h: number, reach: number, u: number): { frame: Frame; stops: [number, number] | null; size: number } {
+	const grow = smooth(Math.min(1, u / 0.3));
+	if (part === 1) {
+		const size = Math.max(1, Math.min(reach, w - 1 - pin.x, h - 1 - pin.y));
+		return { frame: { main: Math.max(0.2, size * grow), cross: 0 }, stops: null, size };
+	}
+	const swingK = u <= 0.3 ? 0 : 0.5 - 0.5 * Math.cos(((u - 0.3) / 0.7) * Math.PI * 3);
+	if (version === 1) {
+		const size = Math.max(0.2, reach * grow);
+		const tilt = 0.85 * (1 - swingK) * (Math.PI / 2) * grow;
+		return { frame: { main: size * Math.cos(tilt), cross: size * Math.sin(tilt) }, stops: null, size: reach };
+	}
+	const size = Math.max(1, Math.min(reach, h - 1 - pin.y));
+	// The clamps of v2's loop (`startRotation`, `endRotation`), at block scale.
+	const lo = Math.max(0, size - (w - pin.x));
+	const hi = Math.max(lo, Math.min(size - 1, pin.x));
+	const r = lo + (hi - lo) * swingK;
+	return { frame: { main: (size - r) * grow, cross: r * grow }, stops: [lo, hi], size };
 }

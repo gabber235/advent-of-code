@@ -1,4 +1,4 @@
-import { band, enter, fill, leave, phase, slot, staging, type Staging, type Watched } from '#lib/replay/stage/index.js';
+import { band, enter, fill, leave, phase, slot, staging, type Staging } from '#lib/replay/stage/index.js';
 import { LINES } from './survey';
 
 /**
@@ -11,20 +11,14 @@ import { LINES } from './survey';
 /** On a phone the tree list keeps a narrow column, so the map takes most of the stage. */
 const slots = [slot('source', band('top', 0.16, 52, 92)), slot('side', band('right', 0.28, 108, 250), band('right', 0.2, 64, 96)), fill('main')];
 
-/**
- * Every variable the code changes in the chapter, by its name in the code. The watch stays one row:
- * where it has no room (a phone) it shortens long names and folds the ones marked `fold`, keeping the
- * four that move on every step; what the folded ones hold is still on the map (the pegs are `places`,
- * the tapes `point2` to `point4`, the pin `startPoint`).
- */
-const fold = (name: string): Watched => ({ name, fold: true });
-const SQUARES: Record<number, Watched[]> = {
-	1: ['startPoint', fold('maxSize'), 'it', 'size', fold('places'), 'isTree(it)'],
+/** Every variable the code changes in the chapter, by its name in the code. */
+const SQUARES: Record<number, string[]> = {
+	1: ['startPoint', 'maxSize', 'it', 'size', 'places', 'isTree(it)'],
 	2: ['startPoint', 'maxSize', 'it', 'size']
 };
-const TILTED: Record<number, Watched[]> = {
-	1: [fold('startPoint'), fold('maxSize'), 'count', 'size', 'main', 'size - main', fold('point2'), fold('point3'), fold('point4'), fold('places'), fold('isTree(it)')],
-	2: [fold('startPoint'), fold('maxSize'), fold('count'), 'size', 'startRotation', 'endRotation', 'rotation']
+const TILTED: Record<number, string[]> = {
+	1: ['startPoint', 'maxSize', 'count', 'size', 'main', 'size - main', 'point2', 'point3', 'point4', 'places', 'isTree(it)'],
+	2: ['startPoint', 'maxSize', 'count', 'size', 'startRotation', 'endRotation', 'rotation']
 };
 
 function script(version: number): Staging {

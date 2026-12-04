@@ -4,15 +4,15 @@
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { BAND, QUICK, lerp, mapBox, textBox, within } from './layout';
 	import { LIT, TREE } from './sprites';
-	import { LINES, corners, mapOf, survey, type Frame, type Peg, type Pos, type Survey } from './survey';
+	import { LINES, blockSweep, corners, mapOf, survey, sweepPose, swing, type Frame, type Peg, type Pos, type Survey } from './survey';
 
 	/**
 	 * `grid`, the tree map in fog, and the surveyor working on it. The map is born from the input
 	 * letter by letter; the trees glow as `findAll` lifts them out; then for each tree a pin goes in, a
 	 * cord frame grows size by size (part 1) or swings round the pin (part 2), pegs go on the corners
 	 * the code checks and hold on a tree or sink into the fog (or fall into the void off the map), and a
-	 * square that closes flares on its four trees. A sweep swings the frame through every square the
-	 * code tries, in its order, flashing on each that closes. On the developer's input the map is 8 by 8
+	 * square that closes flares on its four trees. A sweep takes the frame through every square the
+	 * code tries, in its order, flashing only on each that closes. On the developer's input the map is 8 by 8
 	 * blocks tinted by how many trees they hold, never a tree of its own; while the surveyor works the
 	 * view closes in on the pinned tree's block, so a sweep reads at block scale.
 	 */
@@ -76,17 +76,6 @@
 	const isTree = (p: Pos) => (map?.rows ? map.rows[p.y]?.[p.x] === '#' : false);
 	const fkey = (f: Frame) => `${f.main},${f.cross}`;
 
-	/** A frame between two poses: its angle and side turn together, so it swings rather than morphs. */
-	function between(a: Frame | null, b: Frame, k: number): Frame {
-		const angle = Math.atan2(b.cross, b.main);
-		const side = Math.hypot(b.main, b.cross);
-		if (!a) return { main: Math.cos(angle) * side * k, cross: Math.sin(angle) * side * k };
-		const a0 = Math.atan2(a.cross, a.main);
-		const s0 = Math.hypot(a.main, a.cross);
-		const an = lerp(a0, angle, k);
-		const sd = lerp(s0, side, k);
-		return { main: Math.cos(an) * sd, cross: Math.sin(an) * sd };
-	}
 	const same = (a: Frame | null, b: Frame | null) => !!a && !!b && a.main === b.main && a.cross === b.cross;
 	const pts = (pin: Pos, f: Frame) => corners(pin, f).map(c);
 	const poly = (ps: { x: number; y: number }[]) => ps.map((p) => `${+p.x.toFixed(3)},${+p.y.toFixed(3)}`).join(' ');
@@ -113,7 +102,7 @@
 
 	const pin = $derived.by(() => {
 		if (!cur.pin) return null;
-		if (lastPin && cur.tree === index && t < 1) return arc(c(lastPin), c(cur.pin), easeInOut(cur.batch ? quick : t), 1.4);
+		if (lastPin && cur.tree === index && t < 1) return arc(c(lastPin), c(cur.pin), easeInOut(t), 1.4);
 		if (!lastPin && cur.tree === index && t < 1) {
 			const to = c(cur.pin);
 			return { x: to.x, y: to.y - 1.2 * (1 - easeIn(t)) };
@@ -121,52 +110,56 @@
 		return c(cur.pin);
 	});
 
-	/** The frame shown: tweened from the last pose on this tree, folding into the pin once returned. */
+	/** How many blocks a sweep on the developer's map grows to. */
+	const reach = $derived(part === 1 ? 3 : 4);
+	/**
+	 * The frame shown: tweened from the last pose on this tree, folding into the pin once returned, or
+	 * when the code leaves the pose before it tries the next (v2's size line, ahead of its clamped fan).
+	 * A pose after a fold grows out of the pin along its own tilt, so the frame never turns through a
+	 * tilt the code does not try.
+	 */
 	const frame = $derived.by((): Frame | null => {
 		if (cur.sweep !== null) return null;
-		if (cur.done) {
-			const last = was?.frame ?? null;
+		if (cur.done || !cur.frame) {
+			// After a sweep on the developer's map the frame folds from the block scale pose it ended on.
+			const last = was?.frame ?? (was && typeof was.sweep === 'number' && cur.pin ? blockSweep(version, part, cur.pin, w, h, reach, 1).frame : null);
 			if (!last || (was?.done ?? false)) return null;
 			const k = 1 - easeIn(t);
 			return k > 0.01 ? { main: last.main * k, cross: last.cross * k } : null;
 		}
 		if (!cur.frame) return null;
 		if (same(was?.frame ?? null, cur.frame)) return cur.frame;
-		return between(was?.frame ?? null, cur.frame, easeInOut(t));
+		return swing(was?.frame ?? null, cur.frame, easeInOut(t));
 	});
 	const solid = $derived(cur.hit ? glowLevel(t) : 0);
 
 	/**
-	 * A sweep in one step. On an example the frame swings through every square the code tries, in its
-	 * order, from the pose on screen, and each square that closes flashes as the frame reaches it and
-	 * stays as a ghost. On the developer's input only the number of closed squares is known: the frame
-	 * grows to a few blocks and swings, flashing once per closed square.
+	 * A sweep in one step. On an example the frame takes every square the code tries, in its order,
+	 * from the pose on screen (`sweepPose`): it rests on each try, swings between tries of one size and
+	 * fades across a size change, and only a square that closed flashes, while the frame rests on it,
+	 * and stays as a ghost. On the developer's input only the number of closed squares is known: the
+	 * frame grows to a few blocks and swings (`blockSweep`, inside v2's clamped fan), never turning
+	 * solid; each closed square is a spark on the pin instead.
 	 */
-	const reach = $derived(part === 1 ? 3 : 4);
 	const sweepAt = $derived.by(() => {
 		if (cur.sweep === null || !cur.pin) return null;
-		const u = easeInOut(within(t, 0.06, 0.8));
+		const u = within(t, 0.06, 0.88);
 		if (Array.isArray(cur.sweep) && cur.order?.length) {
-			const path: (Frame | null)[] = [was && !was.done ? was.frame : null, ...cur.order];
-			const pos = u * (path.length - 1);
-			const j = Math.min(path.length - 2, Math.floor(pos));
-			const frame = between(path[j], path[j + 1]!, pos - j);
 			const closed = new Set(cur.sweep.map(fkey));
-			const hits = cur.order.flatMap((f, i) => (closed.has(fkey(f)) ? [i + 1] : []));
-			let flash = 0;
-			for (const at of hits) flash = Math.max(flash, 1 - Math.min(1, Math.abs(pos - at) / 0.7));
-			return { frame, flash, passed: hits.filter((at) => pos >= at - 0.05).map((at) => path[at]!), own: cur.sweep.length };
+			const at = sweepPose(was && !was.done ? was.frame : null, cur.order, closed, u);
+			return { poses: at.poses, flash: at.flash, passed: cur.order.slice(0, at.passed).filter((f) => closed.has(fkey(f))), own: cur.sweep.length, spark: 0, stops: null, size: 0 };
 		}
 		const n = Array.isArray(cur.sweep) ? cur.sweep.length : cur.sweep;
-		const size = Math.max(0.2, reach * u);
-		const swing = part === 2 ? 0.5 - 0.5 * Math.cos(u * Math.PI * 4) : 0;
-		const tilt = (version === 1 ? 0.85 : 0.6) * swing;
-		const frame: Frame = { main: size * Math.cos(tilt * (Math.PI / 2)), cross: size * Math.sin(tilt * (Math.PI / 2)) };
+		const at = blockSweep(version, part, cur.pin, w, h, reach, easeInOut(u));
 		const shown = Math.min(n, 12);
-		const at = (i: number) => 0.2 + (0.65 * (i + 0.5)) / Math.max(1, shown);
-		let flash = 0;
-		for (let i = 0; i < shown; i++) flash = Math.max(flash, 1 - Math.min(1, Math.abs(t - at(i)) / 0.06));
-		return { frame, flash, passed: [] as Frame[], own: 0 };
+		const beat = (i: number) => 0.2 + (0.65 * (i + 0.5)) / Math.max(1, shown);
+		let spark = 0;
+		// Each spark swells and settles softly, so its peak never turns back at speed.
+		for (let i = 0; i < shown; i++) {
+			const k = 1 - Math.min(1, Math.abs(t - beat(i)) / Math.min(0.12, 0.3 / Math.max(1, shown)));
+			spark = Math.max(spark, k * k * (3 - 2 * k));
+		}
+		return { poses: [{ frame: at.frame, opacity: 1 }], flash: 0, passed: [] as Frame[], own: 0, spark, stops: at.stops, size: at.size };
 	});
 	/** Squares closed on this tree before this step: a sweep's own appear as the frame reaches them. */
 	const closedBefore = $derived(sweepAt ? cur.closed.slice(0, cur.closed.length - sweepAt.own) : cur.closed);
@@ -224,7 +217,6 @@
 				const at: Survey = survey(view.steps, i, version);
 				if (!at.pin) continue;
 				if (s.data.hit === true && at.closed.length) out.push({ pin: at.pin, frame: at.closed[at.closed.length - 1] });
-				else if (at.batch) for (const f of at.closed) out.push({ pin: at.pin, frame: f });
 				else if (Array.isArray(at.sweep)) for (const f of at.sweep) out.push({ pin: at.pin, frame: f });
 			}
 		}
@@ -332,7 +324,7 @@
 	const badge = $derived.by(() => {
 		if (!cur.done || !cur.pin || summing) return null;
 		const at = screen(c(cur.pin));
-		return { at, n: cur.count, k: cur.batch ? easeOut(within(quick, 0.35, 0.5)) : easeOut(within(t, 0.3, 0.5)) };
+		return { at, n: cur.count, k: easeOut(within(t, 0.3, 0.5)) };
 	});
 	/** Squares tried so far in this part, as last traced: a count on an example, a whole percent of the part's total on the developer's input. */
 	const tries = $derived.by(() => {
@@ -436,7 +428,7 @@
 
 					{#each closedBefore as f, i (i)}
 						{#if !(cur.hit && i === cur.closed.length - 1)}
-							<polygon class="closed" points={poly(pts(cur.pin, f))} opacity={cur.batch ? 0.65 * Math.sin(Math.PI * quick) : cur.done ? 0.5 * (1 - easeIn(t)) : 0.5} />
+							<polygon class="closed" points={poly(pts(cur.pin, f))} opacity={cur.done ? 0.5 * (1 - easeIn(t)) : 0.5} />
 						{/if}
 					{/each}
 
@@ -453,12 +445,23 @@
 						{#each s.passed as f, i (i)}
 							<polygon class="closed" points={poly(pts(cur.pin, f))} opacity="0.5" />
 						{/each}
-						<polygon class="frame" class:solid={s.flash > 0.05} class:wide={!!blocks} points={poly(pts(cur.pin, s.frame))} style:--glow-k={s.flash} />
-						{#if version === 2 && part === 2 && blocks}
-							<!-- v2's two stops, at block scale: the fan is clamped at both ends before the loop. -->
+						{#each s.poses as pose, i (i)}
+							<polygon class="frame" class:solid={s.flash > 0} class:wide={!!blocks} points={poly(pts(cur.pin, pose.frame))} opacity={pose.opacity} style:--glow-k={s.flash} />
+						{/each}
+						{#if s.stops}
+							<!-- v2's two stops, at block scale: the fan is clamped at both ends before the loop, and the frame swings between them. -->
+							<!-- They stand at the size the frame grows to, appear as it grows and fade before the count. -->
 							{@const p = c(cur.pin)}
-							<line class="stop wide" x1={p.x + reach - 0.4} y1={p.y - 0.4} x2={p.x + reach + 0.4} y2={p.y + 0.4} />
-							<line class="stop wide" x1={p.x - 0.8} y1={p.y + reach - 0.2} x2={p.x + 0.1} y2={p.y + reach + 0.7} />
+							{#each s.stops as stop, j (j)}
+								{@const e = { x: p.x + s.size - stop, y: p.y + stop }}
+								<line class="stop wide" x1={lerp(p.x, e.x, 0.8)} y1={lerp(p.y, e.y, 0.8)} x2={lerp(p.x, e.x, 1.12)} y2={lerp(p.y, e.y, 1.12)} opacity={easeOut(within(t, 0.06, 0.25)) * (1 - easeIn(within(t, 0.88, 0.12)))} />
+							{/each}
+						{/if}
+						{#if s.spark > 0}
+							<!-- On the developer's map a closed square is only a number: each one sparks on the pin. -->
+							{@const p = c(cur.pin)}
+							{@const r = 0.35 + 0.2 * s.spark}
+							<rect class="spark" x={p.x - r} y={p.y - r} width={2 * r} height={2 * r} opacity={s.spark} />
 						{/if}
 					{/if}
 
@@ -614,6 +617,11 @@
 	}
 	.stop.wide {
 		stroke-width: 0.16;
+	}
+	.spark {
+		fill: none;
+		stroke: var(--warm-b);
+		stroke-width: 0.12;
 	}
 	.closed {
 		fill: none;

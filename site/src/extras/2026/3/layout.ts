@@ -12,7 +12,7 @@ export const LABEL = 24;
  * cell holds every peg v2 drives off the map; v1's pegs further out stand at its edge with an arrow.
  */
 export const BAND = 1;
-/** The share of a move a quick step (a letter read, a chip lifted, a tree counted in one step) plays in, so it ends before a step as short as the pace floor does. */
+/** The share of a move a quick step (a letter read, a chip lifted) plays in, so it ends before a step as short as the pace floor does. */
 export const QUICK = 0.6;
 
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));

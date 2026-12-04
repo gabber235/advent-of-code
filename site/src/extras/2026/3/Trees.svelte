@@ -15,9 +15,8 @@
 	const part = $derived((view.leaving ? view.prev.part : view.now.part) ?? 1);
 	const index = $derived(view.leaving ? view.prev.index : view.now.index);
 	const t = $derived(view.leaving ? 1 : view.t);
-	/** A chip lifting off its tree, or a count landing on a tree counted in one step, plays in the quick share of the move. */
+	/** A chip lifting off its tree plays in the quick share of the move. */
 	const quick = $derived(within(t, 0, QUICK));
-	const batch = $derived(view.steps[index]?.data.batch === true);
 	const list = $derived(Array.isArray(view.actor.value) ? (view.actor.value as Pos[]) : null);
 	const length = $derived(list ? list.length : typeof view.actor.value === 'number' ? view.actor.value : 0);
 	/** The whole list once found, so the block keeps its shape while it grows into it. */
@@ -85,7 +84,7 @@
 			>
 				<span class="xy">{p.x},{p.y}</span>
 				{#if n !== undefined && box.w > 46}
-					<b class="count" class:zero={n === 0} style:opacity={fresh ? easeOut(batch ? within(quick, 0.3, 0.6) : within(t, 0.3, 0.5)) : summing && n > 0 ? 0.55 : 1}>{n}</b>
+					<b class="count" class:zero={n === 0} style:opacity={fresh ? easeOut(within(t, 0.3, 0.5)) : summing && n > 0 ? 0.55 : 1}>{n}</b>
 				{/if}
 			</span>
 		{/each}

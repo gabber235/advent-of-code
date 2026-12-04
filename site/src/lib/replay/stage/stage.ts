@@ -178,8 +178,14 @@ export const EMPTY: StageState = { index: -1, phase: -1, part: null, actors: [],
 
 const opens = (p: PhaseDef, step: StageStep<unknown>) => p.part === step.part && p.lines.includes(step.line);
 
-/** The phase a step moves the stage to: the first later phase it opens, or the one already showing. */
+/**
+ * The phase a step moves the stage to: the first later phase it opens, or the one already showing. A
+ * step stays in the phase showing when that phase covers its line too, so one line of code can open
+ * two phases in turn (a `findAll` and the `sumOf` after it on one line): its steps stay in the first
+ * until a step on another line has moved the stage on.
+ */
 export function phaseOf(script: Staging, current: number, step: StageStep<unknown>): number {
+	if (current >= 0 && opens(script.phases[current], step)) return current;
 	for (let i = current + 1; i < script.phases.length; i++) if (opens(script.phases[i], step)) return i;
 	return current;
 }

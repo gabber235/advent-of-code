@@ -4,7 +4,6 @@
 	import InputText from './InputText.svelte';
 	import Result from './Result.svelte';
 	import Trees from './Trees.svelte';
-	import { paceOf } from './pace';
 	import scripts from './staging';
 
 	/** Day 3: the staging script of the version shown plays on the stage; this file only says how each actor looks. */
@@ -22,10 +21,13 @@
 <!--
 	Points read as the code prints them, without the space; `places`, the list of corners, is one small
 	square per place in it, so the row stays short. On the developer's input every place on the map
-	stays hidden.
+	stays hidden. A value the trace sets to null was left behind by a step that is not one statement
+	(a tree's pin, a sweep, a count): it clears to a dim dot, as before the code first set it.
 -->
 {#snippet value({ name, value, mine }: stage.WatchEntry)}
-	{#if mine && (isPoint(value) || (value === undefined && name !== 'count'))}
+	{#if (value === null && (!mine || name === 'count')) || (value === undefined && name === 'count')}
+		<span class="val"><span class="unset">·</span></span>
+	{:else if mine && (isPoint(value) || value === undefined || value === null)}
 		<span class="val"><Redact hidden width={4} /></span>
 	{:else if isPoint(value)}
 		<span class="val">({value.x},{value.y})</span>
@@ -38,24 +40,30 @@
 	{/if}
 {/snippet}
 
-<stage.StageReplay {link} year={2026} day={3} script={scripts} renderers={{ input, map1, map2, trees, result }} {value} pace={paceOf} />
+<stage.StageReplay {link} year={2026} day={3} script={scripts} renderers={{ input, map1, map2, trees, result }} {value} />
 
 <style>
-	/* Every value keeps a steady width, so the watch never rewraps as values change. */
+	/* Every value keeps a steady width, so the watch never rewraps as values change, and the height of
+	   a number's wheels, so a row of text values (a point, a dot) is no taller than a row of numbers. */
 	.val {
 		display: inline-flex;
 		align-items: center;
-		min-width: 4.2ch;
+		min-width: 5.4ch;
+		height: 20px;
+		line-height: 20px;
 		white-space: nowrap;
 	}
 	.list {
 		gap: 2px;
-		min-width: 5ch;
+		min-width: 7.5ch;
 	}
 	.list i {
 		width: 6px;
 		height: 6px;
 		background: var(--cool-b);
+	}
+	.unset {
+		color: var(--dim);
 	}
 	.yes {
 		color: var(--warm-a);

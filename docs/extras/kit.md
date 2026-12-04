@@ -206,6 +206,8 @@ items, marked +1, +2, … Every example `aoc trace` writes (`example-N`) is a se
 Aurora tones gained `rose` (`--red-b`) for a sixth hue. When a day's versions build different things,
 `StageReplay` takes one script per version (`script={{ 1: v1, 2: v2 }}`, `forVersion`), and plays
 the one for the version the code panel shows (2026 day 1).
+A step stays in the phase showing when that phase covers its line, so one line of code can open
+two phases in turn (2026 day 3: a `findAll` and the `sumOf` after it share a line).
 
 `stageSchedule` is the stage's pacing as a pure function, checked for every day and input by
 `site/src/extras/pace.test.ts` (a day's `staging.ts` exports its script as `default` and its hints as
