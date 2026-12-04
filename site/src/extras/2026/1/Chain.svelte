@@ -155,6 +155,15 @@
 	});
 	/** A card the train takes this step leaves its slot as the train's crane lifts it. */
 	const takingNow = $derived(off === 6 ? (fresh && t < REACH ? taken - 1 : taken) : taken);
+	/** The steps of this part on line 12: the `k`th takes card `k`. */
+	const takeSteps = $derived(view.steps.flatMap((s, i) => (s.part === m.part && s.line === at + 6 ? [i] : [])));
+	/** The dashed trace a taken card leaves in its slot: there while it goes, fading over the next step, then gone. */
+	const slotGhost = (s: number) => {
+		const when = takeSteps[s];
+		if (when === undefined || when > m.i) return 0;
+		if (when === m.i) return 0.7;
+		return when === m.i - 1 && fresh ? 0.7 * (1 - within(t, 0, REACH)) : 0;
+	};
 
 	/**
 	 * The crane while the chain is on stage, in this box: carrying a crate (line 9), riding to its park
@@ -338,7 +347,7 @@
 				{#if s === laying && card && lay < 1}
 					{#if lay > 0}<Box x={card.x} y={card.y} w={card.w} h={card.h} kind="card" text={pairText(e)} lit={0.6} />{/if}
 				{:else if s < takingNow}
-					<span class="ghost" style:left="{to.x}px" style:top="{to.y}px" style:width="{rw.cardW}px" style:height="{rw.cardH}px"></span>
+					{#if slotGhost(s) > 0}<span class="ghost" style:left="{to.x}px" style:top="{to.y}px" style:width="{rw.cardW}px" style:height="{rw.cardH}px" style:opacity={slotGhost(s)}></span>{/if}
 				{:else if !(off === 6 && s === taken - 1)}
 					<Box x={to.x} y={to.y} w={rw.cardW} h={rw.cardH} kind="card" text={pairText(e)} dim={taken > 0 && s >= 3} />
 				{:else}

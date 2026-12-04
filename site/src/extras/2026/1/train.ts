@@ -15,11 +15,21 @@ export function enginePlate(x: number, w: number, h: number) {
 	return { x: x + 14 + (w - 44) / 2, y: h - 14 - body * 0.36, w: w - 44, h: plateH, top: h - 14 - body * 0.72, roof: h - 16 - body };
 }
 
-export function train(w: number, h: number, cars: number) {
-	// Wide enough that its plate holds a six digit product at the size the watch uses, even on a phone.
-	const engineW = Math.max(124, Math.min(160, w * 0.3));
-	const gap = Math.max(6, Math.min(12, w * 0.02));
-	const carW = Math.max(28, (w - engineW - 8 - gap * cars) / cars);
+/** Wide enough that its plate holds a six digit product at the size the watch uses, even on a phone. */
+const engineWidth = (w: number) => Math.max(124, Math.min(160, w * 0.3));
+const carGap = (w: number) => Math.max(6, Math.min(12, w * 0.02));
+
+/** Where the first car starts and the gap between cars, for a train `w` wide: what a row above it lines up with. */
+export const firstCar = (w: number) => ({ x: 4 + engineWidth(w) + carGap(w), gap: carGap(w) });
+
+/**
+ * The train in a box `w` by `h`. Its cars share the room behind the engine, or stand `pitch` apart
+ * when given (v1's cars stand under the sorted row's first slots, so a card goes straight down).
+ */
+export function train(w: number, h: number, cars: number, pitch?: number) {
+	const engineW = engineWidth(w);
+	const gap = carGap(w);
+	const carW = pitch ? pitch - gap : Math.max(28, (w - engineW - 8 - gap * cars) / cars);
 	const rail = h - 3;
 	const deck = h - 15;
 	return {

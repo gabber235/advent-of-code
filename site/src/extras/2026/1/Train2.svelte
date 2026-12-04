@@ -10,7 +10,9 @@
 
 	/**
 	 * v2's two fixed arrays on the train: three flat cars `0 1 2`, each carrying a `targets` plate over a
-	 * `targetCounts` plate. The cradle over the engine holds the entry being read (`key`, `value`); a
+	 * `targetCounts` plate, the two staggered (`targets` on the left half, `targetCounts` lower on the
+	 * right half) so the crane reaches either one straight down, its cable passing beside the other plate,
+	 * never over its digits. The rows are named beside the train, or on a phone in a legend under it. The cradle over the engine holds the entry being read (`key`, `value`); a
 	 * lamp on the deck marks car `i`. Every assignment `a[x] = b` is a stencil: the crane lifts a stencil
 	 * cut from the source plate (which keeps its number), carries it over the cars, and presses it onto
 	 * the target, whose old number puffs off as dust. Each fold of the product has the crane lift a car's
@@ -28,16 +30,21 @@
 	const mine = $derived(view.mine);
 	const less = $derived(m.part === 2);
 
-	const GUTTER = $derived(w < 520 ? 56 : 92);
-	const g = $derived(train(w - GUTTER, h, 3));
-	const pH = $derived(Math.max(16, Math.min(28, (h - 40) / 2.9)));
-	const pW = $derived(Math.min(g.carW * 0.82, 64));
+	/** Too narrow for the row names beside the train: a legend under it says which plate is which. */
+	const legend = $derived(w < 520);
+	const GUTTER = $derived(legend ? 0 : 92);
+	/** The train's own height: the legend takes a strip under it. */
+	const th = $derived(h - (legend ? 16 : 0));
+	const g = $derived(train(w - GUTTER, th, 3));
+	const pH = $derived(Math.max(16, Math.min(28, (th - 40) / 2.9)));
+	/** Two plates abreast on a car, 5 px apart. */
+	const pW = $derived(Math.min((g.carW - 5) / 2 - 1, 64));
 	const sH = $derived(pH * 0.8);
 	const lane = $derived(RAIL + 6 + sH / 2);
 	const yT = $derived(lane + sH / 2 + 6 + pH / 2);
 	const yC = $derived(yT + pH + 4);
 	const deck = $derived(yC + pH / 2 + 3);
-	const plate = (row: 'targets' | 'targetCounts', c: number): Point => ({ x: g.car(c).x, y: row === 'targets' ? yT : yC });
+	const plate = (row: 'targets' | 'targetCounts', c: number): Point => ({ x: g.car(c).x + (row === 'targets' ? -1 : 1) * (2.5 + pW / 2), y: row === 'targets' ? yT : yC });
 	const cradle = $derived({ key: { x: g.engineX + g.engineW * 0.27, y: lane }, value: { x: g.engineX + g.engineW * 0.73, y: lane } });
 	const cW = $derived(Math.min(g.engineW * 0.42, 52));
 
@@ -118,9 +125,9 @@
 	const trips = $derived(m.line === 34 ? (folds === 1 ? [0, 1] : [folds]) : []);
 	const REACH = 0.35;
 	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
-	const engineH = $derived(h - (yC - pH / 2) + 2);
+	const engineH = $derived(th - (yC - pH / 2) + 2);
 	const ep = $derived(enginePlate(g.engineX, g.engineW, engineH));
-	const plateIn = $derived({ x: ep.x, y: ep.y + (h - engineH) });
+	const plateIn = $derived({ x: ep.x, y: ep.y + (th - engineH) });
 	const hookOver = (p: Point): Point => ({ x: p.x, y: p.y - pH / 2 - 3 });
 	const tripOf = (c: number) => {
 		const k = trips.indexOf(c);
@@ -150,7 +157,7 @@
 	const shiftX = $derived(view.entering ? (1 - within(view.t, 0, 1)) ** 2 * (w - 6) : view.leaving ? -easeIn(within(view.t, 0, 1)) * (w + 40) : 0);
 </script>
 
-<div class="window"><div class="train" style:transform="translateX({shiftX}px)">
+<div class="window"><div class="train" style:height="{th}px" style:transform="translateX({shiftX}px)">
 	<Engine x={g.engineX} w={g.engineW} h={engineH} value={mine ? null : result} name="acc" hidden={mine && m.line === 34} {lamp} />
 	<!-- The cradle over the engine: the entry the loop is reading. -->
 	{#if m.vars.value !== undefined && cradleLevel > 0}
@@ -161,18 +168,21 @@
 		<span class="name" style:left="{cradle.value.x}px" style:top="{lane + sH / 2 + 2}px">value</span>
 		</div>
 	{/if}
-	<Name name="targets" x={w - GUTTER + 6} y={yT} room={GUTTER - 8} />
-	{#if counts.length}<Name name="targetCounts" x={w - GUTTER + 6} y={yC} room={GUTTER - 8} opacity={m.line === 18 && fresh ? within(t, 0, 0.3) : 1} />{/if}
+	{#if !legend}
+		<Name name="targets" x={w - GUTTER + 6} y={yT} room={GUTTER - 8} />
+		{#if counts.length}<Name name="targetCounts" x={w - GUTTER + 6} y={yC} room={GUTTER - 8} opacity={m.line === 18 && fresh ? within(t, 0, 0.3) : 1} />{/if}
+	{/if}
 	{#each [0, 1, 2] as c (c)}
 		{@const x = g.carX(c)}
-		<svg class="car" style:left="{x}px" width={g.carW} height={h} shape-rendering="crispEdges" aria-hidden="true">
+		<svg class="car" style:left="{x}px" width={g.carW} height={th} shape-rendering="crispEdges" aria-hidden="true">
 			<rect class="deck" class:lit={c === i && lampOn > 0.5} x="0" y={deck} width={g.carW} height="4" />
 			<rect class="wheel" x="5" y={deck + 5} width="6" height="6" />
 			<rect class="wheel" x={g.carW - 11} y={deck + 5} width="6" height="6" />
-			<line class="rail" x1={-g.gap} x2={g.carW} y1={h - 2} y2={h - 2} />
+			<line class="rail" x1={-g.gap} x2={g.carW} y1={th - 2} y2={th - 2} />
 			<line class="link" x1={-g.gap} x2="0" y1={deck + 2} y2={deck + 2} />
 		</svg>
-		{#if (g.carW - pW) / 2 >= 9}<span class="index" style:left="{x + 2}px" style:top="{yC - 5}px">{c}</span>{/if}
+		<!-- Its index stands on the car's left half, under the `targets` plate, where the `targetCounts` row leaves room. -->
+		<span class="index" style:left="{g.car(c).x - 2.5 - pW / 2}px" style:top="{yC - 6}px">{c}</span>
 		{@const tp = plate('targets', c)}
 		{@const cp = plate('targetCounts', c)}
 		{@const tr = tripOf(c)}
@@ -211,6 +221,14 @@
 		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={mine && stencil.value === null ? '' : text(stencil.value)} hidden={mine && stencil.value === null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
 	{/if}
 </div></div>
+
+{#if legend}
+	<!-- Which plate is which, under the train: the upper left one is `targets`, the lower right one `targetCounts`. -->
+	<span class="legend" style:right="6px" style:top="{th + 8}px">
+		<span class="key"><svg width="13" height="11" aria-hidden="true"><rect class="on" x="0.5" y="0.5" width="6" height="4" /><rect x="6.5" y="6.5" width="6" height="4" /></svg>targets</span>
+		{#if counts.length}<span class="key" style:opacity={m.line === 18 && fresh ? within(t, 0, 0.3) : 1}><svg width="13" height="11" aria-hidden="true"><rect x="0.5" y="0.5" width="6" height="4" /><rect class="on" x="6.5" y="6.5" width="6" height="4" /></svg>targetCounts</span>{/if}
+	</span>
+{/if}
 
 <style>
 	/* The track's window: the train rolls in and out through its side edges, never past them. */
@@ -272,6 +290,34 @@
 	}
 	.name {
 		transform: translateX(-50%);
+	}
+	.index {
+		transform: translateX(-50%);
+	}
+	.legend {
+		position: absolute;
+		transform: translateY(-50%);
+		display: flex;
+		gap: 12px;
+		font-family: var(--mono);
+		font-size: 11px;
+		line-height: 12px;
+		color: var(--cool-b);
+		white-space: nowrap;
+	}
+	.legend .key {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.legend rect {
+		fill: none;
+		stroke: var(--dim);
+		shape-rendering: crispEdges;
+	}
+	.legend rect.on {
+		fill: var(--cool-b);
+		stroke: var(--cool-b);
 	}
 	.ghost {
 		position: absolute;

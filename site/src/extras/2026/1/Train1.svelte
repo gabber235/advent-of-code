@@ -1,18 +1,19 @@
 <script lang="ts">
-	import { easeIn, easeInOut, easeOut, glowLevel } from '#lib/replay/index.js';
+	import { easeIn, easeInOut, glowLevel, hoist } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
 	import Engine from './Engine.svelte';
 	import Hook from './Hook.svelte';
-	import { counted, hookOver, parkOf, RAIL, rows } from './chain';
+	import { counted, GUTTER, hookOver, parkOf, RAIL, rows } from './chain';
 	import { enginePlate, train } from './train';
 	import { finalOf, isList, mix, moment, num, partId, route, swing, within, type Point } from './world';
 
 	/**
 	 * v1's `.take(3).map { it.key }.reduce { acc, i -> acc * i }` on the train. The shed's crane (the
 	 * one that laid the sorted row; the train draws it from here on, so it can reach down to the cars)
-	 * takes each of the first three sorted cards down out of its slot, along the lane and onto a flat car
-	 * (line 12); `map { it.key }` knocks the `=count` half off each card, leaving the key on a crate (13);
+	 * lowers each of the first three sorted cards straight down out of its slot onto the flat car standing
+	 * under it (line 12; on an example the cars stand under the row's first three slots, so its cable only
+	 * ever passes the slot it empties); `map { it.key }` knocks the `=count` half off each card, leaving the key on a crate (13);
 	 * each fold of `reduce` has the crane lift the next car's key over the cab and set it into the
 	 * engine's plate, which turns over to the product (14). The last fold lights the head lamp and the
 	 * product holds: the part is done. On the developer's input keys and products are hidden.
@@ -27,8 +28,6 @@
 	const w = $derived(view.size.w);
 	const h = $derived(view.size.h);
 	const mine = $derived(view.mine);
-	const g = $derived(train(w, h, 3));
-	const ep = $derived(enginePlate(g.engineX, g.engineW, h));
 
 	const top = $derived(isList(m.vars['take(3)']) ? (m.vars['take(3)'] as unknown[]) : []);
 	const keys = $derived(m.vars['map { it.key }']);
@@ -37,11 +36,6 @@
 	const keyText = (c: number) => (isList(keys) && c < keys.length ? String(keys[c]) : isList(top[c]) ? String((top[c] as unknown[])[0]) : '');
 	const countOf = (e: unknown) => (isList(e) ? Number(e[1]) : Number(e));
 
-	const cardW = $derived(Math.min(g.carW * 0.7, 70));
-	const cardH = $derived(Math.max(16, Math.min(28, (g.deck - 4) * 0.55)));
-	const crateW = $derived(cardH * 1.6);
-	const spot = (c: number): Point => ({ x: g.car(c).x, y: g.deck - cardH / 2 - 1 });
-
 	// ---- Where the chain stands, in this box ----
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
 	const chain = $derived(view.place(partId('chain', m.part)));
@@ -49,6 +43,13 @@
 	const inBox = (p: Point): Point => ({ x: p.x + shift.x, y: p.y + shift.y });
 	const shape = $derived(counted(finalOf(view.steps, m.part, 'eachCount()'), mine));
 	const rw = $derived(chain ? rows(chain.w, chain.h, shape.cols, shape.most, mine) : null);
+	/** On an example the cars stand under the sorted row's first three slots. */
+	const g = $derived(train(w, h, 3, rw?.pitch ?? undefined));
+	const ep = $derived(enginePlate(g.engineX, g.engineW, h));
+	const cardW = $derived(rw?.pitch ? Math.min(rw.cardW, g.carW) : Math.min(g.carW * 0.7, 70));
+	const cardH = $derived(Math.max(16, Math.min(28, (g.deck - 4) * 0.55)));
+	const crateW = $derived(Math.min(cardH * 1.6, g.carW));
+	const spot = (c: number): Point => ({ x: g.car(c).x, y: g.deck - cardH / 2 - 1 });
 	const railY = $derived(shift.y + RAIL);
 	/** The hook's height while it carries over the cab: clear of the engine's roof and of the cars' loads. */
 	const over = $derived(Math.min(ep.roof, g.deck - cardH * 1.5) - cardH / 2 - 8);
@@ -64,15 +65,15 @@
 	/** The step's trips: the hook reaches over (the first share), then carries. */
 	const REACH = 0.35;
 
-	/** Line 12: card `c` from its slot in the sorted row onto car `c`. */
+	/** Line 12: card `c` from its slot in the sorted row onto car `c`: straight down on an example, through the lane under the field on the developer's input. */
 	const taking = $derived.by(() => {
 		if (off !== 6 || !rw) return null;
 		const c = top.length - 1;
 		const from = inBox(rw.sorted(c));
 		const to = spot(c);
-		const lane = inBox({ x: 0, y: mine ? rw.under : rw.lane }).y;
 		const f = fresh ? within(t, REACH, 0.92 - REACH) : 1;
-		const p = route([from, { x: from.x, y: lane }, { x: to.x, y: lane }, to], f);
+		const lane = inBox({ x: 0, y: rw.under }).y;
+		const p = route(mine ? [from, { x: from.x, y: lane }, { x: to.x, y: lane }, to] : [from, to], f);
 		return { c, p, f, w: mix(rw.cardW, cardW, easeInOut(f)), h: mix(rw.cardH, cardH, easeInOut(f)), grip: hookOver(from, rw.cardH) };
 	});
 
@@ -80,7 +81,8 @@
 	const trips = $derived(off === 8 ? (folds === 1 ? [0, 1] : [2]) : []);
 	/** Each trip's share of the step: the first fold's two one after another, the last fold's early, so its product holds. */
 	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
-	const plateIn = $derived({ x: ep.x, y: ep.y });
+	/** Where a key is set into the plate: its middle, or on a phone a little right of it, so the cable stays 6 px clear of the gutter that names the sorted row. */
+	const plateIn = $derived({ x: Math.min(ep.x + ep.w / 2 - crateW / 2, Math.max(ep.x, GUTTER + 6)), y: ep.y });
 	const tripOf = (c: number) => {
 		const k = trips.indexOf(c);
 		if (k < 0) return null;
@@ -109,7 +111,8 @@
 		if (off === 6 && taking) {
 			// From where it stood: over the last sorted card, or over the car it loaded before.
 			const rest = taking.c === 0 ? chainRest : hookOver(spot(taking.c - 1), cardH);
-			if (fresh && t < REACH) return { ...swing(rest, taking.grip, railY + 10, within(t, 0, REACH)), busy: 0.4 };
+			// It rises clear of the row (it left a card on the car below), crosses over it and comes down onto the next card.
+			if (fresh && t < REACH) return { ...(mine ? swing(rest, taking.grip, railY + 10, within(t, 0, REACH)) : hoist(rest, taking.grip, within(t, 0, REACH), { clear: railY + 10 })), busy: 0.4 };
 			return { ...hookOver(taking.p, taking.h), busy: taking.f >= 1 ? 0 : 1 };
 		}
 		if (off === 7) return { ...hookOver(spot(2), cardH), busy: 0 };
@@ -138,7 +141,8 @@
 			<rect class="deck" x="0" y={g.deck} width={g.carW} height="5" />
 			<rect class="wheel" x="5" y={g.deck + 6} width="6" height="6" />
 			<rect class="wheel" x={g.carW - 11} y={g.deck + 6} width="6" height="6" />
-			<line class="rail" x1={-g.gap} x2={g.carW} y1={g.rail} y2={g.rail} />
+			<!-- The track runs on past the last car to the box's edge. -->
+			<line class="rail" x1={-g.gap} x2={c === 2 ? Math.max(g.carW, w - x) : g.carW} y1={g.rail} y2={g.rail} />
 			<line class="link" x1={-g.gap} x2="0" y1={g.deck + 3} y2={g.deck + 3} />
 		</svg>
 		<span class="index" style:left="{x + 2}px" style:top="{g.deck - 11}px">{c}</span>

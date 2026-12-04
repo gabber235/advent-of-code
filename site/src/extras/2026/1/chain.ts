@@ -7,6 +7,7 @@
  */
 import { binGrid } from './bins';
 import { floor } from './floor';
+import { firstCar } from './train';
 import { entriesOf, LABEL, numbers, type Point } from './world';
 
 export const RAIL = 3;
@@ -17,7 +18,9 @@ export function stations(w: number, h: number) {
 	const stW = Math.max(40, Math.min(w / 3 - 14, 150));
 	const top = RAIL + 8;
 	const item = { w: Math.min(stW * 0.62, 58), h: Math.min(stH * 0.62, 28) };
-	const lane = top + stH + 16 + Math.max(10, Math.min(20, h * 0.06));
+	const labelY = top + stH + 3;
+	// The crane's claw rides 9 px over its load's top: the lane keeps it clear of the station names.
+	const lane = Math.max(top + stH + 16 + Math.max(10, Math.min(20, h * 0.06)), labelY + 14 + 3 + 9 + item.h / 2);
 	const floorTop = lane + 14;
 	return {
 		stH,
@@ -29,7 +32,7 @@ export function stations(w: number, h: number) {
 		at: (k: number): Point => ({ x: ((k + 0.5) * w) / 3 + (k === 2 ? stW / 2 - item.w / 2 - 6 : 0), y: top + stH / 2 }),
 		/** The station's own centre. */
 		mid: (k: number) => ((k + 0.5) * w) / 3,
-		labelY: top + stH + 3,
+		labelY,
 		/** The floor's name sits under its tags, where no crate ever passes. */
 		floorLabel: h - 14,
 		floorTop
@@ -55,22 +58,27 @@ export function countFloor(w: number, h: number, cols: number, most: number) {
 
 /**
  * The two rows of the ordering. On an example, `entries` is the floor's own tag row (each tag flips
- * into its entry card where it stands, line 10) and the sorted list fills a row near the top, right of
- * a gutter that holds its name. Between them runs the lane the crane carries cards in: a card leaves
- * its row straight out of its own slot, travels in the lane and goes straight into its new slot, so it
- * never passes another card. On the developer's input both rows are pixel fields, `entries` on top and
+ * into its entry card where it stands, line 10) and the sorted list fills a row near the top, named in
+ * the gutter. Between them runs the lane the crane carries cards in: a card leaves its row straight out
+ * of its own slot, travels in the lane and goes straight into its new slot. The sorted row's slots
+ * stand `pitch` apart from the train's first car, so its first three slots stand right over the three
+ * flat cars: `take(3)` lowers each card straight down onto its car, and no cable ever reaches past a
+ * card it does not carry. On the developer's input both rows are pixel fields, `entries` on top and
  * the sorted list below, each named in the gutter.
  */
 export function rows(w: number, h: number, n: number, most: number, mine: boolean) {
 	const rowW = Math.max(40, w - GUTTER - 6);
 	if (!mine) {
 		const fl = countFloor(w, h, n, most);
-		const cardW = Math.max(26, Math.min(rowW / Math.max(1, n) - 8, 66));
+		const car = firstCar(w);
+		const pitch = (w - car.x - 3) / Math.max(1, n);
+		// A phone leaves about 26 px a slot behind the engine: the cards keep a 3 px gap there.
+		const cardW = Math.min(pitch - Math.max(3, pitch * 0.12), 66);
 		const cardH = Math.max(16, Math.min(28, cardW * 0.62, h * 0.12));
 		const sortedY = Math.max(RAIL + 18 + cardH / 2, h * 0.2);
 		const entriesY = fl.tag(0).y;
-		const pitch = rowW / Math.max(1, n);
 		return {
+			pitch,
 			cardW,
 			cardH,
 			/** An entry card is its floor tag, flipped: the tag's size. */
@@ -83,7 +91,8 @@ export function rows(w: number, h: number, n: number, most: number, mine: boolea
 			under: entriesY,
 			park: parkOf(w),
 			entries: (k: number): Point => fl.tag(k),
-			sorted: (k: number): Point => ({ x: GUTTER + (k + 0.5) * pitch, y: sortedY }),
+			/** Slot `k`, centred over where car `k` would stand. */
+			sorted: (k: number): Point => ({ x: car.x + k * pitch + (pitch - car.gap) / 2, y: sortedY }),
 			bins: null,
 			labelX: 8
 		};
@@ -97,6 +106,7 @@ export function rows(w: number, h: number, n: number, most: number, mine: boolea
 		return { g, x: GUTTER, y: y - half, w: rowW, h: half * 2, at: (k: number): Point => ({ x: GUTTER + g.at(k).x, y: y - half + g.at(k).y }) };
 	};
 	return {
+		pitch: null,
 		cardW: 40,
 		cardH,
 		entryW: 40,
