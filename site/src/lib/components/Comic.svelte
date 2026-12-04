@@ -1,24 +1,27 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { DaySummary } from '#lib/server/results.js';
-	import { layoutComic, type PanelSize } from '#lib/comic.js';
+	import { layoutComic, shapePanels, type PanelShape, type PanelSize } from '#lib/comic.js';
 	import { doorState, unlocksAt } from '#lib/doors.js';
 	import { extras } from '#lib/extras.js';
 	import Emblem from './Emblem.svelte';
-	import GiftWrap from './GiftWrap.svelte';
 	import Icon from './Icon.svelte';
 	import PanelScene from './PanelScene.svelte';
+	import PanelUnwrap from './PanelUnwrap.svelte';
 
 	/**
 	 * A year as one comic page: a panel per day in reading order, laid out by `layoutComic` in blocks of
-	 * unequal panels. A solved day's panel is open: its scene in big type when it has one, else its
-	 * emblem large, and a caption. Any other day is a closed panel with its number. One DOM: each panel
-	 * carries its place for every screen width (1, 2 and 3 panels side by side), and a container query
-	 * picks the one that applies, so the page prerenders and re-flows without script.
+	 * unequal panels whose gutters lean (`shapePanels`), so panels are four sided shapes, not boxes. A
+	 * solved day's panel is open: its scene in big type when it has one, else its emblem large, and a
+	 * caption. Any other day is a closed panel with its number.
 	 *
-	 * Prototype: `?open=none|unwrap|panels|both` picks the page's opening. `unwrap` wraps the whole page
-	 * in the code panel's gift wrap and opens it on load; `panels` lets each panel ink in, staggered and
-	 * overlapping; `both` rips the paper, then inks the panels in.
+	 * One DOM: each panel carries its place and shape for every screen width (1, 2 and 3 panels side by
+	 * side), and a container query picks the one that applies, so the page prerenders and re-flows
+	 * without script. Each panel grows into the gutters by the slant and clips back to its shape; the
+	 * shape is both what shows and what takes the pointer.
+	 *
+	 * On load the open panels unwrap one after another, overlapping: each with its day's own unwrap (the
+	 * one its code panel uses) or the default gift wrap, at double speed.
 	 */
 	let { year, days }: { year: number; days: DaySummary[] } = $props();
 
@@ -31,8 +34,24 @@
 	});
 
 	const sizes = $derived(days.map((d): PanelSize => extras(year, d.day).panel?.size ?? 'small'));
-	/** Per capacity (1, 2, 3 side by side), each day's place on the grid. */
-	const places = $derived([1, 2, 3].map((capacity) => layoutComic(sizes, capacity).panels));
+	/** Per capacity (1, 2, 3 side by side), each day's place on the grid and its shape. */
+	const pages = $derived(
+		[1, 2, 3].map((capacity) => {
+			const layout = layoutComic(sizes, capacity);
+			return { panels: layout.panels, shapes: shapePanels(layout) };
+		})
+	);
+
+	/**
+	 * A shape as a CSS polygon on the panel's grown box, `inset` in from its edges. The box is grown by
+	 * the slant on every side, so a shift of 0 is the grid cell's edge and a shift of 1 a full slant.
+	 */
+	function polygon(s: PanelShape, inset: string) {
+		const S = 'var(--slant)';
+		const left = (k: number) => `calc(${S} * ${1 + k} + ${inset})`;
+		const right = (k: number) => `calc(100% - ${S} * ${1 - k} - ${inset})`;
+		return `polygon(${left(s.left.top)} ${left(s.top.left)}, ${right(s.right.top)} ${left(s.top.right)}, ${right(s.right.bottom)} ${right(s.bottom.right)}, ${left(s.left.bottom)} ${right(s.bottom.left)})`;
+	}
 
 	function countdown(day: number) {
 		const ms = unlocksAt(year, day).getTime() - now.getTime();
@@ -55,27 +74,18 @@
 		setTimeout(() => mine === knocks && (knocked = null), 600);
 	}
 
-	// The opening. The choice is set on <html> before the first paint (the script in the head), so the
-	// prerendered page starts in the right state; the gift wrap opens once the page is live.
-	const OPENINGS = ['none', 'unwrap', 'panels', 'both'] as const;
-	type Opening = (typeof OPENINGS)[number];
-	const choose = `(function(){var o=new URLSearchParams(location.search).get('open');document.documentElement.dataset.opening=${JSON.stringify(OPENINGS)}.indexOf(o)<0?'both':o})()`;
-	let opening: Opening = $state('both');
-	let wrap: 'wrapped' | 'opening' | 'gone' = $state('wrapped');
-	/** With both openings, the panels start inking in as the paper rips (550 ms into the unwrap). */
-	let inking = $state(false);
+	/** The opening: the open panels unwrap in reading order, each starting before the last is done. */
+	const STAGGER = 280;
+	let opening = $state(new Set<number>());
+	let unwrapped = $state(new Set<number>());
 	onMount(() => {
-		const asked = new URLSearchParams(location.search).get('open') as Opening;
-		opening = OPENINGS.includes(asked) ? asked : 'both';
-		document.documentElement.dataset.opening = opening;
-		if (!(opening === 'unwrap' || opening === 'both') || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			wrap = 'gone';
+		const solved = days.filter((d) => d.languages.length).map((d) => d.day);
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			unwrapped = new Set(solved);
 			return;
 		}
-		const start = setTimeout(() => (wrap = 'opening'), 250);
-		const rip = setTimeout(() => (inking = true), 250 + 550);
-		const done = setTimeout(() => (wrap = 'gone'), 250 + 1700);
-		return () => (clearTimeout(start), clearTimeout(rip), clearTimeout(done));
+		const timers = solved.map((day, k) => setTimeout(() => (opening = new Set([...opening, day])), 400 + k * STAGGER));
+		return () => timers.forEach(clearTimeout);
 	});
 
 	/**
@@ -84,7 +94,7 @@
 	 */
 	function arrows(event: KeyboardEvent) {
 		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) || event.metaKey || event.ctrlKey || event.altKey) return;
-		const panels = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.panel > a, .panel > button')];
+		const panels = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.content > a, .content > button')];
 		const at = panels.indexOf(document.activeElement as HTMLElement);
 		if (at < 0) return;
 		let to: HTMLElement | undefined;
@@ -96,8 +106,9 @@
 			const centre = from.left + from.width / 2;
 			const beyond = panels
 				.map((el) => ({ el, box: el.getBoundingClientRect() }))
-				.filter(({ box }) => (down ? box.top >= from.bottom - 1 : box.bottom <= from.top + 1))
-				.sort((a, b) => (down ? a.box.top - b.box.top : b.box.bottom - a.box.bottom));
+				.filter(({ box }) => (down ? box.top >= from.top + from.height / 2 : box.bottom <= from.bottom - from.height / 2))
+				.filter(({ box }) => (down ? box.top > from.top + 4 : box.top < from.top - 4))
+				.sort((a, b) => (down ? a.box.top - b.box.top : b.box.top - a.box.top));
 			to = (beyond.find(({ box }) => box.left <= centre && box.right >= centre) ?? beyond[0])?.el;
 		}
 		if (!to) return;
@@ -107,240 +118,202 @@
 </script>
 
 <svelte:head>
-	<!-- eslint-disable-next-line svelte/no-at-html-tags: a fixed script of our own -->
-	{@html `<script>${choose}</script>`}
+	<!-- Without script nothing would unwrap, so the panels show unwrapped. -->
+	<noscript><style>.wrapping { display: none !important; }</style></noscript>
 </svelte:head>
 
-<nav class="openings" aria-label="Prototype: page opening">
-	<span class="dim">opening</span>
-	{#each OPENINGS as o (o)}
-		<a href="?open={o}" data-sveltekit-reload class:on={opening === o}>{o}</a>
-	{/each}
-</nav>
-
-<div class="page" class:inking>
+<div class="page">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions: arrow keys move between the panels inside -->
 	<ol class="grid" onkeydown={arrows}>
 		{#each days as day, i (day.day)}
 			{@const state = doorState(year, day.day, day.languages.length > 0, now)}
-			{@const [one, two, three] = places.map((p) => p[i])}
+			{@const [one, two, three] = pages.map((p) => ({ place: p.panels[i], shape: p.shapes[i] }))}
 			<li
 				class="panel {state}"
 				class:next={day.day === next}
 				class:knocked={knocked === day.day}
-				style:--c1="{one.col + 1} / span {one.cols}"
-				style:--r1="{one.row + 1} / span {one.rows}"
-				style:--c2="{two.col + 1} / span {two.cols}"
-				style:--r2="{two.row + 1} / span {two.rows}"
-				style:--c3="{three.col + 1} / span {three.cols}"
-				style:--r3="{three.row + 1} / span {three.rows}"
-				style:--order={i}
+				style:--c1="{one.place.col + 1} / span {one.place.cols}"
+				style:--r1="{one.place.row + 1} / span {one.place.rows}"
+				style:--c2="{two.place.col + 1} / span {two.place.cols}"
+				style:--r2="{two.place.row + 1} / span {two.place.rows}"
+				style:--c3="{three.place.col + 1} / span {three.place.cols}"
+				style:--r3="{three.place.row + 1} / span {three.place.rows}"
+				style:--outer-1={polygon(one.shape, '0px')}
+				style:--inner-1={polygon(one.shape, 'var(--ink)')}
+				style:--outer-2={polygon(two.shape, '0px')}
+				style:--inner-2={polygon(two.shape, 'var(--ink)')}
+				style:--outer-3={polygon(three.shape, '0px')}
+				style:--inner-3={polygon(three.shape, 'var(--ink)')}
 			>
-				{#if state === 'open'}
-					{@const { emblem, panel, scene } = extras(year, day.day)}
-					<a
-						href="/{year}/{day.day}"
-						class="open-panel"
-						aria-label="Day {day.day}{panel?.title ? `, ${panel.title}` : ''}, {day.stars} of 2 stars"
-						onpointerenter={() => (hovered = day.day)}
-						onpointerleave={() => hovered === day.day && (hovered = null)}
-						onfocus={() => (hovered = day.day)}
-						onblur={() => hovered === day.day && (hovered = null)}
-					>
-						<span class="sky" aria-hidden="true"></span>
-						{#if scene}
-							<span class="scene-box"><PanelScene {scene} hovered={hovered === day.day} /></span>
+				<div class="frame">
+					<div class="content">
+						{#if state === 'open'}
+							{@const { emblem, panel, scene, unwrap } = extras(year, day.day)}
+							<a
+								href="/{year}/{day.day}"
+								class="open-panel"
+								aria-label="Day {day.day}{panel?.title ? `, ${panel.title}` : ''}, {day.stars} of 2 stars"
+								onpointerenter={() => (hovered = day.day)}
+								onpointerleave={() => hovered === day.day && (hovered = null)}
+								onfocus={() => (hovered = day.day)}
+								onblur={() => hovered === day.day && (hovered = null)}
+							>
+								<span class="sky" aria-hidden="true"></span>
+								{#if scene}
+									<span class="scene-box"><PanelScene {scene} hovered={hovered === day.day} /></span>
+								{:else}
+									<span class="emblem" aria-hidden="true">
+										{#if emblem}<Emblem {emblem} size={96} playing={hovered === day.day} />{:else}<Icon name="tree" size={64} />{/if}
+									</span>
+								{/if}
+								<span class="caption top">
+									{#if scene && emblem}<span class="stamp"><Emblem {emblem} size={22} playing={hovered === day.day} /></span>{/if}
+									day {padded(day.day)}
+								</span>
+								<span class="caption bottom">
+									{#if panel?.title}<span class="title">{panel.title}</span>{/if}
+									<span class="stars">
+										{#each { length: 2 } as _, s (s)}
+											<span class:unlit={s >= day.stars}><Icon name="star" size={14} tone="warm" /></span>
+										{/each}
+									</span>
+								</span>
+							</a>
+							{#if !unwrapped.has(day.day)}
+								<PanelUnwrap {unwrap} opening={opening.has(day.day)} ondone={() => (unwrapped = new Set([...unwrapped, day.day]))} />
+							{/if}
 						{:else}
-							<span class="emblem" aria-hidden="true">
-								{#if emblem}<Emblem {emblem} size={96} playing={hovered === day.day} />{:else}<Icon name="tree" size={64} />{/if}
-							</span>
+							<button
+								class="closed-panel"
+								onclick={() => knock(day.day)}
+								aria-label={state === 'missed' ? `Day ${day.day}, not solved` : `Day ${day.day}, opens ${countdown(day.day)}`}
+							>
+								<span class="number">{padded(day.day)}</span>
+								{#if state === 'locked' && day.day === next}<span class="when">opens {countdown(day.day)}</span>{/if}
+								{#if state === 'missed'}<span class="when dim">not solved</span>{/if}
+							</button>
 						{/if}
-						<span class="caption top">
-							{#if scene && emblem}<span class="stamp"><Emblem {emblem} size={22} playing={hovered === day.day} /></span>{/if}
-							day {padded(day.day)}
-						</span>
-						<span class="caption bottom">
-							{#if panel?.title}<span class="title">{panel.title}</span>{/if}
-							<span class="stars">
-								{#each { length: 2 } as _, s (s)}
-									<span class:unlit={s >= day.stars}><Icon name="star" size={14} tone="warm" /></span>
-								{/each}
-							</span>
-						</span>
-					</a>
-				{:else}
-					<button
-						class="closed-panel"
-						onclick={() => knock(day.day)}
-						aria-label={state === 'missed' ? `Day ${day.day}, not solved` : `Day ${day.day}, opens ${countdown(day.day)}`}
-					>
-						<span class="number">{padded(day.day)}</span>
-						{#if state === 'locked' && day.day === next}<span class="when">opens {countdown(day.day)}</span>{/if}
-						{#if state === 'missed'}<span class="when dim">not solved</span>{/if}
-					</button>
-				{/if}
+					</div>
+				</div>
 			</li>
 		{/each}
 	</ol>
 </div>
 
-{#if wrap !== 'gone'}
-	<div class="unwrap" aria-hidden="true">
-		<GiftWrap opening={wrap === 'opening'}><span class="gt-warm">advent {year}</span><span class="dim">opening</span></GiftWrap>
-	</div>
-{/if}
-
 <style>
-	.openings {
-		display: flex;
-		gap: 12px;
-		margin: -12px 0 0;
-		font-size: 0.95rem;
-	}
-	.openings a {
-		color: var(--dim);
-	}
-	.openings a.on {
-		color: var(--warm-a);
-	}
 	/* The page measures itself, so the panels follow the room they get, not the window. */
 	.page {
 		container: comic / inline-size;
+		/* The panels grow past the page's edge by the slant and clip back inside it; that overflow must
+		   not scroll the page, but the drop shadow may show. */
+		overflow: clip;
+		overflow-clip-margin: 10px;
 	}
+	/*
+	 * --slant is how far a gutter may lean at each end; --ink the border's width. On the narrowest
+	 * screens the panels are plain boxes; a phone leans a little, a wide screen more.
+	 */
 	.grid {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
 		grid-template-columns: repeat(12, minmax(0, 1fr));
-		grid-auto-rows: clamp(150px, 46cqw, 230px);
+		grid-auto-rows: clamp(170px, 55cqw, 260px);
 		gap: 16px;
+		--slant: 0px;
+		--ink: 2px;
 	}
 	.panel {
 		grid-column: var(--c1);
 		grid-row: var(--r1);
+		--outer: var(--outer-1);
+		--inner: var(--inner-1);
 	}
 	@container comic (min-width: 300px) {
 		.grid {
-			grid-auto-rows: clamp(140px, 40cqw, 220px);
+			grid-auto-rows: clamp(165px, 46cqw, 250px);
+			--slant: 9px;
 		}
 		.panel {
 			grid-column: var(--c2);
 			grid-row: var(--r2);
+			--outer: var(--outer-2);
+			--inner: var(--inner-2);
 		}
 	}
 	@container comic (min-width: 820px) {
 		.grid {
-			grid-auto-rows: clamp(160px, 14cqw, 230px);
-			gap: 20px;
+			grid-auto-rows: clamp(190px, 16cqw, 270px);
+			gap: 22px;
+			--slant: 22px;
 		}
 		.panel {
 			grid-column: var(--c3);
 			grid-row: var(--r3);
+			--outer: var(--outer-3);
+			--inner: var(--inner-3);
 		}
 	}
 
-	/* A comic panel: a heavy ink border, a hard drop shadow, halftone dots on the paper. */
+	/*
+	 * A comic panel: it grows into the gutters by the slant and clips back to its shape. The frame is
+	 * the ink (the border colour, clipped to the outer shape); the content sits inside it, clipped to
+	 * the shape the ink's width in. Only the content takes the pointer, so a click or hover follows the
+	 * shape that shows, never the box around it. The hard drop shadow follows the shape too.
+	 */
 	.panel {
 		position: relative;
 		min-width: 0;
-		border: 2px solid #2c7a62;
-		box-shadow: 5px 5px 0 #010805;
+		margin: calc(-1 * var(--slant));
+		pointer-events: none;
+		filter: drop-shadow(5px 5px 0 #010805);
+		transition:
+			translate 0.3s var(--ease-out),
+			filter 0.3s var(--ease-out);
+	}
+	.frame {
+		position: absolute;
+		inset: 0;
+		clip-path: var(--outer);
+		background: #2c7a62;
+		transition: background-color 0.3s var(--ease-out);
+	}
+	.content {
+		position: absolute;
+		inset: 0;
+		clip-path: var(--inner);
+		pointer-events: auto;
 		background-color: #06170f;
 		background-image: radial-gradient(rgba(125, 255, 168, 0.08) 1px, transparent 1.6px);
 		background-size: 7px 7px;
-		overflow: hidden;
-		transition:
-			transform 0.3s var(--ease-out),
-			box-shadow 0.3s var(--ease-out),
-			border-color 0.3s var(--ease-out);
 	}
 	/* Both are reset with a low weight, so the rules for each kind of panel below still apply. */
-	:where(.panel > a, .panel > button) {
+	:where(.content > a, .content > button) {
 		all: unset;
 		box-sizing: border-box;
 		position: absolute;
 		inset: 0;
 		cursor: pointer;
 	}
-	.panel > a:focus-visible,
-	.panel > button:focus-visible {
+	.content > a:focus-visible,
+	.content > button:focus-visible {
 		outline: 2px dashed var(--cool-b);
-		outline-offset: -6px;
-	}
-
-	/* The opening, part b: each panel inks in, a little after the one before, overlapping it. */
-	:global(html[data-opening='panels']) .panel,
-	:global(html[data-opening='both']) .inking .panel {
-		animation: ink-in 0.75s var(--ease-out) calc(var(--start) + var(--order) * 0.11s) both;
-	}
-	:global(html[data-opening='panels']) .panel {
-		--start: 0.15s;
-	}
-	/* With both, the panels wait unseen under the paper and start when it rips (the script says when). */
-	:global(html[data-opening='both']) .panel {
-		--start: 0s;
-		opacity: 0;
-	}
-	:global(html[data-opening='both']) .inking .panel {
-		opacity: 1;
-	}
-	@keyframes ink-in {
-		0% {
-			clip-path: inset(0 100% 100% 0);
-			scale: 0.94;
-			filter: brightness(2.2);
-		}
-		55% {
-			clip-path: inset(0 0 0 0);
-			filter: brightness(1.4);
-		}
-		100% {
-			scale: 1;
-			filter: none;
-		}
-	}
-	:global(html[data-opening='panels']) .emblem,
-	:global(html[data-opening='both']) .inking .emblem {
-		animation:
-			pop 0.5s var(--ease-out) calc(var(--start) + var(--order) * 0.11s + 0.35s) both,
-			drift 5s ease-in-out calc(var(--order) * -0.9s) infinite;
-	}
-	@keyframes pop {
-		from {
-			scale: 0.4;
-			opacity: 0;
-		}
-		70% {
-			scale: 1.12;
-		}
-	}
-
-	/* The opening, part a: the whole window is wrapped like a present, and opens on load. */
-	.unwrap {
-		position: fixed;
-		inset: 0;
-		z-index: 50;
-		pointer-events: none;
-		display: none;
-	}
-	:global(html[data-opening='unwrap']) .unwrap,
-	:global(html[data-opening='both']) .unwrap {
-		display: block;
-	}
-	.unwrap :global(.label) {
-		font-size: 2rem;
+		outline-offset: calc(-1 * (var(--slant) * 2 + 6px));
 	}
 
 	/* Open panels. */
-	.open {
-		border-color: #3fae86;
+	.open .frame {
+		background: #3fae86;
 	}
-	.open:hover,
+	.open:has(.content:hover),
 	.open:focus-within {
-		transform: translate(-2px, -2px);
-		box-shadow: 7px 7px 0 #010805;
-		border-color: var(--cool-a);
+		translate: -2px -2px;
+		filter: drop-shadow(7px 7px 0 #010805);
+	}
+	.open:has(.content:hover) .frame,
+	.open:focus-within .frame {
+		background: var(--cool-a);
 	}
 	.open-panel {
 		display: flex;
@@ -358,7 +331,7 @@
 			radial-gradient(1.5px 1.5px at 64% 74%, var(--cool-a), transparent),
 			radial-gradient(1.5px 1.5px at 30% 80%, var(--cool-mid), transparent),
 			radial-gradient(ellipse at 50% 45%, rgba(125, 255, 168, 0.16), transparent 65%);
-		animation: twinkle 4.5s ease-in-out calc(var(--order) * -0.7s) infinite;
+		animation: twinkle 4.5s ease-in-out infinite;
 		transition: filter 0.3s var(--ease-out);
 	}
 	@keyframes twinkle {
@@ -373,9 +346,9 @@
 	.emblem {
 		position: relative;
 		display: block;
-		width: min(55cqw, 62cqh, 150px);
+		width: min(55cqw, 58cqh, 160px);
 		aspect-ratio: 1;
-		animation: drift 5s ease-in-out calc(var(--order) * -0.9s) infinite;
+		animation: drift 5s ease-in-out infinite;
 		transition: transform 0.35s var(--ease-out);
 		filter: drop-shadow(0 0 10px rgba(125, 255, 168, 0.25));
 	}
@@ -393,10 +366,10 @@
 	.open-panel:focus-visible .emblem {
 		transform: scale(1.08);
 	}
-	/* A scene fills the panel between the captions, in big type. */
+	/* A scene fills the panel between the captions, in big type, clear of the leaning edges. */
 	.scene-box {
 		position: absolute;
-		inset: 30px 4px 32px;
+		inset: calc(var(--slant) * 2 + 30px) calc(var(--slant) * 2 + 4px) calc(var(--slant) * 2 + 32px);
 	}
 	/* Caption boxes, the comic way: a pale box with dark lettering, set into a corner. */
 	.caption {
@@ -406,7 +379,7 @@
 		align-items: center;
 		gap: 6px;
 		padding: 1px 8px;
-		max-width: calc(100% - 20px);
+		max-width: calc(100% - var(--slant) * 4 - 20px);
 		background: #e8ffd8;
 		color: #04110a;
 		text-shadow: none;
@@ -416,8 +389,8 @@
 		white-space: nowrap;
 	}
 	.caption.top {
-		top: 6px;
-		left: 6px;
+		top: calc(var(--slant) * 2 + 6px);
+		left: calc(var(--slant) * 2 + 6px);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
@@ -428,15 +401,18 @@
 		background: #04110a;
 	}
 	.caption.bottom {
-		bottom: 6px;
-		right: 6px;
+		bottom: calc(var(--slant) * 2 + 6px);
+		right: calc(var(--slant) * 2 + 6px);
 		background: #0b2a1f;
 		color: var(--warm-a);
 		border: 1px solid #3fae86;
 	}
+	/* A long title on a narrow panel wraps rather than being cut. */
+	.caption.bottom {
+		white-space: normal;
+	}
 	.title {
-		overflow: hidden;
-		text-overflow: ellipsis;
+		overflow-wrap: anywhere;
 	}
 	.stars {
 		display: flex;
@@ -472,10 +448,10 @@
 		padding: 0 8px;
 		background-color: #06170f;
 	}
-	.panel:not(.open):hover {
-		transform: rotate(-0.6deg);
+	.panel:not(.open):has(.content:hover) {
+		rotate: -0.6deg;
 	}
-	.panel:not(.open):hover .number {
+	.panel:not(.open):has(.content:hover) .number {
 		color: var(--text);
 	}
 	.knocked .closed-panel {
@@ -499,8 +475,8 @@
 		color: #b8607c;
 	}
 	/* The next day to open: warm light leaks round its edges, gently breathing. */
-	.next {
-		border-color: #a08a3c;
+	.next .frame {
+		background: #a08a3c;
 	}
 	.next .closed-panel {
 		animation: leak 3.2s ease-in-out 1s infinite;
@@ -515,35 +491,31 @@
 		}
 	}
 
-	/* Reduced motion: no opening, no idle, no hover moves; the page stands at rest. */
+	/* Reduced motion: no unwrapping, no idle, no hover moves; the page stands at rest. */
 	@media (prefers-reduced-motion: reduce) {
-		.panel,
+		.content :global(.wrapping) {
+			display: none;
+		}
 		.emblem,
 		.sky,
 		.knocked .closed-panel,
-		.next .closed-panel,
-		:global(html[data-opening]) .panel,
-		:global(html[data-opening]) .emblem {
+		.next .closed-panel {
 			animation: none;
 		}
-		.unwrap,
-		:global(html[data-opening]) .unwrap {
-			display: none;
-		}
-		:global(html[data-opening='both']) .panel {
-			opacity: 1;
-		}
 		.panel,
+		.frame,
 		.sky,
 		.emblem,
 		.number {
 			transition: none;
 		}
-		.open:hover,
+		.open:has(.content:hover),
 		.open:focus-within,
-		.panel:not(.open):hover,
+		.panel:not(.open):has(.content:hover),
 		.open-panel:hover .emblem,
 		.open-panel:focus-visible .emblem {
+			translate: none;
+			rotate: none;
 			transform: none;
 		}
 	}

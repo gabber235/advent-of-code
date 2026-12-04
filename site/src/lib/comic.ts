@@ -30,6 +30,8 @@ export interface Placed {
 export interface ComicLayout {
 	/** One per day, in the input order. */
 	panels: Placed[];
+	/** The blocks, top to bottom: the first grid row each starts on and how many it spans. */
+	blocks: { row: number; rows: number }[];
 	/** Grid rows in all. */
 	rows: number;
 }
@@ -175,13 +177,70 @@ export function layoutComic(sizes: readonly PanelSize[], capacity: number): Comi
 
 	// Every other block of a kind is mirrored, so a page alternates 7:5 with 5:7, tall left with right.
 	const panels: Placed[] = [];
+	const placed: { row: number; rows: number }[] = [];
 	const seen = new Map<string, number>();
 	let row = 0;
 	for (const { start, block } of blocks) {
 		const count = seen.get(block.kind) ?? 0;
 		seen.set(block.kind, count + 1);
 		block.place(count % 2 === 1).forEach((p, i) => panels.push({ index: start + i, ...p, row: row + p.row }));
+		placed.push({ row, rows: block.rows });
 		row += block.rows;
 	}
-	return { panels, rows: row };
+	return { panels, blocks: placed, rows: row };
+}
+
+/**
+ * How a panel's edges lean, in units of the page's slant (a length the page sets per screen width).
+ * Each edge has a shift at both ends: `left` and `right` edges move right at their `top` and `bottom`
+ * ends, `top` and `bottom` edges move down at their `left` and `right` ends. A shift of 0 is the grid
+ * cell's own edge.
+ */
+export interface PanelShape {
+	left: { top: number; bottom: number };
+	right: { top: number; bottom: number };
+	top: { left: number; right: number };
+	bottom: { left: number; right: number };
+}
+
+/** How far each gutter leans, picked in turn by the gutter's place, so neighbours differ. */
+const LEANS = [1, -0.6, 0.8, -1, 0.5, -0.8, 0.6, -0.5];
+const lean = (key: number) => LEANS[((key % LEANS.length) + LEANS.length) % LEANS.length];
+
+/**
+ * Slanted gutters for a laid out page. Every gutter is one straight line that leans, and both panels
+ * beside it shift their edges by the same amount at the same place, so the gutter keeps its width
+ * and the page still has no hole. The page's outer edges stay straight.
+ *
+ * - A gutter between panels side by side spans its block's rows, leaning from +lean at the top to
+ *   -lean at the bottom; a panel takes the part along its own rows.
+ * - A gutter between blocks spans the whole page, from +lean on the left to -lean on the right.
+ * - A gutter inside a block (between the two panels of a stack) spans the stack's columns.
+ */
+export function shapePanels(layout: ComicLayout): PanelShape[] {
+	const blockOf = (row: number) => layout.blocks.findIndex((b) => row >= b.row && row < b.row + b.rows);
+	return layout.panels.map((p) => {
+		const b = blockOf(p.row);
+		const block = layout.blocks[b];
+		// A vertical gutter at column x in this block, read at grid row y.
+		const vertical = (x: number, y: number) => (x === 0 || x === COLUMNS ? 0 : lean(b * 13 + x) * (1 - (2 * (y - block.row)) / block.rows));
+		// A horizontal gutter at grid row y, read at column x: between blocks it spans the page, inside a
+		// block it spans the panels that meet there.
+		const horizontal = (y: number, x: number) => {
+			if (y === 0 || y === layout.rows) return 0;
+			const between = layout.blocks.some((k) => k.row === y);
+			if (between) return lean(y * 7 + 3) * (1 - (2 * x) / COLUMNS);
+			const meeting = layout.panels.filter((q) => q.row + q.rows === y || q.row === y);
+			const from = Math.min(...meeting.map((q) => q.col));
+			const to = Math.max(...meeting.map((q) => q.col + q.cols));
+			return lean(y * 7 + 5) * (1 - (2 * (x - from)) / (to - from));
+		};
+		const round = (n: number) => Math.round(n * 1000) / 1000 || 0;
+		return {
+			left: { top: round(vertical(p.col, p.row)), bottom: round(vertical(p.col, p.row + p.rows)) },
+			right: { top: round(vertical(p.col + p.cols, p.row)), bottom: round(vertical(p.col + p.cols, p.row + p.rows)) },
+			top: { left: round(horizontal(p.row, p.col)), right: round(horizontal(p.row, p.col + p.cols)) },
+			bottom: { left: round(horizontal(p.row + p.rows, p.col)), right: round(horizontal(p.row + p.rows, p.col + p.cols)) }
+		};
+	});
 }
