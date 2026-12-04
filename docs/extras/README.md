@@ -21,7 +21,8 @@ checkpoints where the developer looks and gives feedback:
    (fetched with the developer's session, git ignored, never published) and writes `story.md`: the
    day's story retold in its own words, its title, the things and characters in it, its mood, and how
    it ties to earlier days. It also updates the year's `story-so-far.md`. Every artist reads both.
-   Branch `extras/<year>-<day>-story`.
+   Branch `extras/<year>-<day>-story`. The story is not shown on the site and is no checkpoint of its
+   own: the developer sees it at the top of the plans page and approves it with them.
 2. **Plans** (stage `plan`), checkpoint 1. Each artist writes `plan-<piece>.md` before building
    anything (see "Plan first" in its brief); the replay's plan is a storyboard of every phase. The
    developer reads them on one page and sends notes; the artists revise until the developer approves.

@@ -49,7 +49,9 @@ the background; wait for its notification, then continue here.
 
 - `git branch --list <base>-story`. If it exists, reuse it and say so.
 - When the day already has `story.md` on the current branch (a redo), make the story branch from it: `git branch <base>-story`.
-- Otherwise run the **story** stage. Show the developer the title and the retold story in a few lines.
+- Otherwise run the **story** stage.
+- The story is not a checkpoint: it is never shown on the site, only the brief the artists work from.
+  Do not stop to ask about it. Go straight on to the plans, where it heads the page.
 
 ### 2. Checkpoint 1: plans
 
@@ -57,6 +59,8 @@ Run the **plan** stage. Each artist writes `plan-<piece>.md` on its plan branch;
 
 Read every plan (`git show <plan branch>:<path>`) and render one page for all of them:
 
+- **Story** first: its title and the retold story in a few lines. The developer approves it together
+  with the plans; notes on it go back to the storyteller, and the plans that depend on it are revised.
 - **Replay**: the storyboard as a table per phase (parse, part 1, part 2, each return): the code lines
   it follows, what the developer sees step by step, the actors on stage and where they come from, the
   watched variables by their names in the code, and what changes on the developer's input. Check it
