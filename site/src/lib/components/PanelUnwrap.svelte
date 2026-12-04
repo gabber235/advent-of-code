@@ -5,7 +5,7 @@
 	/**
 	 * A comic panel's wrapping on the year page: the day's own unwrap (the one its code panel uses) or,
 	 * without one, the default gift wrap, without its tag. While `opening` it plays at `speed` times its
-	 * own pace, by setting the playback rate of the animations inside it, so the unwrap contract stays
+	 * own pace, drawn `compact` (without the tags and labels that speak to the code panel), by setting the playback rate of the animations inside it, so the unwrap contract stays
 	 * as it is; once every animation that ends has ended, `ondone` takes the wrapping away.
 	 */
 	let { unwrap, opening, speed = 2, ondone }: { unwrap?: DayExtras['unwrap']; opening: boolean; speed?: number; ondone: () => void } = $props();
@@ -42,7 +42,7 @@
 		{#await unwrap()}
 			<span class="cover"></span>
 		{:then { default: Unwrap }}
-			<Unwrap {opening} onopened={done} />
+			<Unwrap {opening} onopened={done} compact />
 		{/await}
 	{:else}
 		<GiftWrap {opening} />
@@ -61,10 +61,5 @@
 		position: absolute;
 		inset: 0;
 		background: #06170f;
-	}
-	/* A day's own unwrap may hang a tag that speaks to the code panel ("unwrap the code"); a panel
-	   on the calendar has no use for it. */
-	.wrapping :global(.tag) {
-		visibility: hidden;
 	}
 </style>

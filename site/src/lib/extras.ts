@@ -34,6 +34,8 @@ export type UnwrapProps = {
 	onopened: () => void;
 	/** Called when the code behind should start powering on; without a call it powers on at `onopened`. */
 	onreveal?: () => void;
+	/** True when drawn small, in a panel of the year page's calendar: leave out tags and labels, keep the main action. */
+	compact?: boolean;
 };
 type Loader<P extends Record<string, unknown>> = () => Promise<{ default: Component<P> }>;
 

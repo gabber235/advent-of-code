@@ -22,7 +22,7 @@ unwrap is judged mostly on motion), then `story.md`.
 `site/src/extras/<year>/<day>/Unwrap.svelte` is laid over the code panel and receives:
 
 ```ts
-{ opening: boolean; onopened: () => void; onreveal?: () => void }
+{ opening: boolean; onopened: () => void; onreveal?: () => void; compact?: boolean }
 ```
 
 - While `opening` is false it shows the wrapped present, filling the panel. The code panel puts it
@@ -31,6 +31,9 @@ unwrap is judged mostly on motion), then `story.md`.
 - It calls `onreveal` once at the moment the code behind should start powering on (as the halves part,
   say); the code stays dark until then, and powers on at `onopened` if it is never called. Never style
   the code panel from the unwrap.
+- When `compact` is true it is drawn small, in a panel of the year page's calendar, at a faster
+  playback rate. Leave out tags and labels that speak to the code panel ("unwrap the code"), keep the
+  main action, and fit whatever box it is given.
 - The replay's current line glows through the paper (the panel draws that above the present); keep
   the paper dark enough for the glow to show.
 - It owns no timers past `onopened`, and under reduced motion it calls `onopened` at once.
