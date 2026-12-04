@@ -190,7 +190,7 @@
 			<span class="ghost" style:left="{tp.x}px" style:top="{tp.y}px" style:width="{pW}px" style:height="{pH}px"></span>
 		{:else}
 			{@const pressing = stencil && stencil.row === 'targets' && stencil.d === c}
-			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 24 && c === i ? 1 : 0} />
+			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 30 && c === i ? 1 : 0} />
 		{/if}
 		{#if counts.length}
 			{@const pressing = stencil && stencil.row === 'targetCounts' && stencil.d === c}
