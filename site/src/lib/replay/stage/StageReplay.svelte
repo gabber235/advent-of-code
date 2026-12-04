@@ -89,13 +89,25 @@
 		{ keys: ['Home', 'End'], label: 'first or last step', group: 'replay', run: key }
 	]);
 	let ready = $state(false);
+	/** How long the replay waits after the code's unwrap ends before it plays, so the eye can move over. */
+	const AFTER_UNWRAP_MS = 500;
+	/** Whether the replay waited for an unwrap, so its first play comes a moment after it. */
+	let waited = false;
 	$effect(() => {
 		const s = plan;
 		untrack(() => {
 			player.load(s);
 			ready = s.durations.length > 0;
-			player.autoplay();
 		});
+		// While the code still unwraps, the replay waits; it plays once the code is open, a moment later.
+		if (link.opening) {
+			waited = true;
+			return;
+		}
+		const delay = waited ? AFTER_UNWRAP_MS : 0;
+		waited = false;
+		const timer = setTimeout(() => player.autoplay(), delay);
+		return () => clearTimeout(timer);
 	});
 
 	$effect(() => {

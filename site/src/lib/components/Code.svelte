@@ -58,6 +58,7 @@
 			return;
 		}
 		phase = 'opening';
+		if (link) link.opening = true;
 		// A day's own unwrap says when it is done; the default one takes OPEN_MS.
 		if (!custom) setTimeout(opened, OPEN_MS);
 	}
@@ -71,16 +72,17 @@
 		const from = box?.offsetHeight ?? 0;
 		phase = 'open';
 		await tick();
-		if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		const to = box.offsetHeight;
-		if (Math.abs(to - from) < 2) return;
-		box.animate(
-			[
-				{ height: `${from}px`, overflow: 'hidden' },
-				{ height: `${to}px`, overflow: 'hidden' }
-			],
-			{ duration: GROW_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-		);
+		const to = box?.offsetHeight ?? from;
+		if (box && Math.abs(to - from) >= 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			await box.animate(
+				[
+					{ height: `${from}px`, overflow: 'hidden' },
+					{ height: `${to}px`, overflow: 'hidden' }
+				],
+				{ duration: GROW_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+			).finished.catch(() => {});
+		}
+		if (link) link.opening = false;
 	}
 
 	// The replay beside the code lights the lines of its current step; a click on a lit able line

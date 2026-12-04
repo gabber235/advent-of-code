@@ -31,6 +31,8 @@ export class CodeLink {
 	version = $state<number | null>(null);
 	/** Lines a click can jump to. */
 	lines = $state.raw<ReadonlySet<number>>(new Set());
+	/** True while the code panel plays its unwrap; a replay waits for it before it starts playing. */
+	opening = $state(false);
 	/** Set by the page: show another version in the code panel. */
 	onShow: ((version: number) => void) | null = null;
 	#lit = $state.raw<number[]>([]);

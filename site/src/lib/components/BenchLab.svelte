@@ -170,7 +170,8 @@
 	/* The lab fills the stage: charts grow into the height, sections get room to breathe. */
 	.lab {
 		container-type: inline-size;
-		min-height: 100%;
+		/* Exactly the stage's height, so the charts below shrink to fit instead of the stage scrolling. */
+		height: 100%;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -182,8 +183,10 @@
 	}
 	.parts {
 		flex: 1;
+		min-height: 0;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
+		grid-template-rows: minmax(0, 1fr);
 		gap: 18px 36px;
 	}
 	/* Narrow (a phone): the part columns sit side by side and swipe. */
@@ -206,6 +209,7 @@
 		flex-direction: column;
 		gap: 6px;
 		min-width: 0;
+		min-height: 0;
 	}
 	p {
 		margin: 0;
@@ -252,9 +256,10 @@
 		width: 100%;
 		overflow: visible;
 	}
+	/* Charts give up height first, so the lab fits a short stage without scrolling. */
 	.chart.hist {
 		flex: 1 1 120px;
-		min-height: 90px;
+		min-height: 36px;
 		max-height: 280px;
 	}
 	.hist svg {
@@ -384,7 +389,7 @@
 		display: block;
 		width: 100%;
 		flex: 1 1 90px;
-		min-height: 60px;
+		min-height: 24px;
 		max-height: 200px;
 		overflow: visible;
 		animation: wipe 1.4s var(--ease-out) 0.3s both;
