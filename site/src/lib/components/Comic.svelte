@@ -63,15 +63,6 @@
 	const padded = (day: number) => String(day).padStart(2, '0');
 	const next = $derived(days.find((d) => doorState(year, d.day, d.languages.length > 0, now) === 'locked')?.day ?? null);
 
-	/**
-	 * Prototype switch for the day badge on a scene's panel: `seal` (default) stamps the emblem large on
-	 * the caption's corner; `?badge=none` leaves the caption as text only.
-	 */
-	let badge = $state<'seal' | 'none'>('seal');
-	onMount(() => {
-		if (new URLSearchParams(location.search).get('badge') === 'none') badge = 'none';
-	});
-
 	/** The open panel under the pointer or focus: its emblem plays its loop, its scene its hover move. */
 	let hovered: number | null = $state(null);
 	/** A closed panel that was just knocked on: it shakes for a moment. */
@@ -175,8 +166,8 @@
 										{#if emblem}<Emblem {emblem} size={96} playing={hovered === day.day} />{:else}<Icon name="tree" size={64} />{/if}
 									</span>
 								{/if}
-								<span class="caption top" class:sealed={scene && emblem && badge === 'seal'}>
-									{#if scene && emblem && badge === 'seal'}<span class="seal" aria-hidden="true"><Emblem {emblem} size={48} playing={hovered === day.day} /></span>{/if}
+								<span class="caption top" class:sealed={scene && emblem}>
+									{#if scene && emblem}<span class="seal" aria-hidden="true"><Emblem {emblem} size={48} playing={hovered === day.day} /></span>{/if}
 									day {padded(day.day)}
 								</span>
 								<span class="caption bottom">
@@ -379,6 +370,13 @@
 	.scene-box {
 		position: absolute;
 		inset: calc(var(--slant) * 2 + 30px) calc(var(--slant) * 2 + 4px) calc(var(--slant) * 2 + 32px);
+	}
+	/* On a narrow panel (a half width one on a phone) the title wraps under the stars, so the bottom
+	   caption takes two lines and the scene ends above both. */
+	@container (max-width: 260px) {
+		.scene-box {
+			bottom: calc(var(--slant) * 2 + 56px);
+		}
 	}
 	/* Caption boxes, the comic way: a pale box with dark lettering, set into a corner. */
 	.caption {

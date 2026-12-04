@@ -1,7 +1,7 @@
 ---
 name: extras
-description: Make a solved Advent of Code day its site extras (story, replay, emblem, unwrap, year story beat) with the developer reviewing plans and the built pieces before anything ships. Use when the developer runs `/extras <day>` or `aoc extras <day>`, or asks to make, redo or review a day's extras.
-argument-hint: "<day> [pieces: replay, emblem, unwrap, story]"
+description: Make a solved Advent of Code day its site extras (story, replay, emblem, unwrap, comic panel scene) with the developer reviewing plans and the built pieces before anything ships. Use when the developer runs `/extras <day>` or `aoc extras <day>`, or asks to make, redo or review a day's extras.
+argument-hint: "<day> [pieces: replay, emblem, unwrap, scene]"
 ---
 
 # Extras
@@ -14,10 +14,10 @@ they approve. The flow and the briefs are in `docs/extras/README.md`.
 ## Args
 
 - **day**: the day number. The year is the newest year folder with a `days/` directory (today `2026`).
-- **pieces** (optional): only these of `replay`, `emblem`, `unwrap`, `story`. Default: all four.
+- **pieces** (optional): only these of `replay`, `emblem`, `unwrap`, `scene`. Default: all four.
 
 Names used below: `DD` is the day with two digits, `base` is `extras/<year>-<DD>`, the story branch is
-`<base>-story`, a plan branch is `<base>-<piece>-plan`, a piece branch is `<base>-<piece>` (the story beat's is `<base>-beat`), and the
+`<base>-story`, a plan branch is `<base>-<piece>-plan`, a piece branch is `<base>-<piece>` (the scene's is `<base>-scene`), and the
 day folder is `site/src/extras/<year>/<day>/`.
 
 ## Talking to the developer
@@ -64,7 +64,9 @@ Read every plan (`git show <plan branch>:<path>`) and render one page for all of
   with no step of its own, a transformation that jumps to its result instead of going item by item, a
   loop pass that moves nothing, a part with no finish beat, an actor that vanishes and comes back
   instead of moving, a derived value on the developer's input that would give away an answer.
-- **Emblem, unwrap, story beat**: the idea in a sentence and the rough sketch.
+- **Emblem, unwrap**: the idea in a sentence and the rough sketch.
+- **Scene**: the mechanism in a sentence, the twist the hover reveals in another, the made up map, and
+  the tries of each loop. Check that it draws nothing from the puzzle input.
 - The artists' open **questions**, as choices.
 
 Ask for feedback. For each piece with notes, run **plan, revise** with those notes and show the new
@@ -123,8 +125,9 @@ links:
   input (`example-N`, `mine`)
 - replay at a moment: `http://localhost:<port>/<year>/<day>?step=<N>&input=example-1`, with a few `N`
   for the phases in the storyboard
-- year story: `http://localhost:<port>/kit/story`
-- emblem: the calendar on `http://localhost:<port>/<year>`
+- scene: `http://localhost:<port>/kit/scene?year=<year>&day=<day>` (idle and hovered, at a desktop and a
+  phone panel size), and the day's panel on the comic page `http://localhost:<port>/<year>`
+- emblem: the seal on the day's panel on `http://localhost:<port>/<year>`
 
 Ask for feedback per piece. Run **fix** with `feedback: { <piece>: notes }` for the pieces with notes,
 rebuild the review commit, restart the preview, and show the result. Repeat until the developer approves.

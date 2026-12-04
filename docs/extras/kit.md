@@ -60,10 +60,11 @@ How things are drawn. Every space can render on any surface that fits its size.
 
 - `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps.
 - `SvgLayer`: shapes, paths, and lines for smaller scenes and geometry.
-- `AsciiGrid`: character cells in VT323, for text maps and the year story.
+- `AsciiGrid`: character cells in VT323, for text maps and the comic page's panel scenes.
 - `AsciiBeat`: plays a `Beat` (a pure `frame(t)` with `PERIOD` and `STILL`, in `beat.ts`) on an
-  `AsciiGrid` scaled to its box; the year story's beats use it. Its demo is the quality bar for beats.
-- `AsciiScene`: composes a beat's frame from layers (`back`, `scenery`, `inside`, `front`, `fx`) with
+  `AsciiGrid` scaled to its box. A day's panel scene (`site/src/lib/scene.ts`) is its cousin: a
+  pure `frame` that also takes the grid and the hover, played by `PanelScene` in big type.
+- `AsciiScene`: composes an ASCII frame from layers (`back`, `scenery`, `inside`, `front`, `fx`) with
   per sprite masks of walls and windows, so a thing sits inside a box or passes behind scenery, dimmed,
   by design; its `mask()` is the obstacle mask for `cellArc`, and `glow()` draws a light with a halo.
 - `AsciiSprite`: multi row text sprites with named poses that keep one footprint, `flipX`, tumble

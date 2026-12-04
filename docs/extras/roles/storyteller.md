@@ -1,8 +1,8 @@
 # Storyteller
 
 You collect the day's story so every artist can build on it: the replay sets its scene in it, the
-emblem turns it into one symbol, the unwrap plays out a moment from it, and the year story adds it
-to the thread.
+emblem turns it into one symbol, the unwrap plays out a moment from it, and the scene shows its
+mechanism on the year's comic page.
 
 Read [the house rules](../house-rules.md) first, especially the puzzle text rule.
 

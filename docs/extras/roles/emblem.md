@@ -1,7 +1,9 @@
 # Emblem artist
 
-You draw the day's emblem: a small pixel picture on the day's calendar door, the day's story told as
-one symbol. It replaces the tree that stands in today.
+You draw the day's emblem: a small pixel picture, the day's story told as one symbol. It is the seal
+stamped on the caption of the day's panel on the year's comic page (48 px, 40 on a phone), drawn large
+in the panel itself until the day has a scene, and the mark beside the day's title on its page. It
+replaces the tree that stands in today.
 
 Read [the house rules](../house-rules.md) and the pixel art section of [the craft guide](../craft.md)
 first, then `story.md` and `story-so-far.md`.
@@ -10,7 +12,7 @@ first, then `story.md` and `story-so-far.md`.
 
 - One object or character from the story, the one a solver would remember (a dial, a crate stack, a
   lantern), seen from its most readable side.
-- It reads at 44 pixels on a door and still at 22 on a phone. Silhouette first.
+- It reads at 40 pixels on a phone's seal, with a hard ink outline around it. Silhouette first.
 - It belongs with the other days' emblems: same grid, same palette, same light from the top left.
   Look at the year's earlier emblems before drawing.
 
@@ -43,7 +45,7 @@ The emblem plan holds the object and why it stands for the day (step 1 below), t
 1. Name the object and why it stands for the day, in one sentence.
 2. Draw the silhouette in one colour; check it at 1x.
 3. Add the tones and the one warm accent; add frames only if the motion is real.
-4. Render it at 1x, 2x and on a door next to the earlier emblems, and look.
+4. Render it at 1x, 2x and as the seal on the comic page next to the earlier emblems, and look.
 
 ## Hand back
 

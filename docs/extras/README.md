@@ -3,9 +3,10 @@
 Every solved day on the site gets four extras made by agents on the developer's machine:
 
 - a **replay** that shows, step by step, what the day's code does, with each step linked to a line of code;
-- a pixel **emblem** for the day's calendar door;
+- a pixel **emblem**, the seal on the day's panel of the year's comic page;
 - an **unwrap** animation that reveals the day's code;
-- the next beat of the wordless, animated ASCII **story** of the year.
+- a **scene** for the day's panel on the year's comic page: a short looping ASCII comic of how the
+  day works, with a bigger move on hover. Panel by panel the page tells the year's story.
 
 The developer's solution code is never changed. Puzzle inputs and answers are never published.
 
@@ -25,7 +26,7 @@ checkpoints where the developer looks and gives feedback:
    anything (see "Plan first" in its brief); the replay's plan is a storyboard of every phase. The
    developer reads them on one page and sends notes; the artists revise until the developer approves.
    The approved plans are committed on the story branch.
-3. **Build** (stage `build`). The **replay**, **emblem**, **unwrap** and **story** artists build from
+3. **Build** (stage `build`). The **replay**, **emblem**, **unwrap** and **scene** artists build from
    their approved plans in parallel, each on `extras/<year>-<day>-<piece>`. The replay artist also
    traces the code: it copies the solution, adds the trace calls its picture needs to the copy, and
    the harness proves the copy without them is byte for byte the original and that the developer's
@@ -70,4 +71,5 @@ as imperfect.
 | Staging script | `site/src/extras/<year>/<day>/staging.ts` |
 | Approved plans | `site/src/extras/<year>/<day>/plan-<piece>.md` |
 | Replay component | `site/src/extras/<year>/<day>/Replay.svelte` |
+| Comic panel scene and its size and title | `site/src/extras/<year>/<day>/scene.ts`, `panel.json` |
 | Traced copy of the solution | `extras/<year>/day<NN>/` outside the solution folders, never published as code |

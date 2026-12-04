@@ -17,7 +17,7 @@
 	 * gap is wide enough for the code behind to start powering on), follow
 	 * through 2010 to 2290 (the door bumps the wall), settle 2290 to 2600, then `onopened`.
 	 */
-	let { opening, onopened, onreveal }: UnwrapProps = $props();
+	let { opening, onopened, onreveal, compact = false }: UnwrapProps = $props();
 
 	let w = $state(0);
 	let h = $state(0);
@@ -330,9 +330,12 @@
 				</svg>
 			</div>
 
-			<div class="tag" style:left="{(knot.x + 0.5) * u}px" style:top="{(knot.y + 3) * u}px">
-				<span class="sway"><span class="card"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span></span>
-			</div>
+			<!-- A calendar panel's compact unwrap leaves out the tag, which speaks to the code panel. -->
+			{#if !compact}
+				<div class="tag" style:left="{(knot.x + 0.5) * u}px" style:top="{(knot.y + 3) * u}px">
+					<span class="sway"><span class="card"><span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span></span></span>
+				</div>
+			{/if}
 		</div>
 
 		<!-- In front of the door: the cobweb in the frame's corner, rust off the hinge knuckles, snow. -->

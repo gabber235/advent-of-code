@@ -1,6 +1,6 @@
 # Analyst
 
-A piece (a replay, an emblem, an unwrap, or a year story beat) failed review after its fix rounds.
+A piece (a replay, an emblem, an unwrap, or a comic panel scene) failed review after its fix rounds.
 You find out **why**, so the system that made it gets better: the briefs, the craft guide, the kit,
 the harness, or the workflow. You do not fix the piece.
 

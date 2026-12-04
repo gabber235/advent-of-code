@@ -1,12 +1,12 @@
 export const meta = {
   name: 'day-extras',
-  description: 'Make a solved day its story, replay, emblem, unwrap and year story beat, in stages the extras skill runs with the developer reviewing between them',
+  description: 'Make a solved day its story, replay, emblem, unwrap and comic panel scene, in stages the extras skill runs with the developer reviewing between them',
   whenToUse:
     'Run by the extras skill (.claude/skills/extras/), one stage per call. Args: { year, day, stage?, pieces?, story?, plans?, feedback?, summary? }. stage is story, plan, build, fix or ship; without it the whole run goes unattended as before. See docs/extras/README.md.',
   phases: [
     { title: 'Story', detail: 'storyteller retells the puzzle for the artists' },
     { title: 'Plan', detail: 'each artist writes its plan for the developer to approve' },
-    { title: 'Make', detail: 'replay, emblem, unwrap and story artists, each in its own worktree' },
+    { title: 'Make', detail: 'replay, emblem, unwrap and scene artists, each in its own worktree' },
     { title: 'Review', detail: 'a critic per piece, at most two rounds of fixes' },
     { title: 'Analyse', detail: 'an analyst dissects every piece that still fails, with recommendations' },
     { title: 'Ship', detail: 'merge the pieces, run the checks, open the pull request' },
@@ -48,15 +48,13 @@ const ALL = [
   { key: 'replay', brief: 'docs/extras/roles/replay.md', also: 'docs/extras/kit.md, site/src/lib/replay/README.md and the worked example in site/src/extras/2026/2/ (staging.ts, Replay.svelte, extras/2026/day02/v1/Day02.kt)' },
   { key: 'emblem', brief: 'docs/extras/roles/emblem.md', also: 'the emblems of earlier days in site/src/extras/' + year + '/' },
   { key: 'unwrap', brief: 'docs/extras/roles/unwrap.md', also: 'the default unwrap in site/src/lib/components/Code.svelte' },
-  { key: 'story', brief: 'docs/extras/roles/story.md', also: 'the earlier beats in site/src/extras/' + year + '/story/ and site/src/lib/replay/surface/beat.ts' },
+  { key: 'scene', brief: 'docs/extras/roles/scene.md', also: 'site/src/lib/scene.ts, the worked example in site/src/extras/2026/3/scene.ts and panel.json, and the scenes of earlier days in site/src/extras/' + year + '/' },
 ]
 // Which pieces a stage works on: the pieces arg, else the keys of feedback or plans, else all four.
 const named = only ?? (feedback && Object.keys(feedback)) ?? (stage === 'build' && plans && Object.keys(plans)) ?? null
 const PIECES = named ? ALL.filter((p) => named.includes(p.key)) : ALL
 if (!PIECES.length) throw new Error(`no pieces match ${JSON.stringify(named)}`)
-// The story beat's branch is `-beat`, so it never shares a name with the day's story branch and can be
-// dropped on its own.
-const pieceBranch = (piece) => `${base}-${piece.key === 'story' ? 'beat' : piece.key}`
+const pieceBranch = (piece) => `${base}-${piece.key}`
 const planBranch = (piece) => `${base}-${piece.key}-plan`
 const planPath = (piece) => plans?.[piece.key] ?? `${dayDir}/plan-${piece.key}.md`
 
