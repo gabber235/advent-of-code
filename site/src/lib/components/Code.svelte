@@ -8,7 +8,7 @@
 	/**
 	 * One version's source, wrapped like a present so it does not spoil the puzzle at a glance.
 	 * Unwrapping plays once: the present jiggles, the bow and tag drop off, the ribbons slip away, the
-	 * paper rips from the top and both halves swing open like the calendar doors while the code powers
+	 * paper rips from the top and both halves swing open like doors while the code powers
 	 * on behind them. It stays unwrapped while the reader switches versions; the day page wraps it
 	 * again for another day. This is the default unwrap; a day can bring its own.
 	 */
