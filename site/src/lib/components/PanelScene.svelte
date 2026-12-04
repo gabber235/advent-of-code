@@ -4,13 +4,20 @@
 	import { Clock, frozen } from '#lib/replay/mark/clock.svelte.js';
 	import AsciiGrid from '#lib/replay/surface/AsciiGrid.svelte';
 	import { fitFrame, frameTone } from '#lib/replay/surface/beat.js';
-	import type { PanelScene } from '#lib/scene.js';
+	import { fitCore, narrowHeight, type PanelScene } from '#lib/scene.js';
 
 	/**
-	 * Plays a day's panel scene to fill its box in big type: the largest font (up to `max`) at which the
-	 * scene's core fits, and as many cells as fill the box at that font.
+	 * Plays a day's panel scene to fill its box in big type: the core (of the scene's `core` and
+	 * `cores`) that lands at the largest font (up to `max`), and as many cells as fill the box at that
+	 * font. `need` reports the height the scene asks for at this width on a phone or tablet
+	 * (`narrowHeight`), for a page that lets the panel grow.
 	 */
-	let { scene, hovered = false, max = 44 }: { scene: PanelScene; hovered?: boolean; max?: number } = $props();
+	let {
+		scene,
+		hovered = false,
+		max = 44,
+		need = $bindable()
+	}: { scene: PanelScene; hovered?: boolean; max?: number; need?: number } = $props();
 
 	// A scene keeps its still for the panel's life; the clock takes it once.
 	const clock = new Clock({ still: untrack(() => scene.STILL) });
@@ -20,10 +27,15 @@
 	let width = $state(0);
 	let height = $state(0);
 	const advance = $derived(probe ? probe / 10_000 : 0.4);
-	const size = $derived(Math.max(8, Math.floor(Math.min(max, height / scene.core.rows, width / (scene.core.cols * advance)) * 2) / 2));
+	const fit = $derived(fitCore(scene, width, height, advance, max));
+	const size = $derived(fit.size);
 	const grid = $derived({
-		cols: Math.max(scene.core.cols, Math.floor(width / (size * advance))),
-		rows: Math.max(scene.core.rows, Math.floor(height / size))
+		cols: Math.max(fit.core.cols, Math.floor(width / (size * advance))),
+		rows: Math.max(fit.core.rows, Math.floor(height / size)),
+		core: fit.core
+	});
+	$effect(() => {
+		need = width && probe ? Math.ceil(narrowHeight(scene, width, advance)) : undefined;
 	});
 
 	/** When the pointer came on, on this panel's clock. */

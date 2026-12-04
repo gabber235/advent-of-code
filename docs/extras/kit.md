@@ -70,6 +70,14 @@ How things are drawn. Every space can render on any surface that fits its size.
 - `AsciiBeat`: plays a `Beat` (a pure `frame(t)` with `PERIOD` and `STILL`, in `beat.ts`) on an
   `AsciiGrid` scaled to its box. A day's panel scene (`site/src/lib/scene.ts`) is its cousin: a
   pure `frame` that also takes the grid and the hover, played by `PanelScene` in big type.
+  - `PanelScene` draws the new picture in over the last, a row at a time over 200 ms like a CRT
+    beam, when the pointer comes or goes (not under reduced motion); under the freeze hook a hover
+    and its draw in start at 0, as every motion does.
+  - A scene may offer `cores` beside its `core`: other arrangements of the same picture (the parts
+    stacked for a narrow panel). `fitCore` picks the one that lands at the biggest font in the box
+    (`core` on a tie) and `frame` gets it as `grid.core`. On a phone or tablet the comic page grows
+    the panel to `narrowHeight`: the height the scene asks for at the panel's width, at up to 22 px
+    and never under 16 px, which `PanelScene` reports as `need`.
 - `AsciiScene`: composes an ASCII frame from layers (`back`, `scenery`, `inside`, `front`, `fx`) with
   per sprite masks of walls and windows, so a thing sits inside a box or passes behind scenery, dimmed,
   by design; its `mask()` is the obstacle mask for `cellArc`, and `glow()` draws a light with a halo.
