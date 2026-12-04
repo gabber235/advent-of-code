@@ -13,10 +13,11 @@
 	 *
 	 * Beats (ms): anticipation 0 to 550 (latch lifts, the door tugs and judders, rust drops), ribbon
 	 * and tag fall 180 to 730, the swing 550 to 2010 (two rusty hitches), light and dust 620 to 2110
-	 * (the cobweb stretches from 600 and snaps at 950), the code powers on 1010 to 2290, follow
+	 * (the cobweb stretches from 600 and snaps at 950), `onreveal` at 1010 (the first hitch, when the
+	 * gap is wide enough for the code behind to start powering on), follow
 	 * through 2010 to 2290 (the door bumps the wall), settle 2290 to 2600, then `onopened`.
 	 */
-	let { opening, onopened }: UnwrapProps = $props();
+	let { opening, onopened, onreveal }: UnwrapProps = $props();
 
 	let w = $state(0);
 	let h = $state(0);
@@ -249,6 +250,13 @@
 		{ x: 84, y: 88, dx: -20, dy: -4, at: 1460 }
 	];
 
+	let revealed = false;
+	function reveal(event: AnimationEvent) {
+		if (event.target !== event.currentTarget || revealed) return;
+		revealed = true;
+		onreveal?.();
+	}
+
 	let done = false;
 	function finish(event: AnimationEvent) {
 		if (event.target !== event.currentTarget || done) return;
@@ -263,7 +271,7 @@
 	});
 </script>
 
-<div class="shed" data-unwrap="2026-1" class:go={opening} bind:clientWidth={w} bind:clientHeight={h} style:--u="{u}px" style:--h="{h}px" style:--depth="{Math.max(w, h) * 1.8}px" aria-hidden="true">
+<div class="shed" class:go={opening} bind:clientWidth={w} bind:clientHeight={h} style:--u="{u}px" style:--h="{h}px" style:--depth="{Math.max(w, h) * 1.8}px" aria-hidden="true">
 	{#if w && h}
 		<!-- Behind the door: the daylight and its dust, seen only through the gap. -->
 		<div class="light">
@@ -344,6 +352,7 @@
 			{/each}
 		</div>
 
+		<span class="reveal" onanimationend={reveal}></span>
 		<span class="done" onanimationend={finish}></span>
 	{/if}
 </div>
@@ -875,14 +884,13 @@
 	.go .snow {
 		animation: fade 1460ms ease-in 550ms both;
 	}
-	/* The code powers on as the eyes adjust: the panel's own power on (Code.svelte, `.opening
-	   .source`), moved onto this door's clock so it starts at the first hitch, when the gap is wide
-	   enough to see it. The panel times it for its default unwrap (0.55 s in, for 0.7 s), which
-	   would play it behind the still closed door. Remove this once the panel lets a day's unwrap
-	   set that time itself. */
-	:global(.code.opening:has(> .present [data-unwrap='2026-1']) > .source) {
-		animation-delay: 1010ms;
-		animation-duration: 1280ms;
+	/* The code behind starts powering on at the first hitch, when the gap is wide enough to see it
+	   (`onreveal`); the panel's power on then reads as the eyes adjusting. */
+	.reveal {
+		position: absolute;
+	}
+	.go .reveal {
+		animation: clock 1010ms linear both;
 	}
 	.done {
 		position: absolute;

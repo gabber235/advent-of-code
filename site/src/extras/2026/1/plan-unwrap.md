@@ -26,7 +26,7 @@ The reader stands outside in the snow. The door is the present; the code is what
 | Ribbon and tag fall (quiet, secondary) | 180 | 730 | Ribbon slides off the latch, tag follows; both fall out the bottom, ease in, the ribbon bending as it drops. |
 | **Main action: the swing** | 550 | 2010 | Door rotates inward 3 to 84 deg on the left hinge, ease out toward edge on. Two short hitches (about 20 and 45 deg) for the rusty groan, slowdowns, never reversals. |
 | Light and dust (quiet, secondary) | 620 | 2110 | The wedge of light widens from the latch side as the gap grows; about 14 motes puff off the frame and drift on arcs, only inside the light. Cobweb stretches from 600 and snaps at 950, swings, passes one in between pose at 1180, swings back and hangs. |
-| Code powers on (the panel's own) | 1010 | 2290 | The panel's `power` animation in `Code.svelte` (`.opening .source`): brightness and blur settle, which reads as eyes adjusting. The panel schedules it at 550 for its default unwrap, behind a door that is still shut, so this unwrap moves it to the first hitch, when the gap is wide. |
+| Code powers on (the panel's own) | 1010 | 1710 | The unwrap calls `onreveal` at the first hitch, when the gap is wide; the panel's `power` animation in `Code.svelte` (brightness and blur settle, 0.7 s) then reads as eyes adjusting. |
 | Follow through | 2010 | 2290 | Door bumps the inner wall: 84 back to 78 deg. Cobweb strands settle. |
 | Settle | 2290 | 2600 | Light fades into the code's glow; the door sliver dims out. `onopened` at 2600. |
 
