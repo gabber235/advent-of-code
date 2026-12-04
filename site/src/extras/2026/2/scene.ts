@@ -340,23 +340,24 @@ const strikeLevel = (ms: number | null) => (ms === null || ms < 200 ? 0 : ms < 2
 
 /**
  * The catcher's tip at a strike level (0 at rest, 1 at the flash's peak). The lightning has no colour
- * of its own and `warm` and `hot` are waypoint colours here, so it climbs the grid's colourless tones:
- * the tip rests on `mid` and goes to the bright `text`, and its rings come in `dim`, step to `mid` and
- * peak in `text`, each ring a step dimmer than the one inside it. The steps sit evenly on the flash's
- * 60 ms rise, so each lasts longer than a frame.
+ * of its own, and every tone with a hue of its own is a waypoint colour here (the grid's `text` is the
+ * green waypoint's pale green), so the strike never leaves `mid`, the one hue no waypoint uses: the tip
+ * stays a `mid` capital and the flash grows its halo instead, ring by ring, each new ring coming in
+ * `dim` and stepping up to `mid`. The steps sit evenly on the flash's 60 ms rise, so each lasts longer
+ * than a frame.
  */
 function strikeGlow(level: number): { tone: Tone; rings: { glyph: string; tone: Tone }[] } {
 	if (level > 0.8)
 		return {
-			tone: 'text',
+			tone: 'mid',
 			rings: [
-				{ glyph: HALO_GLYPHS[0], tone: 'text' },
+				{ glyph: HALO_GLYPHS[0], tone: 'mid' },
 				{ glyph: HALO_GLYPHS[1], tone: 'mid' }
 			]
 		};
 	if (level > 0.5)
 		return {
-			tone: 'text',
+			tone: 'mid',
 			rings: [
 				{ glyph: HALO_GLYPHS[0], tone: 'mid' },
 				{ glyph: HALO_GLYPHS[1], tone: 'dim' }
@@ -384,16 +385,20 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	const catchers: number[] = [];
 	const far = oy >= 3;
 	const cloudRows = far ? oy - 2 : oy;
-	const cloudCells: [number, number][] = [];
+	/** Each cloud glyph: where it is, and its column when the strike began. */
+	const cloudCells: [number, number, number][] = [];
 	for (let y = 0; y < cloudRows; y++) {
 		const band = cloudRows === 1 ? LOW : CLOUDS[wrap(y - (cloudRows - 1) + 2, 3)];
 		const lane = Math.floor((cloudRows - 1 - y) / 3);
 		const drift = Math.floor((t / PERIOD) * band.length);
+		// How far the band has drifted since the strike began, so the flash lights each cloud by where
+		// it stood then and a cloud drifting during the flash never dims and brightens again.
+		const since = s.strike === null ? 0 : drift - Math.floor(((t - s.strike) / PERIOD) * band.length);
 		for (let x = 0; x < grid.cols; x++) {
 			const ch = band[wrap(x + drift + lane * 13, band.length)];
 			if (ch !== ' ') {
 				canvas.set(x, y, ch, 'dim');
-				cloudCells.push([x, y]);
+				cloudCells.push([x, y, x + since]);
 			}
 		}
 	}
@@ -422,7 +427,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 				const left = Math.min(side.x(d0 + 9), side.x(d0 + 14));
 				[...SIDE_CLOUD].forEach((ch, dx) => {
 					canvas.set(left + dx, 0, ch, 'dim');
-					cloudCells.push([left + dx, 0]);
+					cloudCells.push([left + dx, 0, left + dx]);
 				});
 			}
 		}
@@ -441,13 +446,12 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 			})
 		);
 	}
-	// The flash lights the clouds nearest the struck catcher in the grid's colourless tones, `mid` then
-	// `text`, brightest over it and fading outward.
+	// The flash lights the clouds nearest the struck catcher from `dim` to `mid`, the strike's one
+	// hue, reaching furthest over it, measured from where each cloud stood when the strike began.
 	if (level > 0) {
-		for (const [x, y] of cloudCells) {
-			const v = level - Math.abs(x - struck) / 7 - Math.max(0, tipY - 1 - y) / 4;
-			if (v > 0.6) canvas.set(x, y, canvas.lines[y][x], 'text');
-			else if (v > 0.25) canvas.set(x, y, canvas.lines[y][x], 'mid');
+		for (const [x, y, x0] of cloudCells) {
+			const v = level - Math.abs(x0 - struck) / 7 - Math.max(0, tipY - 1 - y) / 4;
+			if (v > 0.25) canvas.set(x, y, canvas.lines[y][x], 'mid');
 		}
 	}
 
