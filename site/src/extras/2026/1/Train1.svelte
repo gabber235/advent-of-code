@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { easeIn, easeInOut, glowLevel } from '#lib/replay/index.js';
+	import { easeIn, easeInOut, easeOut, glowLevel } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
 	import Engine from './Engine.svelte';
 	import Hook from './Hook.svelte';
 	import { counted, hookOver, parkOf, RAIL, rows } from './chain';
 	import { enginePlate, train } from './train';
-	import { finalOf, isList, mix, moment, num, route, swing, within, type Point } from './world';
+	import { finalOf, isList, mix, moment, num, partId, route, swing, within, type Point } from './world';
 
 	/**
 	 * v1's `.take(3).map { it.key }.reduce { acc, i -> acc * i }` on the train. The shed's crane (the
@@ -44,7 +44,7 @@
 
 	// ---- Where the chain stands, in this box ----
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
-	const chain = $derived(view.place('chain'));
+	const chain = $derived(view.place(partId('chain', m.part)));
 	const shift = $derived(chain ? { x: chain.x - me.x, y: chain.y - me.y } : { x: 0, y: -h });
 	const inBox = (p: Point): Point => ({ x: p.x + shift.x, y: p.y + shift.y });
 	const shape = $derived(counted(finalOf(view.steps, m.part, 'eachCount()'), mine));
@@ -126,10 +126,11 @@
 	});
 	const craneLevel = $derived(view.leaving ? 1 - within(view.t, 0, 0.4) : 1);
 
-	const roll = $derived(view.entering ? 1 - easeInOut(within(view.t, 0, 1)) : view.leaving ? -easeIn(within(view.t, 0, 1)) : 0);
+	/** It rolls in from the right end of its track at speed and brakes to rest (its nose shows at once), and leaves out to the left; its track window clips it at the box edges. */
+	const shiftX = $derived(view.entering ? (1 - within(view.t, 0, 1)) ** 2 * (w - 6) : view.leaving ? -easeIn(within(view.t, 0, 1)) * (w + 40) : 0);
 </script>
 
-<div class="train" style:transform="translateX({roll * (w + 40)}px)">
+<div class="window"><div class="train" style:transform="translateX({shiftX}px)">
 	<Engine x={g.engineX} w={g.engineW} {h} value={mine ? null : plate} name="acc" hidden={mine && off === 8} {lamp} />
 	{#each [0, 1, 2] as c (c)}
 		{@const x = g.carX(c)}
@@ -160,7 +161,7 @@
 			{/if}
 		{/if}
 	{/each}
-</div>
+</div></div>
 
 <!-- The crane and what it carries, outside the rolling train so they stay with the shed. -->
 {#if crane}
@@ -179,15 +180,21 @@
 		{#each trips as c (c)}
 			{@const trip = tripOf(c)!}
 			{#if trip.f > 0 && trip.f < 1}
-				<!-- Set into the plate: it shrinks into the slot over the last of the lowering. -->
+				<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 				{@const sink = within(trip.f, 0.86, 0.14)}
-				<Box x={trip.p.x} y={trip.p.y} w={crateW * (1 - 0.4 * sink)} h={cardH * (1 - 0.4 * sink)} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={0.8} opacity={1 - sink} />
+				<Box x={trip.p.x} y={trip.p.y} w={crateW} h={cardH} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={0.8} opacity={1 - sink} />
 			{/if}
 		{/each}
 	</div>
 {/if}
 
 <style>
+	/* The track's window: the train rolls in and out through its side edges, never past them. */
+	.window {
+		position: absolute;
+		inset: 0;
+		overflow-x: clip;
+	}
 	.train {
 		position: absolute;
 		inset: 0;

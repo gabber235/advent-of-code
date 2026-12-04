@@ -5,7 +5,10 @@
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
 	import { floor } from './floor';
-	import { codesOf, entriesOf, finalOf, inputCells, mix, moment, numbers, route, swing, within, type Point } from './world';
+	import { scripts } from './staging';
+	import { slotRects } from '#lib/replay/stage/index.js';
+	import { PAD } from '#lib/replay/stage/layout.js';
+	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, mix, moment, numbers, route, swing, within, type Point } from './world';
 
 	/**
 	 * v2's `counts`, the map the count loop fills, as the shed floor: one column per key with its floor
@@ -36,9 +39,27 @@
 	const crate = $derived({ w: Math.max(30, Math.min(54, w * 0.12)), h: Math.max(18, Math.min(26, h * 0.12)) });
 	const cradle = $derived({ x: w / 2, y: RAIL + 12 + crate.h / 2 });
 	const lane = $derived(cradle.y + crate.h / 2 + 12);
-	const top = $derived(lane + 12);
+	/**
+	 * Once counting is done (the top 3 loop, line 17 on) nothing is carried onto the floor any more:
+	 * the cradle and its `number` slot leave as the input does, and the stacks take the room they kept
+	 * clear, growing as the floor's box glides to its new size.
+	 */
+	const done = $derived(m.line < 17 ? 0 : m.was > 0 && m.was < 17 && view.prev.index === m.i - 1 && !view.leaving ? within(t, 0, 0.4) : 1);
+	const top = $derived(mix(lane + 12, RAIL + 8, easeInOut(done)));
 	/** The map's name sits under its tags, where no crate ever passes. */
-	const fl = $derived(floor(cols, most, w, Math.max(30, h - top - 15)));
+	/**
+	 * The floor is smallest while the train stands below it (the top 3 loop): the stage's own size
+	 * (the slots' outer edge, plus its padding) says how small, so the crates keep one arrangement
+	 * for the whole part.
+	 */
+	const least = $derived.by(() => {
+		const all = ['input', 'train', view.actor.id].map((id) => view.place(id)).filter((r): r is NonNullable<typeof r> => !!r);
+		const W = view.rect.w + 2 * PAD;
+		const H = Math.max(...all.map((r) => r.y + r.h)) + PAD;
+		const r = slotRects(scripts[2].slots, ['floor', 'track'], W, H).floor;
+		return r ? Math.max(30, r.h - (RAIL + 8) - 15) : Infinity;
+	});
+	const fl = $derived(floor(cols, most, w, Math.max(30, h - top - 15), 0, 2, least));
 	const slot = (k: number, j: number): Point => {
 		const p = fl.slot(k, j);
 		return { x: p.x, y: p.y + top };
@@ -57,13 +78,13 @@
 	/** How many lines the count loop has read so far in this part (examples: every one). */
 	const k = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === 11).length - 1);
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
-	const source = $derived.by((): (Point & { s?: number }) | null => {
+	const source = $derived.by((): (Point & { s?: number; bottom?: number }) | null => {
 		const r = view.place('input');
 		const n = codesOf(view.now.vars.input).length;
 		if (!r || !n) return null;
 		const cells = inputCells(n, r);
 		const p = cells.at(k);
-		return { x: p.x - me.x, y: p.y - me.y, s: cells.size };
+		return { x: p.x - me.x, y: p.y - me.y, s: cells.size, bottom: cells.bottom - me.y };
 	});
 
 	/** Line 12 in three trips of one crane: over to the cradle, carrying the crate, back to its park. */
@@ -71,16 +92,19 @@
 	const CARRY = 0.56;
 	const BACK = 0.6;
 	/** The crate `number`: drifting down into the cradle (line 11), then on the crane's hook (12). */
-	const item = $derived.by(() => {
+	const item = $derived.by((): (Point & { w: number; h: number; slip: number; hook: boolean; fade: number; inked?: number }) | null => {
 		if (m.line === 11) {
 			const from = source ?? { x: cradle.x, y: -crate.h };
 			const f = within(t, 0, 0.85);
-			return { x: mix(from.x, cradle.x, easeOut(f)), y: mix(from.y, cradle.y, easeIn(f)), w: mix((from.s ?? crate.h) * 1.12, crate.w, easeOut(f)), h: mix((from.s ?? crate.h) * 0.78, crate.h, easeOut(f)), slip: 1 - within(f, 0.55, 0.35), hook: false, fade: 1, inked: within(f, 0.35, 0.3) };
+			const p = drift(from, cradle, f);
+			return { ...p, w: mix((from.s ?? crate.h) * 1.12, crate.w, easeOut(f)), h: mix((from.s ?? crate.h) * 0.9, crate.h, easeOut(f)), slip: 1 - within(f, 0.55, 0.35), hook: false, fade: source ? behind(p, source) : 1, inked: within(f, 0.35, 0.3) };
 		}
 		if (m.line === 12) {
 			const f = within(t, REACH, CARRY - REACH);
+			// Once set down it is one of its column's crates, drawn there; it is not drawn twice.
+			if (f >= 1 && !mine) return null;
 			const p = mine ? cradle : route([cradle, { x: cradle.x, y: lane }, { x: landing.x, y: lane }, landing], f);
-			return { ...p, w: mix(crate.w, fl.crate * 1.6, easeInOut(f)), h: mix(crate.h, fl.crate, easeInOut(f)), slip: 0, hook: !mine, fade: mine ? 1 - within(t, 0.3, 0.5) : 1 };
+			return { ...p, w: mix(crate.w, fl.crateW, easeInOut(f)), h: mix(crate.h, fl.crate, easeInOut(f)), slip: 0, hook: !mine, fade: mine ? 1 - within(t, 0.3, 0.5) : 1 };
 		}
 		return null;
 	});
@@ -96,10 +120,10 @@
 	const crane = $derived.by(() => {
 		if (mine) return null;
 		const grip = { x: cradle.x, y: cradle.y - crate.h / 2 - 3 };
-		if (m.line !== 12 || !item) return { ...park, busy: 0 };
+		if (m.line !== 12) return { ...park, busy: 0 };
 		if (t < REACH) return { ...swing(park, grip, RAIL + 10, within(t, 0, REACH)), busy: 0.4 };
 		const drop = { x: landing.x, y: landing.y - fl.crate / 2 - 3 };
-		if (t < CARRY) return { x: item.x, y: item.y - item.h / 2 - 3, busy: 1 };
+		if (t < CARRY && item) return { x: item.x, y: item.y - item.h / 2 - 3, busy: 1 };
 		return { ...swing(drop, park, RAIL + 10, within(t, BACK, 1 - BACK)), busy: 0 };
 	});
 
@@ -114,8 +138,13 @@
 </script>
 
 <div class="floor" style:opacity={fade * dress} style:transform="scaleY({sy})">
-	<span class="label before" style:left="{cradle.x - crate.w / 2 - 10}px" style:top="{cradle.y - 7}px">number</span>
-	<span class="cradle" style:left="{cradle.x}px" style:top="{cradle.y}px" style:width="{crate.w + 8}px" style:height="{crate.h + 6}px"></span>
+	{#if done < 1}
+		<!-- `number`, the loop's variable, has its slot only while the count loop runs. -->
+		<div class="slot" style:opacity={1 - done}>
+			<span class="label before" style:left="{cradle.x - crate.w / 2 - 10}px" style:top="{cradle.y - 7}px">number</span>
+			<span class="cradle" style:left="{cradle.x}px" style:top="{cradle.y}px" style:width="{crate.w + 8}px" style:height="{crate.h + 6}px"></span>
+		</div>
+	{/if}
 	<span class="label" style:left="8px" style:top="{h - 14}px">counts<span class="type">: MutableMap&lt;Int, Int&gt;</span></span>
 	{#if mine}
 		<div class="field" style:left="8px" style:top="{top}px">
@@ -129,7 +158,7 @@
 			{#if n > 0}
 				{#each { length: s } as _, j (j)}
 					{@const p = slot(c, j)}
-					<Box x={p.x} y={p.y} w={fl.crate * 1.6} h={fl.crate} kind="crate" text={kk} font={fl.crate * 0.8} />
+					<Box x={p.x} y={p.y} w={fl.crateW} h={fl.crate} kind="crate" text={kk} font={fl.crate * 0.8} />
 				{/each}
 				<Box x={tg.x} y={tg.y} w={Math.min(fl.colW - 6, 64)} h={fl.tagH} kind="tag" text="{kk}→{Math.max(1, s)}" opacity={s === 0 ? within(t, 0.6, 0.2) : 1} lit={kk === reading ? 1 : kk === key && m.line === 12 && landed ? glowLevel(within(t, 0.7, 0.3)) : 0} />
 			{/if}
@@ -141,10 +170,10 @@
 	{#if item}
 		<div class="flying" style:opacity={item.fade}>
 			{#if item.slip > 0}
-				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${key}"`} hidden={mine} inked={(item.inked ?? 1) * within(item.slip, 0.5, 0.5)} opacity={item.slip} font={item.h * 0.55} />
+				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${key}"`} hidden={mine} inked={(item.inked ?? 1) * within(item.slip, 0.3, 0.4)} opacity={item.slip} font={item.h * 0.55} />
 			{/if}
 			{#if item.slip < 1}
-				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : key} hidden={mine} inked={within(1 - item.slip, 0.5, 0.5)} opacity={1 - item.slip} font={item.h * 0.75} />
+				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : key} hidden={mine} inked={within(1 - item.slip, 0.3, 0.4)} opacity={1 - item.slip} font={item.h * 0.75} />
 			{/if}
 		</div>
 	{/if}
@@ -180,6 +209,7 @@
 	.field {
 		position: absolute;
 	}
+	.slot,
 	.crane,
 	.flying {
 		position: absolute;

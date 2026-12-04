@@ -5,7 +5,7 @@
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
 	import { counted, countFloor, hookOver, parkOf, RAIL, rows, stations, throughLane } from './chain';
-	import { codesOf, entriesOf, finalOf, inputCells, isList, lastOn, mix, moment, numbers, route, swing, within, type Point } from './world';
+	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, isList, lastOn, mix, moment, numbers, reads, route, swing, within, type Point } from './world';
 
 	/**
 	 * v1's pipeline, `input.lineSequence().map { it.toInt() }.groupingBy { it }.eachCount()`, then
@@ -25,7 +25,8 @@
 	const at = $derived(m.part === 2 ? 18 : 6);
 	const sortedName = $derived(m.part === 2 ? 'sortedBy { it.value }' : 'sortedByDescending { it.value }');
 	const off = $derived(m.line - at);
-	const counting = $derived(off >= 0 && off <= 3);
+	/** Counting runs from the first line read; the part's first step only takes the input. */
+	const counting = $derived(off >= 0 && off <= 3 && (off !== 0 || (!!view.steps[m.i] && reads(view.steps[m.i], [at]))));
 	/** The step is fresh motion (t runs) or a still state (t is 1). */
 	const t = $derived(view.leaving ? 1 : view.t);
 	const fresh = $derived(view.prev.index === view.now.index - 1);
@@ -47,7 +48,7 @@
 	const park = $derived(parkOf(w));
 
 	/** How many codes have reached `lineSequence()` in this part: the code in flight is the last. */
-	const k = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === at).length - 1);
+	const k = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && reads(s, [at])).length - 1);
 	const codes = $derived(isList(m.vars['lineSequence()']) ? (m.vars['lineSequence()'] as string[]) : []);
 	const slipText = $derived(codes[k] ?? '');
 	const crateText = $derived(String(m.vars['it.toInt()'] ?? ''));
@@ -58,14 +59,14 @@
 
 	// ---- The code in flight through the stations ----
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
-	const source = $derived.by((): (Point & { s?: number }) | null => {
+	const source = $derived.by((): (Point & { s?: number; bottom?: number }) | null => {
 		const r = view.place('input');
 		if (!r) return null;
 		const n = codesOf(view.now.vars.input).length;
 		if (!n) return null;
 		const cells = inputCells(n, r);
 		const p = cells.at(k);
-		return { x: p.x - me.x, y: p.y - me.y, s: cells.size };
+		return { x: p.x - me.x, y: p.y - me.y, s: cells.size, bottom: cells.bottom - me.y };
 	});
 
 	/** Where column `key` stands, and the crate it is getting this step (the top of its stack). */
@@ -83,10 +84,10 @@
 			const from = source ?? { x: s0.x, y: -size.h };
 			const f = within(t, 0, 0.9);
 			// A slip of paper drifts down: across with a soft landing, down speeding up, swaying a little.
-			const p = { x: mix(from.x, s0.x, easeOut(f)), y: mix(from.y, s0.y, easeIn(f)) };
+			const p = drift(from, s0, f);
 			// It leaves the list at the slip's own size and grows to the station's on the way.
 			const s = from.s ?? size.h;
-			return { ...p, w: mix(s * 1.12, size.w, easeOut(f)), h: mix(s * 0.78, size.h, easeOut(f)), crate: 0, tag: 0, rotate: 9 * Math.sin(f * Math.PI * 2) * (1 - f), hook: false, fade: 1, inked: within(f, 0.35, 0.3) };
+			return { ...p, w: mix(s * 1.12, size.w, easeOut(f)), h: mix(s * 0.9, size.h, easeOut(f)), crate: 0, tag: 0, rotate: 9 * Math.sin(f * Math.PI * 2) * (1 - f), hook: false, fade: source ? behind(p, source) : 1, inked: within(f, 0.35, 0.3) };
 		}
 		if (off === 1) {
 			const f = easeInOut(within(t, 0, 0.8));
@@ -105,7 +106,7 @@
 		const grow = within(f, 0.75, 0.25);
 		return {
 			...p,
-			w: mix(size.w, fl.crate * 1.6, easeInOut(f)),
+			w: mix(size.w, fl.crateW, easeInOut(f)),
 			h: mix(size.h, fl.crate, easeInOut(f)),
 			crate: 1,
 			tag: 1 - grow,
@@ -175,9 +176,16 @@
 			if (!drop) return { ...countPark, busy: 0 };
 			if (off === 3) return { ...drop, busy: fresh ? 1 - within(t, 0.75, 0.25) : 0 };
 			// After setting a crate down it rides back to its park while the next slip drifts down.
-			if (off === 0 && m.i - lastOn(view.steps, m.i, [at + 3]) <= 1) return { ...hoist(drop, countPark, fresh ? within(t, 0, 0.9) : 1, { clear: RAIL + 8 }), busy: 0 };
+			// The ride spans the next code's first two steps (lines 6 and 7), which run quickly, so it never darts.
+			const since = m.i - lastOn(view.steps, m.i, [at + 3]);
+			if ((off === 0 && since === 1) || (off === 1 && since === 2)) {
+				const k = (off === 0 ? 0 : 0.5) + 0.5 * (fresh ? within(t, 0, 0.95) : 1);
+				return { ...hoist(drop, countPark, k, { clear: RAIL + 8 }), busy: 0 };
+			}
 			return { ...(off !== 0 ? countPark : drop), busy: 0 };
 		}
+		// The part's first step, before any line is read: the crane waits at its park over `groupingBy`.
+		if (off === 0) return { ...countPark, busy: 0 };
 		if (off === 4) {
 			const from = mine ? park : (lastDrop(m.i) ?? countPark);
 			return { ...hoist(from, park, fresh ? within(t, 0, 0.8) : 1, { clear: RAIL + 8 }), busy: 0 };
@@ -251,14 +259,14 @@
 				{@const tagged = item.tag > 0 && !ordering}
 				<div class="flying" style:opacity={item.fade}>
 					{#if item.crate < 1}
-						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${slipText}"`} hidden={mine} inked={('inked' in item ? item.inked : 1) * within(1 - item.crate, 0.5, 0.5)} opacity={1 - item.crate} rotate={item.rotate} font={item.h * 0.55} />
+						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${slipText}"`} hidden={mine} inked={('inked' in item ? item.inked : 1) * within(1 - item.crate, 0.3, 0.4)} opacity={1 - item.crate} rotate={item.rotate} font={item.h * 0.55} />
 					{/if}
 					{#if item.crate > 0}
-						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : crateText} hidden={mine} inked={within(item.crate, 0.5, 0.5)} opacity={item.crate} font={item.h * 0.75} />
+						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : crateText} hidden={mine} inked={within(item.crate, 0.3, 0.4)} opacity={item.crate} font={item.h * 0.75} />
 					{/if}
 					{#if tagged}
 						<!-- The key tag hangs off the crate's corner on a string, swinging on and settling. -->
-						<span class="key" style:left="{item.x + item.w / 2}px" style:top="{item.y - item.h / 2}px" style:opacity={Math.min(1, item.tag * 2)} style:transform="rotate({(1 - easeOut(item.tag)) * -50 + Math.sin(item.tag * Math.PI * 3) * 8 * (1 - item.tag)}deg)">
+						<span class="key" style:left="{item.x - item.w / 2}px" style:top="{item.y - item.h / 2}px" style:opacity={Math.min(1, item.tag * 2)} style:transform="translateX(-100%) rotate({(1 - easeOut(item.tag)) * 50 - Math.sin(item.tag * Math.PI * 3) * 8 * (1 - item.tag)}deg)">
 							{#if mine}·{:else}{key}{/if}
 						</span>
 					{/if}
@@ -286,7 +294,7 @@
 					{#each { length: s } as _, j (j)}
 						{@const p = fl.slot(c, j)}
 						{@const z = off === 4 ? 1 - easeIn(within(fold, j * 0.04, 0.45)) : 1}
-						{#if z > 0}<Box x={p.x} y={mix(p.y, tg.y, 1 - z)} w={fl.crate * 1.6 * z} h={fl.crate * z} kind="crate" text={z > 0.7 ? kk : ''} font={fl.crate * 0.8} />{/if}
+						{#if z > 0}<Box x={p.x} y={mix(p.y, tg.y, 1 - z)} w={fl.crateW * z} h={fl.crate * z} kind="crate" text={z > 0.7 ? kk : ''} font={fl.crate * 0.8} />{/if}
 					{/each}
 				{/if}
 				{@const state = ordering ? entryState(kk) : null}
@@ -394,9 +402,9 @@
 	}
 	.key {
 		position: absolute;
-		transform-origin: 0 0;
+		transform-origin: 100% 0;
 		padding: 1px 4px;
-		margin: 2px 0 0 2px;
+		margin: 2px 0 0 -2px;
 		font-family: var(--pixel);
 		font-size: 13px;
 		line-height: 1;

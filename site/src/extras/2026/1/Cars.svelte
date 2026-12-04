@@ -4,8 +4,9 @@
 	import Bins from './Bins.svelte';
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
+	import Name from './Name.svelte';
 	import { cars, field } from './cars';
-	import { codesOf, finalOf, inputCells, mix, moment, num, spread, swing, varsAt, within, type Point } from './world';
+	import { behind, codesOf, drift, finalOf, inputCells, mix, moment, num, spread, swing, varsAt, within, type Point } from './world';
 
 	/**
 	 * v3's `targets` and `targetCounts`, two arrays as long as the input, as one long train folded onto
@@ -81,22 +82,23 @@
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
 	const reads = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === 17 + o).length);
 	const number = $derived(m.vars.number);
-	const source = $derived.by((): (Point & { s?: number }) | null => {
+	const source = $derived.by((): (Point & { s?: number; bottom?: number }) | null => {
 		const r = view.place('input');
 		const codes = codesOf(view.now.vars.input).length;
 		if (!r || !codes) return null;
 		const cells = inputCells(codes, r);
 		const p = cells.at(reads - 1);
-		return { x: p.x - me.x, y: p.y - me.y, s: cells.size };
+		return { x: p.x - me.x, y: p.y - me.y, s: cells.size, bottom: cells.bottom - me.y };
 	});
 	/** Where `number` is: falling onto the hook (17), on it while the lamp scans, carried to its car (21). */
-	const load = $derived.by(() => {
+	const load = $derived.by((): (Point & { w?: number; h?: number; slip: number; fade: number; inked?: number }) | null => {
 		if (ret || !built || reads === 0) return null;
 		const hold = g.hold;
 		if (line === 17) {
 			const from = source ?? { x: hold.x, y: -g.cH };
-			const f = fresh ? within(t, 0, 0.85) : 1;
-			return { x: mix(from.x, hold.x, easeOut(f)), y: mix(from.y, hold.y, easeIn(f)), w: mix((from.s ?? g.cH) * 1.12, g.carW, easeOut(f)), h: mix((from.s ?? g.cH) * 0.78, g.cH, easeOut(f)), slip: 1 - within(f, 0.55, 0.35), fade: 1, inked: within(f, 0.35, 0.3) };
+			const f = fresh ? within(t, 0, 0.95) : 1;
+			const p = drift(from, hold, f);
+			return { ...p, w: mix((from.s ?? g.cH) * 1.12, Math.max(g.carW, 34), easeOut(f)), h: mix((from.s ?? g.cH) * 0.9, g.cH, easeOut(f)), slip: 1 - within(f, 0.55, 0.35), fade: source ? behind(p, source) : 1, inked: within(f, 0.35, 0.3) };
 		}
 		if (line === 21 && i !== null) {
 			const f = fresh ? easeInOut(within(t, 0.15, 0.47)) : 1;
@@ -164,13 +166,16 @@
 		if (j === null) return null;
 		if (!bubbling(m.line, ret, m.part)) return prevJ !== null && fresh && bubbling(prevLine, ret, m.part) ? { ...jAt(prevJ), on: 1 - within(t, 0, 0.35) } : null;
 		const to = jAt(j);
-		const moving = fresh && prevJ !== null && prevJ !== j && (line === 27 || m.line === 78 || line === 31);
+		// It walks one car on within a bubble; a new bubble's mark lights where it starts, never sliding
+		// over from where the last number's bubble ended.
+		const going = bubbling(prevLine, ret, m.part);
+		const moving = fresh && going && prevJ !== null && prevJ !== j && (line === 27 || m.line === 78 || line === 31);
 		if (fl && line === 31 && typeof m.vars.from === 'number' && fresh) {
 			// A summarised bubble on the developer's input: the mark rides with the gliding car.
 			const from = jAt(m.vars.from);
 			return { x: mix(from.x, to.x, easeInOut(t)), y: mix(from.y, to.y, easeInOut(t)), on: 1 };
 		}
-		if (!moving) return { ...to, on: prevJ === null && fresh ? within(t, 0, 0.3) : 1 };
+		if (!moving) return { ...to, on: (prevJ === null || !going) && fresh ? within(t, 0, 0.3) : 1 };
 		const from = jAt(prevJ!);
 		return { x: mix(from.x, to.x, easeOut(t)), y: mix(from.y, to.y, easeOut(t)), on: 1 };
 	});
@@ -191,10 +196,11 @@
 		const was = fresh && prevLine ? verdictOf(prevLine, m.prev, ret) : null;
 		return was ? { ...was, on: 1 - within(t, 0, 0.3) } : null;
 	});
+	/** A test's verdict over its car; a pair's (line 30) ends just left of the `j` mark standing in the same band, never on it. */
 	const verdictX = (v: { c: number; pair?: boolean }) => {
 		const p = at(v.c);
-		if (!v.pair || v.c < 1 || g.rowOf(v.c - 1) !== g.rowOf(v.c)) return p;
-		return { x: (at(v.c - 1).x + p.x) / 2, y: p.y };
+		if (!v.pair) return { ...p, end: false };
+		return { x: p.x - 9, y: p.y, end: true };
 	};
 	const lit = (row: 'targets' | 'targetCounts', c: number) => {
 		const k = fresh ? glowLevel(within(t, 0, 0.6)) : 1;
@@ -218,21 +224,18 @@
 	const dress = $derived(view.entering ? within(view.t, 0, 0.5) : 1);
 	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(view.t, 0, 0.5)) : 1);
 	const fade = $derived(view.leaving ? 1 - easeOut(within(view.t, 0.6, 0.4)) : 1);
-	const named = (full: string, short: string) => (g.gutter >= full.length * 6.6 + 8 ? full : short);
 	const text = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 	const cell = $derived(fl ? fl.g.cell : 0);
-	/** While the engine's crane lowers a code past the row names into the plate below, the names dim: it passes in front of them. */
-	const names = $derived(ret && (m.line === 41 || m.line === 79) && fresh ? 1 - 0.7 * within(t, 0.32, 0.08) * (1 - within(t, 0.7, 0.1)) : 1);
 </script>
 
 <div class="cars" style:opacity={fade * dress} style:transform="scaleY({sy})">
 	{#if built}
 		{#if mine && fl}
-			<span class="label" style:left="8px" style:top="{fl.label1 + 6}px">targets<span class="type"> · a code in the car</span></span>
+			<span class="label" style:left="{fl.x}px" style:top="{fl.label1 + 6}px">targets<span class="type"> · a code in the car</span></span>
 			<div class="field" style:left="{fl.x}px" style:top="{fl.y1}px">
 				<Bins values={counts.length ? counts.map((v) => (v ? 1 : 0)) : Array.from({ length: n }, () => 0)} most={1} w={fl.w} h={fl.h} max={8} label="targets: one cell per car, lit when it holds a code" />
 			</div>
-			<span class="label" style:left="8px" style:top="{fl.label2 + 6}px">targetCounts<span class="type"> · bright by count</span></span>
+			<span class="label" style:left="{fl.x}px" style:top="{fl.label2 + 6}px">targetCounts<span class="type"> · bright by count</span></span>
 			<div class="field" style:left="{fl.x}px" style:top="{fl.y2}px">
 				<Bins values={counts.length ? counts.map((v) => v ?? 0) : Array.from({ length: n }, () => 0)} {most} w={fl.w} h={fl.h} max={8} label="targetCounts: one cell per car, bright by its count" />
 			</div>
@@ -240,10 +243,18 @@
 				<span class="frame gold" style:left="{glide.x}px" style:top="{glide.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={glide.on}></span>
 			{/if}
 		{:else}
-			{#each { length: g.rows } as _, r (r)}
-				<span class="label" style:left="8px" style:top="{g.row(r).yT}px" style:opacity={names}>{named('targets', 'targets')}</span>
-				{#if counts.length}<span class="label" style:left="8px" style:top="{g.row(r).yC}px" style:opacity={names}>{named('targetCounts', 'counts')}</span>{/if}
-			{/each}
+			{#if g.names}
+				{#each { length: g.rows } as _, r (r)}
+					<Name name="targets" x={g.names.x} y={g.row(r).yT} room={g.names.room} />
+					{#if counts.length}<Name name="targetCounts" x={g.names.x} y={g.row(r).yC} room={g.names.room} opacity={line === 14 && !ret && fresh ? within(t, 0, 0.3) : 1} />{/if}
+				{/each}
+			{:else}
+				<!-- Too narrow for names beside the rows: a legend under the train says which plate is which. -->
+				<span class="legend" style:right="6px" style:top="{g.legendY}px">
+					<span class="key"><svg width="7" height="11" aria-hidden="true"><rect class="on" x="0.5" y="0.5" width="6" height="4" /><rect x="0.5" y="6.5" width="6" height="4" /></svg>targets</span>
+					{#if counts.length}<span class="key" style:opacity={line === 14 && !ret && fresh ? within(t, 0, 0.3) : 1}><svg width="7" height="11" aria-hidden="true"><rect x="0.5" y="0.5" width="6" height="4" /><rect class="on" x="0.5" y="6.5" width="6" height="4" /></svg>targetCounts</span>{/if}
+				</span>
+			{/if}
 			<div class="strip" style:left="{g.x0}px" style:width="{g.viewW}px" style:top="{g.top}px" style:height="{g.bottom - g.top + 2}px">
 				<div class="inner" style:transform="translateX({rollIn * (g.viewW + 20)}px)" style:left="{-g.x0}px" style:top="{-g.top}px" style:width="{w}px" style:height="{h}px">
 					{#each targets as tv, c (c)}
@@ -260,10 +271,10 @@
 						</svg>
 						<span class="index" style:left="{p.x}px" style:top="{rg.deck + 4}px">{c}</span>
 						{@const pt = pressOf('targets', c)}
-						<Box x={st?.x ?? p.x} y={st?.y ?? p.y} w={g.carW - 2} h={g.pH} kind="plate" text={text(tv)} lit={lit('targets', c)} old={pt?.old ?? null} dust={pt?.k ?? 1} opacity={st?.back ? 0.45 : 1} />
+						<Box x={st?.x ?? p.x} y={st?.y ?? p.y} w={g.carW} h={g.pH} kind="plate" text={text(tv)} lit={lit('targets', c)} old={pt?.old ?? null} dust={pt?.k ?? 1} opacity={st?.back ? 0.45 : 1} />
 						{#if counts.length}
 							{@const pc = pressOf('targetCounts', c)}
-							<Box x={sc?.x ?? q.x} y={sc?.y ?? q.y} w={g.carW - 2} h={g.pH} kind="plate" text={text(counts[c])} lit={lit('targetCounts', c)} old={pc?.old ?? null} dust={pc?.k ?? 1} opacity={sc?.back ? 0.45 : line === 14 && !ret && fresh ? within(t, Math.min(0.5, c * 0.025), 0.3) : 1} />
+							<Box x={sc?.x ?? q.x} y={sc?.y ?? q.y} w={g.carW} h={g.pH} kind="plate" text={text(counts[c])} lit={lit('targetCounts', c)} old={pc?.old ?? null} dust={pc?.k ?? 1} opacity={sc?.back ? 0.45 : line === 14 && !ret && fresh ? within(t, Math.min(0.5, c * 0.025), 0.3) : 1} />
 						{/if}
 					{/each}
 				</div>
@@ -285,7 +296,7 @@
 		{/if}
 		{#if verdict && !fl && verdict.on > 0}
 			{@const p = verdictX(verdict)}
-			<span class="verdict" class:yes={verdict.yes} style:left="{p.x}px" style:top="{g.row(g.rowOf(verdict.c)).jY}px" style:opacity={verdict.on}>{verdict.text}</span>
+			<span class="verdict" class:yes={verdict.yes} class:end={p.end} style:left="{p.x}px" style:top="{g.row(g.rowOf(verdict.c)).jY}px" style:opacity={verdict.on}>{verdict.text}</span>
 		{/if}
 		{#if crane}
 			<Hook x={crane.x} y={crane.y} rail={g.rail} {w} busy={crane.busy} />
@@ -296,10 +307,10 @@
 		{#if load && load.fade > 0}
 			<div class="flying" style:opacity={load.fade}>
 				{#if load.slip > 0}
-					<Box x={load.x} y={load.y} w={load.w ?? g.carW} h={load.h ?? g.cH} kind="slip" text={mine ? '' : `"${number ?? ''}"`} hidden={mine} inked={(load.inked ?? 1) * within(load.slip, 0.5, 0.5)} opacity={load.slip} font={g.cH * 0.55} />
+					<Box x={load.x} y={load.y} w={load.w ?? g.carW} h={load.h ?? g.cH} kind="slip" text={mine ? '' : `"${number ?? ''}"`} hidden={mine} inked={(load.inked ?? 1) * within(load.slip, 0.3, 0.4)} opacity={load.slip} font={g.cH * 0.55} />
 				{/if}
 				{#if load.slip < 1}
-					<Box x={load.x} y={load.y} w={load.w ?? g.carW} h={load.h ?? g.cH} kind="crate" text={mine ? '' : String(number ?? '')} hidden={mine} inked={within(1 - load.slip, 0.5, 0.5)} opacity={1 - load.slip} font={g.cH * 0.7} />
+					<Box x={load.x} y={load.y} w={Math.min(load.w ?? g.carW, g.carW)} h={load.h ?? g.cH} kind="crate" text={mine ? '' : String(number ?? '')} hidden={mine} inked={within(1 - load.slip, 0.3, 0.4)} opacity={1 - load.slip} font={g.cH * 0.7} />
 				{/if}
 			</div>
 		{/if}
@@ -323,6 +334,31 @@
 	}
 	.type {
 		color: var(--dim);
+	}
+	.legend {
+		position: absolute;
+		transform: translateY(-50%);
+		display: flex;
+		gap: 12px;
+		font-family: var(--mono);
+		font-size: 11px;
+		line-height: 12px;
+		color: var(--cool-b);
+		white-space: nowrap;
+	}
+	.legend .key {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.legend rect {
+		fill: none;
+		stroke: var(--dim);
+		shape-rendering: crispEdges;
+	}
+	.legend rect.on {
+		fill: var(--cool-b);
+		stroke: var(--cool-b);
 	}
 	.field {
 		position: absolute;
@@ -399,6 +435,9 @@
 		line-height: 1;
 		color: var(--dim);
 		white-space: nowrap;
+	}
+	.verdict.end {
+		transform: translate(-100%, -50%);
 	}
 	.verdict.yes {
 		color: var(--warm-a);

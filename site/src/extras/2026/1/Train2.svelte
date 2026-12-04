@@ -4,6 +4,7 @@
 	import Box from './Box.svelte';
 	import Engine from './Engine.svelte';
 	import Hook from './Hook.svelte';
+	import Name from './Name.svelte';
 	import { enginePlate, train } from './train';
 	import { mix, moment, num, route, swing, within, type Point } from './world';
 
@@ -27,7 +28,7 @@
 	const mine = $derived(view.mine);
 	const less = $derived(m.part === 2);
 
-	const GUTTER = $derived(w < 520 ? 52 : 92);
+	const GUTTER = $derived(w < 520 ? 56 : 92);
 	const g = $derived(train(w - GUTTER, h, 3));
 	const pH = $derived(Math.max(16, Math.min(28, (h - 40) / 2.9)));
 	const pW = $derived(Math.min(g.carW * 0.82, 64));
@@ -145,11 +146,11 @@
 	/** What the last compare gave stays a moment into the next step and fades, never popping off. */
 	const lastVerdict = $derived(m.was === 23 && fresh && m.line !== 23 && num(m.prev.i) !== null ? { c: num(m.prev.i)!, yes: m.prev['compare(value, targetCounts[i])'] === true } : null);
 
-	const roll = $derived(view.entering ? 1 - easeInOut(within(view.t, 0, 1)) : view.leaving ? -easeIn(within(view.t, 0, 1)) : 0);
-	const named = (full: string, short: string) => (GUTTER >= full.length * 6.6 + 10 ? full : short);
+	/** It rolls in from the right end of its track at speed and brakes to rest (its nose shows at once), and leaves out to the left; its track window clips it at the box edges. */
+	const shiftX = $derived(view.entering ? (1 - within(view.t, 0, 1)) ** 2 * (w - 6) : view.leaving ? -easeIn(within(view.t, 0, 1)) * (w + 40) : 0);
 </script>
 
-<div class="train" style:transform="translateX({roll * (w + 40)}px)">
+<div class="window"><div class="train" style:transform="translateX({shiftX}px)">
 	<Engine x={g.engineX} w={g.engineW} h={engineH} value={mine ? null : result} name="acc" hidden={mine && m.line === 34} {lamp} />
 	<!-- The cradle over the engine: the entry the loop is reading. -->
 	{#if m.vars.value !== undefined && cradleLevel > 0}
@@ -160,8 +161,8 @@
 		<span class="name" style:left="{cradle.value.x}px" style:top="{lane + sH / 2 + 2}px">value</span>
 		</div>
 	{/if}
-	<span class="label" style:left="{w - GUTTER + 6}px" style:top="{yT}px">{named('targets', 'targets')}</span>
-	{#if counts.length}<span class="label" style:left="{w - GUTTER + 6}px" style:top="{yC}px">{named('targetCounts', 'counts')}</span>{/if}
+	<Name name="targets" x={w - GUTTER + 6} y={yT} room={GUTTER - 8} />
+	{#if counts.length}<Name name="targetCounts" x={w - GUTTER + 6} y={yC} room={GUTTER - 8} opacity={m.line === 18 && fresh ? within(t, 0, 0.3) : 1} />{/if}
 	{#each [0, 1, 2] as c (c)}
 		{@const x = g.carX(c)}
 		<svg class="car" style:left="{x}px" width={g.carW} height={h} shape-rendering="crispEdges" aria-hidden="true">
@@ -200,18 +201,24 @@
 	{#each trips as c (c)}
 		{@const trip = tripOf(c)!}
 		{#if trip.f > 0 && trip.f < 1}
-			<!-- Set into the plate: it shrinks into the slot over the last of the lowering. -->
+			<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 			{@const sink = within(trip.f, 0.86, 0.14)}
-			<Box x={trip.p.x} y={trip.p.y} w={pW * (1 - 0.4 * sink)} h={pH * (1 - 0.4 * sink)} kind="plate" text={mine ? '' : text(targets[c])} hidden={mine} lit={0.8} opacity={1 - sink} />
+			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} hidden={mine} lit={0.8} opacity={1 - sink} />
 		{/if}
 	{/each}
 	{#if stencil && carry > 0 && press < 0.2}
 		{@const p = hoist(stencil.from, stencil.to, carry, { clear: lane })}
 		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={mine && stencil.value === null ? '' : text(stencil.value)} hidden={mine && stencil.value === null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
 	{/if}
-</div>
+</div></div>
 
 <style>
+	/* The track's window: the train rolls in and out through its side edges, never past them. */
+	.window {
+		position: absolute;
+		inset: 0;
+		overflow-x: clip;
+	}
 	.train {
 		position: absolute;
 		inset: 0;

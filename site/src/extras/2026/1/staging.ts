@@ -23,7 +23,7 @@ const v1 = staging({
 		phase('count', { part: 1, lines: range(6, 9) }, [enter('input', 'input', 'source'), enter('chain', 'chain', 'main', { bind: null })], { watch: ['it', 'it.toInt()'] }),
 		phase('order', { part: 1, lines: range(10, 13) }, [leave('input'), enter('train', 'train1', 'track', { bind: null })], { watch: ['it.value', 'it.key'] }),
 		phase('return', { part: 1, lines: [14] }, [], { watch: ['acc', 'i'] }),
-		phase('count', { part: 2, lines: range(18, 21) }, [leave('train'), leave('chain'), enter('input', 'input', 'source'), enter('chain', 'chain', 'main', { bind: null })], { watch: ['it', 'it.toInt()'] }),
+		phase('count', { part: 2, lines: range(18, 21) }, [leave('train'), leave('chain'), enter('input', 'input', 'source'), enter('chain 2', 'chain', 'main', { bind: null })], { watch: ['it', 'it.toInt()'] }),
 		phase('order', { part: 2, lines: range(22, 25) }, [leave('input'), enter('train', 'train1', 'track', { bind: null })], { watch: ['it.value', 'it.key'] }),
 		phase('return', { part: 2, lines: [26] }, [], { watch: ['acc', 'i'] })
 	]
@@ -35,7 +35,7 @@ const v2 = staging({
 		phase('count', { part: 1, lines: [10, 11, 12, 14] }, [enter('input', 'input', 'source'), enter('counts', 'floor', 'floor', { bind: null })], { watch: ['number', 'v'] }),
 		phase('top 3', { part: 1, lines: range(17, 29) }, [leave('input'), enter('train', 'train2', 'track', { bind: null })], { watch: ['key', 'value', 'i'] }),
 		phase('return', { part: 1, lines: [34] }, [], { watch: ['acc', 'i'] }),
-		phase('count', { part: 2, lines: [10, 11, 12, 14] }, [leave('train'), leave('counts'), enter('input', 'input', 'source'), enter('counts', 'floor', 'floor', { bind: null })], { watch: ['number', 'v'] }),
+		phase('count', { part: 2, lines: [10, 11, 12, 14] }, [leave('train'), leave('counts'), enter('input', 'input', 'source'), enter('counts 2', 'floor', 'floor', { bind: null })], { watch: ['number', 'v'] }),
 		phase('top 3', { part: 2, lines: range(17, 29) }, [leave('input'), enter('train', 'train2', 'track', { bind: null })], { watch: ['key', 'value', 'i'] }),
 		phase('return', { part: 2, lines: [34] }, [], { watch: ['acc', 'i'] })
 	]
@@ -46,10 +46,10 @@ const v3 = staging({
 	phases: [
 		phase('setup', { part: 1, lines: range(11, 14) }, [enter('input', 'input', 'source'), enter('cars', 'cars', 'main', { bind: null })], { watch: ['lines'] }),
 		phase('count + order', { part: 1, lines: range(17, 32) }, [], { watch: ['number', 'i', 'target', 'j'] }),
-		phase('return', { part: 1, lines: range(39, 43) }, [leave('input'), enter('engine', 'engine3', 'track', { bind: null })], { watch: ['i', 'result'] }),
-		phase('setup', { part: 2, lines: range(47, 50) }, [leave('engine'), leave('cars'), enter('input', 'input', 'source'), enter('cars', 'cars', 'main', { bind: null })], { watch: ['lines'] }),
+		phase('return', { part: 1, lines: range(39, 43) }, [leave('input'), enter('engine', 'engine3', 'track', { bind: null, from: 'input' })], { watch: ['i', 'result'] }),
+		phase('setup', { part: 2, lines: range(47, 50) }, [leave('engine'), leave('cars'), enter('input', 'input', 'source'), enter('cars 2', 'cars', 'main', { bind: null })], { watch: ['lines'] }),
 		phase('count + order', { part: 2, lines: range(53, 68) }, [], { watch: ['number', 'i', 'target', 'j'] }),
-		phase('return', { part: 2, lines: range(75, 83) }, [leave('input'), enter('engine', 'engine3', 'track', { bind: null })], { watch: ['i', 'j', 'result'] })
+		phase('return', { part: 2, lines: range(75, 83) }, [leave('input'), enter('engine', 'engine3', 'track', { bind: null, from: 'input' })], { watch: ['i', 'j', 'result'] })
 	]
 });
 

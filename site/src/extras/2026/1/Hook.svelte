@@ -8,7 +8,9 @@
 	 */
 	let { x, y, rail, w, busy = 0 }: { x: number; y: number; rail: number; w: number; busy?: number } = $props();
 
-	const top = $derived(Math.min(0, rail - 6, y - 10));
+	// The picture's top stays put while the hook moves (a top that followed the hook would jump the
+	// box when it took over from the rail); a hook lifted higher still draws, the svg overflows.
+	const top = $derived(Math.min(0, rail - 6));
 	const height = $derived(Math.max(rail, y) + 8 - top);
 </script>
 

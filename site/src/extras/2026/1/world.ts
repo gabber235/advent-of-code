@@ -138,20 +138,60 @@ export function spread(v: unknown): number[] {
 }
 
 /**
+ * The id of an actor that a part enters afresh on the same step the last part's one leaves (the
+ * chain, the counts floor, the long train): part 2's has its own id, so the stage plays the old one's
+ * exit before the new one enters instead of timing both by one beat.
+ */
+export const partId = (name: 'chain' | 'counts' | 'cars', part: number) => (part === 2 ? `${name} 2` : name);
+
+/**
+ * A step that reads the next line of the input: one on a reading line that records more than the
+ * input itself (each part's first step only takes the input, so it is on screen before a line is read).
+ */
+export const reads = (s: StageStep, takes: readonly number[]) =>
+	takes.includes(s.line) && Object.keys((s.data as Record<string, unknown>) ?? {}).some((k) => k !== 'input');
+
+/**
  * Where the input's slips sit, in stage px, for an input standing in `rect` with `n` codes. The list
- * hangs like slips on a spike, its first line in the bottom row, nearest the machine below: the code
- * reads the bottom row first, so a torn slip never drops past one still hanging.
+ * reads like the file: its first line at the top left, then along the row and down. A torn slip
+ * leaves through the rows below it (see `behind`).
  */
 export function inputCells(n: number, rect: { x: number; y: number; w: number; h: number }) {
 	const g = grid(n, Math.max(1, rect.w - 16), Math.max(1, rect.h - LABEL - 6), 34, 0.24);
+	const top = rect.y + LABEL + 2 + g.at(0).y - g.size / 2;
 	return {
 		size: g.size,
+		/** The foot of the input's lowest row of slips. */
+		bottom: rect.y + LABEL + 2 + g.at((g.rows - 1) * g.cols).y + g.size * 0.45,
+		top,
 		at: (i: number): Point => {
-			const row = Math.floor(i / g.cols);
-			const p = g.at((g.rows - 1 - row) * g.cols + (i % g.cols));
+			const p = g.at(i);
 			return { x: rect.x + 8 + p.x, y: rect.y + LABEL + 2 + p.y };
 		}
 	};
+}
+
+/**
+ * Where a slip torn from the input is `f` (0 to 1) of the way down to `to`: it starts and lands slowly
+ * across, and its fall starts a beat later, so it peels away in a curve and never darts (neither leg
+ * ever moves faster than about one and a half times its average).
+ */
+export function drift(from: Point, to: Point, f: number): Point {
+	const s = (v: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(v));
+	return { x: mix(from.x, to.x, s(f)), y: mix(from.y, to.y, s(within(f, 0.12, 0.88))) };
+}
+
+/**
+ * How visible a slip torn from the input is at height `y` (its centre) on its way down: it passes
+ * behind the slips still hanging in the rows below its own, so it is drawn dimmed until it is below
+ * the list, never over them at full strength. `from` is the slip's own place, `cells` the input's.
+ */
+export function behind(p: Point, from: Point & { s?: number; bottom?: number }): number {
+	if (from.bottom === undefined || from.s === undefined) return 1;
+	// Dimmer as it leaves its own place among the others, full again once its top clears the list's foot.
+	const into = clamp01(Math.hypot(p.x - from.x, p.y - from.y) / Math.max(4, from.s * 0.35));
+	const out = clamp01((p.y - from.s * 0.45 - from.bottom) / Math.max(4, from.s * 0.3));
+	return 1 - 0.62 * into * (1 - out);
 }
 
 /** The codes of the input text, one per line. */

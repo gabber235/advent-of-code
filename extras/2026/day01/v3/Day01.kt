@@ -21,6 +21,7 @@ const val SIZE = 3
 fun part1(input: String): Any? {
     val example = small(input) // trace
     val lines = input.count { it == '\n' }
+    trace(line = 11) { mapOf("input" to input.takeIf { example }) } // trace
     trace(line = 11) { mapOf("input" to input.takeIf { example }, "lines" to lines) } // trace
     val numbers = input.lineSequence().map { line -> line.toInt() }
     trace(line = 12) { mapOf("numbers" to "Sequence") } // trace
@@ -81,7 +82,8 @@ fun part1(input: String): Any? {
     }
 
     var result = 1
-    trace(line = 39) { mapOf("result" to result) } // trace
+    // The counting loop's `i` is out of scope here: "·" tells the watch to show it unset until line 40. // trace
+    trace(line = 39) { mapOf("result" to result, "i" to "·") } // trace
     for (i in 0 until SIZE) {
         trace(line = 40) { mapOf("i" to i) } // trace
         result *= targets[i]
@@ -94,6 +96,7 @@ fun part1(input: String): Any? {
 fun part2(input: String): Any? {
     val example = small(input) // trace
     val lines = input.count { it == '\n' }
+    trace(line = 47) { mapOf("input" to input.takeIf { example }) } // trace
     trace(line = 47) { mapOf("input" to input.takeIf { example }, "lines" to lines) } // trace
     val numbers = input.lineSequence().map { line -> line.toInt() }
     trace(line = 48) { mapOf("numbers" to "Sequence") } // trace
@@ -154,7 +157,7 @@ fun part2(input: String): Any? {
     }
 
     var result = 1
-    trace(line = 75) { mapOf("result" to result) } // trace
+    trace(line = 75) { mapOf("result" to result, "i" to "·", "j" to "·") } // trace
     for (i in targets.indices) {
         val pass = example || i % 25 == 0 || targetCounts[i] == 0 // trace
         trace(line = 76, every = if (targetCounts[i] == 0) 1 else 25) { mapOf("i" to i) } // trace

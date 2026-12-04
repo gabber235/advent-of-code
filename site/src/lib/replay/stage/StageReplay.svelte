@@ -158,7 +158,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="replay" tabindex="0" role="group" aria-label="Replay" {@attach player.keys}>
 	<header>
-		<PhaseBar phases={script.phases} {starts} current={now.phase} onseek={(i) => (player.pause(), player.seek(i))} />
+		<!-- A switch to another version is a new run: its chapters and watch replace the old ones at once, never sliding over them. -->
+		{#key version}<PhaseBar phases={script.phases} {starts} current={now.phase} onseek={(i) => (player.pause(), player.seek(i))} />{/key}
 		<span class="grow"></span>
 		{#if version !== null && link.shown !== null && !link.live}
 			<button class="follow" onclick={() => link.follow()}>traced in v{version} ›</button>
@@ -169,7 +170,7 @@
 		<Stage {script} {now} {prev} {t} {mine} {steps} {renderers} />
 	</div>
 	<footer>
-		<Watch entries={watchOf(script, now)} {value} {mine} />
+		{#key version}<Watch entries={watchOf(script, now)} {value} {mine} />{/key}
 		<Controls {player} {marks} />
 	</footer>
 </div>

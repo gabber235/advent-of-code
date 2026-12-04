@@ -15,6 +15,8 @@ fun chain(input: String, at: Int, name: String, sort: (List<Map.Entry<Int, Int>>
     val example = small(input) // trace
     val codes = input.lineSequence().toList() // trace
     val counts = LinkedHashMap<Int, Int>() // trace
+    // The chain's first step only takes the input, so nothing is read before the input is on screen. // trace
+    trace(line = at) { mapOf("input" to input.takeIf { example }) } // trace
     codes.forEachIndexed { k, it -> // trace
         counts.merge(it.toInt(), 1, Int::plus) // trace
         val every = if (k == codes.lastIndex) 1 else 50 // trace
