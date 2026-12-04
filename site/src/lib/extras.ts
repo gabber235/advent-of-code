@@ -19,7 +19,12 @@ export interface Emblem {
 }
 
 export type ReplayProps = { link: CodeLink };
-export type UnwrapProps = { opening: boolean; onopened: () => void };
+export type UnwrapProps = {
+	opening: boolean;
+	onopened: () => void;
+	/** Called when the code behind should start powering on; without a call it powers on at `onopened`. */
+	onreveal?: () => void;
+};
 type Loader<P extends Record<string, unknown>> = () => Promise<{ default: Component<P> }>;
 
 export interface DayExtras {

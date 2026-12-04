@@ -31,6 +31,11 @@
 		ontoggle?: () => void;
 	} = $props();
 	let phase: 'wrapped' | 'opening' | 'open' = $state('wrapped');
+	/**
+	 * Whether the code powers on. The default unwrap reveals it as the paper rips; a day's own unwrap
+	 * says when (`onreveal`), or the code powers on once the unwrap is done.
+	 */
+	let revealed = $state(false);
 
 	const OPEN_MS = 1700;
 	/** Wide enough for the largest line number, so the gutter takes no more room than it needs. */
@@ -58,6 +63,7 @@
 			return;
 		}
 		phase = 'opening';
+		if (!custom) revealed = true;
 		if (link) link.opening = true;
 		// A day's own unwrap says when it is done; the default one takes OPEN_MS.
 		if (!custom) setTimeout(opened, OPEN_MS);
@@ -70,6 +76,7 @@
 	 */
 	async function opened() {
 		const from = box?.offsetHeight ?? 0;
+		revealed = true;
 		phase = 'open';
 		await tick();
 		const to = box?.offsetHeight ?? from;
@@ -129,7 +136,7 @@
 	}
 </script>
 
-<div class="code {phase}" style:--digits={digits} bind:this={box}>
+<div class="code {phase}" class:revealed class:own={custom} style:--digits={digits} bind:this={box}>
 	<!-- eslint-disable-next-line svelte/no-at-html-tags: shiki output from our own repository's source -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the replay's own controls step it by keyboard -->
 	<div class="source" class:toggles={ontoggle} class:wide inert={phase === 'wrapped'} bind:this={source} onclick={pick}>{@html html}</div>
@@ -140,7 +147,7 @@
 	{#if phase !== 'open' && custom}
 		<button class="present custom" onclick={unwrap} disabled={phase === 'opening'} aria-label="Unwrap the code (spoilers inside)">
 			{#await custom() then { default: Unwrap }}
-				<Unwrap opening={phase === 'opening'} onopened={opened} />
+				<Unwrap opening={phase === 'opening'} onopened={opened} onreveal={() => (revealed = true)} />
 			{/await}
 		</button>
 	{:else if phase !== 'open'}
@@ -247,9 +254,17 @@
 	.custom {
 		z-index: 1;
 	}
-	/* The code powers on as the paper rips, so the tear already glows. */
+	/* The code powers on as the paper rips, so the tear already glows; behind a day's own unwrap it
+	   powers on when that unwrap says, and stays dark until then. */
 	.opening .source {
+		opacity: 0;
+	}
+	.revealed .source {
+		opacity: 1;
 		animation: power 0.7s var(--ease-out) 0.55s both;
+	}
+	.revealed.own .source {
+		animation-delay: 0s;
 	}
 	@keyframes power {
 		from {

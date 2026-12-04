@@ -71,6 +71,8 @@
 	const plan = $derived(
 		schedule(steps, {
 			base: 620,
+			// A stage move needs this long to be seen, however long the run.
+			min: 180,
 			hold: (_, i) => marks.includes(i) && 2400,
 			same: (a, b) => a.part === b.part && a.line === b.line,
 			rush: 0.9,

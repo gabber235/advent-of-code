@@ -66,6 +66,15 @@ describe('schedule', () => {
 		expect(s.durations).toEqual([100, 50, 25, 12.5, 100]);
 	});
 
+	it('squeezes repeats into the budget before the first showings', () => {
+		const loop = [1, 1, 1, 1, 1, 1, 2].map((line) => ({ line, data: { v: line } }));
+		const s = schedule(loop, { base: 100, min: 1, kind: (step) => step.line, learn: 1, first: 1, fade: 1, fast: 1, budget: 400 });
+		// Steps 1 to 5 repeat line 1; they give up time first, and the first showings keep theirs.
+		expect(s.durations[0]).toBe(100);
+		expect(s.durations[6]).toBe(100);
+		expect(s.total).toBeCloseTo(400);
+	});
+
 	it('is empty for no steps', () => {
 		expect(schedule([], {})).toEqual({ durations: [], starts: [], total: 0 });
 	});

@@ -19,7 +19,10 @@ export interface PaceHints<S> {
 	same?: (prev: S, next: S) => boolean;
 	/** Each further step in a run of sameness takes this fraction of the one before. */
 	rush?: number;
-	/** The longest the whole run may take, in ms. Ordinary steps shrink to fit; holds do not. */
+	/**
+	 * The longest the whole run may take, in ms. Ordinary steps shrink to fit; holds do not. With `kind`,
+	 * repeats shrink first, so the first times something happens keep their pace.
+	 */
 	budget?: number;
 	/** What kind of thing a step shows, such as its line of code; turns on pacing by familiarity. */
 	kind?: (step: S, index: number) => string | number;
@@ -62,6 +65,8 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 
 	const durations: number[] = [];
 	const held: boolean[] = [];
+	/** Whether a step repeats a kind already learned, so it may give up time before the others. */
+	const repeat: boolean[] = [];
 	const seen = new Map<string | number, number>();
 	let run = 0;
 	let last: number | null = null;
@@ -70,6 +75,7 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		const times = kind === undefined ? 0 : (seen.get(kind) ?? 0);
 		if (kind !== undefined) seen.set(kind, times + 1);
 		const hold = hints.hold?.(step, i);
+		repeat.push(kind !== undefined && times >= (hints.learn ?? PACE.learn));
 		if (hold) {
 			durations.push(Math.max(hold, min));
 			held.push(true);
@@ -84,15 +90,18 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		held.push(false);
 	});
 
-	// Squeeze ordinary steps into what the budget leaves after the holds, never below the floor.
-	const holds = durations.reduce((sum, d, i) => sum + (held[i] ? d : 0), 0);
-	const ordinary = durations.reduce((sum, d, i) => sum + (held[i] ? 0 : d), 0);
-	if (holds + ordinary > budget && ordinary > 0) {
-		const scale = Math.max(0, budget - holds) / ordinary;
+	// Squeeze into the budget, never below the floor: repeats first, then every ordinary step.
+	const squeeze = (which: (i: number) => boolean) => {
+		const total = durations.reduce((sum, d) => sum + d, 0);
+		const part = durations.reduce((sum, d, i) => sum + (which(i) ? d : 0), 0);
+		if (total <= budget || part === 0) return;
+		const scale = Math.max(0, part - (total - budget)) / part;
 		durations.forEach((d, i) => {
-			if (!held[i]) durations[i] = Math.max(min, d * scale);
+			if (which(i)) durations[i] = Math.max(min, d * scale);
 		});
-	}
+	};
+	squeeze((i) => !held[i] && repeat[i]);
+	squeeze((i) => !held[i]);
 
 	const starts: number[] = [];
 	let total = 0;
