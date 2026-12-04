@@ -63,6 +63,15 @@
 	const padded = (day: number) => String(day).padStart(2, '0');
 	const next = $derived(days.find((d) => doorState(year, d.day, d.languages.length > 0, now) === 'locked')?.day ?? null);
 
+	/**
+	 * Prototype switch for the day badge on a scene's panel: `seal` (default) stamps the emblem large on
+	 * the caption's corner; `?badge=none` leaves the caption as text only.
+	 */
+	let badge = $state<'seal' | 'none'>('seal');
+	onMount(() => {
+		if (new URLSearchParams(location.search).get('badge') === 'none') badge = 'none';
+	});
+
 	/** The open panel under the pointer or focus: its emblem plays its loop, its scene its hover move. */
 	let hovered: number | null = $state(null);
 	/** A closed panel that was just knocked on: it shakes for a moment. */
@@ -166,8 +175,8 @@
 										{#if emblem}<Emblem {emblem} size={96} playing={hovered === day.day} />{:else}<Icon name="tree" size={64} />{/if}
 									</span>
 								{/if}
-								<span class="caption top">
-									{#if scene && emblem}<span class="stamp"><Emblem {emblem} size={22} playing={hovered === day.day} /></span>{/if}
+								<span class="caption top" class:sealed={scene && emblem && badge === 'seal'}>
+									{#if scene && emblem && badge === 'seal'}<span class="seal" aria-hidden="true"><Emblem {emblem} size={48} playing={hovered === day.day} /></span>{/if}
 									day {padded(day.day)}
 								</span>
 								<span class="caption bottom">
@@ -394,11 +403,42 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
-	.stamp {
-		display: inline-flex;
-		margin-left: -4px;
-		padding: 1px;
-		background: #04110a;
+	/* The seal: the day's emblem drawn big, stamped over the caption's corner and hanging out past it,
+	   with a hard ink outline so it reads on the pale caption and on the dark scene alike. */
+	.caption.sealed {
+		padding-left: 46px;
+	}
+	.seal {
+		position: absolute;
+		left: -10px;
+		top: 50%;
+		width: 48px;
+		height: 48px;
+		translate: 0 -50%;
+		rotate: -8deg;
+		filter: drop-shadow(1.5px 0 0 #04110a) drop-shadow(-1.5px 0 0 #04110a) drop-shadow(0 1.5px 0 #04110a) drop-shadow(0 -1.5px 0 #04110a)
+			drop-shadow(2px 2px 0 #010805);
+		transition: rotate 0.35s var(--ease-out), scale 0.35s var(--ease-out);
+	}
+	.seal :global(svg) {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.open-panel:hover .seal,
+	.open-panel:focus-visible .seal {
+		rotate: 4deg;
+		scale: 1.12;
+	}
+	@container comic (max-width: 819px) {
+		.caption.sealed {
+			padding-left: 38px;
+		}
+		.seal {
+			width: 40px;
+			height: 40px;
+			left: -8px;
+		}
 	}
 	.caption.bottom {
 		bottom: calc(var(--slant) * 2 + 6px);

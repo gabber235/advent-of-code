@@ -33,7 +33,7 @@
 		const on = hovered;
 		since = on ? untrack(() => clock.now) : null;
 	});
-	const hover = $derived(since === null ? null : prefersReducedMotion.current ? 60_000 : clock.now - since);
+	const hover = $derived(since === null ? null : prefersReducedMotion.current ? scene.HOVER_STILL : (clock.now - since) % scene.HOVER);
 	const t = $derived(((clock.now % scene.PERIOD) + scene.PERIOD) % scene.PERIOD);
 	const frame = $derived(scene.frame(t, grid, hover));
 	const lines = $derived(fitFrame(frame, grid.cols, grid.rows));
