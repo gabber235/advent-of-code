@@ -90,7 +90,7 @@
 	const trips = $derived(off === 8 ? (folds === 1 ? [0, 1] : [2]) : []);
 	/**
 	 * Each trip's share of the step: the first fold's two one after another; the last fold's one as long
-	 * as each of those (its step holds as long as the first, see pace.ts), then its product rolls in and
+	 * as each of those (its step holds as long as the first, see `pace` in staging.ts), then its product rolls in and
 	 * the lamp warms.
 	 */
 	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.46]);
@@ -199,7 +199,9 @@
 			{#if trip.f > 0 && trip.f < 1}
 				<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 				{@const sink = within(trip.f, 0.86, 0.14)}
-				<Box x={trip.p.x} y={trip.p.y} w={crateW} h={cardH} kind="crate" text={mine ? '' : keyText(c)} tone={toneAt(c)} hidden={mine} lit={1} light={pick} opacity={1 - sink} />
+				<!-- Its glow fades out as it is lowered toward the plate, gone before it touches, so no halo is cut off by the plate edge. -->
+				{@const glow = 1 - within(trip.f, 0.66, 0.2)}
+				<Box x={trip.p.x} y={trip.p.y} w={crateW} h={cardH} kind="crate" text={mine ? '' : keyText(c)} tone={toneAt(c)} hidden={mine} lit={glow} light={pick} opacity={1 - sink} />
 			{/if}
 		{/each}
 	</div>

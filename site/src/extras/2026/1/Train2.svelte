@@ -69,8 +69,9 @@
 		const before = row === 'targets' ? prevTargets : prevCounts;
 		return { row, d, from, to: plate(row, d), value: now[d], old: before[d] ?? null };
 	});
-	const carry = $derived(stencil ? easeInOut(within(t, 0.34, 0.38)) : 0);
-	const press = $derived(stencil ? within(t, 0.7, 0.3) : 1);
+	// Over (to 0.3), across (to 0.8: half the step, so a long carry keeps a carrier's pace), pressed on.
+	const carry = $derived(stencil ? easeInOut(within(t, 0.3, 0.5)) : 0);
+	const press = $derived(stencil ? within(t, 0.78, 0.22) : 1);
 	const text = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 	/** A code's colour (a `targets` value or `key`; none for a start value, a count, or the developer's input), and the light on a pick. */
 	const tone = (v: number | null | undefined) => (mine || v === null || v === undefined ? null : toneOf(view.steps, v));
@@ -110,9 +111,9 @@
 		}
 		if (!stencil) return { ...rest, busy: 0 };
 		const grip = { x: stencil.from.x, y: stencil.from.y - sH / 2 - 3 };
-		if (t < 0.34) return { ...hoist(rest, grip, within(t, 0, 0.34), { clear: RAIL + 6 }), busy: 0.3 };
+		if (t < 0.3) return { ...hoist(rest, grip, within(t, 0, 0.3), { clear: RAIL + 6 }), busy: 0.3 };
 		const p = hoist(stencil.from, stencil.to, carry, { clear: lane });
-		const down = t > 0.7 ? Math.sin(Math.PI * within(t, 0.7, 0.3)) * 3 : 0;
+		const down = t > 0.78 ? Math.sin(Math.PI * within(t, 0.78, 0.22)) * 3 : 0;
 		return { x: p.x, y: p.y - sH / 2 - 3 + down, busy: 1 - within(t, 0.85, 0.15) };
 	});
 
@@ -133,12 +134,13 @@
 	/**
 	 * Line 39: each fold has the crane set the next car's code into the engine's plate: the first fold
 	 * two codes one after the other, the last fold one in a trip as long as each of those (its step
-	 * holds as long as the first, see pace.ts); only once it is set in does its product roll in, the
-	 * head lamp warm and the result hold to the end of the part.
+	 * holds 2100 ms against the first's 2400, see `FINISH` in staging.ts, so its trip takes 53% of it to
+	 * the first's 46%); only once it is set in does its product roll in, the head lamp warm and the
+	 * result hold to the end of the part.
 	 */
 	const trips = $derived(m.line === 39 ? (folds === 1 ? [0, 1] : [folds]) : []);
 	const REACH = 0.35;
-	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.46]);
+	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.53]);
 	const engineH = $derived(th - (yC - pH / 2) + 2);
 	const ep = $derived(enginePlate(g.engineX, g.engineW, engineH));
 	const plateIn = $derived({ x: ep.x, y: ep.y + (th - engineH) });
@@ -160,7 +162,7 @@
 	const acc = $derived(num(m.vars.acc));
 	const product = $derived(num(m.vars['acc * i']));
 	const result = $derived(m.line !== 39 ? null : folds === 1 ? (landedBy(1) ? product : landedBy(0) ? acc : null) : landedBy(folds) ? product : acc);
-	const lamp = $derived(m.line === 39 && folds === 2 ? glowLevel(fresh ? within(t, 0.52, 0.2) : 1) : 0);
+	const lamp = $derived(m.line === 39 && folds === 2 ? glowLevel(fresh ? within(t, 0.56, 0.2) : 1) : 0);
 	/** The loop is done at line 39: the entry it last read leaves the cradle as the crane comes over. */
 	const cradleLevel = $derived(m.line !== 39 ? 1 : folds === 1 && fresh ? 1 - within(t, 0, 0.2) : 0);
 
@@ -227,7 +229,9 @@
 		{#if trip.f > 0 && trip.f < 1}
 			<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 			{@const sink = within(trip.f, 0.86, 0.14)}
-			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} tone={tone(targets[c])} hidden={mine} lit={1} light={pick} opacity={1 - sink} />
+			<!-- Its glow fades out as it is lowered toward the plate, gone before it touches, so no halo is cut off by the plate edge. -->
+			{@const glow = 1 - within(trip.f, 0.66, 0.2)}
+			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} tone={tone(targets[c])} hidden={mine} lit={glow} light={pick} opacity={1 - sink} />
 		{/if}
 	{/each}
 	{#if stencil && carry > 0 && press < 0.2}

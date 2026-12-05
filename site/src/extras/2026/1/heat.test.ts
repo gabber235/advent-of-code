@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import mine from './trace-mine.json';
 import type { Trace } from '#lib/replay/index.js';
-import { finalCounts, HEAT, heatScale, SEALED } from './heat';
-import { stepsOf } from './pace';
+import { finalCounts, HEAT, heatScale, SEALED, stepsOf } from './heat';
 import { pickLight } from './tone';
 
 describe('heatScale', () => {

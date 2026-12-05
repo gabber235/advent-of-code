@@ -13,6 +13,7 @@
  * count has one colour everywhere.
  */
 import type { StageStep } from '#lib/replay/stage/index.js';
+import type { Trace } from '#lib/replay/index.js';
 import { numbers, spread } from './world';
 
 /** The scale's tokens, coolest first. */
@@ -80,5 +81,16 @@ export const heatColour = (heat: Heat, count: number | null | undefined) => {
 	return k === null ? null : HEAT[k];
 };
 
-/** An index into `n` places as a colour on the same scale, by how far along it is (the first place cool, the last hot). */
-export const placeColour = (i: number, n: number) => HEAT[n <= 1 ? 0 : Math.max(0, Math.min(4, Math.round((i / (n - 1)) * 4)))];
+/** The steps of one version as the replay joins them: its parts in order. */
+export function stepsOf(trace: Trace<unknown>, version: number): StageStep[] {
+	return trace.runs
+		.filter((r) => r.version === version)
+		.sort((a, b) => a.part - b.part)
+		.flatMap((r) =>
+			r.steps.map((s) => ({
+				part: r.part,
+				line: s.line,
+				data: s.data as Record<string, unknown>
+			}))
+		);
+}

@@ -7,7 +7,7 @@
 	import { floor } from './floor';
 	import { toneOf } from './tone';
 	import { heatOf, HEAT_TOKENS } from './heat';
-	import { scripts } from './staging';
+	import scripts from './staging';
 	import { slotRects } from '#lib/replay/stage/index.js';
 	import { PAD } from '#lib/replay/stage/layout.js';
 	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, mix, moment, numbers, route, swing, within, type Point } from './world';

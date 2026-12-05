@@ -20,7 +20,7 @@ interface Staged {
 }
 
 /** Days whose replay still paces itself the old way; each moves onto rounds in its own change. */
-const PENDING = new Set(['2026/1']);
+const PENDING = new Set<string>([]);
 
 const stagings = import.meta.glob<Staged>('./*/*/staging.ts', { eager: true });
 const traces = import.meta.glob<{ input: string; runs: Run[] }>('./*/*/trace-*.json', { eager: true, import: 'default' });

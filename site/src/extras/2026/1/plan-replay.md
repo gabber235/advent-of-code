@@ -182,9 +182,12 @@ small values: counts as a list of numbers, never whole long arrays. The trace fi
 
 ## Pace
 
-Each version keeps the kit's chapter hold. v3 adds `pace`: scan passes and the rest of a counting
-stretch rush (`same`), each bubble's first swap holds, budget 150 s so the example's 800 steps stay
-followable.
+The kit paces every version by rounds (`pace` in `staging.ts`): each crate, sort pass, take, map,
+car `i` that v2 offers an entry to, v3 code (its scan and bubble) and v3 part 2 car check is a round.
+The rounds that run a line for the first time play in full, the rest skim in one ramp per loop that
+eases out on its last round, and the kit cuts whole middle rounds behind a crossfade to keep each run
+under 60 s. Held: the chapter starts, each part's finish beat (it carries v1 and v2's third pick) and
+v3's picks. A crane carry keeps a least time (`move`), so the trolley stays under about 3 px a ms.
 
 ## What the replay shows
 
