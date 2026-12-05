@@ -45,7 +45,8 @@ describe('batch', () => {
 		expect(lines).toContain('        1440x900: 1 error, last change 4200 ms');
 		expect(lines).toContain('FAILED  /2026/1?input=mine  (2 s)');
 		expect(lines).toContain('        the page answered 404');
-		expect(lines).toContain('        /o/b/report.txt');
+		expect(lines).toContain('        /o/a/report.txt');
+		expect(lines).not.toContain('        /o/b/report.txt');
 	});
 
 	it('finds the day of a page', () => {

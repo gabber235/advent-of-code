@@ -53,7 +53,7 @@ export function summaryLines(mode: string, results: readonly RunResult[]): strin
 		lines.push(`${r.error ? 'FAILED' : 'done  '}  ${r.target}  (${duration(r.ms)})`);
 		if (r.error) lines.push(`        ${r.error.split('\n')[0]}`);
 		for (const j of r.judged) lines.push(`        ${passSummary(j)}`);
-		lines.push(`        ${join(r.out, 'report.txt')}`);
+		if (!r.error) lines.push(`        ${join(r.out, 'report.txt')}`);
 	}
 	return lines;
 }

@@ -13,7 +13,6 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync, rmSync, createReadStream } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,12 +22,16 @@ const STAMP = join(BUILD, '.extras-build');
 const IDLE_MINUTES = Number(process.env.EXTRAS_SERVE_IDLE_MINUTES ?? 30);
 const HEALTH = '/__extras-serve';
 
-/** Where this worktree's server is written down: outside the repository, one file per site folder. */
+/**
+ * Where this worktree's server is written down: in its own `node_modules/.cache` (git ignored, one per
+ * worktree), not the temp folder, as the devenv shell clears `TMPDIR`; a shell and a plain terminal
+ * would otherwise each find no server and start their own.
+ */
 const key = createHash('sha1').update(SITE).digest('hex').slice(0, 10);
-const STATE_DIR = join(tmpdir(), 'extras-serve');
-const STATE = join(STATE_DIR, `${key}.json`);
-const LOCK = join(STATE_DIR, `${key}.lock`);
-const LOG = join(STATE_DIR, `${key}.log`);
+const STATE_DIR = join(SITE, 'node_modules/.cache/extras-serve');
+const STATE = join(STATE_DIR, 'server.json');
+const LOCK = join(STATE_DIR, 'server.lock');
+const LOG = join(STATE_DIR, 'server.log');
 
 interface State {
 	pid: number;
