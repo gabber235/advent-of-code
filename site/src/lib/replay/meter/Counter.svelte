@@ -5,6 +5,7 @@
 	import Grow from '../motion/Grow.svelte';
 	import { DURATION, easeOut } from '../motion/motion';
 	import { Transit } from '../space/transit.svelte';
+	import { css, type Ink } from '../mark/tone';
 	import { digitsOf, rollDigits } from './meter';
 
 	/**
@@ -28,7 +29,8 @@
 		/** At least this many wheels. */
 		digits?: number;
 		label?: string;
-		tone?: 'cool' | 'warm' | 'ice';
+		/** The digits' colour: an Aurora tone name (`cool`, `warm`, `deep`, `violet`, ...) or a token. */
+		tone?: Ink;
 		/** Digit height in px. */
 		size?: number;
 		duration?: number;
@@ -76,7 +78,19 @@
 	/** How fast each wheel turns now, for its blur. */
 	const speed = $derived(move.t >= 1 ? wheels.map(() => 0) : rollDigits(Math.abs(from), Math.abs(to), Math.min(1, move.t + 0.03), count).map((w, i) => Math.abs(w - wheels[i]) / 0.03));
 	const lead = $derived(count - digitsOf(Math.max(Math.abs(from), Math.abs(to))));
-	const color = $derived(tone === 'warm' ? 'var(--warm-a)' : tone === 'ice' ? 'var(--cool-b)' : 'var(--cool-a)');
+	/**
+	 * A wheel the value needs only above `digits` shows only while it, or a wheel left of it, stands
+	 * past zero: a count rolling up from 8 to 12 brings its tens wheel in as that wheel turns to 1, never
+	 * a bright leading 0 first, and it fades out the same way rolling down.
+	 */
+	const shows = $derived.by(() => {
+		let past = 0;
+		return wheels.map((w, i) => {
+			past = Math.max(past, Math.min(1, Math.abs(w)));
+			return i < count - digits && i >= lead ? past : 1;
+		});
+	});
+	const color = $derived(css(tone));
 </script>
 
 <span class="counter" style:--size="{size}px" style:--c={color}>
@@ -89,7 +103,7 @@
 				{#if to < 0}<span class="sign">-</span>{/if}
 				{#each wheels as w, i (count - i)}
 					{@const turn = ((w % 10) + 10) % 10}
-					<span class="wheel" class:lead={i < lead}>
+					<span class="wheel" class:lead={i < lead} style:opacity={shows[i] < 1 ? shows[i] : null}>
 						<span class="strip" style:transform="translateY({-turn * size}px)" style:filter={speed[i] > 8 ? `blur(${Math.min(2, speed[i] / 25)}px)` : null}>
 							{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as d, j (j)}<span>{d}</span>{/each}
 						</span>

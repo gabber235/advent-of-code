@@ -25,11 +25,14 @@
 		{ keys: [']'], label: 'next year', group: 'year', run: () => goto(`/${yearBy(1)}`), when: () => !page.params.day && yearBy(1) !== undefined }
 	]);
 
-	// `?frames` puts the freeze hook on `window.frames` for the capture tool (docs/extras/tools.md);
-	// `?t=<ms>` with it opens the page frozen at that time.
+	// `?frames` puts the freeze hook on `window.frames` for the capture tool (docs/extras/tools.md) and
+	// stops the snow, whose flakes would be stray marks in its pictures; `?t=<ms>` with it opens the
+	// page frozen at that time.
+	let framed = $state(false);
 	onMount(() => {
 		const params = new URLSearchParams(location.search);
 		if (!params.has('frames')) return;
+		framed = true;
 		const frames = installFreeze();
 		// When the page's clocks started, about: the seek check turns a playing frame's time into the
 		// time to freeze at with it.
@@ -57,7 +60,7 @@
 
 <KeyHelp bind:open={help} />
 
-<Crt />
+<Crt snow={!framed} />
 <TerminalTransition />
 <div class="page">
 	<header class="top">

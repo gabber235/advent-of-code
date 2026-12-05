@@ -124,6 +124,16 @@ describe('stage', () => {
 		expect(phaseStarts(script, steps.slice(0, 4))).toEqual([0, 1, null]);
 	});
 
+	it('keeps a step in the phase showing when that phase covers its line, so one line can open two phases', () => {
+		// Line 3 is a `findAll` and the `sumOf` after it: it opens `find`, stays there, and opens `sum` only after `loop`.
+		const shared = staging({
+			phases: [phase('find', { part: 1, lines: [3] }), phase('loop', { part: 1, lines: [7] }), phase('sum', { part: 1, lines: [3] })]
+		});
+		const run: StageStep[] = [3, 3, 3, 7, 7, 3].map((line) => ({ part: 1, line, data: {} }));
+		expect(run.map((_, i) => stageAt(shared, run, i).phase)).toEqual([0, 0, 0, 1, 1, 2]);
+		expect(phaseStarts(shared, run)).toEqual([0, 3, 5]);
+	});
+
 	it('refuses a script that moves an actor that is not on stage', () => {
 		const broken = staging({ phases: [phase('x', { part: 1, lines: [2] }, [move('ghost', 'main')])] });
 		expect(() => stageAt(broken, steps, 0)).toThrow(/ghost is not on stage/);
@@ -165,6 +175,12 @@ describe('sequencing', () => {
 		expect(wave(1, 4, 5)).toBe(1);
 		expect(wave(0.2, 0, 5)).toBeGreaterThan(wave(0.2, 1, 5));
 		expect(wave(0.5, 0, 1, { flight: 0.5 })).toBe(1);
+	});
+
+	it('lands every item of a wave at the end of the beat, however many, never a rounding error short', () => {
+		// (1 - 0.55) / 0.45 is 0.9999999999999999 in floating point: the last of many items stayed in flight.
+		for (const n of [1, 2, 5, 25, 49, 100])
+			for (const opts of [{}, { flight: 0.45, gap: 0.12 }, { flight: 0.3, gap: 0.05 }]) for (let i = 0; i < n; i++) expect(wave(1, i, n, opts), `${i} of ${n}`).toBe(1);
 	});
 });
 

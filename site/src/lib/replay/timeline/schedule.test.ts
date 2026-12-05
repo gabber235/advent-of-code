@@ -191,6 +191,7 @@ describe('pickRounds', () => {
 		const b = range(6).map((k) => round(k + 6, 5, [1], 's'));
 		expect(pickRounds([...a, ...b]).length).toBe(6);
 	});
+
 });
 
 describe('indexAt', () => {

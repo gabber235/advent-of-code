@@ -157,3 +157,63 @@ export function zoomTo(from: number, to: number, t: number, reduced = false): nu
 	if (reduced || t >= 1) return to;
 	return from + (to - from) * easeOut(Math.max(0, t));
 }
+
+/**
+ * What a camera shows, as the board's rectangle in view: its top left corner in cells and `span`, the
+ * share of the board it covers (1 / zoom). A camera move glides these three, not the centre and the
+ * zoom: every edge of the view then moves one way only, where a centre and a zoom gliding at their own
+ * pace swing an edge out and back while the view closes in on a point near it.
+ */
+export interface ViewRect {
+	left: number;
+	top: number;
+	span: number;
+}
+
+export function viewRect(cam: Camera, w: number, h: number): ViewRect {
+	const c = clampCamera(cam, w, h);
+	return { left: c.x - w / c.zoom / 2, top: c.y - h / c.zoom / 2, span: 1 / c.zoom };
+}
+
+export function rectCamera(r: ViewRect, w: number, h: number): Camera {
+	const span = Math.min(1, Math.max(1e-6, r.span));
+	return { x: r.left + (w * span) / 2, y: r.top + (h * span) / 2, zoom: 1 / span };
+}
+
+/**
+ * The part of a `w` by `h` board a zoomed view draws (`viewWindow`): cells `x0..x0+cols` by
+ * `y0..y0+rows`, each `cell` whole px (the rest of `exact` made up by a CSS scale), moved by `dx`,
+ * `dy` px so the camera's corner sits at the viewport's corner.
+ */
+export interface ViewWindow {
+	x0: number;
+	y0: number;
+	cols: number;
+	rows: number;
+	cell: number;
+	exact: number;
+	dx: number;
+	dy: number;
+}
+
+/** The largest board, in CSS px at the zoomed cell size, that is drawn whole; a larger one draws only the cells in view. */
+export const WHOLE_BOARD_PX = 2_500_000;
+
+/**
+ * The cells a view draws, at the zoomed cell size. A board that fits `maxPx` is drawn whole, so the
+ * drawn box only grows or shrinks with the zoom and slides with the pan: cropped to the cells in view,
+ * it would lose a column as one leaves the view while its cells grow, and its box would grow and
+ * shrink back in a sawtooth through every zoom. A larger board draws only the cells in view, and its
+ * box steps cell by cell.
+ */
+export function viewWindow(view: { scale: number; x: number; y: number }, w: number, h: number, fitCell: number, maxPx = WHOLE_BOARD_PX): ViewWindow {
+	const s = view.scale;
+	const exact = fitCell * s;
+	const cell = Math.max(1, Math.round(exact));
+	const whole = w * cell * h * cell <= maxPx;
+	const x0 = whole ? 0 : Math.max(0, Math.floor(view.x));
+	const y0 = whole ? 0 : Math.max(0, Math.floor(view.y));
+	const cols = whole ? w : Math.max(1, Math.min(w - x0, Math.ceil(view.x + w / s - 1e-9) - x0));
+	const rows = whole ? h : Math.max(1, Math.min(h - y0, Math.ceil(view.y + h / s - 1e-9) - y0));
+	return { x0, y0, cols, rows, cell, exact, dx: (view.x - x0) * exact, dy: (view.y - y0) * exact };
+}

@@ -241,13 +241,24 @@
 		position: absolute;
 		inset: 0;
 	}
+	/*
+	 * A caption centred along the floor's foot, on its own dark plate, like a tape deck's fast forward
+	 * notice: every actor has a title row along the floor's top edge, so a tag in a corner lands on one
+	 * of them, and the middle of the floor holds the actors' own marks.
+	 */
 	.skip {
 		position: absolute;
-		top: 6px;
-		right: 10px;
+		left: 50%;
+		bottom: 8px;
+		transform: translateX(-50%);
+		padding: 1px 10px 2px;
+		border: 1px solid var(--line);
+		background: color-mix(in srgb, var(--bg) 88%, transparent);
 		font-family: var(--pixel);
-		font-size: 17px;
+		font-size: 18px;
+		line-height: 1.1;
 		color: var(--warm-a);
+		white-space: nowrap;
 		pointer-events: none;
 	}
 	footer {

@@ -113,7 +113,7 @@ Drawn into any space, by position.
 - `fill` and `heat`: a cell or node coloured by state or value.
 - `sprite`: a pixel sprite (an elf, a crate, a robot) with facing and a walk cycle.
 - `agent`: a sprite that moves between positions with a fading `trail`.
-- `path`: a route, drawn as it is found or all at once.
+- `path`: a route, drawn as it is found or all at once, by a beam with a bright `spark` head sized to the line (at most 0.6 cell); `head={false}` draws a quiet outline (a border) without it.
 - `frontier`: the edge of a search, glowing as it advances; `visited` behind it, dimmed.
 - `beam`: a ray that travels, splits, and bounces.
 - `region`: an outlined area with its perimeter.
@@ -127,6 +127,8 @@ Drawn into any space, by position.
 
 At the side of a scene: `counter` (rolling digits, redactable), `plot` and `sparkline`, `progress`,
 `gauge`, `tally` (stars, marks), `result` (the running answer; redacted on the developer's input).
+A counter's `tone` takes any Aurora tone name, so counters side by side that count different things
+can be told apart by colour.
 
 ### 6. Motion (`motion/`)
 
@@ -206,6 +208,26 @@ items, marked +1, +2, … Every example `aoc trace` writes (`example-N`) is a se
 Aurora tones gained `rose` (`--red-b`) for a sixth hue. When a day's versions build different things,
 `StageReplay` takes one script per version (`script={{ 1: v1, 2: v2 }}`, `forVersion`), and plays
 the one for the version the code panel shows (2026 day 1).
+A step stays in the phase showing when that phase covers its line, so one line of code can open
+two phases in turn (2026 day 3: a `findAll` and the `sumOf` after it share a line).
+`wave` lands every item at the end of its beat (a rounding error once left the
+last of 49 flying counts standing over the result's digits). The chapter line always fits its row
+(`barFit`): titles fold to numbers, then the current one loses its lines, then each other part folds
+into one tab; a title or line slides over its own measured width, so it never holds whole and then
+shuts in a frame. The watch is one row of fixed height: long names shorten, then entries a script
+marks `{ name, fold: true }` fold away (the rest keep their whole names), then names shorten again; a
+leaving entry fades before its room shuts. New names are fitted before they show (a hidden row
+measures their values), so an entry the fit folds away never flashes in and overflows the row. The input switch folds to one example with arrows beside
+the developer's input when its row does not fit.
+Grid2D draws a board whole when it fits `WHOLE_BOARD_PX` at the zoomed cell size (`viewWindow`), so
+its drawn box only grows, shrinks or slides with the camera; a crop to the cells in view made it
+grow and shrink back in a sawtooth through every zoom; zoomed in, the window's edges fade (wider as
+the zoom grows), so a glow never stops at its hard edge. A board of big flat tiles (blocks) takes
+`fade="cells"`: whole cells dim by how near the edge they stand, each flat, since a soft mask across
+tiles of different tones ends in a hard column where it meets the next tile. `CameraTween` glides a camera to each new
+target from the view and speed on screen, gliding the rectangle in view (`viewRect`) so every edge
+moves one way while it closes in, pans or opens out; a step shorter than the glide bends it, never
+restarts it (2026 day 3's block camera). `SizeTween` takes a `min` for values in other units.
 
 `stageSchedule` is the stage's pacing as a pure function, checked for every day and input by
 `site/src/extras/pace.test.ts` (a day's `staging.ts` exports its script as `default` and its hints as
