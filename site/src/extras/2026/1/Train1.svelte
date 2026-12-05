@@ -179,7 +179,7 @@
 		</div>
 		{#if taking && taking.f > 0 && taking.f < 1}
 			{@const e = top[taking.c]}
-			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} tone={toneAt(taking.c)} hidden={mine} lit={0.6} light={pick} />
+			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} tone={toneAt(taking.c)} hidden={mine} lit={1} light={pick} />
 		{:else if taking && taking.f <= 0 && fresh}
 			{@const e = top[taking.c]}
 			<!-- Still in its slot while the hook comes over. -->
@@ -190,7 +190,7 @@
 			{#if trip.f > 0 && trip.f < 1}
 				<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 				{@const sink = within(trip.f, 0.86, 0.14)}
-				<Box x={trip.p.x} y={trip.p.y} w={crateW} h={cardH} kind="crate" text={mine ? '' : keyText(c)} tone={toneAt(c)} hidden={mine} lit={0.8} light={pick} opacity={1 - sink} />
+				<Box x={trip.p.x} y={trip.p.y} w={crateW} h={cardH} kind="crate" text={mine ? '' : keyText(c)} tone={toneAt(c)} hidden={mine} lit={1} light={pick} opacity={1 - sink} />
 			{/if}
 		{/each}
 	</div>

@@ -217,7 +217,7 @@
 		{#if trip.f > 0 && trip.f < 1}
 			<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 			{@const sink = within(trip.f, 0.86, 0.14)}
-			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} tone={tone(targets[c])} hidden={mine} lit={0.8} light={pick} opacity={1 - sink} />
+			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} tone={tone(targets[c])} hidden={mine} lit={1} light={pick} opacity={1 - sink} />
 		{/if}
 	{/each}
 	{#if stencil && carry > 0 && press < 0.2}

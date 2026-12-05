@@ -5,11 +5,12 @@
  * each other somewhere (one line after another on the input, neighbours in map order, neighbours once
  * sorted by count) differ where the four tones allow.
  *
- * The tones leave the other jobs their colours: warm is the light on what the code reads (and part 1's
- * picks), violet part 2's picks, deep the `j` mark, red warnings (so no red here, and of orchid and
- * rose, which read alike in small type, only orchid). The first tone is the one most neighbours differ
- * from, so it is the one furthest from the other three; `cool` reads close to the plain text green,
- * so it only ever tells codes apart from other codes, never a code from text.
+ * The code tones are the four cool ones, `ice`, `cool`, `mid` and `deep`, so the other jobs keep their
+ * colours: warm is the light on what the code reads (and part 1's picks), violet only part 2's picks,
+ * red warnings. A number that is not a code (a count, a start value, the -1 of an empty car) is
+ * written in `dim`, never in the text green, so `cool` only ever tells codes apart and no plain number
+ * reads as one. `deep` is also the `j` mark's colour; that mark is a filled block with a letter, never a
+ * box with a number, so the two do not meet.
  *
  * Tones come only from an input the trace records as text (an example). The developer's input is never
  * recorded, so there every code stays hidden and uncoloured: no colour on screen comes from it.
@@ -17,7 +18,8 @@
 import type { StageStep } from '#lib/replay/stage/index.js';
 import { codesOf } from './world';
 
-const TONES = ['var(--violet-b)', 'var(--cool-a)', 'var(--cool-b)', 'var(--cool-mid)'] as const;
+/** The code tones: ice, cool, mid, deep. */
+export const TONES = ['var(--cool-b)', 'var(--cool-a)', 'var(--cool-mid)', 'var(--cool-c)'] as const;
 
 /** The glow on a pick: warm in part 1, violet (the palette's second path) in part 2. */
 export const pickLight = (part: number) => (part === 2 ? 'var(--violet-a)' : 'var(--warm-a)');

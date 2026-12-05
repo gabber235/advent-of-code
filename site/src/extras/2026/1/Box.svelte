@@ -10,7 +10,10 @@
 	 * `tone` is the colour of the code it carries (see `tone.ts`): its digits and a tint of its edge
 	 * take it, and a lamp on it lights only the edge and the glow, so the code's colour still shows
 	 * while it is read. `light` is the lamp's colour: warm for what the code reads, violet for part 2's
-	 * picks. Without a tone the digits warm with the lamp, as before.
+	 * picks. The lamp reads as light shining on the box: a bright ring round its edge, a halo outside
+	 * and the same light spilling a little way in from the edge, while the digits keep the code's
+	 * colour. A box without a tone holds a plain number (a count, a start value, -1): its digits are
+	 * `dim`, so no plain number reads as a code, and they warm with the lamp.
 	 */
 	let {
 		x,
@@ -107,8 +110,12 @@
 		--edge: var(--line);
 		--light: var(--warm-a);
 		border: 1px solid color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--edge));
-		box-shadow: 0 0 calc(var(--lit) * 14px) color-mix(in srgb, var(--light) calc(var(--lit) * 55%), transparent);
-		color: color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--text));
+		/* The lamp: a ring of its light just outside the edge, a wide halo, and light spilling in from the edge. */
+		box-shadow:
+			0 0 0 calc(var(--lit) * 2px) color-mix(in srgb, var(--light) calc(var(--lit) * 85%), transparent),
+			0 0 calc(var(--lit) * 22px) calc(var(--lit) * 3px) color-mix(in srgb, var(--light) calc(var(--lit) * 70%), transparent),
+			inset 0 0 calc(var(--lit) * 12px) color-mix(in srgb, var(--light) calc(var(--lit) * 55%), transparent);
+		color: color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--dim));
 		transition: opacity 300ms var(--ease-out);
 	}
 	.box.dim {
@@ -125,14 +132,12 @@
 	.crate {
 		--edge: var(--cool-mid);
 		border-width: 2px;
-		color: color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--cool-b));
 		background:
 			repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, var(--cool-mid) 14%, transparent) 5px 6px),
 			color-mix(in srgb, var(--cool-mid) 8%, var(--bg));
 	}
 	.tag {
 		--edge: var(--cool-a);
-		color: color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--cool-a));
 		background: var(--bg);
 	}
 	.card {

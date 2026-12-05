@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import trace from './trace-example-1.json';
 import mine from './trace-mine.json';
 import type { StageStep } from '#lib/replay/stage/index.js';
-import { pickLight, toneMap, toneOf } from './tone';
+import { pickLight, TONES, toneMap, toneOf } from './tone';
 
 const example = '57\n57\n55\n57\n76\n78\n57\n45\n43\n78\n43\n76\n43\n78\n57\n45\n57\n76\n43\n43\n76'.split('\n');
 const neighbours = (order: string[]) => order.slice(1).map((b, k) => [order[k], b]).filter(([a, b]) => a !== b);
@@ -43,8 +43,11 @@ describe('toneMap', () => {
 		expect(same / pairs.length).toBeLessThan(0.15);
 	});
 
-	it('uses only code tones, never the warm light, the picks, the j mark or a warning red', () => {
-		for (const tone of tones.values()) expect(['var(--violet-b)', 'var(--cool-a)', 'var(--cool-b)', 'var(--cool-mid)']).toContain(tone);
+	it('uses exactly the four code tones ice, cool, mid and deep, never the warm light, a violet pick or a warning red', () => {
+		expect([...TONES]).toEqual(['var(--cool-b)', 'var(--cool-a)', 'var(--cool-mid)', 'var(--cool-c)']);
+		for (const tone of tones.values()) expect(TONES).toContain(tone);
+		for (const other of ['var(--warm-a)', 'var(--warm-b)', 'var(--violet-a)', 'var(--violet-b)', 'var(--red-a)', 'var(--red-b)', 'var(--text)', 'var(--dim)'])
+			expect(TONES).not.toContain(other);
 	});
 
 	it('repeats tones on a long input instead of running out, neighbours still apart', () => {
