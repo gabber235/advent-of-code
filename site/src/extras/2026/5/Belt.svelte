@@ -1,0 +1,198 @@
+<script lang="ts">
+	import { Redact, arc, easeInOut, easeOut, shutOff, within } from '#lib/replay/index.js';
+	import { ActorTitle, wave, type ActorView, type StageStep } from '#lib/replay/stage/index.js';
+	import { eventOf } from './staging';
+	import { beltLayout, chipFont, keysOf, mid, num, numbers, ovenLayout } from './model';
+
+	/**
+	 * `checking`, the queue part 2 works through, as a conveyor belt whose front meets the microwave's
+	 * door at the right end. `removeFirst` lifts the front chip off onto the screen and the belt rolls
+	 * one place on; `checking += newValue` drops a new chip from the screen onto the belt's far end. A
+	 * chunk of values rolls the belt on by that many at once. The treads under the chips move only when
+	 * the belt does. On the developer's input the chips are hidden; only how many wait shows.
+	 */
+	let { view }: { view: ActorView } = $props();
+
+	const i = $derived(view.leaving ? view.prev.index : view.now.index);
+	const step = $derived(view.steps[view.now.index]);
+	const ev = $derived(step && !view.leaving ? eventOf(step) : null);
+	const u = $derived(view.t);
+	const lay = $derived(beltLayout(view.size.w, view.size.h));
+
+	/** How many values left the queue's front up to step `k` in part 2 (one per value checked). */
+	const removedBy = (steps: readonly StageStep[], k: number) => {
+		let n = 0;
+		for (let s = 0; s <= k && s < steps.length; s++) {
+			const st = steps[s];
+			if (st.part !== 2) continue;
+			if (st.line === 115) n++;
+			else if (st.line === 114 && 'checked' in st.data) n += num(st.data.checked) ?? 0;
+		}
+		return n;
+	};
+	const queueAt = (k: number) => {
+		const vars = k === view.now.index ? view.now.partVars : k === view.prev.index ? view.prev.partVars : {};
+		const list = numbers(vars.checking);
+		return { list, size: num(vars['checking.size']) ?? list?.length ?? 0 };
+	};
+	const now = $derived({ ...queueAt(i), removed: removedBy(view.steps, i) });
+	const before = $derived(view.prev.part === 2 ? { ...queueAt(view.prev.index), removed: removedBy(view.steps, view.prev.index) } : { list: [] as number[], size: 0, removed: 0 });
+	const advancing = $derived(u < 1 && ev !== null && ['take', 'fan', 'chunk', 'push'].includes(ev));
+
+	const screen = $derived.by(() => {
+		const o = view.place('oven');
+		if (!o) return null;
+		const c = mid(ovenLayout(o.w, o.h, Math.max(1, keysOf(view.steps).length)).screen);
+		return { x: o.x + c.x - view.rect.x, y: o.y + c.y - view.rect.y };
+	});
+
+	interface Chip {
+		id: number;
+		x: number;
+		y: number;
+		alpha: number;
+		value: number | null;
+		s: number;
+	}
+
+	/**
+	 * Every chip on screen this moment. A chip is the value at its place in the whole queue (`removed`
+	 * plus its place), so it keeps one identity while the belt rolls it from slot to slot.
+	 */
+	const chips = $derived.by((): Chip[] => {
+		const out: Chip[] = [];
+		const slots = lay.slots;
+		const label = (q: { list: number[] | null }, j: number) => q.list?.[j] ?? null;
+		const shownNow = Math.min(now.size, slots);
+		if (!advancing) {
+			for (let j = 0; j < shownNow; j++) out.push({ id: now.removed + j, ...lay.at(j), alpha: 1, value: label(now, j), s: 1 });
+			return out;
+		}
+		const shift = now.removed - before.removed;
+		const roll = easeInOut(within(u, ev === 'fan' ? 0.2 : 0.05, 0.55));
+		const shownBefore = Math.min(before.size, slots);
+		// The chips that stay roll toward the front.
+		for (let j = 0; j < shownBefore; j++) {
+			const id = before.removed + j;
+			const to = id - now.removed;
+			const v = label(before, j);
+			if (to >= 0 && to < Math.max(shownNow, 1) + 0 && to < now.size) {
+				const a = lay.at(j);
+				const b = lay.at(to);
+				out.push({ id, x: a.x + (b.x - a.x) * roll, y: a.y, alpha: 1, value: v, s: 1 });
+			} else if (to < 0) {
+				// Taken off the front: one value lifts onto the screen; a chunk's roll on into the door.
+				if (shift === 1 && screen && (ev === 'take' || ev === 'fan')) {
+					const f = within(u, 0.02, ev === 'fan' ? 0.25 : 0.78);
+					if (f < 1) out.push({ id, ...arc(lay.at(j), screen, easeInOut(f), 30), alpha: 1 - within(f, 0.9, 0.1), value: v, s: 1 - 0.2 * f });
+				} else {
+					const a = lay.at(j);
+					const end = lay.at(-1);
+					const k = easeInOut(within(u, 0.05 + 0.02 * Math.min(j, 10), 0.5));
+					if (k < 1) out.push({ id, x: a.x + (end.x - a.x) * k, y: a.y, alpha: 1 - k, value: v, s: 1 });
+				}
+			}
+		}
+		// The chips new to the belt: dropped from the screen onto its end, or rolled in from the far left in a chunk.
+		const pushed = ev === 'push' || ev === 'fan';
+		const fresh: number[] = [];
+		for (let j = 0; j < shownNow; j++) {
+			const id = now.removed + j;
+			if (id - before.removed >= 0 && id - before.removed < before.size) continue;
+			fresh.push(j);
+		}
+		fresh.forEach((j, n) => {
+			const id = now.removed + j;
+			const to = lay.at(j);
+			const v = label(now, j);
+			if (pushed && screen) {
+				const f = ev === 'fan' ? wave(within(u, 0.35, 0.6), n, fresh.length, { flight: 0.4 }) : within(u, 0.05, 0.75);
+				if (f > 0) out.push({ id, ...(f < 1 ? arc(screen, to, easeInOut(f), 30) : to), alpha: Math.min(1, f * 4), value: v, s: 0.8 + 0.2 * f });
+			} else {
+				const k = easeOut(within(u, 0.3 + 0.02 * Math.min(fresh.length - 1 - n, 10), 0.5));
+				const from = lay.at(j + Math.min(shift, 4));
+				if (k > 0) out.push({ id, x: from.x + (to.x - from.x) * k, y: to.y, alpha: k, value: v, s: 1 });
+			}
+		});
+		// A value pushed past the slots the belt shows rides off its far end.
+		if (pushed && now.size > slots && screen && ev === 'push') {
+			const f = within(u, 0.05, 0.75);
+			const end = lay.at(slots - 0.4);
+			out.push({ id: now.removed + now.size - 1, ...arc(screen, end, easeInOut(f), 30), alpha: 1 - within(f, 0.7, 0.3), value: null, s: 0.8 });
+		}
+		return out;
+	});
+
+	/** The treads move with the belt: on by one place per value taken, a short whirl for a chunk. */
+	const travel = $derived((now.removed - (advancing ? (now.removed - before.removed) * (1 - easeInOut(within(u, 0.05, 0.6))) : 0)) % 1000);
+	const treads = $derived(Math.max(4, Math.round(lay.rail.w / 14)));
+	const off = $derived(view.leaving ? shutOff(view.t) : null);
+	const enter = $derived(view.entering ? easeOut(within(u, 0, 0.8)) : 1);
+	const typed = $derived(view.size.w > 320);
+</script>
+
+<div class="belt" style:transform={off?.transform} style:filter={off?.filter} style:opacity={off?.fade ?? 1}>
+	<ActorTitle name="checking" type="ArrayDeque<Long>" typeShown={typed} note={now.size} />
+	<!-- The belt rolls in from the microwave's side as it enters. -->
+	<div class="rail" style:left="{lay.rail.x}px" style:top="{lay.rail.y}px" style:width="{lay.rail.w}px" style:height="{lay.rail.h}px" style:clip-path="inset(0 0 0 {(1 - enter) * 100}%)">
+		{#each { length: treads } as _, k (k)}
+			<span class="tread" style:left="{(((k * 14 + ((travel * lay.pitch) % 14)) % (treads * 14)) / (treads * 14)) * 100}%"></span>
+		{/each}
+	</div>
+	{#each chips as c (c.id)}
+		{@const text = c.value === null ? null : String(c.value)}
+		<span
+			class="chip"
+			class:front={c.id === now.removed && !advancing}
+			style:left="{c.x}px"
+			style:top="{c.y}px"
+			style:width="{lay.chipW}px"
+			style:height="{lay.size}px"
+			style:opacity={c.alpha * enter}
+			style:font-size="{chipFont(lay.chipW, lay.size, text?.length ?? 3)}px"
+			style:transform="translate(-50%, -50%) scale({c.s})"
+		>
+			{#if text === null}<Redact hidden width={lay.chipW > 30 ? 2 : 1} />{:else}{text}{/if}
+		</span>
+	{/each}
+</div>
+
+<style>
+	.belt {
+		position: absolute;
+		inset: 0;
+		transform-origin: 50% 55%;
+	}
+	.rail {
+		position: absolute;
+		box-sizing: border-box;
+		border-top: 1px solid var(--dim);
+		border-bottom: 1px solid var(--line);
+		overflow: hidden;
+	}
+	.tread {
+		position: absolute;
+		top: 1px;
+		bottom: 1px;
+		width: 2px;
+		background: var(--line);
+	}
+	.chip {
+		position: absolute;
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		font-family: var(--pixel);
+		line-height: 1;
+		color: var(--cool-b);
+		border: 1px solid color-mix(in srgb, var(--cool-b) 45%, transparent);
+		background: color-mix(in srgb, var(--cool-b) 6%, transparent);
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	/* The front of the queue, next into the microwave. */
+	.chip.front {
+		border-color: var(--warm-a);
+		color: var(--warm-a);
+	}
+</style>
