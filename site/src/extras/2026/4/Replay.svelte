@@ -6,8 +6,7 @@
 	import Result from './Result.svelte';
 	import Yard from './Yard.svelte';
 	import { INK, LETTER, isColor } from './colors';
-	import { pace } from './deck';
-	import script from './staging';
+	import script, { pace } from './staging';
 
 	/** Day 4: the staging script plays on the stage; this file only says how each actor looks. */
 	let { link }: { link: CodeLink } = $props();

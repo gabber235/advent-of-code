@@ -193,15 +193,6 @@ export function eventOf(step: StageStep): Event {
 	}
 }
 
-/**
- * The pace hints for `StageReplay`: familiarity keyed by what a step does (a fill and a clash on line
- * 36 are different things to learn), and runs of sameness by the same.
- */
-export const pace = {
-	kind: (step: StageStep) => `${step.line}:${eventOf(step)}`,
-	same: (a: StageStep, b: StageStep) => a.part === b.part && a.line === b.line && eventOf(a) === eventOf(b)
-};
-
 const cache = new WeakMap<readonly StageStep[], Deck[]>();
 
 /** The deck at every step of a run, from the cache. */

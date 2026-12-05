@@ -132,9 +132,11 @@ No bar colour, input line or answer appears; each is the raw input or gives an a
   this way at review; the kit's `Tape` is unchanged.
 - **Part 2's return opens on `return size` (41)**, not on 53: the join runs on line 53 too, and a
   phase opens on the first step of its line. The chapter holds through `.minPatternLength()`.
-- **Pace.** The replay runs on the kit's own pace (familiarity keyed by line and event); the day adds
-  no pace mechanism of its own. The kit's pacing is being redesigned; this replay moves onto it once
-  that lands, so run lengths over 60 s wait on that work.
+- **Pace.** The replay runs on the kit's round pacing: `staging.ts` exports `pace` with familiarity
+  keyed by line and event, each move's length (`move`), and a `round` per size try (in part 1 within
+  its barcode; on the developer's part 2 per attempt's jam). The kit's default `show` picks the rounds
+  played in full and cuts whole skimmed tries from the middle when a run would pass 55 s, so every
+  input plays in 60 s or less.
 - **Detail by familiarity, in the trace.** A size tried for the first time in a run (up to five sizes)
   plays bar by bar; a size already seen records one step per fold on line 28: the carriage returns and
   walks the fold, the cartridges it passes fill, and a clash on its last bar leads into the jam. So a

@@ -1,4 +1,5 @@
-import { band, enter, fill, leave, phase, slot, staging } from '#lib/replay/stage/index.js';
+import { band, enter, fill, leave, phase, slot, staging, type StageStep } from '#lib/replay/stage/index.js';
+import { eventOf, type Event } from './deck';
 
 /**
  * Day 4 on stage: the port's old printer learns each barcode. Part 1 reads the input a line at a time
@@ -32,3 +33,81 @@ export default staging({
 		phase('return', { part: 2, lines: [41] }, [enter('result', 'result', 'source', { bind: 'minPatternLength()', from: 'printer' })], { watch: ['minPatternLength()'] })
 	]
 });
+
+/**
+ * How long each kind of move needs the first time it plays (`first`, ms), and the shortest its
+ * repeats and the kit's ramps may take it to and still be read (`least`). The walk over the bars (29
+ * to 32) is a print head ticking along, so its repeats may tick as fast as the kit allows; a flight
+ * across the stage, a refold or a jam keeps time enough to follow.
+ */
+const MOVES: Partial<Record<Event, { first: number; least: number }>> = {
+	roll: { first: 800, least: 380 },
+	parse: { first: 460, least: 280 },
+	feed: { first: 1100, least: 340 },
+	refold: { first: 900, least: 320 },
+	cartridges: { first: 520, least: 50 },
+	feedline: { first: 420, least: 50 },
+	sweep: { first: 900, least: 260 },
+	carriage: { first: 360, least: 50 },
+	skip: { first: 360, least: 50 },
+	bright: { first: 280, least: 50 },
+	look: { first: 300, least: 50 },
+	empty: { first: 280, least: 50 },
+	full: { first: 280, least: 50 },
+	fill: { first: 520, least: 50 },
+	match: { first: 380, least: 50 },
+	clash: { first: 460, least: 60 },
+	jam: { first: 1100, least: 320 },
+	reach: { first: 1100, least: 450 },
+	snip: { first: 1600, least: 900 },
+	tag: { first: 800, least: 180 },
+	progress: { first: 400, least: 50 },
+	drop: { first: 520, least: 100 },
+	map: { first: 440, least: 140 },
+	join: { first: 600, least: 120 }
+};
+
+/**
+ * A character's bar on the developer's input: its character is hidden, so the bar is typed onto the
+ * container where it lands instead of flying down from the input, and needs no flight's time.
+ */
+const TYPED = { first: 300, least: 50 };
+
+/**
+ * Which round each step belongs to: in part 1 a barcode (its container rolling up, its bars, every
+ * size it tries and its tag); in part 2 one size tried on the ribbon (from the refold on line 26, or
+ * on the developer's input from one attempt's jam to the next). Part 2's join and each return are in
+ * no round. Worked out once per run, since a key depends on the steps before it.
+ */
+function roundKeys(steps: readonly StageStep[]): (string | undefined)[] {
+	let part = 0;
+	let barcode = -1;
+	let tries = -1;
+	return steps.map((step) => {
+		if (step.part !== part) [part, barcode, tries] = [step.part, -1, -1];
+		const ev = eventOf(step);
+		if (ev === 'roll') [barcode, tries] = [barcode + 1, -1];
+		if (ev === 'feed' || ev === 'refold' || ev === 'reach') tries++;
+		const outside = ['roll', 'parse', 'tag', 'progress', 'sum', 'drop', 'map', 'join', 'return'].includes(ev) || (step.part === 2 && ev === 'snip');
+		return tries >= 0 && !outside ? `barcode ${barcode} size try ${tries}` : undefined;
+	});
+}
+
+/**
+ * The pace hints, for `StageReplay` and the pace check: familiarity keyed by what a step does (a fill
+ * and a clash on line 36 are different things to learn), runs of sameness by the same, each move's
+ * length, and the rounds the kit shows a few of in full while it skims the rest. A function of the
+ * run, because a step's round depends on the steps before it.
+ */
+export const pace = (steps: readonly StageStep[]) => {
+	const keys = roundKeys(steps);
+	return {
+		kind: (step: StageStep) => `${step.line}:${eventOf(step)}`,
+		same: (a: StageStep, b: StageStep) => a.part === b.part && a.line === b.line && eventOf(a) === eventOf(b),
+		move: (step: StageStep) => {
+			const ev = eventOf(step);
+			return ev === 'parse' && step.data?.it === null ? TYPED : (MOVES[ev] ?? false);
+		},
+		round: (_: StageStep, i: number) => keys[i]
+	};
+};
