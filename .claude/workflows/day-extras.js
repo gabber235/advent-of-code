@@ -37,12 +37,13 @@ const storyBranch = storyArg ?? `${base}-story`
 const dayDir = `site/src/extras/${year}/${day}`
 const ROUNDS = 2
 
-const common = `Day: ${year} day ${day}. Read docs/extras/README.md, docs/extras/house-rules.md, docs/extras/craft.md and docs/extras/tools.md first; they hold the rules every agent follows. Watch and record with \`extras-frames\` only; never write your own capture script. No agent attribution in commits.`
+const common = `Day: ${year} day ${day}. Read docs/extras/README.md (above all "Working fast"), docs/extras/house-rules.md, docs/extras/craft.md and docs/extras/tools.md first; they hold the rules every agent follows. Run \`extras-setup\` in your worktree before anything else. Watch and record with \`extras-frames\` only; never write your own capture, dump or pace script. Edit with the edit tool, never Python or sed patches; wait on background jobs with the harness wait tool, never sleep loops. Before you hand back, stop every server, browser and background job you started. No agent attribution in commits.`
 
 // A piece's branch is never left checked out, so every round's fresh worktree can pick it up: each agent
 // works on a detached HEAD from the commit it is given and, when done, points the branch at its commit.
+// update-ref, not `git branch -f`: branch -f refuses when another worktree still has the branch checked out.
 const onBranch = (branch, from) =>
-  `Run \`git checkout --detach ${from}\` in your worktree and work there. When done, commit, run \`git branch -f ${branch} HEAD\`, and hand back that branch and the commit's full SHA.`
+  `Run \`git checkout --detach ${from}\` in your worktree and work there. When done, commit, run \`git update-ref refs/heads/${branch} HEAD\`, and hand back that branch and the commit's full SHA.`
 
 const ALL = [
   { key: 'replay', brief: 'docs/extras/roles/replay.md', also: 'docs/extras/kit.md, site/src/lib/replay/README.md and the worked example in site/src/extras/2026/2/ (staging.ts, Replay.svelte, extras/2026/day02/v1/Day02.kt)' },
@@ -65,7 +66,8 @@ const HANDBACK = {
     commit: { type: 'string' },
     idea: { type: 'string', description: 'the one or two sentences the brief asks for' },
     evidence: { type: 'array', items: { type: 'string' }, description: 'paths to frame strips, screenshots, check output' },
-    problems: { type: 'string', description: 'anything unfinished or uncertain; empty when none' },
+    problems: { type: 'string', description: 'every known break that is not fixed, plainly; empty when none' },
+    later: { type: 'array', items: { type: 'string' }, description: 'ideas and problems outside this piece or this round, one line each; scope stays frozen' },
   },
   required: ['branch', 'commit', 'idea', 'evidence', 'problems'],
 }
@@ -126,7 +128,7 @@ async function writePlans() {
         : `Start from ${storyBranch} (it holds today's story.md). ${onBranch(planBranch(piece), storyBranch)}`
       return agent(
         `${common}
-You are the ${piece.key} artist, planning only. Follow the "Plan first" section of ${piece.brief}, and read the rest of it and ${piece.also} so the plan is buildable. Write ${dayDir}/plan-${piece.key}.md and nothing else; build nothing yet. The developer reads it before anything is built, so make it concrete and short.
+You are the ${piece.key} artist, planning only. Follow the "Plan first" section of ${piece.brief}, and read the rest of it and ${piece.also} so the plan is buildable. Write ${dayDir}/plan-${piece.key}.md and nothing else; build nothing yet. The developer reads it before anything is built, so make it concrete and short. Plan only what the kit and tools can build today; name every kit part you need and mark any that is missing.${piece.key === 'replay' ? ' Give each phase its length in seconds and the total per input (30 to 60 s each), not only step counts, and say which rounds are shown in full and which are skimmed.' : ''}${piece.key === 'scene' || piece.key === 'unwrap' ? ' Give the beat table in milliseconds and check the text fits a 390 px wide phone panel.' : ''}
 ${task}`,
         { label: `plan:${piece.key}`, phase: 'Plan', schema: PLAN, isolation: 'worktree' },
       ).then((plan) => plan && { piece: piece.key, ...plan })
@@ -159,7 +161,7 @@ function fix(piece, current, notes, also, label, from = 'critic') {
   return agent(
     `${common}
 You are the ${piece.key} artist again. Follow ${piece.brief}.${followPlan(piece)} ${onBranch(current.branch, current.commit)}
-Fix these ${from === 'developer' ? 'notes from the developer, who reviewed the built piece' : 'must fix notes'}, most important first${also.length ? ', then the also seen list' : ''}. Answer each note with the check that proves the fix against its rule, as docs/extras/README.md asks:
+Fix these ${from === 'developer' ? 'notes from the developer, who reviewed the built piece' : 'must fix notes'}, most important first${also.length ? ', then the also seen list' : ''}. Answer each note${also.length ? ' and each also seen line' : ''} with the check that proves the fix against its rule, as docs/extras/README.md asks. Before you hand back, rerun the checks of every earlier note so a fix does not break one that was already fixed. Touch nothing the notes do not ask for:
 ${notes.map((n, i) => `${i + 1}. ${n}`).join('\n')}${also.length ? `\nAlso seen:\n${also.map((n) => `- ${n}`).join('\n')}` : ''}`,
     { label, phase: 'Make', schema: HANDBACK, isolation: 'worktree' },
   )
@@ -202,6 +204,7 @@ const report = (r) => ({
   commit: r.made?.commit ?? null,
   idea: r.made?.idea ?? null,
   problems: r.made?.problems ?? '',
+  later: r.trail?.flatMap((t) => t.made?.later ?? []) ?? [],
   pass: r.verdict?.pass ?? false,
   notes: r.verdict?.notes ?? [],
   also: r.verdict?.also ?? [],
@@ -212,14 +215,16 @@ const report = (r) => ({
 
 async function ship(story, landing, postmortems, body) {
   phase('Ship')
+  // Pieces ship one by one as the developer approves them, so each ship needs its own branch.
+  const shipBranch = PIECES.length === ALL.length ? base : `${base}-${PIECES.map((p) => p.key).join('-')}-ship`
   return agent(
     `${common}
-You ship the day's extras. Create branch ${base} from the current branch, then merge: ${story}${landing.map((b) => `, ${b}`).join('')}. ${
+You ship the day's extras. Fetch origin and create branch ${shipBranch} from origin's default branch (the story may already be there from an earlier ship; merging it again is then a no op), then merge: ${story}${landing.map((b) => `, ${b}`).join('')}. ${
       postmortems.length
         ? `Pieces that failed review do not land; from their branches take only the postmortem files: ${postmortems.join('; ')}.`
         : ''
     } The approved plan-*.md files land with the story as the record of what the developer approved. Resolve conflicts only in shared kit files (README lines, barrels), keeping every side. From site/ run \`devenv shell -- site-test\` and \`devenv shell -- site-build\`; from ${year}/ run \`devenv shell -- aoc test\` when the year has that harness. Stop and report on a failing check; never weaken a check.
-Push ${base} and open a pull request against the current branch titled "Extras for ${year} day ${day}". Its body: one short section per piece with its idea, the review it got, and links to the evidence; say plainly which pieces did not land, that they keep the site's default for now, and link their postmortems with the top recommendations. If the push fails, stop and report; never switch remotes or protocols. No agent attribution.
+Push ${shipBranch} and open a pull request against origin's default branch titled "Extras for ${year} day ${day}${PIECES.length === ALL.length ? '' : `: ${PIECES.map((p) => p.key).join(', ')}`}". Its body: one short section per piece with its idea, the review it got, and links to the evidence; say plainly which pieces did not land, that they keep the site's default for now, and link their postmortems with the top recommendations. If the push fails, stop and report; never switch remotes or protocols. No agent attribution.
 What to say about each piece: ${JSON.stringify(body)}`,
     {
       label: 'ship',

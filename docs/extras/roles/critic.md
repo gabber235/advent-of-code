@@ -14,7 +14,7 @@ and `story.md`. You did not make the piece; judge it as a stranger.
 2. Make frame strips: a dozen frozen points across the piece, and for every kind of move (each phase
    a replay has, each beat of an unwrap) a dozen points inside the move, not only its ends. For a
    replay, also a dozen steps on each input.
-3. Watch it at full speed, with one real clock strip (`--real`), and read the tool's report. For a
+3. Watch it at full speed, with one real clock strip (mode `real`), and read the tool's report. For a
    replay, that is a full playthrough of every input from the start at both viewports (tools, "Full
    playthrough"), because jumps live in the joins between steps.
 4. Under reduced motion, hover, focus and click everything; nothing may animate.
@@ -46,4 +46,5 @@ and `story.md`. You did not make the piece; judge it as a stranger.
   regression. A problem round 1 could have seen but missed is noted and marked as such.
 
 At most two rounds. If the second round still fails, hand back to the workflow with the notes, so
-the developer can decide.
+the developer can decide. Finish every capture and stop every server you started before you hand
+back (README, "Working fast").

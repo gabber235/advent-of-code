@@ -84,7 +84,7 @@ size and title.
 1. Name the mechanism in one sentence, and the twist the hover reveals in another.
 2. Make up the example, then list the tries for each loop and check each plays out as planned.
 3. Write the beat table (motion, ms) in the scene's doc comment, as day 3 does.
-4. Check frames as text first (call `frame` from a test or a scratch script), then in the browser
+4. Check frames as text first (call `frame` from a test, or read it with `extras-frames` as text; no scratch scripts), then in the browser
    with `extras-frames` at 1440 by 900 and 390 by 844 on `/kit/scene?year=<year>&day=<day>`, which
    shows the scene idle and hovered in a desktop and a phone sized box (`--crop` one of
    `[data-box=desktop][data-hovered=true]` and the like), and on the comic page `/<year>` with

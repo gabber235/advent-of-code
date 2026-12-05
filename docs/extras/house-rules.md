@@ -30,8 +30,9 @@ The Advent of Code author asks that inputs and answers are not shared.
 
 ## The site's look
 
-- Aurora: phosphor CRT, green to teal to ice gradients, warm gold for highlights, red only for
-  warnings and the next door. Use the CSS tokens in `site/src/lib/aurora.css`, never new colours.
+- Aurora: phosphor CRT, green to teal to ice gradients, warm gold for highlights. Any palette tone
+  may be used as long as each has one job (craft, "The Aurora palette"). Use the CSS tokens in
+  `site/src/lib/aurora.css`, never new colours.
 - Square corners everywhere.
 - Fonts: `--pixel` (VT323) for display text, `--mono` for code.
 - Every animation has a calm version under `prefers-reduced-motion: reduce`: show the end state or a
@@ -40,6 +41,8 @@ The Advent of Code author asks that inputs and answers are not shared.
 
 ## Scope
 
-- Only add files for the day being worked on, plus kit changes the brief allows.
+- Only add files for the day being worked on, plus general kit changes (named for data, not the
+  puzzle, each with a line in `kit.md`). A kit change that alters other days' pieces goes on its own
+  pull request first.
 - No new runtime dependencies without the workflow's approval step.
 - No agent attribution in commits or pull requests.

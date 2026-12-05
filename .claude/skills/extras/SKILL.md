@@ -43,6 +43,10 @@ Call the Workflow tool with `name: "day-extras"` and `args`:
 Each stage reads only branches, so any stage can run in a later turn or session. The workflow runs in
 the background; wait for its notification, then continue here.
 
+After every stage, follow "Working fast" in `docs/extras/README.md`: check for leftover servers and
+browsers (`pgrep -fl "vite preview|chrom"`) and stop the ones finished agents left, and collect every
+piece's `later` list for the developer instead of acting on it.
+
 ## Flow
 
 ### 1. Story
@@ -134,8 +138,11 @@ links:
 - emblem: the seal on the day's panel on `http://localhost:<port>/<year>`
 
 Ask for feedback per piece. Run **fix** with `feedback: { <piece>: notes }` for the pieces with notes,
-rebuild the review commit, restart the preview, and show the result. Repeat until the developer approves.
-A piece the developer drops stays out of the ship.
+rebuild the review commit, restart the preview, and show the result. At most two fix rounds per piece:
+after the second, ask the developer to ship it with its known issues listed or to drop it. A note of a
+few lines (a colour, a delay, a label) you fix yourself on the piece branch instead of running **fix**.
+A piece the developer drops stays out of the ship. Ship each approved piece right away (step 5 with
+`pieces: [<piece>]`); never hold it back for a piece still in review.
 
 ### 5. Ship
 
