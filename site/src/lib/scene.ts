@@ -12,15 +12,24 @@ import type { AsciiFrame } from './replay/surface/beat.js';
  *
  * It is drawn in big type: the panel picks the largest font (at most 44 px) at which the scene's
  * `core` still fits, then asks for a frame of however many cells fill the panel at that font. Keep the
- * core small enough that it lands at 22 px or more on a desktop panel; on a phone the panel grows as
- * tall as the core needs at 16 px, so there only its width limits the core (docs/extras/roles/scene.md
- * lists a core per panel size). The scene keeps its picture inside the core box (centred)
- * and fills the cells around it with scenery that repeats (more forest, more fog, more sky), so it
- * reads big at any panel shape.
+ * core small enough that it lands at 22 px or more on a desktop panel; on a phone or tablet the panel
+ * grows as tall as its width lets the scene land at up to 22 px (at least 16 px; `narrowHeight`), so
+ * there only its width limits the core (docs/extras/roles/scene.md lists a core per panel size). The
+ * scene keeps its picture inside the core box (centred) and fills the cells around it with scenery
+ * that repeats (more forest, more fog, more sky), so it reads big at any panel shape.
+ *
+ * A scene whose picture is wide may also offer `cores`: other arrangements of the same picture (the
+ * same parts stacked, for a narrow panel). The panel draws whichever core lands at the biggest font
+ * in its box and tells `frame` which one through `grid.core`.
  */
 export interface PanelScene {
 	/** The smallest grid that holds the picture. */
-	core: { cols: number; rows: number };
+	core: Core;
+	/**
+	 * Other arrangements of the picture, each with its smallest grid, for panels of other shapes (a
+	 * stacked one for a narrow panel). Optional; `core` wins a tie.
+	 */
+	cores?: readonly Core[];
 	/** Length of the idle loop in ms; `frame(PERIOD)` matches `frame(0)`. */
 	PERIOD: number;
 	/** The idle time that stands for the scene at rest and under reduced motion. */
@@ -31,10 +40,52 @@ export interface PanelScene {
 	HOVER_STILL: number;
 	/**
 	 * The picture at idle time `t` (0 to PERIOD) on a grid of `cols` by `rows` cells (never smaller than
-	 * the core). `hover` is the time into the hover loop (0 to HOVER), or null when the pointer is not
-	 * on the panel; the idle clock keeps running underneath, for scenery such as fog.
+	 * `grid.core`, the core the panel picked: `core` or one of `cores`, the same object). `hover` is the
+	 * time into the hover loop (0 to HOVER), or null when the pointer is not on the panel; the idle clock
+	 * keeps running underneath, for scenery such as fog.
 	 */
-	frame(t: number, grid: { cols: number; rows: number }, hover: number | null): AsciiFrame;
+	frame(t: number, grid: Grid, hover: number | null): AsciiFrame;
+}
+
+/** A grid size in cells. */
+export interface Core {
+	cols: number;
+	rows: number;
+}
+
+/** The grid a frame is drawn on, and the core the panel picked for it. */
+export interface Grid extends Core {
+	core: Core;
+}
+
+/** Every core a scene can draw, `core` first. */
+export const coresOf = (scene: Pick<PanelScene, 'core' | 'cores'>): Core[] => [scene.core, ...(scene.cores ?? [])];
+
+/**
+ * The core that lands at the biggest font in a box `width` by `height` px, and that font: at most
+ * `max`, at least 8, in half px steps. A cell is `advance` times the font size wide (VT323's advance);
+ * an earlier core wins a tie.
+ */
+export function fitCore(scene: Pick<PanelScene, 'core' | 'cores'>, width: number, height: number, advance: number, max: number) {
+	let best = { core: scene.core, size: -Infinity };
+	for (const core of coresOf(scene)) {
+		const size = Math.floor(Math.min(max, height / core.rows, width / (core.cols * advance)) * 2) / 2;
+		if (size > best.size) best = { core, size };
+	}
+	return { core: best.core, size: Math.max(8, best.size) };
+}
+
+/** On a phone or tablet a scene's panel grows until the scene lands at the desktop size, never under 16 px. */
+export const NARROW = { min: 16, max: 22 };
+
+/**
+ * The height in px a scene asks for in a box `width` px wide on a phone or tablet, where the panel
+ * grows to fit: the rows of the core that lands at the biggest font at that width (up to
+ * `NARROW.max`), at that font and at least `NARROW.min`.
+ */
+export function narrowHeight(scene: Pick<PanelScene, 'core' | 'cores'>, width: number, advance: number) {
+	const { core, size } = fitCore(scene, width, Infinity, advance, NARROW.max);
+	return core.rows * Math.max(NARROW.min, size);
 }
 
 /** A blank grid of cells to draw a frame on, each with a character and a tone. */

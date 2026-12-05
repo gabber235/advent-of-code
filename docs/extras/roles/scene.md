@@ -33,6 +33,17 @@ The scene tells the same mechanism the replay shows, at panel scale.
 `frame(t, grid, hover)`; see the doc comments in `site/src/lib/scene.ts`. Draw on its `Canvas`. Keep
 `frame` pure: the same arguments give the same picture.
 
+A wide picture may also export `cores`: other arrangements of the same scene, each with its smallest
+grid, so it reads big on another panel shape. A side by side scene stacks its parts for a narrow
+panel (2026 day 1 puts its train under the shed floor on a phone). The panel draws whichever core
+lands at the biggest font (`core` on a tie) and passes it to `frame` as `grid.core`, the same object,
+so `frame` knows which arrangement to draw. Every arrangement plays the same story on the same clock:
+`PERIOD`, `HOVER`, `STILL` and `HOVER_STILL` are shared, so line their beats up. On a phone or tablet
+the comic page grows the panel until the scene lands at 22 px (never under 16 px) at the panel's
+width, so a stacked core fills a phone panel instead of a wide strip shrunk into empty space. Check
+each arrangement as text and in the browser; the kit's phone box takes the panel's own width and
+grows the same way.
+
 `site/src/extras/<year>/<day>/panel.json` gives the panel its size and title:
 
 ```json
@@ -41,9 +52,9 @@ The scene tells the same mechanism the replay shows, at panel scale.
 
 - **size** is the least room the panel asks for on a wide screen (`small`, `wide`, `tall`, `splash`);
   the page packer may give it more, never less. Any size works: on a phone or tablet the panel grows
-  as tall as the scene's core needs at 16 px, whatever its size, so the size limits how wide the core
-  can be there and how tall it can be on a desktop (at 22 px). Cores that fit every screen, as
-  measured at 1440 by 900 and 390 by 844 (6 cells across and 3 down per map square looks square):
+  as tall as the scene needs to land at 22 px where the panel's width allows (never under 16 px),
+  whatever its size, so the size limits how wide the core can be there and how tall it can be on a
+  desktop (at 22 px). Cores that fit every screen, as measured at 1440 by 900 and 390 by 844 (6 cells across and 3 down per map square looks square):
 
   | size | core, cols by rows | on a desktop | on a phone |
   | --- | --- | --- | --- |

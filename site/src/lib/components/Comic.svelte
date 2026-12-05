@@ -62,6 +62,8 @@
 	}
 	/** An open day's scene height in cells, which a phone panel makes room for; null without a scene. */
 	const sceneRows = (day: number, state: string) => (state === 'open' && extras(year, day).scene?.core.rows) || null;
+	/** The height in px each day's scene asks for at its panel's width on a phone or tablet, once measured. */
+	let needs: Record<number, number | undefined> = $state({});
 	const padded = (day: number) => String(day).padStart(2, '0');
 	const next = $derived(days.find((d) => doorState(year, d.day, d.languages.length > 0, now) === 'locked')?.day ?? null);
 
@@ -134,6 +136,7 @@
 				class="panel {state}"
 				class:scened={!!sceneRows(day.day, state)}
 				style:--scene-rows={sceneRows(day.day, state)}
+				style:--scene-need={needs[day.day] ? `${needs[day.day]}px` : undefined}
 				class:next={day.day === next}
 				class:knocked={knocked === day.day}
 				style:--c1="{one.place.col + 1} / span {one.place.cols}"
@@ -164,7 +167,7 @@
 							>
 								<span class="sky" aria-hidden="true"></span>
 								{#if scene}
-									<span class="scene-box"><PanelScene {scene} hovered={hovered === day.day} /></span>
+									<span class="scene-box"><PanelScene {scene} hovered={hovered === day.day} bind:need={needs[day.day]} /></span>
 								{:else}
 									<span class="emblem" aria-hidden="true">
 										{#if emblem}<Emblem {emblem} size={96} playing={hovered === day.day} />{:else}<Icon name="tree" size={64} />{/if}
@@ -261,14 +264,15 @@
 	}
 
 	/*
-	 * On a phone or tablet a panel with a scene is at least tall enough for the scene's core at 16px,
-	 * whatever its size hint: the scene box's insets (two slants and the top caption above, two slants
-	 * and a two line bottom caption below) plus its rows. Its grid row grows to fit, and the row's
-	 * other panels stretch with it, so the page keeps no holes. On a wide screen the size hint alone
-	 * sets the height.
+	 * On a phone or tablet a panel with a scene is at least tall enough for the scene, whatever its size
+	 * hint: the scene box's insets (two slants and the top caption above, two slants and a two line
+	 * bottom caption below) plus the height the scene asks for at the panel's width (`narrowHeight`:
+	 * the core that lands biggest there, up to 22px, never under 16px), or its core's rows at 16px
+	 * until the page has measured. Its grid row grows to fit, and the row's other panels stretch with
+	 * it, so the page keeps no holes. On a wide screen the size hint alone sets the height.
 	 */
 	.panel.scened {
-		min-height: calc(var(--scene-rows) * 16px + var(--slant) * 4 + 86px);
+		min-height: calc(var(--scene-need, var(--scene-rows) * 16px) + var(--slant) * 4 + 86px);
 	}
 	@container comic (min-width: 820px) {
 		.panel.scened {

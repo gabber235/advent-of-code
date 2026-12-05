@@ -1,22 +1,28 @@
 <script lang="ts">
 	import Panel from '#lib/components/Panel.svelte';
 	import PanelScene from '#lib/components/PanelScene.svelte';
+	import { extras } from '#lib/extras.js';
 	import type { PanelScene as Scene } from '#lib/scene.js';
 
 	// Every day's comic panel scene on its own, idle and hovered, in a box the size of a tall panel's
-	// scene on a desktop and of a half width panel's on a phone, so makers and critics can watch one.
-	// `?year=2026&day=3` shows just that scene. The query is read in the browser, so this one page
-	// prerenders whether or not any scene exists yet.
+	// scene on a desktop and of its own panel's scene on a 390 px phone (half the width for a small or
+	// tall panel, the full width for a wide or splash one), as tall as the scene asks for there, as the
+	// comic page lets it grow; so makers and critics can watch one. `?year=2026&day=3` shows just that
+	// scene. The query is read in the browser, so this one page prerenders whether or not any scene
+	// exists yet.
 	const scenes = Object.entries(import.meta.glob<Scene>('/src/extras/*/*/scene.ts', { eager: true }))
 		.map(([path, scene]) => {
 			const [, , , year, day] = path.split('/');
-			return { year: Number(year), day: Number(day), scene };
+			const size = extras(Number(year), Number(day)).panel?.size ?? 'small';
+			return { year: Number(year), day: Number(day), scene, full: size === 'wide' || size === 'splash' };
 		})
 		.sort((a, b) => a.year - b.year || a.day - b.day);
-	const BOXES = [
+	const boxes = (full: boolean) => [
 		{ name: 'desktop', width: 460, height: 320 },
-		{ name: 'phone', width: 145, height: 300 }
+		{ name: 'phone', width: full ? 332 : 145, height: null }
 	];
+	/** The height each phone box's scene asks for, as the comic page measures it. */
+	let needs: Record<string, number | undefined> = $state({});
 
 	let query = $state(new URLSearchParams());
 	$effect(() => {
@@ -33,14 +39,21 @@
 {#if shown.length === 0}
 	<p class="dim">No panel scene matches.</p>
 {/if}
-{#each shown as { year, day, scene } (`${year}/${day}`)}
+{#each shown as { year, day, scene, full } (`${year}/${day}`)}
 	<Panel title="{year} day {day}">
 		<div class="boxes">
-			{#each BOXES as box (box.name)}
+			{#each boxes(full) as box (box.name)}
 				{#each [false, true] as hovered (hovered)}
+					{@const key = `${year}/${day}/${box.name}/${hovered}`}
 					<figure>
-						<div class="box" data-box={box.name} data-hovered={hovered} style:width="{box.width}px" style:height="{box.height}px">
-							<PanelScene {scene} {hovered} />
+						<div
+							class="box"
+							data-box={box.name}
+							data-hovered={hovered}
+							style:width="{box.width}px"
+							style:height="{box.height ?? needs[key] ?? 300}px"
+						>
+							{#if box.height}<PanelScene {scene} {hovered} />{:else}<PanelScene {scene} {hovered} bind:need={needs[key]} />{/if}
 						</div>
 						<figcaption class="dim">{box.name}, {hovered ? 'hovered' : 'idle'}</figcaption>
 					</figure>
