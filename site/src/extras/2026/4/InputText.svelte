@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Progress, Redact, easeIn, easeInOut, easeOut } from '#lib/replay/index.js';
+	import { Progress, Redact, easeIn, easeInOut, easeOut, redactWidth } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { deckAt, LABEL, lerp, textLayout, within } from './deck';
 
@@ -103,7 +103,7 @@
 		<!-- A short band sets the hidden block and the bar side by side, each sized to its half, so neither is cut. -->
 		{@const short = view.size.h < 130}
 		<div class="secret" class:short style:top="{LABEL + (view.size.h - LABEL) / 2}px" style:clip-path="inset(0 {100 - typing * 100}% 0 0)">
-			<span class="noise"><Redact hidden width={Math.max(3, Math.min(10, Math.floor((short ? view.size.w / 2 : view.size.w) / 24)))} /></span>
+			<span class="noise"><Redact hidden width={redactWidth(short ? view.size.w / 2 : view.size.w, { per: 24, min: 3, max: 10 })} /></span>
 			<Progress value={share / 100} blocks={Math.max(5, Math.min(16, Math.floor(((short ? view.size.w / 2 : view.size.w) - 40) / 14)))} label={deck.part === 2 ? 'joined' : 'read'} />
 		</div>
 	{/if}

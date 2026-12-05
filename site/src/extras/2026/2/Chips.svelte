@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Redact, easeInOut } from '#lib/replay/index.js';
+	import { Redact, easeInOut, redactWidth } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { INK, LETTER, listOf, type Color } from './colors';
 	import { along, cells, cellsIn, LABEL, lanePath, within } from './geometry';
@@ -60,7 +60,7 @@
 			{@render chip(c, p.x, p.y, p.s, within(p.f, 0.2, 0.4), read > 0 && i === read - 1, read > 0 && i < read - 1)}
 		{/each}
 	{:else}
-		<span class="secret" style:top="{view.size.h / 2}px"><Redact hidden width={Math.max(6, Math.min(18, Math.floor(view.size.w / 16)))} /></span>
+		<span class="secret" style:top="{view.size.h / 2}px"><Redact hidden width={redactWidth(view.size.w, { per: 16, min: 6, max: 18 })} /></span>
 	{/if}
 </div>
 

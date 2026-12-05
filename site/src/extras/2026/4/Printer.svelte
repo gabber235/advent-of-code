@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Redact, easeIn, easeInOut, easeOut, flareFilter, glowLevel } from '#lib/replay/index.js';
+	import { Redact, easeIn, easeInOut, easeOut, flareFilter, glowLevel, redactWidth } from '#lib/replay/index.js';
 	import { wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { Transit } from '#lib/replay/space/transit.svelte.js';
 	import { inkOf, toneOf, type Bar } from './colors';
@@ -576,7 +576,7 @@
 	{:else}
 		<span class="band" style:left="{w * 0.3}px" style:width="{w * 0.4}px" style:top="{LABEL + 10}px" style:opacity={titleO}>
 			<span class="what">pattern</span>
-			<Redact hidden width={Math.max(3, Math.min(8, Math.floor((w * 0.4 - 70) / 10)))} />
+			<Redact hidden width={redactWidth(w * 0.4, { per: 10, min: 3, max: 8, reserve: 70 })} />
 		</span>
 		<span class="track" style:left="{track.x}px" style:top="{track.y}px" style:width="{track.w}px" style:height="{track.h}px">
 			<span class="paper" style:width="{loaded * 100}%"></span>

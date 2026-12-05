@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Redact, easeIn, easeOut } from '#lib/replay/index.js';
+	import { Redact, easeIn, easeOut, redactWidth } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { LABEL, textBox, within } from './layout';
 	import { mapOf } from './survey';
@@ -45,7 +45,7 @@
 		{/each}
 	{:else}
 		<span class="secret" style:top="{LABEL + (view.size.h - LABEL) / 2}px" style:clip-path="inset(0 {100 - typing * 100}% 0 0)"
-			><Redact hidden width={Math.max(4, Math.min(12, Math.floor(view.size.w / 18)))} /></span
+			><Redact hidden width={redactWidth(view.size.w, { per: 18 })} /></span
 		>
 	{/if}
 </div>
