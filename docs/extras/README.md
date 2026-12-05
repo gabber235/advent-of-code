@@ -107,8 +107,8 @@ developer at once instead of starting a review.
 
 **Working in a worktree**
 
-- Run `extras-setup` first (tools, "Setup"). It links `results/` and `.cache/` from the main
-  checkout and installs packages. Never copy or forge them by hand.
+- The root devenv shell sets the worktree up on entry (links `results/` and `.cache/` from the
+  main checkout, installs packages), and it never needs copying by hand.
 - Run commands from the worktree root with paths, not `cd <dir> && ...` chains; the harness refuses
   chains it cannot verify.
 - Edit files with the edit tool. Never patch files with Python or sed scripts.
