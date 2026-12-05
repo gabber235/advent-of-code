@@ -24,6 +24,10 @@ export const decode = (png: Buffer): Picture => {
 	return { width: image.width, height: image.height, data: new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.length) };
 };
 
+/** A PNG's size from its header, without decoding it. */
+export const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
+export const pngWidth = (png: Buffer) => pngSize(png).width;
+
 export const encode = (picture: Picture): Buffer => {
 	const image = new PNG({ width: picture.width, height: picture.height });
 	image.data = Buffer.from(picture.data);

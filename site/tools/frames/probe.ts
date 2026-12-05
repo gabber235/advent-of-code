@@ -67,6 +67,37 @@ export interface ScopeProbe {
 	parents: Record<string, string | null>;
 }
 
+/** One colour seen in the `--text` element. */
+export interface Swatch {
+	/** The letter that stands for it in the colour grid and the lists. */
+	key: string;
+	/** The resolved colour, `#rrggbb`. */
+	hex: string;
+	/** Its alpha times the element's opacity. */
+	alpha: number;
+	/** The site palette token (a custom property on `:root`) it is, or is nearest to. */
+	token: string | null;
+	/** True when the colour is exactly the token's. */
+	exact: boolean;
+	/** Characters (text) and elements (shapes) drawn in it. */
+	chars: number;
+	shapes: number;
+}
+
+/** The colours of the `--text` element in one picture. */
+export interface TextColours {
+	swatches: Swatch[];
+	/**
+	 * For preformatted text (an ASCII scene, `white-space: pre`): the text again with each character
+	 * replaced by its colour's key, so a line of it sits under the same line of text. Blanks stay blank.
+	 */
+	grid: string | null;
+	/** Each element with text of its own outside the grid: its label, its first characters, its key. */
+	texts: { el: string; s: string; key: string }[];
+	/** Drawn elements (shapes, filled boxes) by kind and colour, with how many there are. */
+	shapes: { el: string; key: string; count: number }[];
+}
+
 export interface Probe {
 	scopes: ScopeProbe[];
 	viewport: Rect4;
@@ -74,6 +105,8 @@ export interface Probe {
 	crop: Rect4 | null;
 	stage: Rect4 | null;
 	text: string | null;
+	/** With `--text`, in a full probe: the colours of the text element. */
+	colours?: TextColours | null;
 	/** Animations running (not paused or finished) right now. */
 	running: number;
 	/** When each animation on the page ends, in ms after it started; Infinity for endless ones. */
@@ -341,6 +374,109 @@ export function probe(args: ProbeArgs): Probe {
 	const withinEl = one(args.within);
 	const textEl = one(args.text);
 	const stageEl = one(args.stage);
+
+	// The colours of the text element, named by the site's palette tokens (custom properties on :root).
+	const textColours = (root: Element): TextColours => {
+		type Tokened = Win & { __framesTokens?: { name: string; c: number[] }[] };
+		const tw = win as Tokened;
+		if (!tw.__framesTokens) {
+			const names = new Set<string>();
+			for (const sheet of [...document.styleSheets]) {
+				let rules: CSSRuleList;
+				try {
+					rules = sheet.cssRules;
+				} catch {
+					continue;
+				}
+				for (const rule of [...rules]) {
+					if (!(rule instanceof CSSStyleRule) || !/(^|,)\s*(:root|html)\s*(,|$)/.test(rule.selectorText)) continue;
+					for (const prop of [...rule.style]) if (prop.startsWith('--')) names.add(prop);
+				}
+			}
+			const rootStyle = getComputedStyle(document.documentElement);
+			tw.__framesTokens = [...names].flatMap((name) => {
+				const value = rootStyle.getPropertyValue(name).trim();
+				return value && CSS.supports('color', value) ? [{ name, c: colour(value) }] : [];
+			});
+		}
+		const tokens = tw.__framesTokens;
+		const hex2 = (v: number) => Math.round(v).toString(16).padStart(2, '0');
+		const swatches: Swatch[] = [];
+		const keyOf = (css: string, alpha: number) => {
+			const c = colour(css);
+			const a = Math.round(c[3] * alpha * 100) / 100;
+			const hex = `#${hex2(c[0])}${hex2(c[1])}${hex2(c[2])}`;
+			let found = swatches.find((s) => s.hex === hex && s.alpha === a);
+			if (!found) {
+				let best: { name: string; d: number } | null = null;
+				for (const t of tokens) {
+					const d = Math.hypot(t.c[0] - c[0], t.c[1] - c[1], t.c[2] - c[2]);
+					if (t.c[3] >= 0.99 && (!best || d < best.d)) best = { name: t.name, d };
+				}
+				const near = best && best.d <= 48 ? best : null;
+				const KEYS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+				found = { key: KEYS[swatches.length] ?? '?', hex, alpha: a, token: near?.name ?? null, exact: !!near && near.d < 1, chars: 0, shapes: 0 };
+				swatches.push(found);
+			}
+			return found;
+		};
+		const ink = (el: Element) => {
+			const s = style(el);
+			return el instanceof SVGElement ? (s.fill !== 'none' ? s.fill : s.stroke) : s.color;
+		};
+		const pre = (el: Element) => style(el).whiteSpace.startsWith('pre') || style(el).whiteSpace === 'break-spaces';
+		// Preformatted blocks: the root if it is one, else each outermost one inside it.
+		const outermost = (el: Element) => {
+			for (let up = el.parentElement; up && up !== root; up = up.parentElement) if (pre(up)) return false;
+			return true;
+		};
+		const blocks = pre(root) ? [root] : [...root.querySelectorAll('*')].filter((el) => pre(el) && outermost(el) && shown(el) && (el as HTMLElement).innerText?.trim());
+		const inBlock = (el: Element) => blocks.some((b) => b.contains(el));
+		const grids: string[] = [];
+		for (const block of blocks.slice(0, 8)) {
+			let grid = '';
+			const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+			for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+				// Text the page does not render is not in the text dump either, so it is not in the grid.
+				const el = n.parentElement!;
+				if (!shown(el)) continue;
+				let sw: Swatch | null = null;
+				for (const ch of n.textContent!) {
+					if (ch === '\n') grid += '\n';
+					else if (/\s/.test(ch)) grid += ' ';
+					else {
+						sw ??= keyOf(ink(el), opacity(el));
+						grid += sw.key;
+						sw.chars++;
+					}
+				}
+			}
+			if (grid.trim()) grids.push(grid.replace(/\n$/, ''));
+		}
+		const texts: TextColours['texts'] = [];
+		const shapes = new Map<string, { el: string; key: string; count: number }>();
+		for (const el of [root, ...root.querySelectorAll('*')]) {
+			if (inBlock(el) || !shown(el)) continue;
+			const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim());
+			const s = style(el);
+			if (own.length) {
+				const sw = keyOf(ink(el), opacity(el));
+				const text = own.map((n) => n.textContent!.trim()).join(' ');
+				sw.chars += text.length;
+				if (texts.length < 80) texts.push({ el: labels.get(el) ?? describe(el), s: text.slice(0, 40), key: sw.key });
+			} else if (paints(el, s)) {
+				const css = el instanceof SVGElement ? ink(el) : colour(s.backgroundColor)[3] > 0 ? s.backgroundColor : s.borderStyle !== 'none' ? s.borderColor : s.color;
+				const sw = keyOf(css, opacity(el));
+				sw.shapes++;
+				const kind = describe(el);
+				const entry = shapes.get(`${kind} ${sw.key}`) ?? { el: kind, key: sw.key, count: 0 };
+				entry.count++;
+				shapes.set(`${kind} ${sw.key}`, entry);
+			}
+		}
+		return { swatches, grid: grids.length ? grids.join('\n\n') : null, texts, shapes: [...shapes.values()].sort((a, b) => b.count - a.count).slice(0, 40) };
+	};
+
 	return {
 		scopes,
 		viewport,
@@ -348,6 +484,7 @@ export function probe(args: ProbeArgs): Probe {
 		crop: cropEl ? rect(cropEl.getBoundingClientRect()) : null,
 		stage: stageEl ? rect(stageEl.getBoundingClientRect()) : null,
 		text: textEl ? (textEl as HTMLElement).innerText : null,
+		colours: textEl && args.full ? textColours(textEl) : null,
 		running: animations.filter((a) => a.playState === 'running').length,
 		ends: animations.map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0))
 	};

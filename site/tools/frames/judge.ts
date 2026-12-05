@@ -9,8 +9,9 @@ import { cutVideo, digest, type Pass, type SeekShot } from './capture.ts';
 import { chartElements, motionChart, pickDiffs, pickSheets } from './chart.ts';
 import type { Darkroom } from './darkroom.ts';
 import { layoutFindings, motionFindings, pictureFindings, seekFindings, type Limits, type PictureStat } from './lint.ts';
-import { decode, diffPicture, difference, encode, hardEdges, ink } from './pixels.ts';
+import { decode, diffPicture, difference, encode, hardEdges, ink, pngWidth } from './pixels.ts';
 import { findingLines, motionEnds, stillMoving, timeList, type Finding } from './report.ts';
+import { textFrame } from './text.ts';
 
 export const label = (pass: Pass) => `${pass.viewport.width}x${pass.viewport.height}${pass.reduced ? '-reduced' : ''}`;
 const pad = (t: number) => String(Math.round(t)).padStart(5, '0');
@@ -34,11 +35,16 @@ export interface Judged {
 /** Every finding of a pass. `scope` names the picture in picture findings (the crop or the viewport). */
 export function judge(pass: Pass, limits: Limits, scope: string, seekShots: SeekShot[] | null, expectMotion = true): Judged {
 	const seek = seekShots?.map(({ t, diff }) => ({ t, diff })) ?? null;
+	// Each picture is decoded once, here: the share that changed since the one before is kept for the
+	// diff strip, so a long run does not hold every decoded picture or decode them again.
+	let before: ReturnType<typeof decode> | null = null;
 	const stats: PictureStat[] = pass.shots.map((shot) => {
 		const picture = decode(shot.png);
 		const area = shot.stage ?? undefined;
 		const k = ink(picture, area);
-		return { t: shot.t, occupied: k.occupied, columns: k.columns, rows: k.rows, painted: k.painted, edges: hardEdges(picture, area).length, digest: digest(shot.png) };
+		const changed = before ? difference(before, picture, 24) : undefined;
+		before = picture;
+		return { t: shot.t, occupied: k.occupied, columns: k.columns, rows: k.rows, painted: k.painted, edges: hardEdges(picture, area).length, digest: digest(shot.png), changed };
 	});
 	const stills = stats.map((s) => ({ t: s.t, digest: s.digest }));
 	const findings = pass.reduced
@@ -95,21 +101,21 @@ export async function writePass(out: string, pass: Pass, j: Judged, room: Darkro
 	};
 	const sheets = pickSheets(pass.shots.map((s) => s.t), j.findings);
 	for (const [n, sheet] of sheets.entries()) {
-		const frames = sheet.times.map((t) => byTime.get(t)!).map((s) => ({ caption: `${Math.round(s.t)} ms${near(s.t)}`, png: s.png, width: decode(s.png).width }));
+		const frames = sheet.times.map((t) => byTime.get(t)!).map((s) => ({ caption: `${Math.round(s.t)} ms${near(s.t)}`, png: s.png, width: pngWidth(s.png) }));
 		const file = `sheet-${name}-${n + 1}.png`;
 		await writeFile(join(out, file), await room.sheet(`${title} · ${sheet.title}`, frames));
 		written.push(file);
 	}
 
 	// The diff strip: changed pixels between neighbouring pictures, in magenta.
-	const decoded = pass.shots.map((s) => decode(s.png));
-	const changes = decoded.slice(1).map((p, i) => ({ from: pass.shots[i].t, to: pass.shots[i + 1].t, changed: difference(decoded[i], p, 24) }));
+	const changes = pass.shots.slice(1).map((s, i) => ({ from: pass.shots[i].t, to: s.t, changed: j.stats[i + 1]?.changed ?? 0 }));
 	const diffs = pickDiffs(changes, j.findings);
 	if (diffs.length) {
 		const frames = diffs.map((c) => {
 			const i = pass.shots.findIndex((s) => s.t === c.to);
-			const png = encode(diffPicture(decoded[i - 1], decoded[i]));
-			return { caption: `${Math.round(c.from)}→${Math.round(c.to)} ms · ${(c.changed * 100).toFixed(1)}% changed${near(c.to)}`, png, width: decoded[i].width };
+			const [a, b] = [decode(pass.shots[i - 1].png), decode(pass.shots[i].png)];
+			const png = encode(diffPicture(a, b));
+			return { caption: `${Math.round(c.from)}→${Math.round(c.to)} ms · ${(c.changed * 100).toFixed(1)}% changed${near(c.to)}`, png, width: b.width };
 		});
 		await writeFile(join(out, `diff-${name}.png`), await room.sheet(`${title} · changed pixels between neighbouring frames`, frames));
 		written.push(`diff-${name}.png`);
@@ -137,7 +143,8 @@ export async function writePass(out: string, pass: Pass, j: Judged, room: Darkro
 
 	if (opts.text) {
 		await mkdir(join(out, 'text'), { recursive: true });
-		await writeFile(join(out, 'text', `${name}.txt`), pass.shots.map((s) => `--- ${Math.round(s.t)} ms ---\n${s.text ?? '(no element)'}\n`).join('\n'));
+		await writeFile(join(out, 'text', `${name}.txt`), pass.shots.map((s) => textFrame(s.t, s.text, s.colours)).join('\n'));
+		written.push(`text/${name}.txt`);
 	}
 	if (pass.video) {
 		const file = cutVideo(pass, join(out, `run-${name}.webm`), opts.span);

@@ -552,6 +552,8 @@ export interface PictureStat {
 	/** Summed length of hard glow edges in px. */
 	edges: number;
 	digest: string;
+	/** Share of pixels that changed since the picture before (the first has none). */
+	changed?: number;
 }
 
 
