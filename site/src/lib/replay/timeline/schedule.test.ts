@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { indexAt, schedule } from './schedule';
+import { indexAt, LIMIT, paceProblems, pickRounds, schedule, SEEN, SPEEDUP, type Round } from './schedule';
 
-type S = { line: number; data: { v: number; key?: boolean } };
-const steps = (values: number[], key: number[] = []): S[] =>
-	values.map((v, i) => ({ line: 1, data: { v, key: key.includes(i) } }));
+type S = { line: number; data: { v: number; key?: boolean; round?: number } };
+const steps = (values: number[], key: number[] = []): S[] => values.map((v, i) => ({ line: 1, data: { v, key: key.includes(i) } }));
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+/** `rounds` rounds of `size` steps each, over lines 1 to `size`, with a round key. */
+const loop = (rounds: number, size: number): S[] => range(rounds * size).map((i) => ({ line: (i % size) + 1, data: { v: i, round: Math.floor(i / size) } }));
+
+/** No visible step is more than `SPEEDUP` times shorter than the visible one before it. */
+const gradual = (d: number[], skip: (i: number) => boolean = () => false) => {
+	let last = -1;
+	for (let i = 0; i < d.length; i++) {
+		if (skip(i)) continue;
+		if (last >= 0) expect(d[i] * SPEEDUP).toBeGreaterThanOrEqual(d[last] - 1e-6);
+		last = i;
+	}
+};
 
 describe('schedule', () => {
 	it('gives every ordinary step the base time', () => {
@@ -19,64 +31,145 @@ describe('schedule', () => {
 	});
 
 	it('speeds through a run of steps with no visible change, and slows again on a change', () => {
-		const s = schedule(steps([1, 1, 1, 1, 1, 1, 2, 3]), {
-			base: 400,
-			min: 40,
-			rush: 0.5,
-			same: (a, b) => a.data.v === b.data.v
-		});
-		expect(s.durations).toEqual([400, 200, 100, 50, 40, 40, 400, 400]);
-	});
-
-	it('a held step inside a run of sameness still holds and starts the run again', () => {
-		const s = schedule(steps([1, 1, 1, 1], [2]), {
-			base: 400,
-			rush: 0.5,
-			same: (a, b) => a.data.v === b.data.v,
-			hold: (step) => (step.data.key ? 1000 : undefined)
-		});
-		expect(s.durations).toEqual([400, 200, 1000, 200]);
-	});
-
-	it('fits a long run into its budget without touching holds or going below the floor', () => {
-		const many = steps(Array.from({ length: 1000 }, (_, i) => i), [500]);
-		const s = schedule(many, { base: 400, min: 20, budget: 30_000, hold: (step) => (step.data.key ? 2000 : undefined) });
-		expect(s.durations[500]).toBe(2000);
-		expect(s.total).toBeLessThanOrEqual(30_000 + 1e-6);
-		expect(s.total).toBeGreaterThan(29_000);
-		expect(Math.min(...s.durations)).toBeGreaterThanOrEqual(20);
-	});
-
-	it('never squeezes a step below the floor, even when the budget cannot be met', () => {
-		const s = schedule(steps(Array.from({ length: 100 }, (_, i) => i)), { base: 400, min: 30, budget: 100 });
-		expect(s.durations.every((d) => d === 30)).toBe(true);
+		const s = schedule(steps([1, 1, 1, 1, 1, 1, 2, 3]), { base: 400, min: 40, rush: 0.75, ease: 0.5, same: (a, b) => a.data.v === b.data.v });
+		// The ease never lets a step drop under 1 / SPEEDUP of the last, whatever `ease` asks.
+		expect(s.durations).toEqual([400, 300, 225, 168.75, 126.5625, 94.921875, 400, 400]);
 	});
 
 	it('plays a kind slowly the first times, speeds up as it repeats, and slows again for something new', () => {
-		// A loop over lines 1 and 2, five times, then line 3 for the first time.
-		const loop = [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 3].map((line) => ({ line, data: { v: line } }));
-		const s = schedule(loop, { base: 100, min: 10, kind: (step) => step.line, learn: 2, first: 2, fade: 0.5, fast: 0.2 });
-		expect(s.durations).toEqual([200, 200, 100, 100, 50, 50, 25, 25, 20, 20, 200]);
+		const run = [1, 2, 1, 2, 1, 2, 1, 2, 3].map((line) => ({ line, data: { v: line } }));
+		const s = schedule(run, { base: 400, min: 50, kind: (step) => step.line, learn: 2, first: 1.5, fade: 0.8, fast: 0.2 });
+		[600, 600, 400, 400, 320, 320, 256, 256, 600].forEach((d, i) => expect(s.durations[i]).toBeCloseTo(d, 6));
 	});
 
-	it('speeds up gradually but slows down at once', () => {
-		const loop = [1, 1, 1, 1, 2].map((line) => ({ line, data: { v: line } }));
-		const s = schedule(loop, { base: 100, min: 1, kind: (step) => step.line, learn: 1, first: 1, fade: 0.25, fast: 0.01, ease: 0.5 });
-		// Familiarity alone would give 100, 25, 6.25, 1.56; the ease keeps each at least half the last.
-		expect(s.durations).toEqual([100, 50, 25, 12.5, 100]);
-	});
-
-	it('squeezes repeats into the budget before the first showings', () => {
-		const loop = [1, 1, 1, 1, 1, 1, 2].map((line) => ({ line, data: { v: line } }));
-		const s = schedule(loop, { base: 100, min: 1, kind: (step) => step.line, learn: 1, first: 1, fade: 1, fast: 1, budget: 400 });
-		// Steps 1 to 5 repeat line 1; they give up time first, and the first showings keep theirs.
-		expect(s.durations[0]).toBe(100);
-		expect(s.durations[6]).toBe(100);
-		expect(s.total).toBeCloseTo(400);
+	it('never plays a step under SEEN, whatever its hints ask', () => {
+		const s = schedule(steps(range(10)), { base: 10, min: 1 });
+		expect(Math.min(...s.durations)).toBe(SEEN);
 	});
 
 	it('is empty for no steps', () => {
-		expect(schedule([], {})).toEqual({ durations: [], starts: [], total: 0 });
+		expect(schedule([], {}).durations).toEqual([]);
+		expect(schedule([], {}).total).toBe(0);
+	});
+
+	it('leaves a run that fits the budget at its own pace: no ramp, no cut', () => {
+		const run = steps(range(20));
+		const s = schedule(run, { base: 400 });
+		expect(s.durations.every((d) => d === 400)).toBe(true);
+	});
+
+	it('fits a long run into its budget by construction, every step still visible and holds untouched', () => {
+		const run = steps(range(500), [250]);
+		const s = schedule(run, { base: 400, budget: 40_000, hold: (step) => (step.data.key ? 2000 : undefined) });
+		expect(s.total).toBeLessThanOrEqual(40_000 + 1);
+		expect(s.total).toBeGreaterThan(39_000);
+		expect(s.durations[250]).toBe(2000);
+		expect(Math.min(...s.durations)).toBeGreaterThanOrEqual(SEEN - 1e-9);
+		gradual(s.durations, (i) => i === 250);
+	});
+
+	it('ramps a long stretch: slow in, fast middle, slow out, and a held step splits it', () => {
+		const run = steps(range(400), [200]);
+		const s = schedule(run, { base: 400, budget: 30_000, hold: (step) => (step.data.key ? 1000 : undefined) });
+		const d = s.durations;
+		for (const [a, b] of [
+			[0, 199],
+			[201, 399]
+		]) {
+			expect(d[a]).toBe(400);
+			expect(d[b]).toBe(400);
+			const middle = d[Math.floor((a + b) / 2)];
+			expect(middle).toBeLessThan(100);
+			// Down smoothly, then up smoothly.
+			for (let i = a; i < a + 5; i++) expect(d[i + 1]).toBeLessThan(d[i]);
+			for (let i = b; i > b - 5; i--) expect(d[i - 1]).toBeLessThan(d[i]);
+		}
+		gradual(d, (i) => i === 200);
+	});
+
+	it('keeps a kind playing for the first time slow inside a ramp, and eases back to fast after it', () => {
+		const run: S[] = range(300).map((i) => ({ line: i === 150 ? 2 : 1, data: { v: i } }));
+		const d = schedule(run, { base: 400, budget: 20_000, kind: (s) => s.line }).durations;
+		expect(d[149]).toBeLessThan(100);
+		expect(d[150]).toBeGreaterThan(400);
+		expect(d[151]).toBeGreaterThanOrEqual(d[150] / SPEEDUP - 1e-6);
+		gradual(d);
+	});
+
+	it('plays the shown rounds at their own pace and skims the rest in a ramp', () => {
+		const run = loop(40, 10);
+		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0, 20] });
+		expect(s.shown).toEqual([0, 20]);
+		for (const i of [...range(10), ...range(10).map((k) => 200 + k)]) expect(s.durations[i]).toBe(400);
+		expect(s.durations[100]).toBeLessThan(400 / 3);
+		expect(s.total).toBeLessThanOrEqual(30_000 + 1);
+	});
+
+	it('cuts whole skimmed rounds from the middle, never the last, when even SEEN does not fit', () => {
+		const run = loop(200, 10);
+		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
+		expect(s.total).toBeLessThanOrEqual(30_000 + 1);
+		expect(Math.min(...s.durations.filter((_, i) => !s.cut[i]))).toBeGreaterThanOrEqual(SEEN - 1e-9);
+		// Whole rounds go: a cut round takes no time at all.
+		for (const r of s.rounds) {
+			const cut = s.cut.slice(r.from, r.to);
+			expect(cut.every((c) => c === cut[0])).toBe(true);
+		}
+		expect(s.cut[100 * 10]).toBe(true);
+		expect(s.cut[1999]).toBe(false);
+		expect(s.cut[10]).toBe(false);
+		gradual(s.durations, (i) => s.cut[i]);
+		// The player never shows a cut step: its start is the next shown step's.
+		const firstCut = s.cut.indexOf(true);
+		expect(indexAt(s, s.starts[firstCut])).not.toBe(firstCut);
+	});
+
+	it('skims a shown round too long for the budget, and never cuts it', () => {
+		// Round 0 is 300 steps long: shown in full, it alone would pass the budget.
+		const run: S[] = [...range(300).map((v) => ({ line: 1, data: { v, round: 0 } })), ...loop(20, 10).map((s) => ({ ...s, data: { ...s.data, round: s.data.round! + 1 } }))];
+		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
+		expect(s.shown).toEqual([]);
+		expect(s.cut.slice(0, 300).some(Boolean)).toBe(false);
+		expect(s.total).toBeLessThanOrEqual(30_000 + 1);
+	});
+
+	it('says what breaks the pace rules, and passes a run the kit paced', () => {
+		const ok = schedule(loop(200, 10), { base: 400, round: (st) => st.data.round });
+		expect(paceProblems(ok).filter((p) => p.level === 'fail')).toEqual([]);
+		const long = schedule(steps(range(2000)), { base: 400 });
+		expect(long.total).toBeGreaterThan(LIMIT);
+		expect(paceProblems(long).map((p) => p.message)).toEqual([expect.stringContaining('past 60.0 s')]);
+		const jump = { ...ok, durations: ok.durations.map((d, i) => (i === 5 ? d / 4 : d)) };
+		expect(paceProblems(jump).some((p) => p.message.includes('jumps'))).toBe(true);
+		expect(paceProblems(schedule(steps(range(3)), {}))).toEqual([{ level: 'note', message: expect.stringContaining('under 30.0 s') }]);
+	});
+});
+
+describe('pickRounds', () => {
+	const round = (key: number, size: number, kinds: (string | number)[], repeat = 'r'): Round => ({
+		key,
+		repeat,
+		from: key * 100,
+		to: key * 100 + size,
+		kinds: new Map(kinds.map((k) => [k, 1]))
+	});
+
+	it('shows every round of a short repeat', () => {
+		expect(pickRounds([round(0, 5, [1]), round(1, 5, [1]), round(2, 5, [1])])).toEqual([0, 1, 2]);
+	});
+
+	it('shows the first, then the most telling from the middle and from near the end', () => {
+		const rounds = range(12).map((k) => round(k, 5, [1, 2]));
+		// Round 5 does something no other round does; round 10 does a lot.
+		rounds[5] = round(5, 5, [1, 2, 'branch']);
+		rounds[10] = round(10, 20, [1, 2]);
+		expect(pickRounds(rounds)).toEqual([0, 5, 10]);
+	});
+
+	it('picks per repeat', () => {
+		const a = range(6).map((k) => round(k, 5, [1]));
+		const b = range(6).map((k) => round(k + 6, 5, [1], 's'));
+		expect(pickRounds([...a, ...b]).length).toBe(6);
 	});
 });
 

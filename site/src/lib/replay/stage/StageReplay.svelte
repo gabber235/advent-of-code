@@ -5,7 +5,8 @@
 	import InputSwitch from '../timeline/InputSwitch.svelte';
 	import { Player } from '../timeline/player.svelte';
 	import { shortcuts } from '#lib/keys.svelte.js';
-	import { PACE, schedule, type PaceHints } from '../timeline/schedule';
+	import { stageMove, stageSchedule, type StagePace } from './pace';
+	import { paceProblems } from '../timeline/schedule';
 	import { keyframes } from '../timeline/keyframes';
 	import { isMine, partsOf, selectRun, traces, type InputName, type Trace } from '../timeline/trace';
 	import type { CodeLink } from '../timeline/codeLink.svelte';
@@ -39,7 +40,8 @@
 		renderers: Renderers;
 		/** Draws a watched value its own way (see `Watch`). */
 		value?: Snippet<[WatchEntry]>;
-		pace?: PaceHints<StageStep>;
+		/** The day's pace hints, or a function of the run that gives them (see `stageSchedule`). */
+		pace?: StagePace;
 	} = $props();
 
 	const inputs = untrack(() => traces.inputs(year, day));
@@ -67,23 +69,12 @@
 	const frames = $derived(keyframes(steps, EMPTY, (at, step, i) => advance(script, at, step, i), { every: 32 }));
 	const starts = $derived(phaseStarts(script, steps));
 	const marks = $derived(starts.filter((s): s is number => s !== null));
-	// A chapter's first step holds while its cues play. Each line of code plays slowly the first times
-	// it runs and a little faster on every repeat, so a loop's first rounds can be followed and its
-	// tenth does not bore; a line that has not run before slows the run down again. A run of steps on
-	// one line (a map over every letter) speeds up on top of that.
-	const plan = $derived(
-		schedule(steps, {
-			base: 620,
-			// A stage move needs this long to be seen, however long the run.
-			min: 180,
-			hold: (_, i) => marks.includes(i) && 2400,
-			same: (a, b) => a.part === b.part && a.line === b.line,
-			rush: 0.9,
-			kind: (step) => step.line,
-			ease: PACE.ease,
-			...pace
-		})
-	);
+	const plan = $derived(stageSchedule(script, steps, pace));
+	// The same rules `extras/pace.test.ts` checks for every input, said on the run playing while a day is made.
+	$effect(() => {
+		if (!import.meta.env.DEV || !steps.length) return;
+		for (const p of paceProblems(plan)) if (p.level === 'fail') console.warn(`replay ${year}/${day} (${input}): ${p.message}`);
+	});
 
 	const player = new Player();
 	// The replay's keys work from anywhere on the page while it shows, not only while it has focus.
@@ -139,9 +130,10 @@
 	 * The move into the step shown. It plays only when the reader moved one step forward (or the run
 	 * just opened); after a jump or a step back the stage shows its still state at once.
 	 */
+	// Never longer than the step, so a short step (or a fast speed) never cuts a move off mid way.
 	const move = new Transit(
 		() => ({ index, steps }),
-		() => Math.max(160, Math.min(2600, (plan.durations[index] ?? 0) / player.speed))
+		() => stageMove(plan.moves[index] ?? 0, player.speed)
 	);
 	const t = $derived.by(() => {
 		const { from, to } = move;
@@ -165,7 +157,7 @@
 		<InputSwitch {inputs} bind:value={input} />
 	</header>
 	<div class="floor">
-		<Stage {script} {now} {prev} {t} {mine} {steps} {renderers} />
+		<Stage {script} {now} {prev} {t} ms={stageMove(plan.moves[index] ?? 0, player.speed)} {mine} {steps} {renderers} />
 	</div>
 	<footer>
 		{#key version}<Watch entries={watchOf(script, now)} {value} {mine} />{/key}

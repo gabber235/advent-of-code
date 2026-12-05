@@ -30,6 +30,12 @@ export interface ActorView {
 	 * it is 1, the still state.
 	 */
 	t: number;
+	/**
+	 * How long the whole move into this step lasts on screen, in ms at the speed playing. A renderer
+	 * drops a flourish that would be over in a frame or two (a letter flying across the stage in a fast
+	 * stretch) instead of letting it teleport.
+	 */
+	ms: number;
 	/** The same for another actor, by id (an input text greying its letters as the chips lift out). */
 	timeOf: (id: string) => number;
 	/** Where another actor stands now, in stage px, or null when it is not on stage (chips flying out of it). */

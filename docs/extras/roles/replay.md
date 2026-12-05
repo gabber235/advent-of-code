@@ -127,8 +127,11 @@ every example file, `mine`), each holding every traced part and version:
   runs it plays slowly enough to see what it does; each repeat after that is a little faster, so the
   tenth round of a loop never bores; a line that runs for the first time (a new branch, the next
   part) slows the run down again. The stage layer does this by itself (`kind` in `schedule`, keyed
-  by line); a staging script never adds its own pace file or timers. Steer it through the `pace`
-  prop only when a day needs a different key (such as a line and an event kind). It can be paused, stepped, and scrubbed; keys work while the replay has focus.
+  by line); a staging script never adds its own pace file or timers. A loop's rounds are marked
+  with `round` in the day's `pace` (exported from `staging.ts`), so a few play in full and the rest
+  skim in speed ramps the kit fits to the budget; `show` overrides which rounds play in full, and
+  `kind` a different key (such as a line and an event kind). `site/src/extras/pace.test.ts` fails
+  any input that runs past 60 s, shows a step under 50 ms or jumps to fast. It can be paused, stepped, and scrubbed; keys work while the replay has focus.
   Under reduced motion it does not autoplay, but play still works.
 - It switches between every example and the developer's input. On the developer's input, the kit's
   redaction style covers raw input and answers, and no bar or row of cells lets a reader count a
@@ -151,7 +154,8 @@ everything blurred. The rules:
   into a few milliseconds is not a fix.
 - **Ramp the speed:** a long repetitive stretch starts slow, speeds up smoothly through the middle
   and slows down again for its last items. Never jump from slow to instant; every item stays
-  visible. Use the kit's ramp option for this; the rule holds whatever mechanism the kit offers.
+  visible. The kit's stage ramps by default and fits them to the budget once a day marks its
+  rounds (`round`, `show`); the rule holds whatever mechanism the kit offers.
 - **Colour:** give each colour one job, and use colour to separate things that would otherwise blur
   (identical numbers each in their own colour). The palette and its rules are in
   [the craft guide](../craft.md#the-aurora-palette).

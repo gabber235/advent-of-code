@@ -2,7 +2,7 @@ import type { Attachment } from 'svelte/attachments';
 import { prefersReducedMotion } from 'svelte/motion';
 import { frozen } from '../mark/clock.svelte';
 import { pageDeepLink } from './deepLink';
-import type { Schedule } from './schedule';
+import type { Timing } from './schedule';
 
 export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8] as const;
 
@@ -82,7 +82,7 @@ export class Player {
 	loop = $state(false);
 	/** Time spent on the current step so far, in ms at 1x; lets a replay ease within a step. */
 	elapsed = $state(0);
-	#schedule = $state.raw<Schedule>({ durations: [], starts: [], total: 0 });
+	#schedule = $state.raw<Timing>({ durations: [], starts: [], total: 0 });
 	readonly speeds: readonly number[];
 	#reduced: () => boolean;
 	#frames: Frames | null;
@@ -101,7 +101,7 @@ export class Player {
 		return this.#schedule.durations.length;
 	}
 
-	get schedule(): Schedule {
+	get schedule(): Timing {
 		return this.#schedule;
 	}
 
@@ -117,7 +117,7 @@ export class Player {
 	}
 
 	/** Shows a new run from its first step (or the deep link's); keeps playing if it was. */
-	load(schedule: Schedule) {
+	load(schedule: Timing) {
 		this.#schedule = schedule;
 		this.elapsed = 0;
 		if (this.#start === null) this.index = 0;

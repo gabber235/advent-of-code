@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readDeepLink } from './deepLink';
 import { Player } from './player.svelte';
-import type { Schedule } from './schedule';
+import type { Timing } from './schedule';
 
-const run = (n: number): Schedule => {
+const run = (n: number): Timing => {
 	const durations = Array.from({ length: n }, () => 100);
 	return { durations, starts: durations.map((_, i) => i * 100), total: n * 100 };
 };
