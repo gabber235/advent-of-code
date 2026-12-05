@@ -22,6 +22,8 @@
  * | a peg drops on each corner, clockwise               | 420 each               |
  * | miss: the frame dims and slackens                   | 450                    |
  * | hold: four trees flare, cord taut, `+1` rises       | 1400                   |
+ * | a loop's last hold lets go: cord reeled in, trees  | its last 400           |
+ * | settle, so the loop ends as it starts               |                        |
  *
  * | loop  | tries                                                         | ms   |
  * | idle  | 1 by 1 at (2,1) misses on its 2nd peg; at (1,2) on its 3rd;   | 8360 |
@@ -29,7 +31,7 @@
  * | hover | upright 2 at (1,0) misses; swings to a diamond, holds; swings | 8860 |
  * |       | to a 2-1 tilt, holds                                          |      |
  */
-import { Canvas } from '#lib/scene.js';
+import { Canvas, place, quadInOut, scroll } from '#lib/scene.js';
 import type { Tone } from '#lib/replay/surface/ascii.js';
 
 export const core = { cols: 21, rows: 13 };
@@ -62,6 +64,8 @@ const SWING = 900;
 const PEG = 420;
 const SLACK = 450;
 const TAUT = 1400;
+/** The end of a loop's last hold, where the square lets go (see `frame`). */
+const RELEASE = 400;
 
 const IDLE: Try[] = [
 	{ pin: [2, 1], side: [1, 0] },
@@ -116,12 +120,12 @@ function schedule(tries: Try[]): Step[] {
 const IDLE_STEPS = schedule(IDLE);
 const HOVER_STEPS = schedule(SWINGS);
 
-const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+// Until the replay kit's shared maths (motion/maths.ts) reach main; then import them from #lib/scene.js.
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /** A side partway through its move: stretched out from nothing, or turned and grown from `from`. */
 function sideAt(step: Step, u: number): Vec {
-	const k = ease(clamp01(u));
+	const k = quadInOut(u);
 	if (!step.from) return [step.side[0] * k, step.side[1] * k];
 	const [a0, b0] = step.from;
 	const [a1, b1] = step.side;
@@ -152,16 +156,16 @@ function cord(canvas: Canvas, ax: number, ay: number, bx: number, by: number, to
 
 export function frame(t: number, grid: { cols: number; rows: number }, hover: number | null) {
 	const canvas = new Canvas(grid.cols, grid.rows);
-	const ox = Math.floor((grid.cols - core.cols) / 2);
-	/** The top row of the map's first trees; two rows above it stay clear for the stake and pegs. */
-	const oy = Math.floor((grid.rows - core.rows) / 2) + 2;
+	/** `oy` is the top row of the map's first trees; two rows above it stay clear for the stake and pegs. */
+	const { x: ox, y: oy } = place(grid, core, { dy: 2 });
 	/** A map point's anchor cell: the tree's trunk, where cords tie on. */
 	const ax = (i: number) => ox + i * SX + 1;
 	const ay = (j: number) => oy + j * SY + 1;
 
-	// Fog: bands in the gaps between tree rows, every other gap, drifting right one cell per 300 ms.
+	// Fog: bands in the gaps between tree rows, every other gap, drifting about a cell per 300 ms; a
+	// whole number of fog lengths per idle loop, so it meets itself at the seam.
 	const FOG = '-- -   ---  - . ';
-	const drift = Math.floor(t / 300);
+	const drift = scroll(t, FOG.length, { period: PERIOD, ms: 300 });
 	for (let y = 0; y < grid.rows; y++) {
 		const gap = y - oy - 2;
 		if (((gap % 6) + 6) % 6 !== 0) continue;
@@ -194,13 +198,21 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	const done = tailAt >= 0;
 	const held = done && step.holds;
 	const slack = done && !step.holds;
+	/**
+	 * The loop's last square lets go in its last `RELEASE` ms, so the loop ends as it starts: the cord
+	 * steps down and is reeled in, and the trees settle to `mid` (the stake's tree stays lit when the
+	 * next try keeps the stake there, as the hover loop does).
+	 */
+	const release = held && step === steps[steps.length - 1] && tailAt >= TAUT - RELEASE ? tailAt - (TAUT - RELEASE) : null;
+	const keepPin = steps[0].hop === 0;
 
 	// The cord: the frame as far as it has stretched or swung.
 	const side = sideAt(step, moveAt / step.move);
 	if (moveAt > 0) {
 		const pts: Vec[] = [step.pin, ...corners(step.pin, side)];
-		const tone: Tone = held ? (tailAt < 900 ? 'hot' : 'warm') : slack ? (tailAt < 200 ? 'red' : 'dim') : 'ice';
-		if (!(slack && tailAt > SLACK - 80))
+		const tone: Tone =
+			release !== null ? (release < 150 ? 'mid' : 'dim') : held ? (tailAt < 900 ? 'hot' : 'warm') : slack ? (tailAt < 200 ? 'red' : 'dim') : 'ice';
+		if (!(slack && tailAt > SLACK - 80) && !(release !== null && release >= RELEASE - 80))
 			pts.forEach(([i, j], k) => {
 				const [ni, nj] = pts[(k + 1) % 4];
 				cord(canvas, ax(i), ay(j), ax(ni), ay(nj), tone);
@@ -223,6 +235,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 			if (pinned || struck) tone = 'warm';
 			if (struck && pegsAt < corner * PEG + 330) [tone, top] = ['hot', '*'];
 			if (held && (pinned || corner >= 0)) [tone, top] = tailAt < 900 ? ['hot', '*'] : ['warm', '^'];
+			if (release !== null && (pinned || corner >= 0)) [tone, top] = [pinned && keepPin ? 'warm' : 'mid', '^'];
 			canvas.sprite(ox + i * SX, oy + j * SY, TREE, tone);
 			canvas.set(ox + i * SX + 1, oy + j * SY, top, tone);
 		})
@@ -241,7 +254,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 
 	// The stake: hops on an arc from the last tree, then marks its tree from above.
 	const hop = step.hop ? clamp01(u / step.hop) : 1;
-	const k = ease(hop);
+	const k = quadInOut(hop);
 	const sx = ax(step.prev[0]) + (ax(step.pin[0]) - ax(step.prev[0])) * k;
 	const sy = ay(step.prev[1]) + (ay(step.pin[1]) - ay(step.prev[1])) * k - 2 - Math.sin(Math.PI * hop) * 2;
 	canvas.set(Math.round(sx) - 1, Math.round(sy), ' ');

@@ -86,7 +86,7 @@
  * | the shutter drops, the light follows it out; dark, the reset        | 440            |
  * | the shutter rattles up on the full piles, the light behind it       | 40, 440        |
  */
-import { Canvas, type Core, type Grid } from '#lib/scene.js';
+import { Canvas, cruise, cubicIn, cubicOut, lightAt, place, shade, smoothstep, type Core, type Grid } from '#lib/scene.js';
 import type { Tone } from '#lib/replay/surface/ascii.js';
 
 export const PERIOD = 10_000;
@@ -213,25 +213,9 @@ const STACKED: Layout = {
 export const core = WIDE.core;
 export const cores = [STACKED.core];
 
-const easeOut = (x: number) => 1 - (1 - x) ** 3;
-const easeIn = (x: number) => x * x * x;
-const smooth = (x: number) => x * x * (3 - 2 * x);
+// Until the replay kit's shared maths (motion/maths.ts) reach main; then import them from #lib/scene.js.
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const span = (t: number, a: number, b: number) => clamp01((t - a) / (b - a));
-
-/**
- * The share of a move done `u` ms into it, when it lasts `ms` and speeds up and slows down over `ramp`
- * ms at each end, at an even top speed between: slow in, slow out, and no faster than its top speed.
- */
-function travel(u: number, ms: number, ramp: number) {
-	if (u <= 0) return 0;
-	if (u >= ms) return 1;
-	const a = Math.min(ramp, ms / 2);
-	const top = 1 / (ms - a);
-	if (u < a) return (top / a) * u * u * 0.5;
-	if (u > ms - a) return 1 - (top / a) * (ms - u) ** 2 * 0.5;
-	return top * (a / 2 + (u - a));
-}
+const within = (t: number, start: number, span: number) => clamp01((t - start) / span);
 
 /** How fast the hook goes: cells per ms across and rows per ms up or down, and its ramp. */
 interface Speed {
@@ -316,7 +300,7 @@ class Hook {
 	static at(segs: readonly Seg[], t: number, rest: Pt) {
 		for (const s of segs) {
 			if (t < s.t1) {
-				const k = travel(t - s.t0, s.t1 - s.t0, s.ramp);
+				const k = cruise(t - s.t0, s.t1 - s.t0, s.ramp);
 				const at: Pt = [s.from[0] + (s.to[0] - s.from[0]) * k, s.from[1] + (s.to[1] - s.from[1]) * k];
 				return t < s.t0 ? { at: s.from, load: null, sway: 0 } : { at, load: s.load, sway: s.sway };
 			}
@@ -531,8 +515,6 @@ export const HOVER_STILL = SYNC.hold + 500;
 
 /** The tone ramp light climbs and falls along, darkest first. */
 const RAMP: readonly Tone[] = ['line', 'dim', 'mid', 'warm', 'hot'];
-/** A tone's step on the ramp: the code colours and other full tones stand where `warm` does, `text` where `mid` does. */
-const rank = (tone: Tone) => (RAMP.includes(tone) ? RAMP.indexOf(tone) : tone === 'text' ? 2 : 3);
 /**
  * The steps a tone climbs to glow and falls back along: a code colour stands its own step under
  * `warm`, so a crate lighting goes code colour, `warm`, `hot`, and back the same way.
@@ -540,15 +522,11 @@ const rank = (tone: Tone) => (RAMP.includes(tone) ? RAMP.indexOf(tone) : tone ==
 const ladder = (tone: Tone): readonly Tone[] => (RAMP.includes(tone) ? RAMP : ['line', 'dim', 'mid', tone, 'warm', 'hot']);
 
 /**
- * A tone as the shed's light lets it show: in the dark everything steps down the ramp to `line`, and
+ * A tone as the shed's light lets it show (`shade`): in the dark everything steps down to `line`, and
  * the things that come and go (`content`: crates, the train, its cargo) go on from `line` to nothing.
  * Light 0 is dark, 1 the door wide open.
  */
-function shade(tone: Tone, light: number, content = false): Tone | null {
-	if (content && light < 0.1) return null;
-	const cap = Math.min(4, Math.floor(light * 5));
-	return rank(tone) <= cap ? tone : RAMP[cap];
-}
+const inLight = (tone: Tone, light: number, content = false): Tone | null => (content && light < 0.1 ? null : shade(tone, light));
 
 /** A tone stepping along the ramp from one to another over `ms`, a step at a time, never a jump. */
 function stepTone(from: Tone, to: Tone, u: number, ms: number): Tone {
@@ -583,27 +561,27 @@ function idleShutter(t: number) {
 	if (t >= shuts) {
 		// It lands, rests a beat, bounces a slat up and lands again, each held long enough to see.
 		const u = t - shuts;
-		if (u < SHUT - 200) return 1 - easeIn(u / (SHUT - 200));
+		if (u < SHUT - 200) return 1 - cubicIn(u / (SHUT - 200));
 		return u >= SHUT - 120 && u < SHUT - 40 ? 0.25 : 0;
 	}
 	if (t < 40 || (t >= 130 && t < 190)) return 0;
 	if (t < 130) return 0.25;
-	return easeOut(span(t, 190, 600));
+	return cubicOut(within(t, 190, 410));
 }
 /** The idle light: up behind the shutter's rise (not its tug), out behind its drop (not its bounce). */
-const idleLight = (t: number) => Math.min(smooth(span(t, 240, 760)), 1 - smooth(span(t, PERIOD - SHUT + 60, PERIOD - 120)));
+const idleLight = (t: number) => Math.min(smoothstep(within(t, 240, 520)), 1 - smoothstep(within(t, PERIOD - SHUT + 60, SHUT - 180)));
 
 /** The hover shutter: open, then it drops and bounces, and rattles up again after the reset. */
 function hoverShutter(h: number) {
 	if (h < H_SHUT) return 1;
 	const u = h - H_SHUT;
-	if (u < 240) return 1 - easeIn(u / 240);
+	if (u < 240) return 1 - cubicIn(u / 240);
 	if (u < 320) return 0;
 	if (u < 400) return 0.25;
-	return easeOut(span(h, H_OPEN, H_OPEN + H_RISE));
+	return cubicOut(within(h, H_OPEN, H_RISE));
 }
 const hoverLight = (h: number) =>
-	h < H_RESET ? 1 - smooth(span(h, H_SHUT + 40, H_SHUT + 400)) : smooth(span(h, H_OPEN + 60, HOVER));
+	h < H_RESET ? 1 - smoothstep(within(h, H_SHUT + 40, 360)) : smoothstep(within(h, H_OPEN + 60, HOVER - H_OPEN - 60));
 
 interface State {
 	/** How far up the shutter is, and how much light is in the shed. */
@@ -650,7 +628,7 @@ function leader(k: number) {
 
 /** Where the train stands at `t`, after the pulls so far. */
 const shiftAt = (L: Layout, shunts: readonly Shunt[], t: number) =>
-	shunts.reduce((s, sh) => s + L.shunt * travel(t - sh.t0, SHUNT, 200), 0);
+	shunts.reduce((s, sh) => s + L.shunt * cruise(t - sh.t0, SHUNT, 200), 0);
 /**
  * The engine's latest puff at `t`: a single one as the train stops under the hatch, its brakes letting
  * off steam, and two when it is ready. The train stands still while it puffs (the single one is gone
@@ -675,7 +653,7 @@ function puffAt(L: Layout, shunts: readonly Shunt[], ready: number, t: number) {
 const FLASH = 160;
 /** The beam is wiped off, left to right, over the last `WIPE` ms before it goes at `end`. */
 const WIPE = 120;
-const wiped = (L: Layout, t: number, end: number) => L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(t, end - WIPE, end));
+const wiped = (L: Layout, t: number, end: number) => L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * within(t, end - WIPE, WIPE));
 /**
  * The glint comes once its pile has flared and settled back to `warm` (`flare` takes 360 ms), and
  * lasts this long: the beam's last dot, left on the phosphor as the beam is wiped off.
@@ -709,7 +687,7 @@ function idle(L: Layout, t: number): State {
 	let arrival: State['arrival'] = null;
 	let rolled = 0;
 	for (const tr of trips) {
-		const done = roll * travel(t - tr.roll, ROLL_MS, 150);
+		const done = roll * cruise(t - tr.roll, ROLL_MS, 150);
 		rolled += done;
 		if (t >= tr.roll && t < tr.grabbed) arrival = { x: L.rollFrom - done, pile: tr.pile, since: t - tr.roll };
 	}
@@ -722,7 +700,7 @@ function idle(L: Layout, t: number): State {
 	if (t >= beamAt && t < beamEnd) {
 		const row = 5 + Math.min(3, Math.floor((t - beamAt) / BEAM_STEP));
 		// It draws in well before its first step down, so no cell of it shows for only a few frames.
-		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(t, beamAt, beamAt + BEAM_STEP - 80));
+		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * within(t, beamAt, BEAM_STEP - 80));
 		const flash = lit[2];
 		const tone: Tone = t >= flash && t < flash + FLASH ? 'hot' : 'warm';
 		beam = { row, from: wiped(L, t, beamEnd), to, tone };
@@ -773,7 +751,7 @@ function idle(L: Layout, t: number): State {
 	return {
 		open: idleShutter(t),
 		light: idleLight(t),
-		lightAgo: (dt) => idleLight((((t - dt) % PERIOD) + PERIOD) % PERIOD),
+		lightAgo: (dt) => lightAt(idleLight, t, dt, PERIOD),
 		piles,
 		pileTone,
 		cars,
@@ -802,7 +780,7 @@ function hovered(L: Layout, h: number): State {
 	const beamEnd = HOVER_BEAM + 1100;
 	if (h >= HOVER_BEAM && h < beamEnd) {
 		const row = h < HOVER_BEAM + 300 ? 10 : 9;
-		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(h, HOVER_BEAM, HOVER_BEAM + 200));
+		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * within(h, HOVER_BEAM, 200));
 		const tone: Tone = h >= lit[2] && h < lit[2] + FLASH ? 'hot' : 'warm';
 		beam = { row, from: wiped(L, h, beamEnd), to, tone };
 	}
@@ -837,7 +815,7 @@ function hovered(L: Layout, h: number): State {
 	return {
 		open: hoverShutter(h),
 		light: hoverLight(h),
-		lightAgo: (dt) => hoverLight((((h - dt) % HOVER) + HOVER) % HOVER),
+		lightAgo: (dt) => lightAt(hoverLight, h, dt, HOVER),
 		piles,
 		pileTone,
 		cars,
@@ -866,14 +844,13 @@ const layoutFor = (grid: { cols: number; core?: Core }) =>
 export function frame(t: number, grid: Grid | { cols: number; rows: number }, hover: number | null) {
 	const L = layoutFor(grid);
 	const canvas = new Canvas(grid.cols, grid.rows);
-	const ox = Math.floor((grid.cols - L.core.cols) / 2);
-	const oy = Math.floor((grid.rows - L.core.rows) / 2);
+	const { x: ox, y: oy } = place(grid, L.core);
 	const s = hover === null ? idle(L, t) : hovered(L, hover);
 	const set = (x: number, y: number, ch: string, tone: Tone | null) => {
 		if (tone) canvas.set(ox + x, oy + y, ch, tone);
 	};
-	const fixture = (tone: Tone) => shade(tone, s.light);
-	const content = (tone: Tone) => shade(tone, s.light, true);
+	const fixture = (tone: Tone) => inLight(tone, s.light);
+	const content = (tone: Tone) => inLight(tone, s.light, true);
 	const inHatch = (x: number) => !!L.hatch && x >= L.hatch[0] && x <= L.hatch[1];
 
 	// Snow on the wind outside: a pattern sliding a cell left every 125 ms and a row down every 250.
@@ -1005,7 +982,7 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 			const u = s.puff - p * 300;
 			const k = Math.floor(u / 200);
 			if (k < 0 || k > 2) continue;
-			const tone = shade(k < 2 ? 'dim' : 'line', s.lightAgo(u - (k + 1) * 200), true);
+			const tone = inLight(k < 2 ? 'dim' : 'line', s.lightAgo(u - (k + 1) * 200), true);
 			// Out of the chimney the steam hangs where the engine puffed it.
 			set(L.engine(s.puffShift) + L.chimney + L.drift * [0, 0, 1][k], L.deck - 3 - k, 'oO.'[k], tone);
 		}

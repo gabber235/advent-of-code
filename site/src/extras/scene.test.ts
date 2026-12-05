@@ -40,8 +40,7 @@ const KNOWN: Record<string, Partial<Record<string, string>>> = {
 	'2026/3': {
 		hue: 'the struck pegs and the held square flare warm to hot and back, along the old lamp ramp',
 		jump: "the frame's ice rope steps a row onto fog dashes of the same glyph, which reads as line to ice in one frame",
-		vanish: 'fog dashes in row 4 drop out for two or three frames as the fog drifts',
-		seam: 'the idle loop ends with the frame drawn and its first frame has none; the hover loop ends with a peg lit'
+		vanish: 'fog dashes in row 4 drop out for two or three frames as the fog drifts'
 	},
 	'2026/4': {
 		hue: 'stamped ink and learned letters flash hot and settle to their own colour, along the old lamp ramp',
