@@ -27,9 +27,14 @@
  * |                     | 3     | `y` clashes with `b` on stripe 7                  |
  * |                     | 4     | holds `[yryb]`, inks `yrybyrybyr`, `+4`           |
  *
- * Core: 21 by 13 cells. Top to bottom: the gantry beam, the hanger, the printer, two lane rows, the
- * containers (roof, bars, letters, panel, floor), the quay and two rows of water. Around it the yard
- * goes on: the beam, more containers in dim steel, the quay, the water, and spray in the sky.
+ * Core: 21 by 14 cells. Top to bottom: the gantry beam, the hanger, the printer, three lane rows,
+ * the containers (roof, bars, letters, panel, floor), the quay and two rows of water. Around it the
+ * yard goes on: the beam, more containers in dim steel, the quay, the water, and spray in the sky.
+ *
+ * Each container has its own steel: A `deep`, B `violet`, C `mid`. A lifted copy keeps its bars in
+ * that steel, so the joined ribbon shows which stripes came from which container; the letters keep
+ * their ink tones. The ribbon's bars ride on the top lane row, its letters below them, and its trail
+ * and stamps on the third lane row.
  *
  * | motion                                                         | ms (idle, hover)     |
  * | the printer glides to the next chunk (ease out)                | 120 to 320 by length |
@@ -64,6 +69,8 @@ type Ink = 'r' | 'y' | 'g' | 'b';
 type Stripe = Ink | null;
 
 const INK: Record<Ink, Tone> = { r: 'red', y: 'warm', g: 'cool', b: 'ice' };
+/** Each container's own steel, carried by its strip's copy in the joined ribbon (its bars). */
+const STEEL: Tone[] = ['deep', 'violet', 'mid'];
 
 /** The made up barcodes, one per container; `null` is a scoured stripe. */
 const STRIPS: Stripe[][] = [
@@ -82,13 +89,15 @@ const HANG = 1;
 const HEAD = 2;
 const LANE = 3;
 const LANE2 = 4;
-const ROOF = 5;
-const BARS = 6;
-const LETTERS = 7;
-const PANEL = 8;
-const FLOOR = 9;
-const QUAY = 10;
-const WATER = 11;
+/** Under the ribbon in hover: its trail and stamps. Empty air above the roofs in idle. */
+const LANE3 = 5;
+const ROOF = 6;
+const BARS = 7;
+const LETTERS = 8;
+const PANEL = 9;
+const FLOOR = 10;
+const QUAY = 11;
+const WATER = 12;
 
 /** A barcode as the printer reads it: where each stripe sits, and its row. */
 interface Tape {
@@ -96,9 +105,24 @@ interface Tape {
 	xs: number[];
 	row: number;
 	inks: Stripe[];
+	/** The steel each stripe came from. */
+	steel: Tone[];
 }
-const TAPES: Tape[] = STRIPS.map((inks, s) => ({ key: 'ABC'[s], xs: inks.map((_, i) => BOX_X[s] + 1 + i), row: LETTERS, inks }));
-const RIBBON: Tape = { key: 'R', xs: STRIPS.flat().map((_, i) => RIBBON_X + i), row: LANE, inks: STRIPS.flat() };
+const TAPES: Tape[] = STRIPS.map((inks, s) => ({
+	key: 'ABC'[s],
+	xs: inks.map((_, i) => BOX_X[s] + 1 + i),
+	row: LETTERS,
+	inks,
+	steel: inks.map(() => STEEL[s])
+}));
+/** The joined ribbon: letters on the lower lane row, each under a bar in its container's steel. */
+const RIBBON: Tape = {
+	key: 'R',
+	xs: STRIPS.flat().map((_, i) => RIBBON_X + i),
+	row: LANE2,
+	inks: STRIPS.flat(),
+	steel: TAPES.flatMap((t) => t.steel)
+};
 
 interface State {
 	/** The printer's left bracket. */
@@ -309,7 +333,7 @@ function hoverLoop() {
 const IDLE = idleLoop();
 const HOVERING = hoverLoop();
 
-export const core = { cols: 21, rows: 13 };
+export const core = { cols: 21, rows: 14 };
 export const PERIOD = IDLE.at;
 export const HOVER = HOVERING.at;
 /**
@@ -390,7 +414,8 @@ function view(beat: Beat): (u: number) => View {
 					// The stripe lights; its letter's copy rises up the open lane rows over the roofs (it
 					// never cuts through the container) and lands bright in its slot. The rise takes most
 					// of the beat, so each lane row holds the copy for about 100 ms (idle).
-					const low = Math.min(beat.tape.row - 1, LANE2);
+					// Every tape has its bars on the row above its letters; the copy skips them too.
+					const low = Math.min(beat.tape.row - 2, LANE2);
 					const lanes = low - HEAD;
 					if (p < 0.35) v.stripe[key] = 'hot';
 					const rise = (p - 0.1) / 0.65;
@@ -434,7 +459,7 @@ function view(beat: Beat): (u: number) => View {
 				const x = beat.tape.xs[beat.i];
 				v.slots[beat.slot] = { ch: v.slots[beat.slot].ch, tone: 'hot' };
 				// A drop of ink falls through the lane rows above the stripe, then the stripe takes it.
-				const rows = beat.tape.row - HEAD - 1;
+				const rows = beat.tape.row - HEAD - 2;
 				if (rows > 0 && p < 0.55) {
 					const y = HEAD + 1 + Math.min(rows - 1, Math.floor((p / 0.55) * Math.min(rows, 2)));
 					v.marks.push({ x, y, ch: "'", tone: INK[st.slots[beat.slot]!] });
@@ -537,7 +562,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 
 	// The three containers and their barcodes.
 	TAPES.forEach((tape, s) => {
-		container(BOX_X[s], tape.inks.length, 'mid');
+		container(BOX_X[s], tape.inks.length, STEEL[s]);
 		tape.inks.forEach((_, i) => {
 			const ink = hover === null ? shown(tape, i) : tape.inks[i];
 			const tone = v.stripe[`${tape.key}:${i}`] ?? (ink ? INK[ink] : 'dim');
@@ -549,6 +574,12 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	// Hover: the strips' copies rise, join into one ribbon, and finally reel away.
 	if (hover !== null) {
 		const letter = (ink: Stripe, tone?: Tone) => ({ ch: ink ?? '?', tone: tone ?? (ink ? INK[ink] : 'dim') });
+		// A copy is two rows like its strip: bars in its container's steel over the letters.
+		const copy = (tape: Tape, i: number, x: number, y: number, ink: Stripe, tone?: Tone) => {
+			set(x, y - 1, ink ? '|' : ':', tape.steel[i]);
+			const l = letter(ink, tone);
+			set(x, y, l.ch, l.tone);
+		};
 		if (beat.kind === 'lift' || beat.kind === 'join') {
 			TAPES.forEach((tape, s) => {
 				// Each strip lights, then its copy peels up off the roof into the lane: the copy skips the
@@ -562,13 +593,10 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 					});
 					return;
 				}
-				const y = rise < 0.7 ? LANE2 : LANE;
+				const y = rise < 0.7 ? LANE3 : LANE2;
 				const slide = beat.kind === 'join' ? easeInOut((u - JOIN_SLIDE) / (JOIN_MS - JOIN_SLIDE)) : 0;
 				const dx = Math.round(slide * (RIBBON.xs[0] + TAPES.slice(0, s).reduce((n, t) => n + t.inks.length, 0) - tape.xs[0]));
-				tape.inks.forEach((ink, i) => {
-					const { ch, tone } = letter(ink);
-					set(tape.xs[i] + dx, y, ch, tone);
-				});
+				tape.inks.forEach((ink, i) => copy(tape, i, tape.xs[i] + dx, y, ink));
 				// The line breaks ride up with the copies, then drop away before they join.
 				const mark = s === 0 ? tape.xs[tape.inks.length - 1] + 1 : s === 2 ? tape.xs[0] - 1 : null;
 				if (mark === null) return;
@@ -579,8 +607,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 			const off = beat.kind === 'reel' ? Math.round(easeIn(u / beat.dur) * (right - RIBBON_X + 1)) : 0;
 			RIBBON.inks.forEach((_, i) => {
 				const ink = RIBBON.inks[i] ?? inked[`R:${i}`] ?? v.fill[`R:${i}`] ?? null;
-				const { ch, tone } = letter(ink, v.stripe[`R:${i}`]);
-				set(RIBBON.xs[i] + off, LANE, ch, tone);
+				copy(RIBBON, i, RIBBON.xs[i] + off, LANE2, ink, v.stripe[`R:${i}`]);
 			});
 		}
 	}
