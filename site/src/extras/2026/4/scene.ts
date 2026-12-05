@@ -473,7 +473,7 @@ function view(beat: Beat): (u: number) => View {
 					const y = HEAD + 1 + Math.min(rows - 1, Math.floor((p / 0.7) * rows));
 					v.marks.push({ x, y, ch: "'", tone: INK[st.slots[beat.slot]!] });
 				}
-				if (p >= 0.62) [v.stripe[key], v.fill[key]] = ['hot', st.slots[beat.slot]!];
+				if (p >= 0.7) [v.stripe[key], v.fill[key]] = ['hot', st.slots[beat.slot]!];
 				break;
 			}
 			case 'join':
