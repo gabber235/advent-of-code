@@ -71,14 +71,23 @@ geometry, and grid with Dijkstra.
 - `inputSwitch`: example, example 2, the developer's input. A choice never wraps, and its colours meet
   WCAG AA on the panel (`timeline/contrast.test.ts`).
 - `redact`: the style for hidden input lines and answers (a scrambled glyph block that shimmers), and
-  helpers that apply it.
+  helpers that apply it. `redactWidth(boxPx, { per, min, max, reserve })` sizes a block from its box
+  alone: one glyph per `per` px of what is left after `reserve`, between `min` and `max`. Use this
+  instead of a hand written `Math.max(a, Math.min(b, Math.floor(w / n)))`.
+- `rounds`: a day's round keys and shown rounds for its pace hints. `roundMarks` / `roundKeys` mark
+  each step's round from rules: the step that `opens` one (with its group, such as a loop), the steps
+  `inside` it, the ones it `skip`s and goes on after, and the steps it `breaks` at (a new part always
+  ends it). `firstRounds(rounds, { first, also })` gives the first round of each repeat that `first`
+  takes and every round `also` takes. Use these instead of walking the steps with counters by hand
+  for `round` and `show`.
 
 ### 2. Surfaces (`surface/`)
 
 How things are drawn. Every space can render on any surface that fits its size.
 
 - `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps.
-- `SvgLayer`: shapes, paths, and lines for smaller scenes and geometry.
+- SVG: no layer of its own; a space (`Tree`, `Graph`, `Plane`) or a renderer draws its shapes, paths
+  and lines in its own `<svg>`.
 - `AsciiGrid`: character cells in VT323, for text maps and the comic page's panel scenes. A cell
   can carry a light's glow step (`AsciiFrame.glows`, `glow` prop): faint at half strength, bright and
   flare with a stronger halo in the cell's own colour.
@@ -116,8 +125,10 @@ How things are drawn. Every space can render on any surface that fits its size.
   a light with no colour of its own); in CSS, `glowColor` (the emitter's token at a strength),
   `textGlow` (a `text-shadow`), `glowFilter` (a bloom and halo `filter`) and `flareFilter` (the
   brightness past full while `glowLevel` overshoots). They take a palette tone, never a raw colour, so
-  a glow cannot take another hue.
-- `Html`: chips and labels laid over the others.
+  a glow cannot take another hue. The stage's `Finish`, `Tag` and `shutOff` flare and glow through
+  them.
+- HTML over the others: chips, tags and titles are stage parts (`Tag`, `ActorTitle`, below), laid
+  over a renderer's picture in plain HTML.
 
 ### 3. Spaces (`space/`)
 
@@ -154,6 +165,9 @@ Drawn into any space, by position.
 - `cursor` and `highlight`: what the code is looking at now.
 - `ghost`: the previous state, fading, so change is visible.
 - `particles`: sparks, snow, scraps, for secondary action.
+- `hues`: the six rainbow hues (`HUES`, `RED` to `VIOLET`, as a `Color` enum names them) with a letter,
+  an Aurora tone and a CSS ink each (`HUE_LETTER`, `HUE_TONE`, `HUE_INK`, `isHue`), so a colour looks
+  the same across the year (violet is `--violet-a`). Use this instead of a day's own colour table.
 
 ### 5. Meters (`meter/`)
 
@@ -189,6 +203,13 @@ respects reduced motion.
   a CSS `drop-shadow` on a thin SVG shape.
 - `cellArc`: a throw on a character grid that raises its peak until it clears an obstacle mask, steps
   at most one cell per axis per frame and changes column on at least two thirds of its frames.
+- `clamp01`, `within`, `lerp`, `wrap` (`motion/maths.ts`): the shared maths every renderer needs
+  (`within(t, start, span)` is a part of a move's local time; `wrap` lives here and `space/ring.ts`
+  re-exports it), and `along(points, f)` walks a path of straight legs by length. Use these instead
+  of a day's own copies in its geometry module.
+- `shutOff(t)`: an actor leaving like a picture tube switching off (down to a bright line, then a
+  dot, then dark), as `sx`, `sy`, `bright`, `fade` and ready `transform` and `filter` strings; pass
+  `view.leaving ? view.t : 0`. Use this instead of the four lines of squash and fade maths.
 
 ### 7. Recipes (`recipe/`)
 
@@ -299,6 +320,38 @@ sharpens (a plain crossfade under reduced motion), under a plate with a fast for
 N rounds" and a bar that fills over the fold. The plate reads whole for about 500 ms of the 700 and
 shortens to "N skipped" on a stage under 230 px.
 A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
+
+Parts a renderer builds an actor from, each absorbed from what the first four days of 2026 drew by
+hand:
+
+- `titled(view.size, band = TITLE)`: an actor's box as a title band (`TITLE`, 24 px) over a body,
+  with the body's rect and centre (`mid`). Use this instead of `LABEL + (h - LABEL) / 2`.
+- `ActorTitle`: the title in that band, `name` then dimmed `: type` and ` · note`, each of which can
+  fold away (`typeShown`, `noteShown`), at the top or the `bottom` of the box, with an `opacity`. Use
+  this instead of a `.label` span and its CSS.
+- `Collapse`: a piece of a label that slides shut over its own width and fades when there is no room
+  for it, keeping its spaces. Use this instead of a `max-width` transition with a `.hide` class.
+- `TypedInput`: the puzzle input as an actor. It types itself in over 80% of its entrance (`TYPING`)
+  behind a cursor, switches off with `shutOff` as it leaves, and on the developer's input reveals its
+  `secret` snippet left to right at the body's centre. The day lays its characters out (`at`, `cell`)
+  and draws each typed one (`char`), with `over` on top. Use this instead of an input renderer's own
+  typing, cursor and switch off.
+- `Finish`: the answer beat. A warm frame (`draw` traces it in), the title with the part, the answer
+  at the body's centre after `part N =` on odometer wheels (hidden on the developer's input), a landing
+  (`land`, `grow`), one flare and a fade as it leaves. `value` is the number shown now, so a day can
+  roll it up as counts land; `answer` stands in for the wheels for a moment, and `over` draws the
+  tags flying into the sum. Use this instead of a day's own `Result.svelte` shell.
+- `Tag`: a small tag over a picture, a solid `plate` ringed in its tone or a tinted `chip`, centred on
+  `x`, `y`, kept whole inside a box it is given (`within`, `keepIn`) so a phone slides it in from the
+  edge, with an extra `transform`, a `glow` (a brightness, so a tag handed between actors keeps its
+  size) and a `z`. Use this instead of a hand styled `.tag` or `.badge` span (2026 day 3's `×N`
+  badge reads on a plate inside the map with it).
+- `WatchValue` draws a rainbow hue (`'VIOLET'`) as its colour chip, alone at a fixed width with the
+  name in the tooltip, or with the name beside it (`named`). Use this instead of a `value` snippet that
+  draws its own chip.
+- `NARROW` (560 px of stage width) is the one phone breakpoint: the kit's slots and CSS use it (a test
+  keeps the CSS in step), and a renderer compares `view.size.w < NARROW`. Use this instead of a
+  breakpoint of its own.
 
 Aurora tones gained `deep` (`--cool-c`), `violet` (`--violet-a`), `orchid` (`--violet-b`) and the
 white highlight `spark` (`--spark`), with a `gt-violet` gradient; `craft.md` lists every tone and its job.
