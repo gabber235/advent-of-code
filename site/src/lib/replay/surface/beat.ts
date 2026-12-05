@@ -1,10 +1,13 @@
-import type { Tone, ToneOf } from './ascii';
+import type { GlowOf, Tone, ToneOf } from './ascii';
+import type { GlowStep } from './glow';
 
-/** One picture on a character grid: a line per row, and optionally a tone per cell. */
+/** One picture on a character grid: a line per row, and optionally a tone and a glow step per cell. */
 export interface AsciiFrame {
 	lines: readonly string[];
 	/** `tones[y][x]`; a missing row or cell takes the default text colour. */
 	tones?: readonly (readonly (Tone | undefined)[] | undefined)[];
+	/** `glows[y][x]`, a light's step (`cellGlow`); a missing row or cell is no light and draws as its tone does. */
+	glows?: readonly (readonly (GlowStep | undefined)[] | undefined)[];
 }
 
 /**
@@ -33,6 +36,13 @@ export function frameTone(frame: AsciiFrame): ToneOf | undefined {
 	const tones = frame.tones;
 	if (!tones) return undefined;
 	return (x, y) => tones[y]?.[x];
+}
+
+/** A frame's glow steps as the lookup `AsciiGrid` takes; none when the frame has no lights. */
+export function frameGlow(frame: AsciiFrame): GlowOf | undefined {
+	const glows = frame.glows;
+	if (!glows?.some((row) => row?.some((g) => g !== undefined))) return undefined;
+	return (x, y) => glows[y]?.[x];
 }
 
 /** Pads or cuts every line to the grid, so a frame never reflows the panel. */

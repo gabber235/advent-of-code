@@ -1,5 +1,8 @@
+import type { GlowStep } from './glow';
+
 /** The colours a character cell can take, each an Aurora token (see AsciiGrid.svelte). */
-export type Tone = 'text' | 'dim' | 'line' | 'cool' | 'mid' | 'ice' | 'warm' | 'hot' | 'red' | 'rose' | 'deep' | 'violet' | 'orchid' | 'spark';
+export const TONES = ['text', 'dim', 'line', 'cool', 'mid', 'ice', 'warm', 'hot', 'red', 'rose', 'deep', 'violet', 'orchid', 'spark'] as const;
+export type Tone = (typeof TONES)[number];
 
 export type ToneOf = (x: number, y: number, ch: string) => Tone | undefined;
 
@@ -23,34 +26,24 @@ export function toneRuns<T = Tone>(line: string, y: number, tone?: (x: number, y
 	return runs;
 }
 
-/** One ring of a glow's halo on a character grid: the glyph drawn around the core and its tone. */
+/** A cell's glow step (`glow.ts`), or none for a cell that is not a light. */
+export type GlowOf = (x: number, y: number) => GlowStep | undefined;
+
+/** One ring of a glow's halo on a character grid: the glyph drawn around the core, its tone and step. */
 export interface HaloRing {
 	glyph: string;
 	tone: Tone;
+	step: GlowStep;
 }
 
+/** A light on a character grid (`cellGlow`): the core's tone and step, and its halo. */
 export interface Glow {
-	/** The core's tone, stepping along the ramp. */
+	/** The emitter's tone, or `dim` while off. */
 	tone: Tone;
-	/** Rings out from the core, innermost first; a dim light has none. */
+	step: GlowStep;
+	/** Rings out from the core, innermost first; a light below `bright` has none. */
 	rings: HaloRing[];
 }
 
-/** The steps a light climbs on a character grid, dark to bright. */
-export const TONE_RAMP: readonly Tone[] = ['dim', 'mid', 'warm', 'hot'];
 /** Halo glyphs per ring, innermost first. */
 export const HALO_GLYPHS: readonly string[] = ['+', '·'];
-
-/**
- * A glow level (0 for off, 1 for full; `glowLevel` overshoots to 1.4, which stays hot) as a tone on
- * the ramp `dim`, `mid`, `warm`, `hot`, with halo rings that appear as the light brightens. Each ring
- * is a step dimmer than the one inside it, so every light on the site fades the same way.
- */
-export function toneRamp(level: number): Glow {
-	const l = Math.max(0, Math.min(1, level));
-	const step = Math.min(TONE_RAMP.length - 1, Math.floor(l * TONE_RAMP.length));
-	// A ring per step past `mid`: warm gets one, hot gets two.
-	const count = Math.max(0, Math.min(HALO_GLYPHS.length, step - 1));
-	const rings = Array.from({ length: count }, (_, r) => ({ glyph: HALO_GLYPHS[r], tone: TONE_RAMP[step - 1 - r] }));
-	return { tone: TONE_RAMP[step], rings };
-}

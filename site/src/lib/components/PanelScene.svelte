@@ -3,7 +3,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { Clock, frozen } from '#lib/replay/mark/clock.svelte.js';
 	import AsciiGrid from '#lib/replay/surface/AsciiGrid.svelte';
-	import { fitFrame, frameTone } from '#lib/replay/surface/beat.js';
+	import { fitFrame, frameGlow, frameTone } from '#lib/replay/surface/beat.js';
 	import { fitCore, narrowHeight, type PanelScene } from '#lib/scene.js';
 
 	/**
@@ -77,16 +77,23 @@
 		const drawn = Math.floor(Math.max(0, u) * grid.rows);
 		return {
 			lines: now.lines.map((line, y) => (y < drawn ? line : old.lines[y])),
-			tones: now.tones?.map((row, y) => (y < drawn ? row : old.tones?.[y] ?? row))
+			tones: now.tones?.map((row, y) => (y < drawn ? row : old.tones?.[y] ?? row)),
+			glows: wiped(now.glows, old.glows, drawn)
 		};
 	});
+	/** The rows above the beam from the new picture, the rest from the old; none when neither has lights. */
+	function wiped<T>(now: readonly T[] | undefined, old: readonly T[] | undefined, drawn: number): T[] | undefined {
+		if (!now && !old) return undefined;
+		return Array.from({ length: grid.rows }, (_, y) => (y < drawn ? now?.[y] : old?.[y]) as T);
+	}
 	const lines = $derived(fitFrame(frame, grid.cols, grid.rows));
 	const tone = $derived(frameTone(frame));
+	const glow = $derived(frameGlow(frame));
 </script>
 
 <div class="scene" bind:clientWidth={width} bind:clientHeight={height} aria-hidden="true">
 	<span class="probe" bind:offsetWidth={probe}>{'M'.repeat(100)}</span>
-	{#if width && height}<AsciiGrid {lines} {tone} {size} />{/if}
+	{#if width && height}<AsciiGrid {lines} {tone} {glow} {size} />{/if}
 </div>
 
 <style>

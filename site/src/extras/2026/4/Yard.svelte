@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { easeIn, easeOut, glowLevel } from '#lib/replay/index.js';
+	import { easeIn, easeOut, flareFilter, glowLevel } from '#lib/replay/index.js';
 	import { wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { inkOf, toneOf } from './colors';
 	import { barcodeLengths, carry, containerAt, containerCount, deckAt, flightOf, hopOf, TAG_HOP, textLayout, within } from './deck';
@@ -99,7 +99,7 @@
 		</div>
 		{#if tagOf(k) != null && !lifted(k)}
 			{@const t = click(k)}
-			<span class="tag" style:--tone={toneOf(k)} style:left="{c.tag.x}px" style:top="{c.tag.y}px" style:transform="translate(-50%, calc(-50% + {t.dy + hop(k)}px)) translateX({r.dx}px)" style:opacity={r.o} style:filter={t.glow > 1 ? `brightness(${t.glow})` : null}>{tagOf(k)}</span>
+			<span class="tag" style:--tone={toneOf(k)} style:left="{c.tag.x}px" style:top="{c.tag.y}px" style:transform="translate(-50%, calc(-50% + {t.dy + hop(k)}px)) translateX({r.dx}px)" style:opacity={r.o} style:filter={flareFilter(t.glow)}>{tagOf(k)}</span>
 		{/if}
 	{/each}
 	{#each { length: Math.min(deck.containers, n) } as _, k (k)}

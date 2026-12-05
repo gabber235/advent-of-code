@@ -8,8 +8,11 @@
  * everything under it, and any other mark (say `+`) is a window: it hides what is under it, except a
  * thing put with `behind: 'dim'`, which shows through it dimmed (the gaps in a fence).
  */
-import { toneRamp, type Tone } from './ascii';
+import type { Tone } from './ascii';
 import type { AsciiFrame } from './beat';
+import { cellGlow, haloCells, type GlowStep } from './glow';
+import { asciiLine, lineShare } from './line';
+import type { Point } from '../motion/motion';
 import type { Drawable } from './sprite';
 import type { CellMask } from '../motion/cellArc';
 
@@ -30,6 +33,8 @@ export interface PutOptions {
 	behind?: 'hide' | 'dim';
 	/** Draw glyphs only on cells nothing else has drawn on, and hide nothing: snow, a halo. */
 	soft?: boolean;
+	/** A light's glow step (`cellGlow`) for every glyph of the thing. */
+	glow?: GlowStep;
 }
 
 /** What a cell of a thing does to what is under it. */
@@ -41,6 +46,7 @@ interface Item {
 	y: number;
 	rows: string[];
 	tones: (Tone | undefined)[][];
+	glow: GlowStep | undefined;
 	cover: Cover[][];
 	behind: 'hide' | 'dim';
 	soft: boolean;
@@ -49,6 +55,7 @@ interface Item {
 interface Cell {
 	ch: string;
 	tone: Tone | undefined;
+	glow: GlowStep | undefined;
 	/** The item whose cell is on top, glyph or masked space. */
 	owner: Item | null;
 	/** The top is a window's masked space. */
@@ -82,26 +89,32 @@ export class AsciiScene<L extends string = Layer> {
 			tones: rows.map((r, j) => r.map((ch, i) => (ch === ' ' ? undefined : (d.tones?.[j]?.[i] ?? options.tone)))),
 			cover: rows.map((r, j) => r.map((ch, i) => (options.soft ? Cover.None : coverOf(mask ? (mask[j]?.[i] ?? ' ') : ch === ' ' ? ' ' : '#')))),
 			behind: options.behind ?? 'hide',
+			glow: options.glow,
 			soft: options.soft ?? false
 		});
 		return this;
 	}
 
 	/**
-	 * A light at (`x`, `y`): `core` in the tone `toneRamp(level)` gives, with its halo rings drawn soft
-	 * around it in ellipses twice as wide as tall, since a character cell is about twice as tall as wide.
+	 * A light at (`x`, `y`) in its emitter's colour (`warm` for a light with no colour of its own):
+	 * `core` lit by `cellGlow(level, emitter)`, with its halo rings drawn soft around it (`haloCells`).
 	 */
-	glow(layer: L, x: number, y: number, level: number, core = 'O'): this {
-		const { tone, rings } = toneRamp(level);
+	glow(layer: L, x: number, y: number, level: number, core = 'O', emitter: Tone = 'warm'): this {
+		const { tone, step, rings } = cellGlow(level, emitter);
 		rings.forEach((ring, r) => {
-			const n = r + 1;
-			for (let dy = -n; dy <= n; dy++)
-				for (let dx = -2 * n; dx <= 2 * n; dx++) {
-					const d = Math.hypot(dx / 2, dy);
-					if (d > n - 1 && d <= n) this.put(layer, x + dx, y + dy, ring.glyph, { tone: ring.tone, soft: true });
-				}
+			for (const [dx, dy] of haloCells(r + 1)) this.put(layer, x + dx, y + dy, ring.glyph, { tone: ring.tone, glow: ring.step, soft: true });
 		});
-		return this.put(layer, x, y, core, { tone });
+		return this.put(layer, x, y, core, { tone, glow: step });
+	}
+
+	/**
+	 * A straight line from one cell to another, a glyph per step (`asciiLine`), each cell put like a
+	 * one glyph thing with `options` (a rope `behind: 'dim'` shows through a fence's gaps); `share`
+	 * draws only its first part, as a beam drawing in.
+	 */
+	line(layer: L, from: Point, to: Point, options: PutOptions = {}, share = 1): this {
+		for (const c of lineShare(asciiLine(from, to), share)) this.put(layer, c.x, c.y, c.ch, options);
+		return this;
 	}
 
 	/** Cells that something on these layers (all layers when none are named) hides: an obstacle mask for `cellArc`. */
@@ -116,7 +129,7 @@ export class AsciiScene<L extends string = Layer> {
 
 	/** The composed picture. */
 	frame(): AsciiFrame {
-		const grid: Cell[][] = Array.from({ length: this.rows }, () => Array.from({ length: this.cols }, () => ({ ch: ' ', tone: undefined, owner: null, window: false })));
+		const grid: Cell[][] = Array.from({ length: this.rows }, () => Array.from({ length: this.cols }, () => ({ ch: ' ', tone: undefined, glow: undefined, owner: null, window: false })));
 		const all = this.layers.flatMap((l) => this.#items.get(l) ?? []);
 		const rank = new Map(all.map((item, i) => [item, i]));
 		const each = (item: Item, fn: (cell: Cell, ch: string, tone: Tone | undefined, cover: Cover) => void) =>
@@ -129,24 +142,25 @@ export class AsciiScene<L extends string = Layer> {
 		for (const item of all) {
 			if (item.soft) continue;
 			each(item, (cell, ch, tone, cover) => {
-				if (ch !== ' ') Object.assign(cell, { ch, tone, owner: item, window: false });
-				else if (cover !== Cover.None) Object.assign(cell, { ch: ' ', tone: undefined, owner: item, window: cover === Cover.Window });
+				if (ch !== ' ') Object.assign(cell, { ch, tone, glow: item.glow, owner: item, window: false });
+				else if (cover !== Cover.None) Object.assign(cell, { ch: ' ', tone: undefined, glow: undefined, owner: item, window: cover === Cover.Window });
 			});
 		}
 		// Seen through: a dimmed thing shows where something in front covers it with a window.
 		for (const item of all)
 			if (item.behind === 'dim')
 				each(item, (cell, ch) => {
-					if (ch !== ' ' && cell.window && cell.owner && rank.get(cell.owner)! > rank.get(item)!) Object.assign(cell, { ch, tone: 'dim' });
+					if (ch !== ' ' && cell.window && cell.owner && rank.get(cell.owner)! > rank.get(item)!) Object.assign(cell, { ch, tone: 'dim', glow: undefined });
 				});
 		for (const item of all)
 			if (item.soft)
 				each(item, (cell, ch, tone) => {
-					if (ch !== ' ' && cell.ch === ' ' && !cell.owner) Object.assign(cell, { ch, tone });
+					if (ch !== ' ' && cell.ch === ' ' && !cell.owner) Object.assign(cell, { ch, tone, glow: item.glow });
 				});
 		return {
 			lines: grid.map((row) => row.map((c) => c.ch).join('')),
-			tones: grid.map((row) => row.map((c) => c.tone))
+			tones: grid.map((row) => row.map((c) => c.tone)),
+			glows: grid.map((row) => row.map((c) => c.glow))
 		};
 	}
 }

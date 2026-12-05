@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { toneRamp, TONE_RAMP } from './ascii';
 import { AsciiScene } from './scene';
 import { AsciiSprite, mirrorRow } from './sprite';
 
@@ -116,39 +115,14 @@ describe('AsciiScene', () => {
 		expect(() => s.put('c' as 'a', 0, 0, 'x')).toThrow(/no layer "c"/);
 	});
 
-	it('draws a glow with its halo around the core, under everything else', () => {
+	it('draws a glow with its halo around the core, under everything else, all in its colour', () => {
 		const s = new AsciiScene(9, 3);
 		s.put('scenery', 6, 1, '|');
-		s.glow('fx', 4, 1, 1);
+		s.glow('fx', 4, 1, 1.4, 'O', 'violet');
 		const f = s.frame();
 		expect(f.lines).toEqual([' ···+··· ', '··++O+|··', ' ···+··· ']);
-		expect(f.tones?.[1]?.[4]).toBe('hot');
-		expect(f.tones?.[1]?.[3]).toBe('warm');
-		expect(f.tones?.[1]?.[1]).toBe('mid');
-	});
-});
-
-describe('toneRamp', () => {
-	it('steps along dim, mid, warm, hot as a light brightens', () => {
-		expect([0, 0.3, 0.6, 0.9].map((l) => toneRamp(l).tone)).toEqual([...TONE_RAMP]);
-	});
-
-	it('only climbs as the level rises', () => {
-		let last = -1;
-		for (let l = 0; l <= 1.4; l += 0.01) {
-			const step = TONE_RAMP.indexOf(toneRamp(l).tone);
-			expect(step).toBeGreaterThanOrEqual(last);
-			last = step;
-		}
-	});
-
-	it('grows halo rings, each a step dimmer than the one inside it', () => {
-		expect(toneRamp(0.1).rings).toEqual([]);
-		expect(toneRamp(0.3).rings).toEqual([]);
-		expect(toneRamp(0.6).rings).toEqual([{ glyph: '+', tone: 'mid' }]);
-		expect(toneRamp(1.4).rings).toEqual([
-			{ glyph: '+', tone: 'warm' },
-			{ glyph: '·', tone: 'mid' }
-		]);
+		expect([f.tones?.[1]?.[4], f.tones?.[1]?.[3], f.tones?.[1]?.[1]]).toEqual(['violet', 'violet', 'violet']);
+		expect([f.glows?.[1]?.[4], f.glows?.[1]?.[3], f.glows?.[1]?.[1]]).toEqual([4, 2, 1]);
+		expect(f.glows?.[1]?.[6]).toBeUndefined();
 	});
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Redact, easeIn, easeInOut, easeOut, glowLevel } from '#lib/replay/index.js';
+	import { Redact, easeIn, easeInOut, easeOut, flareFilter, glowLevel } from '#lib/replay/index.js';
 	import { wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { Transit } from '#lib/replay/space/transit.svelte.js';
 	import { inkOf, toneOf, type Bar } from './colors';
@@ -601,7 +601,7 @@
 		<span class="tick end" style:left="{track.x + track.w}px" style:top="{track.y + track.h + 6}px">100%</span>
 	{/if}
 	{#if tag}
-		<span class="tag" style:--tone={tag.tone} style:left="{tag.x}px" style:top="{tag.y}px" style:opacity={tag.o} style:transform="translate(-50%, -50%) scale({tag.scale})" style:filter={tag.glow > 1 ? `brightness(${tag.glow})` : null}>
+		<span class="tag" style:--tone={tag.tone} style:left="{tag.x}px" style:top="{tag.y}px" style:opacity={tag.o} style:transform="translate(-50%, -50%) scale({tag.scale})" style:filter={flareFilter(tag.glow)}>
 			{#if tag.value === null}<Redact hidden width={2} />{:else}{tag.value}{/if}
 		</span>
 	{/if}

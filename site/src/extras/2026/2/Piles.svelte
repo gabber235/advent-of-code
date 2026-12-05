@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Redact, easeIn, easeInOut, easeOut, glowLevel } from '#lib/replay/index.js';
+	import { Redact, easeIn, easeInOut, easeOut, flareFilter, glowLevel } from '#lib/replay/index.js';
 	import { wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { COLORS, INK, LETTER, countsOf, isColor, ordinal, takenOf } from './colors';
 	import { along, cells, LABEL, lanePath, within } from './geometry';
@@ -154,7 +154,7 @@
 				{#if marks && distances && distances[c] !== undefined}
 					<!-- A badge stays up while the loop runs; a new distance flares, the added one flares again. -->
 					{@const glow = lit ? Math.max(badge, adding) : badge}
-					<text class="badge" class:far={lit} x={cx(k)} y={top - 30} opacity={loopLevel} style:filter={glow > 1 ? `brightness(${glow})` : null}>+{distances[c]}</text>
+					<text class="badge" class:far={lit} x={cx(k)} y={top - 30} opacity={loopLevel} style:filter={flareFilter(glow)}>+{distances[c]}</text>
 				{:else if marks && line === 48 && lastDistances?.[c] !== undefined}
 					<text class="badge" x={cx(k)} y={top - 30} opacity={loopLevel * (1 - within(view.t, 0, 0.4))}>+{lastDistances[c]}</text>
 				{/if}

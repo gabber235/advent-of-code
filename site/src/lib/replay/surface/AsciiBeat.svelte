@@ -2,7 +2,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { Clock } from '../mark/clock.svelte';
 	import AsciiGrid from './AsciiGrid.svelte';
-	import { beatTime, fitFrame, frameTone, type Beat } from './beat';
+	import { beatTime, fitFrame, frameGlow, frameTone, type Beat } from './beat';
 
 	/**
 	 * Plays a `Beat` on an `AsciiGrid`, scaled so its grid fills the width it is given. It shows the still
@@ -16,6 +16,7 @@
 	const frame = $derived(beat.frame(t));
 	const lines = $derived(fitFrame(frame, beat.cols, beat.rows));
 	const tone = $derived(frameTone(frame));
+	const glow = $derived(frameGlow(frame));
 
 	/** One grid row's width at 100px, measured, so the font scales to the box whatever the font's advance. */
 	let probe = $state(0);
@@ -25,7 +26,7 @@
 
 <div class="beat" bind:clientWidth={width}>
 	<span class="probe" aria-hidden="true" bind:offsetWidth={probe}>{'M'.repeat(beat.cols)}</span>
-	<AsciiGrid {lines} {tone} {size} {label} />
+	<AsciiGrid {lines} {tone} {glow} {size} {label} />
 </div>
 
 <style>
