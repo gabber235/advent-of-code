@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Counter, arc, easeIn, easeInOut, easeOut } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { Counter, arc, easeInOut, easeOut, shutOff } from '#lib/replay/index.js';
+	import { ActorTitle, titled, type ActorView } from '#lib/replay/stage/index.js';
 	import { FLIGHT, LABEL, QUICK, canFly, chipBox, lerp, mapBox, within, type ChipBox } from './layout';
 	import { countsAt, key, mapOf, type Pos } from './survey';
 
@@ -79,15 +79,12 @@
 		return { ...arc(start, to, k, 40), k, o: 1 };
 	}
 
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
+	const off = $derived(shutOff(view.leaving ? view.t : 0));
 </script>
 
-<div class="trees" style:transform="scale({sx}, {sy})" style:opacity={fade}>
+<div class="trees" style:transform={off.transform} style:opacity={off.fade}>
 	<!-- Without chips the counter below shows the length, so the label does not repeat it (on a phone it would not fit). -->
-	<span class="label">trees{#if list}<span class="type" class:hide={!roomy}> · {length}</span>{/if}</span>
+	<ActorTitle name="trees" note={list ? length : undefined} noteShown={roomy} />
 	{#if list}
 		{#each list as p, i (i)}
 			{@const q = pose(i, p)}
@@ -113,7 +110,7 @@
 			</span>
 		{/each}
 	{:else}
-		<div class="many" style:top="{LABEL + (view.size.h - LABEL) / 2}px">
+		<div class="many" style:top="{titled(view.size, LABEL).mid.y}px">
 			<Counter value={length} size={Math.max(16, Math.min(30, view.size.w / 7))} />
 			<span class="hint">trees</span>
 		</div>
@@ -125,31 +122,6 @@
 		position: absolute;
 		inset: 0;
 		transform-origin: 50% 55%;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
-	/* The length folds away where the column is too narrow for it (a phone), never spilling out. */
-	.type {
-		display: inline-block;
-		vertical-align: bottom;
-		overflow: hidden;
-		max-width: 8ch;
-		white-space: pre;
-		color: var(--dim);
-		transition:
-			max-width 320ms var(--ease-out),
-			opacity 320ms var(--ease-out);
-	}
-	.type.hide {
-		max-width: 0;
-		opacity: 0;
 	}
 	.chip {
 		position: absolute;
@@ -204,7 +176,6 @@
 		color: var(--dim);
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.type,
 		.chip {
 			transition: none;
 		}

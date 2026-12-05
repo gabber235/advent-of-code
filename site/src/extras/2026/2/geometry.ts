@@ -1,5 +1,6 @@
 /** Where the day's chips and letters sit inside an actor's box. */
 import type { ActorView } from '#lib/replay/stage/index.js';
+import { along, clamp01, within } from '#lib/replay/index.js';
 
 /** Height of the label line above an actor's body. */
 export const LABEL = 24;
@@ -51,9 +52,8 @@ export function cells(n: number, w: number, h: number, max: number, shape = { w,
 	return { cols, rows, size, x0, y0, right: x0 + cols * size, at };
 }
 
-export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-/** The local time of a part of a move that runs from `start` to `start + span` of the whole. */
-export const within = (t: number, start: number, span: number) => clamp01((t - start) / span);
+// The kit's shared maths, under the names this day's renderers import them by.
+export { clamp01, within };
 
 /**
  * `n` cells in an actor's box at this moment. While the box glides to a new slot, each cell travels
@@ -78,21 +78,8 @@ export function cellsIn(n: number, view: Pick<ActorView, 'rect' | 'glide'>, max:
 
 type Point = { x: number; y: number };
 
-/** The point `f` (0 to 1) of the way along a path of straight legs, by length. */
-export function along(points: readonly Point[], f: number): Point {
-	const legs = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
-	const total = legs.reduce((a, b) => a + b, 0);
-	if (total === 0) return points[0];
-	let left = clamp01(f) * total;
-	for (let i = 0; i < legs.length; i++) {
-		if (left <= legs[i] || i === legs.length - 1) {
-			const k = legs[i] === 0 ? 1 : Math.min(1, left / legs[i]);
-			return { x: points[i].x + (points[i + 1].x - points[i].x) * k, y: points[i].y + (points[i + 1].y - points[i].y) * k };
-		}
-		left -= legs[i];
-	}
-	return points.at(-1)!;
-}
+/** The kit's walk along a path of straight legs, by length. */
+export { along };
 
 /**
  * The way a letter flies from the input into an actor below it without crossing any text: straight

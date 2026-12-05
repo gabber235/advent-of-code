@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Redact, easeInOut } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { Redact, easeInOut, redactWidth } from '#lib/replay/index.js';
+	import { ActorTitle, type ActorView } from '#lib/replay/stage/index.js';
 	import { INK, LETTER, listOf, type Color } from './colors';
 	import { along, cells, cellsIn, LABEL, lanePath, within } from './geometry';
 
@@ -53,14 +53,15 @@
 </script>
 
 <div class="chips" style:opacity={fade}>
-	<span class="label">program<span class="type kind" class:hide={!typed}>: List&lt;Color&gt;</span>{#if !list}<span class="type kind" class:hide={!counted}> · {n}</span>{/if}</span>
+	<!-- The type and the count fold away (and back) when the box grows too narrow for them, so the title never jumps. -->
+	<ActorTitle name="program" type="List<Color>" typeShown={typed} note={list ? undefined : n} noteShown={counted} bottom />
 	{#if list}
 		{#each list as c, i (i)}
 			{@const p = flight(i)}
 			{@render chip(c, p.x, p.y, p.s, within(p.f, 0.2, 0.4), read > 0 && i === read - 1, read > 0 && i < read - 1)}
 		{/each}
 	{:else}
-		<span class="secret" style:top="{view.size.h / 2}px"><Redact hidden width={Math.max(6, Math.min(18, Math.floor(view.size.w / 16)))} /></span>
+		<span class="secret" style:top="{view.size.h / 2}px"><Redact hidden width={redactWidth(view.size.w, { per: 16, min: 6, max: 18 })} /></span>
 	{/if}
 </div>
 
@@ -84,32 +85,6 @@
 	.chips {
 		position: absolute;
 		inset: 0;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		bottom: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
-	.type {
-		color: var(--dim);
-	}
-	/* The type folds away (and back) when the box grows too narrow for it, so the title never jumps. */
-	.kind {
-		display: inline-block;
-		vertical-align: bottom;
-		overflow: hidden;
-		max-width: 20ch;
-		transition:
-			max-width 320ms var(--ease-out),
-			opacity 320ms var(--ease-out);
-	}
-	.kind.hide {
-		max-width: 0;
-		opacity: 0;
 	}
 	.chip {
 		position: absolute;
@@ -143,8 +118,7 @@
 		font-size: 26px;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.chip,
-		.kind {
+		.chip {
 			transition: none;
 		}
 	}

@@ -1,5 +1,6 @@
 import { band, enter, fill, forVersion, leave, phase, phaseStarts, slot, STAGE_PACE, staging, type PaceRun, type StageStep } from '#lib/replay/stage/index.js';
 import { SHOW, type PaceHints, type Round } from '#lib/replay/timeline/schedule.js';
+import { roundMarks } from '#lib/replay/timeline/rounds.js';
 
 /**
  * Day 1 on stage, one script per version, because each version builds different things. The input
@@ -140,23 +141,18 @@ export function pace(steps: readonly StageStep[], { version }: PaceRun): PaceHin
 	const loops = LOOPS[version];
 	const starts = phaseStarts(forVersion(scripts, version), steps).filter((s): s is number => s !== null);
 	const chapter: number[] = [];
-	const round: (string | undefined)[] = [];
-	const loopOf: (number | undefined)[] = [];
 	let c = -1;
-	let open: { loop: number; key: string } | null = null;
-	let count = 0;
-	steps.forEach((step, i) => {
-		if (starts.includes(i)) {
-			c = i;
-			open = null;
-		}
-		chapter.push(c);
-		const opener = loops.findIndex((l) => l.open.includes(step.line));
-		if (opener >= 0) open = { loop: opener, key: `${opener}:${count++}` };
-		else if (open && !loops[open.loop].body.includes(step.line)) open = null;
-		round.push(open?.key);
-		loopOf.push(open?.loop);
+	steps.forEach((_, i) => chapter.push((c = starts.includes(i) ? i : c)));
+	const marks = roundMarks(steps, {
+		opens: (step) => {
+			const loop = loops.findIndex((l) => l.open.includes(step.line));
+			return loop >= 0 ? loop : null;
+		},
+		inside: (step, loop) => loops[loop].body.includes(step.line),
+		breaks: (_, i) => starts.includes(i)
 	});
+	const round = marks.map((m) => m?.key);
+	const loopOf = marks.map((m) => m?.group);
 	const last = (i: number) => i === steps.length - 1 || steps[i + 1].part !== steps[i].part;
 	const carries = CARRIES[version];
 	const picks = PICKS[version] ?? {};

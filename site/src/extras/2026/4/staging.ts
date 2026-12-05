@@ -1,5 +1,6 @@
 import { band, enter, fill, leave, phase, slot, staging, type StageStep } from '#lib/replay/stage/index.js';
 import { pickRounds, type Round } from '#lib/replay/timeline/schedule.js';
+import { firstRounds, roundKeys } from '#lib/replay/timeline/rounds.js';
 import { eventOf, type Event } from './deck';
 
 /**
@@ -80,19 +81,15 @@ const TYPED = { first: 300, least: 50 };
  * on the developer's input from one attempt's jam to the next). Part 2's join and each return are in
  * no round. Worked out once per run, since a key depends on the steps before it.
  */
-function roundKeys(steps: readonly StageStep[]): (string | undefined)[] {
-	let part = 0;
-	let barcode = -1;
-	let tries = -1;
-	return steps.map((step) => {
-		if (step.part !== part) [part, barcode, tries] = [step.part, -1, -1];
-		const ev = eventOf(step);
-		if (ev === 'roll') [barcode, tries] = [barcode + 1, -1];
-		if (ev === 'feed' || ev === 'refold' || ev === 'reach') tries++;
-		const outside = ['roll', 'parse', 'tag', 'progress', 'sum', 'drop', 'map', 'join', 'return'].includes(ev) || (step.part === 2 && ev === 'snip');
-		return tries >= 0 && !outside ? `barcode ${barcode} size try ${tries}` : undefined;
+const tryKeys = (steps: readonly StageStep[]) =>
+	roundKeys(steps, {
+		// Each size tried opens a round; a new barcode's roll ends the last one.
+		opens: (step) => ['feed', 'refold', 'reach'].includes(eventOf(step)) && 'try',
+		breaks: (step) => eventOf(step) === 'roll',
+		skip: (step) => OUTSIDE.has(eventOf(step)) || (step.part === 2 && eventOf(step) === 'snip')
 	});
-}
+/** Steps in no round, though a try around them goes on after. */
+const OUTSIDE = new Set<Event>(['roll', 'parse', 'tag', 'progress', 'sum', 'drop', 'map', 'join', 'return']);
 
 /**
  * What a run aims at: 58 s, past the kit's 55 s default but inside its 60 s limit, so the yard of all
@@ -111,7 +108,7 @@ const BAR_BY_BAR = '29:carriage';
  * up.
  */
 const show = (rounds: readonly Round[]) =>
-	rounds.every((r) => r.kinds.has(BAR_BY_BAR)) ? pickRounds(rounds) : rounds.flatMap((r, i) => (r.kinds.has(BAR_BY_BAR) || rounds[i - 1]?.repeat !== r.repeat ? [i] : []));
+	rounds.every((r) => r.kinds.has(BAR_BY_BAR)) ? pickRounds(rounds) : firstRounds(rounds, { also: (r) => r.kinds.has(BAR_BY_BAR) });
 
 /**
  * The pace hints, for `StageReplay` and the pace check: familiarity keyed by what a step does (a fill
@@ -120,7 +117,7 @@ const show = (rounds: readonly Round[]) =>
  * run, because a step's round depends on the steps before it.
  */
 export const pace = (steps: readonly StageStep[]) => {
-	const keys = roundKeys(steps);
+	const keys = tryKeys(steps);
 	return {
 		kind: (step: StageStep) => `${step.line}:${eventOf(step)}`,
 		same: (a: StageStep, b: StageStep) => a.part === b.part && a.line === b.line && eventOf(a) === eventOf(b),

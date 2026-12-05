@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Redact, easeIn, easeInOut, easeOut, flareFilter, glowLevel } from '#lib/replay/index.js';
-	import { wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { Redact, easeIn, easeInOut, easeOut, glowLevel, redactWidth } from '#lib/replay/index.js';
+	import { ActorTitle, Tag, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { Transit } from '#lib/replay/space/transit.svelte.js';
 	import { inkOf, toneOf, type Bar } from './colors';
 	import {
@@ -479,7 +479,7 @@
 </script>
 
 <div class="printer">
-	<span class="label" style:opacity={titleO}>minPatternLength()</span>
+	<ActorTitle name="minPatternLength()" opacity={titleO} />
 	{#if !reel}
 		<span class="rail" style:top="{F.railY}px" style:left="12px" style:right="12px" style:opacity={titleO}></span>
 		{#if column}
@@ -576,7 +576,7 @@
 	{:else}
 		<span class="band" style:left="{w * 0.3}px" style:width="{w * 0.4}px" style:top="{LABEL + 10}px" style:opacity={titleO}>
 			<span class="what">pattern</span>
-			<Redact hidden width={Math.max(3, Math.min(8, Math.floor((w * 0.4 - 70) / 10)))} />
+			<Redact hidden width={redactWidth(w * 0.4, { per: 10, min: 3, max: 8, reserve: 70 })} />
 		</span>
 		<span class="track" style:left="{track.x}px" style:top="{track.y}px" style:width="{track.w}px" style:height="{track.h}px">
 			<span class="paper" style:width="{loaded * 100}%"></span>
@@ -601,9 +601,10 @@
 		<span class="tick end" style:left="{track.x + track.w}px" style:top="{track.y + track.h + 6}px">100%</span>
 	{/if}
 	{#if tag}
-		<span class="tag" style:--tone={tag.tone} style:left="{tag.x}px" style:top="{tag.y}px" style:opacity={tag.o} style:transform="translate(-50%, -50%) scale({tag.scale})" style:filter={flareFilter(tag.glow)}>
+		<!-- The same tag the yard and the result draw, so the hand over to either never changes it. -->
+		<Tag x={tag.x} y={tag.y} tone={tag.tone} opacity={tag.o} transform="scale({tag.scale})" glow={tag.glow} z={5}>
 			{#if tag.value === null}<Redact hidden width={2} />{:else}{tag.value}{/if}
-		</span>
+		</Tag>
 	{/if}
 </div>
 
@@ -611,15 +612,6 @@
 	.printer {
 		position: absolute;
 		inset: 0;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
 	}
 	/* The track the cartridges hang from. */
 	.rail {
@@ -771,22 +763,6 @@
 		stroke-width: 1.4;
 		stroke-linejoin: miter;
 		filter: drop-shadow(0 0 2px var(--warm-b));
-	}
-	.tag {
-		position: absolute;
-		z-index: 5;
-		min-width: 14px;
-		padding: 0 3px;
-		box-sizing: border-box;
-		font-family: var(--pixel);
-		/* The same tag the yard and the result draw, so the hand over to either never changes it. The
-		   stamp's flare is a brightness, not a halo, for the same reason. */
-		font-size: 15px;
-		line-height: 14px;
-		text-align: center;
-		color: var(--tone, var(--warm-a));
-		border: 1px solid var(--tone, var(--warm-a));
-		background: rgba(4, 17, 10, 0.95);
 	}
 	.band {
 		position: absolute;

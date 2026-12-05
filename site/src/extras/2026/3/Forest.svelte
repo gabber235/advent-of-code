@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Counter, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, ghostLevel, glowLevel, type CellPainter } from '#lib/replay/index.js';
+	import { Counter, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, ghostLevel, glowLevel, shutOff, type CellPainter } from '#lib/replay/index.js';
 	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
 	import { SizeTween } from '#lib/replay/motion/size.svelte.js';
 	import { cameraTransform, type Camera } from '#lib/replay/space/grid.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, Collapse, Tag, textWidth, type ActorView } from '#lib/replay/stage/index.js';
 	import { BAND, FLIGHT, QUICK, canFly, lerp, mapBox, textBox, within } from './layout';
 	import { LIT, TREE } from './sprites';
 	import { LINES, blockSweep, corners, featured, mapOf, survey, sweepPose, swing, type Frame, type Peg, type Pos, type Survey } from './survey';
@@ -403,10 +403,7 @@
 	});
 
 	const enter = $derived(view.entering ? easeOut(within(t, 0, 0.7)) : 1);
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
+	const { sx, sy, fade } = $derived(shutOff(view.leaving ? view.t : 0));
 	const border = $derived([
 		{ x: -0.5, y: -0.5 },
 		{ x: w - 0.5, y: -0.5 },
@@ -429,7 +426,7 @@
 
 <div class="forest" style:opacity={fade}>
 	<!-- The type folds away where the tries tally needs the room. -->
-	<span class="label">grid<span class="type" class:hide={view.size.w < 380}>: Grid&lt;Place&gt;</span></span>
+	<ActorTitle name="grid"><Collapse open={view.size.w >= 380} max="16ch"><span class="type">: Grid&lt;Place&gt;</span></Collapse></ActorTitle>
 	<span class="tries" style:opacity={tries > 0 ? 1 : 0}
 		><span class="name">tries</span><Counter value={tries} size={16} tone="ice" />{#if view.mine}<span class="pct">%</span>{/if}</span
 	>
@@ -650,8 +647,11 @@
 		{/key}
 	{/if}
 	{#if badge && badge.k > 0}
+		<!-- A plate beside the tree, never cut at the map's edge: on a phone's small cells it reads over the trees under it. -->
 		{@const p = badge.at}
-		<span class="badge" class:none={badge.n === 0} style:left="{p.x + p.cell * 0.4}px" style:top="{p.y - p.cell * 0.55}px" style:opacity={badge.k}>×{badge.n}</span>
+		{@const text = `×${badge.n}`}
+		{@const size = Math.max(14, Math.min(20, p.cell * 1.2))}
+		<Tag x={p.x + p.cell * 0.4 + textWidth(text, size, 'pixel') / 2 + 4} y={p.y - p.cell * 0.55} tone={badge.n === 0 ? 'var(--cool-mid)' : 'var(--violet-a)'} {size} within={view.size} opacity={badge.k}>{text}</Tag>
 	{/if}
 </div>
 
@@ -660,28 +660,9 @@
 		position: absolute;
 		inset: 0;
 	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
+	/* The map's type in the mid tone, a step brighter than the usual dim, so it reads over the glow. */
 	.type {
-		display: inline-block;
-		vertical-align: bottom;
-		overflow: hidden;
-		max-width: 16ch;
 		color: var(--cool-mid);
-		transition:
-			max-width 320ms var(--ease-out),
-			opacity 320ms var(--ease-out);
-	}
-	.type.hide {
-		max-width: 0;
-		opacity: 0;
 	}
 	.tries {
 		position: absolute;
@@ -838,22 +819,7 @@
 		text-shadow: 0 0 8px rgba(255, 226, 122, 0.6);
 		pointer-events: none;
 	}
-	.badge {
-		position: absolute;
-		transform: translate(0, -50%);
-		font-family: var(--pixel);
-		font-size: 20px;
-		line-height: 1;
-		color: var(--violet-a);
-		text-shadow: 0 0 8px color-mix(in srgb, var(--violet-a) 50%, transparent);
-		white-space: nowrap;
-	}
-	.badge.none {
-		color: var(--cool-mid);
-		text-shadow: none;
-	}
 	@media (prefers-reduced-motion: reduce) {
-		.type,
 		.tries {
 			transition: none;
 		}

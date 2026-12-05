@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { GLYPHS, hide, isHidden, scramble } from './redact';
+import { GLYPHS, hide, isHidden, redactWidth, scramble } from './redact';
+
+describe('redactWidth', () => {
+	it('gives one glyph per `per` px of the box, within the bounds', () => {
+		expect(redactWidth(160, { per: 16, min: 6, max: 18 })).toBe(10);
+		expect(redactWidth(40, { per: 16, min: 6, max: 18 })).toBe(6);
+		expect(redactWidth(1000, { per: 16, min: 6, max: 18 })).toBe(18);
+	});
+
+	it('takes the reserved px off first', () => {
+		expect(redactWidth(170, { per: 10, min: 3, max: 8, reserve: 70 })).toBe(8);
+		expect(redactWidth(120, { per: 10, min: 3, max: 8, reserve: 70 })).toBe(5);
+	});
+
+	it('never goes below the minimum on a box narrower than the reserve', () => {
+		expect(redactWidth(20, { reserve: 70 })).toBe(4);
+	});
+});
 
 describe('hide', () => {
 	it('shows a value on an example', () => {

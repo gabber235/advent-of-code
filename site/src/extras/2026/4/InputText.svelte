@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Progress, Redact, easeIn, easeInOut, easeOut } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { Progress, Redact, easeIn, easeInOut, redactWidth } from '#lib/replay/index.js';
+	import { TypedInput, type ActorView } from '#lib/replay/stage/index.js';
 	import { deckAt, LABEL, lerp, textLayout, within } from './deck';
 
 	/**
@@ -25,9 +25,6 @@
 	const dropK = $derived(deck.ev === 'drop' && moving ? easeInOut(within(view.t, 0.15, 0.75)) : 1);
 	const lay = $derived(text ? textLayout(text, deck.dropped, view.size.w, view.size.h) : null);
 	const was = $derived(text && deck.ev === 'drop' && moving ? textLayout(text, before.dropped, view.size.w, view.size.h) : lay);
-
-	const typing = $derived(view.entering ? within(view.t, 0, 0.8) : 1);
-	const shown = $derived(Math.floor(chars.length * typing));
 
 	/** Which characters the code has taken: whole lines already read, then the current line so far (part 1), or the ribbon mapped so far (part 2). */
 	const lineStarts = $derived.by(() => {
@@ -69,25 +66,16 @@
 	}
 
 	const share = $derived(deck.part === 2 ? deck.joined : deck.read);
-
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const bright = $derived(view.leaving ? 1 + 1.6 * within(off, 0, 0.45) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
 </script>
 
-<div class="input" style:transform="scale({sx}, {sy})" style:filter="brightness({bright})" style:opacity={fade}>
-	<span class="label">input<span class="type">: String</span></span>
-	{#if text && lay}
+<TypedInput {view} count={chars.length} at={(j) => lay!.at(j)} cell={lay?.cell ?? 0} hidden={!(text && lay)} type="String" band={LABEL}>
+	{#snippet char(j)}
+		{@const p = at(j)}
 		<!-- Characters are drawn at least 10.5 px, the smallest that reads. -->
-		{#each chars as c, j (j)}
-			{#if j < shown}
-				{@const p = at(j)}
-				<span class="ch" class:gone={gone(j)} class:lit={lit(j) && !gone(j)} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{Math.max(10.5, lay.cell)}px">{c}</span>
-			{/if}
-		{/each}
-		{#if deck.part === 2 || (view.leaving && view.prev.part === 2)}
+		<span class="ch" class:gone={gone(j)} class:lit={lit(j) && !gone(j)} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{Math.max(10.5, lay!.cell)}px">{chars[j]}</span>
+	{/snippet}
+	{#snippet over(shown)}
+		{#if lay && (deck.part === 2 || (view.leaving && view.prev.part === 2))}
 			{#each { length: breaks } as _, k (k)}
 				{@const b = brk(k)}
 				{#if b && shown >= chars.length}
@@ -95,38 +83,18 @@
 				{/if}
 			{/each}
 		{/if}
-		{#if view.entering && typing < 1}
-			{@const p = lay.at(Math.min(shown, chars.length - 1))}
-			<span class="cursor" style:left="{p.x}px" style:top="{p.y}px" style:width="{lay.cell * 0.5}px" style:height="{lay.cell * 0.8}px"></span>
-		{/if}
-	{:else}
+	{/snippet}
+	{#snippet secret()}
 		<!-- A short band sets the hidden block and the bar side by side, each sized to its half, so neither is cut. -->
 		{@const short = view.size.h < 130}
-		<div class="secret" class:short style:top="{LABEL + (view.size.h - LABEL) / 2}px" style:clip-path="inset(0 {100 - typing * 100}% 0 0)">
-			<span class="noise"><Redact hidden width={Math.max(3, Math.min(10, Math.floor((short ? view.size.w / 2 : view.size.w) / 24)))} /></span>
+		<div class="secret" class:short style:width="{view.size.w - 24}px">
+			<span class="noise"><Redact hidden width={redactWidth(short ? view.size.w / 2 : view.size.w, { per: 24, min: 3, max: 10 })} /></span>
 			<Progress value={share / 100} blocks={Math.max(5, Math.min(16, Math.floor(((short ? view.size.w / 2 : view.size.w) - 40) / 14)))} label={deck.part === 2 ? 'joined' : 'read'} />
 		</div>
-	{/if}
-</div>
+	{/snippet}
+</TypedInput>
 
 <style>
-	.input {
-		position: absolute;
-		inset: 0;
-		transform-origin: 50% 55%;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
-	.type {
-		color: var(--dim);
-	}
 	.ch {
 		position: absolute;
 		transform: translate(-50%, -50%);
@@ -155,17 +123,7 @@
 		border-right: 2px solid var(--cool-mid);
 		border-bottom: 2px solid var(--cool-mid);
 	}
-	.cursor {
-		position: absolute;
-		transform: translate(-50%, -50%);
-		background: var(--cool-a);
-		box-shadow: 0 0 8px var(--glow);
-	}
 	.secret {
-		position: absolute;
-		left: 12px;
-		right: 12px;
-		transform: translateY(-50%);
 		display: grid;
 		gap: 10px;
 		justify-items: center;

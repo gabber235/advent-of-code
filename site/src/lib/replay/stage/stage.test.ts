@@ -223,6 +223,13 @@ describe('slots', () => {
 		expect(r.side.w).toBe(r.main.w);
 		expect(r.main.y + r.main.h + 14).toBe(r.side.y);
 	});
+
+	it('keeps the kit CSS phone breakpoints on NARROW', () => {
+		const files = import.meta.glob('./*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+		const widths = Object.entries(files).flatMap(([file, src]) => [...src.matchAll(/@media \(max-width: (\d+)px\)/g)].map((m) => `${file} ${m[1]}`));
+		expect(widths.length).toBeGreaterThan(0);
+		for (const w of widths) expect(w.endsWith(` ${NARROW}`), w).toBe(true);
+	});
 });
 
 describe('forVersion', () => {

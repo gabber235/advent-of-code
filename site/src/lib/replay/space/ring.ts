@@ -3,10 +3,10 @@
  * (-90 degrees in screen coordinates, where y grows downward).
  */
 
-/** Any index, negative or past the end, as a place on a ring of `n`. */
-export function wrap(i: number, n: number): number {
-	return (((i % n) + n) % n) + 0;
-}
+import { wrap } from '../motion/maths';
+
+/** Any index, negative or past the end, as a place on a ring of `n` (it lives in `motion/maths`). */
+export { wrap };
 
 /** The angle of place `i` on a ring of `n`. */
 export function angleOf(i: number, n: number): number {

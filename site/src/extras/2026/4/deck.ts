@@ -4,6 +4,7 @@
  * for the step before, to draw the change between the two).
  */
 import type { StageStep } from '#lib/replay/stage/index.js';
+import { along, clamp01, lerp, within } from '#lib/replay/index.js';
 import { barOf, barsOf, type Bar } from './colors';
 
 /** What the step did, by the line it lights. */
@@ -223,15 +224,13 @@ export const ribbonLength = (steps: readonly StageStep[]): number => {
 	return last ? barsOf(last.data.map).length : 0;
 };
 
-export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+// The kit's shared maths and path walk, under the names this day's renderers import them by.
+export { clamp01, lerp, within, along };
 /**
  * A brightness flash over `f` from 0 to 1: it rises from the ink's own level, peaks at `peak` and
  * settles back, so a bar or a cartridge never dips below its ink (no black first frame).
  */
 export const flash = (f: number, peak = 1.45) => 1 + (peak - 1) * Math.sin(Math.PI * clamp01(f));
-/** The local time of a part of a move that runs from `start` to `start + span` of the whole. */
-export const within = (t: number, start: number, span: number) => clamp01((t - start) / span);
-export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export interface Point {
 	x: number;
@@ -469,22 +468,6 @@ export const reelAt = (share: number) => Math.log10(1 + 99 * clamp01(share / 100
 export function scrollFor(f: Folds, fold: number): number {
 	if (f.rows <= f.view) return 0;
 	return Math.max(0, Math.min(f.rows - f.view, fold - f.view + 2));
-}
-
-/** The point `f` (0 to 1) of the way along a path of straight legs, by length. */
-export function along(points: readonly Point[], f: number): Point {
-	const legs = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
-	const total = legs.reduce((a, b) => a + b, 0);
-	if (total === 0) return points[0];
-	let left = clamp01(f) * total;
-	for (let i = 0; i < legs.length; i++) {
-		if (left <= legs[i] || i === legs.length - 1) {
-			const k = legs[i] === 0 ? 1 : Math.min(1, left / legs[i]);
-			return { x: points[i].x + (points[i + 1].x - points[i].x) * k, y: points[i].y + (points[i + 1].y - points[i].y) * k };
-		}
-		left -= legs[i];
-	}
-	return points[points.length - 1];
 }
 
 /**

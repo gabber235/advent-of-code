@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { Counter, Redact, arc, easeInOut, easeOut, flareFilter, glowLevel, textGlow } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
-	import { wave } from '#lib/replay/stage/index.js';
+	import { arc, easeInOut, easeOut, glowLevel, textGlow } from '#lib/replay/index.js';
+	import { Finish, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { LABEL, chipBox, within } from './layout';
 	import { countsAt, key, type Pos } from './survey';
 
@@ -13,7 +12,6 @@
 	let { view }: { view: ActorView } = $props();
 
 	const value = $derived(typeof view.actor.value === 'number' ? view.actor.value : null);
-	const part = $derived((view.leaving ? view.prev.part : view.now.part) ?? 1);
 	const index = $derived(view.leaving ? view.prev.index : view.now.index);
 	const t = $derived(view.entering ? view.t : 1);
 	/** The answer fits the band under the title, however short the band is (a phone). */
@@ -33,7 +31,7 @@
 			.filter((f) => f.n > 0)
 			.map((f) => ({ n: f.n, x: rect.x - view.rect.x + f.from.x + box.w * 0.3, y: rect.y - view.rect.y + f.from.y }));
 	});
-	const target = $derived({ x: view.size.w / 2 + font * 1.2, y: LABEL + (view.size.h - LABEL) / 2 });
+	const target = $derived({ x: view.size.w / 2 + font * 1.2, y: titled(view.size, LABEL).mid.y });
 	/** Each count's flight, spread over the first 70% of the move. */
 	const legs = $derived(flights.map((_, i) => wave(within(t, 0, 0.75), i, flights.length, { flight: 0.45, gap: 0.12 })));
 	const landed = $derived(flights.reduce((sum, f, i) => sum + (legs[i] >= 1 ? f.n : 0), 0));
@@ -44,66 +42,25 @@
 	const cursor = $derived(flights.length ? 1 - easeOut(within(legs[0], 0.55, 0.35)) : 1);
 	const land = $derived(view.entering ? easeOut(within(view.t, 0, 0.3)) : 1);
 	const flare = $derived(view.entering ? glowLevel(within(view.t, 0.75, 0.25)) : 1);
-	const fade = $derived(view.leaving ? 1 - within(view.t, 0, 0.6) : 1);
 </script>
 
-<div class="result" style:opacity={fade}>
-	<span class="label">return sumOf<span class="type"> · part {part}</span></span>
-	<div class="answer" style:top="{target.y}px" style:font-size="{font}px" style:opacity={land} style:filter={flareFilter(flare)} style:text-shadow={textGlow('warm')}>
-		<span class="arrow">part {part} =</span>
-		{#if value !== null && !view.mine && waiting}
-			<!-- The fade sits on a wrapper: the blink animates the cursor's own opacity. -->
-			<span style:opacity={cursor < 1 ? cursor : null}><span class="cursor" style:font-size="{font * 0.9}px">_</span></span>
-		{:else if value !== null && !view.mine}
-			<Counter value={shown} size={font * 0.9} tone="warm" />
-		{:else}
-			<Redact hidden width={4} />
-		{/if}
-	</div>
-	{#each flights as f, i (i)}
-		{@const k = legs[i]}
-		{#if k > 0 && k < 1}
-			{@const p = arc(f, target, easeInOut(k), 50)}
-			<!-- It sinks into the sum as it lands, so it never sits on the digits it adds to. -->
-			<span class="count" style:left="{p.x}px" style:top="{p.y}px" style:opacity={1 - within(k, 0.6, 0.25)} style:text-shadow={textGlow('violet', { alpha: 0.6, radius: 8 })}>{f.n}</span>
-		{/if}
-	{/each}
-</div>
+<Finish {view} name="return sumOf" value={value === null ? null : shown} {font} {land} {flare} tone="warm" answer={waiting ? wait : undefined}>
+	{#snippet over()}
+		{#each flights as f, i (i)}
+			{@const k = legs[i]}
+			{#if k > 0 && k < 1}
+				{@const p = arc(f, target, easeInOut(k), 50)}
+				<!-- It sinks into the sum as it lands, so it never sits on the digits it adds to. -->
+				<span class="count" style:left="{p.x}px" style:top="{p.y}px" style:opacity={1 - within(k, 0.6, 0.25)} style:text-shadow={textGlow('violet', { alpha: 0.6, radius: 8 })}>{f.n}</span>
+			{/if}
+		{/each}
+	{/snippet}
+</Finish>
+
+<!-- The fade sits on a wrapper: the blink animates the cursor's own opacity. -->
+{#snippet wait()}<span style:opacity={cursor < 1 ? cursor : null}><span class="cursor" style:font-size="{font * 0.9}px">_</span></span>{/snippet}
 
 <style>
-	.result {
-		position: absolute;
-		inset: 0;
-		border: 1px solid color-mix(in srgb, var(--warm-a) 40%, transparent);
-		overflow: visible;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
-	.type {
-		color: var(--dim);
-	}
-	.answer {
-		position: absolute;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		display: inline-flex;
-		align-items: center;
-		gap: 12px;
-		font-family: var(--pixel);
-		color: var(--warm-a);
-		white-space: nowrap;
-	}
-	.arrow {
-		color: var(--cool-b);
-		font-size: 0.75em;
-	}
 	/* A terminal cursor blinking in steps while the counts fly in. */
 	.cursor {
 		color: var(--cool-b);

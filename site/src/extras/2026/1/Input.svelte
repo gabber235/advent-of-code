@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { easeIn, easeOut } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { shutOff } from '#lib/replay/index.js';
+	import { NARROW, type ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
 	import { toneOf } from './tone';
 	import { codesOf, inputCells, LABEL, reads, within } from './world';
@@ -70,14 +70,10 @@
 	 */
 	const torn = (i: number) => i < read;
 
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const bright = $derived(view.leaving ? 1 + 1.6 * within(off, 0, 0.45) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
+	const off = $derived(shutOff(view.leaving ? view.t : 0));
 </script>
 
-<div class="input" style:transform="scale({sx}, {sy})" style:filter={bright > 1 ? `brightness(${bright})` : null} style:opacity={fade}>
+<div class="input" style:transform={off.transform} style:filter={off.filter} style:opacity={off.fade}>
 	<span class="label">input<span class="type">: String</span></span>
 	{#if n > 0}
 		{#each codes as code, i (i)}
@@ -113,7 +109,7 @@
 		<svg class="lazy" width={view.size.w} height={view.size.h} aria-hidden="true">
 			<rect x={box.x + 0.5} y={box.y + 0.5} width={box.w} height={box.h} stroke-dasharray="4 3" style:clip-path="inset(0 {100 - Math.min(1, frame * per / Math.max(1, box.w)) * 100}% {100 - Math.min(1, Math.max(0, frame * per - box.w) / Math.max(1, box.h)) * 100}% 0)" />
 		</svg>
-		<span class="lazyname" style:right="{view.size.w - box.x - box.w}px" style:opacity={within(frame, 0.5, 0.5)}>numbers{#if view.size.w >= 520}<span class="type">: Sequence&lt;Int&gt;</span>{/if}</span>
+		<span class="lazyname" style:right="{view.size.w - box.x - box.w}px" style:opacity={within(frame, 0.5, 0.5)}>numbers{#if view.size.w >= NARROW}<span class="type">: Sequence&lt;Int&gt;</span>{/if}</span>
 	{/if}
 </div>
 

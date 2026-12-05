@@ -1,18 +1,8 @@
 import { isHidden } from '#lib/replay/index.js';
+import { HUES as COLORS, HUE_INK as INK, HUE_LETTER as LETTER, isHue as isColor, type Hue as Color } from '#lib/replay/mark/hues.js';
 
-/** The puzzle's six colours, in the order of the code's `Color` enum: day 2's rainbow, so the year matches. */
-export const COLORS = ['RED', 'ORANGE', 'YELLOW', 'GREEN', 'BLUE', 'VIOLET'] as const;
-export type Color = (typeof COLORS)[number];
-
-export const LETTER: Record<Color, string> = { RED: 'r', ORANGE: 'o', YELLOW: 'y', GREEN: 'g', BLUE: 'b', VIOLET: 'v' };
-export const INK: Record<Color, string> = {
-	RED: 'var(--red-a)',
-	ORANGE: 'var(--warm-b)',
-	YELLOW: 'var(--warm-a)',
-	GREEN: 'var(--cool-a)',
-	BLUE: 'var(--cool-b)',
-	VIOLET: 'var(--violet-a)'
-};
+/** The puzzle's six colours are the kit's rainbow hues, in the order of the code's `Color` enum, so the year matches. */
+export { COLORS, INK, LETTER, isColor, type Color };
 
 /**
  * Part 1's size tags, one tone per container in turn (deep, orchid, mid: tones no ink uses), on the tag
@@ -21,8 +11,6 @@ export const INK: Record<Color, string> = {
  */
 export const TAG_TONES = ['var(--cool-c)', 'var(--violet-b)', 'var(--cool-mid)'] as const;
 export const toneOf = (k: number): string => TAG_TONES[((k % TAG_TONES.length) + TAG_TONES.length) % TAG_TONES.length];
-
-export const isColor = (v: unknown): v is Color => typeof v === 'string' && (COLORS as readonly string[]).includes(v);
 
 /**
  * One bar of a barcode as the replay may show it: its colour on an example, `hidden` for a coloured

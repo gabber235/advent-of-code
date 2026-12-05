@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Redact, easeIn, easeOut } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
-	import { LABEL, textBox, within } from './layout';
+	import { Redact, redactWidth } from '#lib/replay/index.js';
+	import { TypedInput, type ActorView } from '#lib/replay/stage/index.js';
+	import { textBox } from './layout';
 	import { mapOf } from './survey';
 
 	/**
@@ -16,54 +16,29 @@
 	const rows = $derived(text ? text.split('\n') : []);
 	const cols = $derived(Math.max(1, ...rows.map((r) => r.length)));
 	const box = $derived(textBox(cols, rows.length, view.size));
-	const typing = $derived(view.entering ? within(view.t, 0, 0.8) : 1);
-	const shown = $derived(Math.floor(rows.length * cols * typing));
 
 	/** How many letters the grid holds so far: the one being read is the last of them. */
 	const read = $derived(view.leaving ? rows.length * cols : (mapOf(view.now.vars.grid)?.n ?? 0));
 
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const bright = $derived(view.leaving ? 1 + 1.6 * within(off, 0, 0.45) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
+	/** Letter `i` in reading order over the full rows and columns (a short row leaves its cells empty). */
+	const cellOf = (i: number) => ({ x: i % cols, y: Math.floor(i / cols) });
 </script>
 
-<div class="input" style:transform="scale({sx}, {sy})" style:filter={bright > 1 ? `brightness(${bright})` : null} style:opacity={fade}>
-	<span class="label">input</span>
-	{#if text}
-		{#each rows as row, y (y)}
-			{#each row as c, x (x)}
-				{@const i = y * cols + x}
-				{@const p = box.at(x, y)}
-				{#if i < shown}
-					<span class="ch" class:tree={c === '#'} class:now={!view.leaving && i === read - 1} class:gone={i < read - 1} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{box.size * 0.95}px"
-						>{c}</span
-					>
-				{/if}
-			{/each}
-		{/each}
-	{:else}
-		<span class="secret" style:top="{LABEL + (view.size.h - LABEL) / 2}px" style:clip-path="inset(0 {100 - typing * 100}% 0 0)"
-			><Redact hidden width={Math.max(4, Math.min(12, Math.floor(view.size.w / 18)))} /></span
-		>
-	{/if}
-</div>
+<TypedInput {view} count={rows.length * cols} at={(i) => box.at(cellOf(i).x, cellOf(i).y)} cell={box.size} hidden={!text} cursor={false}>
+	{#snippet char(i)}
+		{@const { x, y } = cellOf(i)}
+		{@const c = rows[y]?.[x]}
+		{#if c !== undefined}
+			{@const p = box.at(x, y)}
+			<span class="ch" class:tree={c === '#'} class:now={!view.leaving && i === read - 1} class:gone={i < read - 1} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{box.size * 0.95}px"
+				>{c}</span
+			>
+		{/if}
+	{/snippet}
+	{#snippet secret()}<span class="secret"><Redact hidden width={redactWidth(view.size.w, { per: 18 })} /></span>{/snippet}
+</TypedInput>
 
 <style>
-	.input {
-		position: absolute;
-		inset: 0;
-		transform-origin: 50% 55%;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-	}
 	.ch {
 		position: absolute;
 		transform: translate(-50%, -50%);
@@ -88,9 +63,7 @@
 		text-shadow: none;
 	}
 	.secret {
-		position: absolute;
-		left: 50%;
-		transform: translate(-50%, -50%);
+		display: block;
 		font-size: 22px;
 	}
 	@media (prefers-reduced-motion: reduce) {

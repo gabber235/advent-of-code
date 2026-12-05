@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { stageSchedule, type StagePace } from '#lib/replay/stage/pace.js';
 import { ADVANCE, PHONE, PHONE_TYPE, REDACT_GLYPH, textWidth, WHEEL } from '#lib/replay/stage/phone.js';
 import { HIDDEN_WIDTH, isHidden } from '#lib/replay/timeline/redact.js';
+import { isHue } from '#lib/replay/mark/hues.js';
 import { forVersion, type Scripts, type StageStep } from '#lib/replay/stage/stage.js';
 import { fitCount, fitLevel, FOLD_LEVEL, NAME_MAX, shorten } from '#lib/replay/stage/Watch.svelte';
 
@@ -62,6 +63,8 @@ function advance(file: string): number {
 function valueWidth(v: unknown, mine: boolean): number {
 	if (isHidden(v) || (mine && v === null)) return (isHidden(v) ? v.width : HIDDEN_WIDTH) * REDACT_GLYPH * PHONE_TYPE.value;
 	if (typeof v === 'number') return String(Math.round(Math.abs(v))).length * (WHEEL.share * PHONE_TYPE.counter + WHEEL.gap) + (v < 0 ? textWidth('-', PHONE_TYPE.counter, 'pixel') : 0);
+	// A hue's chip (18 px with its border), taken with its name beside it (`named`), the wider form.
+	if (isHue(v)) return 20 + 6 + textWidth(v, PHONE_TYPE.value, 'pixel');
 	const text = Array.isArray(v) ? `List(${v.length})` : v && typeof v === 'object' ? `Map(${Object.keys(v).length})` : String(v);
 	return textWidth(text, PHONE_TYPE.value, 'pixel');
 }
