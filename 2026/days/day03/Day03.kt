@@ -10,21 +10,26 @@ enum class Place {
     Tree,
 }
 
-fun Char.toPlace(): Place = when (this) {
-    '.' -> Place.Ground
-    '#' -> Place.Tree
-    else -> throw IllegalArgumentException("Could not convert")
-}
+fun Char.toPlace(): Place =
+    when (this) {
+        '.' -> Place.Ground
+        '#' -> Place.Tree
+        else -> throw IllegalArgumentException("Could not convert")
+    }
 
 fun Grid<Place>.isTree(point: Point) = getOrNull(point) == Place.Tree
 
-fun Grid<Place>.treeSquare(startPoint: Point, size: Int): Boolean {
-    val places = buildList {
-        add(startPoint)
-        add(startPoint + Point(size, 0))
-        add(startPoint + Point(0, size))
-        add(startPoint + Point(size, size))
-    }
+fun Grid<Place>.treeSquare(
+    startPoint: Point,
+    size: Int,
+): Boolean {
+    val places =
+        buildList {
+            add(startPoint)
+            add(startPoint + Point(size, 0))
+            add(startPoint + Point(0, size))
+            add(startPoint + Point(size, size))
+        }
     return places.all { this.isTree(it) }
 }
 
@@ -43,19 +48,23 @@ fun part2(input: String): Any? {
     return grid.findAll(Place.Tree).sumOf { grid.treeRotatedSquares(it) }
 }
 
-fun Grid<Place>.treeSquare(startPoint: Point, main: Int, cross: Int): Boolean {
-    val places = buildList {
-        add(startPoint)
-        val point2 = startPoint + Point(main, cross)
-        add(point2)
-        val point3 = point2 + Point(-cross, main)
-        add(point3)
-        val point4 = point3 + Point(-main, -cross)
-        add(point4)
-    }
+fun Grid<Place>.treeSquare(
+    startPoint: Point,
+    main: Int,
+    cross: Int,
+): Boolean {
+    val places =
+        buildList {
+            add(startPoint)
+            val point2 = startPoint + Point(main, cross)
+            add(point2)
+            val point3 = point2 + Point(-cross, main)
+            add(point3)
+            val point4 = point3 + Point(-main, -cross)
+            add(point4)
+        }
     return places.all { this.isTree(it) }
 }
-
 
 fun Grid<Place>.treeRotatedSquares(startPoint: Point): Int {
     val maxSize = maxOf(this.width - startPoint.x, this.height - startPoint.y)

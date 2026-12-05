@@ -75,7 +75,7 @@ fun part2(input: String): Any? {
     var result = 1
     for (i in targets.indices) {
         if (targetCounts[i] > 0) continue
-        for (j in i-1 downTo i-SIZE) {
+        for (j in i - 1 downTo i - SIZE) {
             result *= targets[j]
         }
         break

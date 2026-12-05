@@ -2,16 +2,19 @@ package day02
 
 import aoc.*
 
-enum class Color(val letter: Char) {
+enum class Color(
+    val letter: Char,
+) {
     RED('r'),
     ORANGE('o'),
     YELLOW('y'),
     GREEN('g'),
     BLUE('b'),
-    VIOLET('v')
+    VIOLET('v'),
 }
 
 fun Char.toColor(): Color = Color.entries.first { it.letter == this }
+
 fun Color.distance(next: Color): Int {
     val diff = next.ordinal - this.ordinal
     if (diff > 0) return diff
@@ -31,7 +34,12 @@ fun part1(input: String): Any? {
 }
 
 fun part2(input: String): Any? {
-    val program = input.map { it.toColor() }.groupingBy { it }.eachCount().toMutableMap()
+    val program =
+        input
+            .map { it.toColor() }
+            .groupingBy { it }
+            .eachCount()
+            .toMutableMap()
 
     var current = Color.RED
     var distance = 0
@@ -40,7 +48,7 @@ fun part2(input: String): Any? {
         val nextColor = program.maxBy { current.distance(it.key) }
         distance += current.distance(nextColor.key)
         current = nextColor.key
-        program.computeIfPresent(nextColor.key) { _, v -> (v -1).takeIf { it > 0 } }
+        program.computeIfPresent(nextColor.key) { _, v -> (v - 1).takeIf { it > 0 } }
     }
     return distance
 }
