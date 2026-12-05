@@ -8,8 +8,8 @@
 	 * `program` as part 2 builds it, `input.map { it.toColor() }.groupingBy { it }.eachCount()`: one pile
 	 * per colour, each letter of the input falling into its pile in turn. Then each pass of the loop
 	 * takes four steps: every pile shows how far it is from `current` and the farthest lights up
-	 * (line 40), `distance` grows by that much (41), the `current` caret moves under it (42), and it
-	 * gives up one chip, which lifts off and fades (43); a pile that runs out leaves a dent.
+	 * (line 48), `distance` grows by that much (49), the `current` caret moves under it (50), and it
+	 * gives up one chip, which lifts off and fades (51); a pile that runs out leaves a dent.
 	 *
 	 * On the developer's input the counts would give the answer away, so the trace holds only each
 	 * colour's share of the input: the piles are smooth bars of that height, with no chips to count, and
@@ -37,7 +37,7 @@
 	const before = $derived(view.prev.actors.find((a) => a.id === view.actor.id));
 	const was = $derived(before ? countsOf(before.value) : COLORS.map(() => 0));
 	/** The piles once counted, so they keep one scale from the first letter to the last chip. */
-	const full = $derived(countsOf(view.steps.filter((s) => s.part === 2 && s.line === 34).at(-1)?.data.program));
+	const full = $derived(countsOf(view.steps.filter((s) => s.part === 2 && s.line === 37).at(-1)?.data.program));
 	const most = $derived(Math.max(1, ...full));
 	const wide = $derived(Math.max(1, Math.min(12, Math.ceil(Math.sqrt(most / 2.5)))));
 	const rows = $derived(Math.ceil(most / wide));
@@ -53,7 +53,7 @@
 	const topOf = (n: number) => (mine ? base - barH(n) : base - Math.ceil(Math.max(n, 1) / wide) * s);
 
 	/** Counting: the letter just taken from the input flies into its pile (one per step on an example). */
-	const counting = $derived(line === 34 && view.t < 1);
+	const counting = $derived(line === 37 && view.t < 1);
 	const arriving = $derived.by(() => {
 		if (!counting || mine) return null;
 		const k = counts.findIndex((n, i) => n > was[i]);
@@ -85,12 +85,12 @@
 	const distances = $derived(distancesOf(vars['current.distance(it.key)']));
 	/** Last pass's distances, so the badge of a pile that ran out fades instead of vanishing. */
 	const lastDistances = $derived(distancesOf(view.prev.vars['current.distance(it.key)']));
-	const loop = $derived(line >= 40 && line <= 43);
-	/** The pile chosen this pass: lit from line 40 until its chip is taken on line 43. */
+	const loop = $derived(line >= 48 && line <= 51);
+	/** The pile chosen this pass: lit from line 48 until its chip is taken on line 51. */
 	const farthest = $derived(loop && isColor(vars.nextColor) ? ordinal(vars.nextColor) : -1);
 	/** The pile chosen last pass, whose frame fades as the new one comes up. */
-	const lastFarthest = $derived(line === 40 && prevLine === 43 && isColor(view.prev.vars.nextColor) ? ordinal(view.prev.vars.nextColor) : -1);
-	const taken = $derived(line === 43 ? farthest : -1);
+	const lastFarthest = $derived(line === 48 && prevLine === 51 && isColor(view.prev.vars.nextColor) ? ordinal(view.prev.vars.nextColor) : -1);
+	const taken = $derived(line === 51 ? farthest : -1);
 	/** How much of each pile shows now. */
 	const shown = $derived.by(() => {
 		if (sparks) return counts.map((n) => n * easeOut(within(view.t, 0.15, 0.8)));
@@ -110,12 +110,12 @@
 	const caret = $derived(cx(wasCurrent) + (cx(current) - cx(wasCurrent)) * easeOut(view.t));
 	const dress = $derived(view.entering ? within(view.t, 0, 0.3) : 1);
 	/** The loop's marks (caret, badges) come up with the first pass and go with the return. */
-	const loopLevel = $derived(loop ? (prevLine === 34 ? within(view.t, 0, 0.4) : 1) : line === 45 && prevLine >= 40 && prevLine <= 43 ? 1 - within(view.t, 0, 0.4) : 0);
+	const loopLevel = $derived(loop ? (prevLine === 37 ? within(view.t, 0, 0.4) : 1) : line === 53 && prevLine >= 48 && prevLine <= 51 ? 1 - within(view.t, 0, 0.4) : 0);
 	const marks = $derived(loop || loopLevel > 0);
-	const badge = $derived(line === 40 ? glowLevel(within(view.t, 0, 0.6)) : 1);
-	/** Line 41 adds the farthest pile's distance: its badge flares. */
-	const adding = $derived(line === 41 ? glowLevel(within(view.t, 0, 0.7)) : 1);
-	/** Line 43 takes a chip: the top one of the chosen pile flares and shrinks away where it stands. */
+	const badge = $derived(line === 48 ? glowLevel(within(view.t, 0, 0.6)) : 1);
+	/** Line 49 adds the farthest pile's distance: its badge flares. */
+	const adding = $derived(line === 49 ? glowLevel(within(view.t, 0, 0.7)) : 1);
+	/** Line 51 takes a chip: the top one of the chosen pile flares and shrinks away where it stands. */
 	const going = $derived(taken >= 0 && view.t < 1 ? within(view.t, 0.1, 0.7) : 1);
 </script>
 
@@ -123,7 +123,7 @@
 	<svg width={w} height={h} overflow="visible" shape-rendering="crispEdges">
 		{#each COLORS as c, k (c)}
 			{@const n = shown[k]}
-			{@const empty = full[k] > 0 && counts[k] === 0 && line !== 34}
+			{@const empty = full[k] > 0 && counts[k] === 0 && line !== 37}
 			{@const lit = k === farthest}
 			{@const top = topOf(n)}
 			{@const left = cx(k) - frameW / 2}
@@ -155,7 +155,7 @@
 					<!-- A badge stays up while the loop runs; a new distance flares, the added one flares again. -->
 					{@const glow = lit ? Math.max(badge, adding) : badge}
 					<text class="badge" class:far={lit} x={cx(k)} y={top - 30} opacity={loopLevel} style:filter={glow > 1 ? `brightness(${glow})` : null}>+{distances[c]}</text>
-				{:else if marks && line === 40 && lastDistances?.[c] !== undefined}
+				{:else if marks && line === 48 && lastDistances?.[c] !== undefined}
 					<text class="badge" x={cx(k)} y={top - 30} opacity={loopLevel * (1 - within(view.t, 0, 0.4))}>+{lastDistances[c]}</text>
 				{/if}
 			</g>

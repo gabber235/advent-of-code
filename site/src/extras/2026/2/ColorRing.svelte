@@ -7,8 +7,8 @@
 	/**
 	 * The six colours on a dial, in the enum's order, because `Color.distance` counts clockwise and wraps
 	 * round. The needle stands on `current`. Each pass of the loop takes three steps: `color` is read
-	 * (line 26), `distance` grows by `current.distance(color)`, counted out place by place from the
-	 * `current` box round to the `color` box (line 27), and the needle swings on to it (line 28). The
+	 * (line 29), `distance` grows by `current.distance(color)`, counted out place by place from the
+	 * `current` box round to the `color` box (line 30), and the needle swings on to it (line 31). The
 	 * beam draws the dial in round the clock when it enters, and wipes it out the same way when it leaves.
 	 */
 	let { view }: { view: ActorView } = $props();
@@ -18,14 +18,14 @@
 	const line = $derived(view.steps[view.now.index]?.line ?? 0);
 	const current = $derived(isColor(vars.current) ? vars.current : 'RED');
 	const color = $derived(isColor(vars.color) ? vars.color : null);
-	const count = $derived(!view.leaving && line === 27 && color ? { from: ordinal(current), to: ordinal(color), tone: 'warm' as const, hops: true } : null);
+	const count = $derived(!view.leaving && line === 30 && color ? { from: ordinal(current), to: ordinal(color), tone: 'warm' as const, hops: true } : null);
 
 	/**
-	 * The needle turns clockwise for the move `current = color` makes (line 28). On the developer's input
+	 * The needle turns clockwise for the move `current = color` makes (line 31). On the developer's input
 	 * the loop is sampled, so `current` also changes between samples, where it skipped iterations; that
 	 * change takes the short way, as a catch up, not one long clockwise move.
 	 */
-	const turn = $derived(line === 28 ? 'cw' : 'short');
+	const turn = $derived(line === 31 ? 'cw' : 'short');
 	/** The beam's sweep, in degrees of the dial drawn. */
 	const sweep = $derived(view.leaving ? 360 * (1 - easeIn(within(view.t, 0, 0.7))) : view.entering ? 360 * easeOut(view.t) : 360);
 	/** The label comes and goes with the dial. */

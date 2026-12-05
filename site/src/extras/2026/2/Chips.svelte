@@ -18,7 +18,7 @@
 	const n = $derived(list?.length ?? (typeof view.actor.value === 'number' ? view.actor.value : 0));
 	/** The whole list once mapped, so the grid keeps its shape while the list grows into it. */
 	const total = $derived.by(() => {
-		const parse = view.steps.filter((s) => s.part === 1 && s.line === 22);
+		const parse = view.steps.filter((s) => s.part === 1 && s.line === 25);
 		const last = parse.at(-1)?.data.program;
 		return Array.isArray(last) ? last.length : (list?.length ?? 0);
 	});
@@ -27,10 +27,10 @@
 	/** Where the input text stands, to lift the newest letter out of it. */
 	const source = $derived(view.place('input'));
 	const letters = $derived(source ? cells(total, source.w, source.h, 34) : null);
-	const growing = $derived(view.steps[view.now.index]?.line === 22 && view.now.part === 1 && !!list);
+	const growing = $derived(view.steps[view.now.index]?.line === 25 && view.now.part === 1 && !!list);
 
 	/** How many chips the part 1 loop has read so far (examples are traced in full). */
-	const read = $derived(view.steps.slice(0, view.now.index + 1).filter((s) => s.part === 1 && s.line === 26).length);
+	const read = $derived(view.steps.slice(0, view.now.index + 1).filter((s) => s.part === 1 && s.line === 29).length);
 	/** The type sits beside the name only where the whole title fits (12px mono runs about 7.3px a letter). */
 	const typed = $derived(('program: List<Color>'.length + (list ? 0 : ` · ${n}`.length)) * 7.3 + 16 <= view.size.w);
 	/** Without the type, the size on the developer's input still needs its own room. */
