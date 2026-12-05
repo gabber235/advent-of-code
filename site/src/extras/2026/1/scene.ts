@@ -48,14 +48,18 @@
  * shed is dark and the reset (piles, cargo, the train's place) happens unseen.
  *
  * Colour. At full light each code has its own colour (`CODE_TONE`), so a crate rolling in already
- * matches its pile; while the light ramps, every crate steps through `line`, `dim` and `mid` like the
- * rest of the shed. `warm` is the glow: the leading pile's brackets while counting, and the brackets
+ * matches its pile; while the light ramps, every crate steps through `line`, `dim` and `mid` with the
+ * light. `warm` is the glow: the leading pile's brackets while counting, and the brackets
  * of each picked crate, on its pile, on the hook and on its car, while its code keeps its colour, so
  * you see which code got picked. A glow climbs a step at a time: a crate lighting or landing goes
  * from its code colour to `warm` to `hot` and back the same way (`ladder`). The beam is light, so it is
  * `warm` too, the tone it lights its piles with, and no code shares it; it flashes `hot` as it stops.
- * Once the last pile it lit glows, one cell of `spark`, the one true white, glints where the beam
- * stopped: it fades up through `warm` and `hot` and back down over 240 ms.
+ * Once the last pile it lit has settled warm, one cell of `spark`, the one true white, glints where
+ * the beam stopped, its last dot left on the phosphor as the beam is wiped off: it fades up through
+ * `warm` and `hot` and back down over 240 ms. Everything else (the shed, the train, the hook, the
+ * light on the floor, the snow) is grey, `dim` and `line`, or a glow (`warm`, `hot`, `spark`), so
+ * only the crates carry a code's colour. A code colour going out steps `dim`, `line`, skipping
+ * `mid` (code 2's colour) wherever the light allows (`fadeOut`).
  *
  * Idle, 10 000 ms (the trip times come from the hook's moves; `PLANS` holds them; both arrangements
  * share the beam's time, and the stacked one pulls the train up a car between loads):
@@ -510,8 +514,8 @@ const SYNC: Sync = {
 };
 const PLANS = new Map(LAYOUTS.map((L) => [L, { idle: idleSchedule(L, SYNC, GAPS.get(L)), walk: walkSchedule(L, SYNC) }]));
 
-/** At rest: the beam stopped on row 8, the tallest three piles lit and settled, the glint gone, the singles dim below it. */
-export const STILL = SYNC.beam + BEAM_STEP * 4.8;
+/** At rest: the beam stopped on row 8, the tallest three piles lit and settled, just before the glint, the singles dim below it. */
+export const STILL = SYNC.beam + BEAM_STEP * 4.7;
 
 const HOLD = 700;
 /** The engine puffs; once the train has jolted, the shutter drops. */
@@ -555,6 +559,15 @@ function stepTone(from: Tone, to: Tone, u: number, ms: number): Tone {
 	const b = steps.indexOf(to);
 	const i = Math.round(a + (b - a) * (u / ms));
 	return steps[i];
+}
+
+/**
+ * A code colour going out to `line`, a step at a time through `dim`: it never passes through `mid`,
+ * which is code 2's colour, so a dimming pile never reads as a pile of 2s.
+ */
+function fadeOut(own: Tone, u: number, ms: number): Tone {
+	const steps: readonly Tone[] = [own, 'dim', 'line'];
+	return steps[Math.round(clamp01(u / ms) * (steps.length - 1))];
 }
 
 /** A glow flaring from `base` up the ramp to hot and settling back to `rest`, a step at a time. */
@@ -663,8 +676,11 @@ const FLASH = 160;
 /** The beam is wiped off, left to right, over the last `WIPE` ms before it goes at `end`. */
 const WIPE = 120;
 const wiped = (L: Layout, t: number, end: number) => L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(t, end - WIPE, end));
-/** The glint comes once its pile has flared to `hot` (90 ms after it starts to light), and lasts this long. */
-const GLINT_AFTER = 100;
+/**
+ * The glint comes once its pile has flared and settled back to `warm` (`flare` takes 360 ms), and
+ * lasts this long: the beam's last dot, left on the phosphor as the beam is wiped off.
+ */
+const GLINT_AFTER = 360;
 const GLINT = 240;
 /** The glint's steps as it fades up to the one true white and back: glyph and tone, from its start in ms. */
 const GLINT_STEPS: readonly { from: number; ch: string; tone: Tone }[] = [
@@ -815,7 +831,7 @@ function hovered(L: Layout, h: number): State {
 				box: flare(h - lit[at], own, 'warm'),
 				code: flare(h - lit[at], own, own)
 			};
-		const tone = h >= dim ? stepTone(own, 'line', h - dim, 300) : own;
+		const tone = h >= dim ? fadeOut(own, h - dim, 300) : own;
 		return { box: tone, code: tone };
 	};
 	return {
@@ -866,10 +882,11 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	const snow = (x: number, y: number, every = 61) => {
 		const flake =
 			(Math.imul((((x + gust) % 80) + 80) % 80, 73856093) ^ Math.imul((((y - Math.floor(gust / 2)) % 40) + 40) % 40, 19349663)) >>> 0;
-		// Sparse and mostly dim out in the open, so the storm stays behind the shed's action;
-		// thicker in the doorway, where the light shows it.
-		if (flake % every === 0) set(x, y, '*', 'ice');
-		else if (flake % every < 3) set(x, y, '.', every < 20 ? 'cool' : 'dim');
+		// Sparse out in the open, so the storm stays behind the shed's action; thicker in the doorway,
+		// where the light shows it. Grey only (`dim` and `line`), never a code's colour: only crates
+		// carry colour.
+		if (flake % every === 0) set(x, y, '*', 'dim');
+		else if (flake % every < 3) set(x, y, '.', every < 20 ? 'dim' : 'line');
 	};
 
 	// The roller bed: from outside, over the threshold, to where the hook takes a crate. Its rollers
@@ -919,7 +936,7 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	// a stacked shed, the wall goes on down beside the lower track.
 	const slats = Math.round(4 * (1 - clamp01(s.open)));
 	for (let y = RAIL + 1; y < 6; y++) set(L.wall, y, '|', fixture('dim'));
-	set(L.wall, 6, '#', fixture('mid'));
+	set(L.wall, 6, '#', fixture('dim'));
 	for (let y = 7; y < FLOOR; y++) {
 		if (y - 7 < slats) set(L.wall, y, '=', fixture('dim'));
 		else snow(L.wall, y, 5);
@@ -927,13 +944,13 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	if (L.hatch) for (let y = FLOOR + 1; y < L.track; y++) set(L.wall, y, '|', fixture('dim'));
 	for (let x = L.pick - 1; x <= rollersTo; x++) roller(x);
 
-	// The light from the door: a wedge across the floor that widens as the light comes up, and dust
-	// drifting in it. The hatch stays open.
+	// The light from the door: a wedge across the floor (`dim` on the dark `line` floor) that widens as
+	// the light comes up, and dust drifting in it. The hatch stays open.
 	const reach = Math.round(s.light * (L.pick - 1 - L.lit));
 	for (let x = L.lit; x < L.pick - 1; x++) {
 		if (inHatch(x)) continue;
 		const d = L.pick - 1 - x;
-		set(x, FLOOR, '=', d <= reach ? fixture(d <= reach / 2 ? 'mid' : 'dim') : 'line');
+		set(x, FLOOR, '=', d <= reach ? fixture('dim') : 'line');
 	}
 	// Each mote drifts in from the door a cell per 260 ms along its row, faint as it comes into the
 	// light and as it leaves it, so it never pops; the next drift is on another row. A mote shows in
@@ -952,7 +969,7 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 
 	// The rail, along the roof, and the track under the train, running on to the left.
 	for (let x = 0; x <= L.wall; x++) set(x, RAIL, '=', fixture('dim'));
-	for (let x = 0; x <= L.trackTo; x++) set(x, L.track, '=', fixture('mid'));
+	for (let x = 0; x <= L.trackTo; x++) set(x, L.track, '=', fixture('dim'));
 
 	// The beam: a level line drawn behind the piles; `_` lies on the tops of the piles it touches.
 	if (s.beam) for (let x = s.beam.from; x < Math.min(s.beam.to, L.beam[1] + 1); x++) set(x, s.beam.row, '_', s.beam.tone);
@@ -988,14 +1005,15 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 			const u = s.puff - p * 300;
 			const k = Math.floor(u / 200);
 			if (k < 0 || k > 2) continue;
-			const tone = shade(k < 2 ? 'text' : 'dim', s.lightAgo(u - (k + 1) * 200), true);
+			const tone = shade(k < 2 ? 'dim' : 'line', s.lightAgo(u - (k + 1) * 200), true);
 			// Out of the chimney the steam hangs where the engine puffed it.
 			set(L.engine(s.puffShift) + L.chimney + L.drift * [0, 0, 1][k], L.deck - 3 - k, 'oO.'[k], tone);
 		}
 
 	// The train: engine and three flat cars, with whatever stands on them. A car dips as a pile lands.
-	// In the dark the train is not drawn at all (`content` gives no tone below the darkest step).
-	const body = content('mid');
+	// In the dark the train is not drawn at all (`content` gives no tone below the darkest step). It is
+	// grey like the rest of the shed, so only its cargo carries a code's colour; its window glows.
+	const body = content('dim');
 	const window = content('warm');
 	if (body && window) canvas.sprite(ox + engine, oy + L.deck - 2, L.engineArt, (ch) => (ch === 'o' ? window : body));
 	const deck = content('dim');
@@ -1020,7 +1038,7 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	// The hook: a trolley on the rail, its chain, the hook, and what hangs from it.
 	const hx = Math.round(s.hook[0]);
 	const hy = Math.round(s.hook[1]);
-	set(hx, RAIL, 'T', fixture('mid'));
+	set(hx, RAIL, 'T', fixture('dim'));
 	for (let y = RAIL + 1; y < hy; y++) set(hx, y, ':', fixture('dim'));
 	set(hx, hy, 'J', fixture('warm'));
 	if (s.load)

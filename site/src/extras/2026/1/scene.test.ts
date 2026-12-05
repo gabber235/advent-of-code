@@ -19,6 +19,8 @@ const GRIDS = [
 		grid: { cols: 37, rows: 23, core: scene.cores[0] }
 	}
 ];
+/** The shed floor's row in the core. */
+const FLOOR_ROW = 11;
 const lines = (t: number, hover: number | null, grid = CORE) => scene.frame(t, grid, hover).lines;
 /** Every 16 ms frame of a loop, idle or hovered (the idle clock runs on underneath a hover). */
 const loop = (hover: boolean, grid = CORE) =>
@@ -293,6 +295,17 @@ describe('Dusty Shed panel scene', () => {
 			const before = scene.frame(4000, grid, dim - 16);
 			expect(before.tones?.[y]?.[x]).toBe(CODE_TONE[CODES.indexOf(Number(before.lines[y][x]))]);
 			expect(scene.frame(4000, grid, dim + 320).tones?.[y]?.[x]).toBe('line');
+			// Each tall pile steps its colour, dim, line: never through mid (code 2's colour) unless it is code 2.
+			for (let i = 0; i < CODES.length; i++) {
+				if (SINGLES.includes(i)) continue;
+				const px = Math.floor((grid.cols - L.core.cols) / 2) + L.piles[i] + 1;
+				const runs: (string | undefined)[] = [];
+				for (let h = dim - 16; h <= dim + 320; h += 4) {
+					const tone = scene.frame(4000, grid, h).tones?.[y]?.[px];
+					if (runs.at(-1) !== tone) runs.push(tone);
+				}
+				expect(runs, `[${CODES[i]}] dimming`).toEqual([CODE_TONE[i], 'dim', 'line']);
+			}
 		}
 	});
 
@@ -305,8 +318,8 @@ describe('Dusty Shed panel scene', () => {
 	});
 
 	it('hover: the beam rises onto the tops of the singles, and pile 1 stands a row above it', () => {
-		// Once the glint has gone and before the beam is wiped off.
-		const rows = lines(0, 1240);
+		// Once pile 8 has settled and before the glint and the wipe.
+		const rows = lines(0, 1220);
 		expect(rows[9].slice(19, 44)).toBe('_[6]_[3]_[1]_____________');
 		expect(rows[10].slice(32, 43)).toMatch(/^\[2\].\[9\].\[8\]$/);
 	});
@@ -438,6 +451,8 @@ describe('Dusty Shed panel scene', () => {
 					expect(frame.lines[gy + 1].slice(gx - 1, gx + 2), `${where} ${t} ms`).toBe(`[${CODES[last]}]`);
 					const under = frame.tones?.[gy + 1];
 					expect([under?.[gx - 1], under?.[gx + 1]].every((tone) => LIT.includes(tone ?? '')), `${where} ${t} ms: pile under the glint lit`).toBe(true);
+					// Not on the flash: the pile has settled back, warm brackets and its code its own colour.
+					expect([under?.[gx - 1], under?.[gx], under?.[gx + 1]], `${where} ${t} ms: pile settled`).toEqual(['warm', CODE_TONE[last], 'warm']);
 				}
 				// One unbroken glint of 200 to 400 ms.
 				expect(seen.length, where).toBeGreaterThan(0);
@@ -503,7 +518,7 @@ describe('Dusty Shed panel scene', () => {
 	});
 
 	it('gives the beam a tone no code and no snow has', () => {
-		const SNOW = ['ice', 'cool', 'dim'];
+		const SNOW = ['dim', 'line'];
 		for (const { name, L, grid } of GRIDS) {
 			const ox = Math.floor((grid.cols - L.core.cols) / 2);
 			const oy = Math.floor((grid.rows - L.core.rows) / 2);
@@ -521,6 +536,52 @@ describe('Dusty Shed panel scene', () => {
 			}
 		}
 	});
+
+	/**
+	 * Only the crates carry a code's colour. The snow outside and in the doorway is grey, `dim` and
+	 * `line` only, never `text`; every other cell that is not a crate (the shed, the light on the floor,
+	 * the motes, the train, the hook, the steam, the beam and its glint) never takes a code's colour or
+	 * `text` either. The one exception is the ramp itself: the two warm glows (the hook and the engine's
+	 * window) climb `line`, `dim`, `mid`, `warm` with the light, as every glow must, so they pass `mid`
+	 * while the light is coming or going.
+	 */
+	it('never gives the snow or any scenery a code colour: only the crates carry colour', () => {
+		const banned = new Set<string>([...CODE_TONE, 'text']);
+		for (const { name, L, grid } of GRIDS) {
+			const ox = Math.floor((grid.cols - L.core.cols) / 2);
+			const oy = Math.floor((grid.rows - L.core.rows) / 2);
+			for (const hover of [false, true]) {
+				const bad: string[] = [];
+				let snow = 0;
+				for (const { t, frame } of loop(hover, grid)) {
+					const full = hover ? t < H_RESET - 440 && t > 200 : t > 1000 && t < scene.PERIOD - 600;
+					frame.lines.forEach((line, y) => {
+						const crate = new Set<number>();
+						// A whole crate, or one rolling in past the grid's right edge.
+						for (const m of line.matchAll(/\[\d\]|\[\d?$/g)) for (let dx = 0; dx < 3; dx++) crate.add(m.index! + dx);
+						[...line].forEach((ch, x) => {
+							const tone = frame.tones?.[y]?.[x];
+							if (ch === ' ' || !tone || crate.has(x)) return;
+							const cx = x - ox;
+							const cy = y - oy;
+							// Outside the end wall above the floor, and the doorway in it: the snow.
+							if (cy < FLOOR_ROW && (cx > L.wall || (cx === L.wall && cy >= 7))) {
+								snow++;
+								if (!['dim', 'line'].includes(tone)) bad.push(`${t} ms snow '${ch}' ${tone} at (${x}, ${y})`);
+								return;
+							}
+							if (!banned.has(tone)) return;
+							const glow = ch === 'J' || (ch === 'o' && line[x - 1] === '|' && line[x + 1] === '|');
+							if (glow && tone === 'mid' && !full) return;
+							bad.push(`${t} ms '${ch}' ${tone} at (${x}, ${y})`);
+						});
+					});
+				}
+				expect(snow, `${name} ${hover ? 'hover' : 'idle'}: snow drawn`).toBeGreaterThan(0);
+				expect(bad.slice(0, 5), `${name} ${hover ? 'hover' : 'idle'}`).toEqual([]);
+			}
+		}
+	}, 60_000);
 
 	it('hover starts on the lit shed with the six full piles, not in the dark', () => {
 		const rows = lines(0, 0);
