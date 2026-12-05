@@ -42,6 +42,10 @@ async function testDay(day: number): Promise<boolean> {
     return true;
   }
 
+  // Some days give part 2 its own example in the puzzle text; it lives in example2.txt.
+  const example2File = Bun.file(join(dayDir, "example2.txt"));
+  const example2 = (await example2File.exists()) ? await example2File.text() : example;
+
   let solution: { part1: (input: string) => number | string; part2: (input: string) => number | string };
   try {
     solution = await import(`../src/days/${dayStr}/index.ts`);
@@ -54,7 +58,7 @@ async function testDay(day: number): Promise<boolean> {
 
   const testPart = (part: "part1" | "part2") => {
     try {
-      const result = String(solution[part](example));
+      const result = String(solution[part](part === "part2" ? example2 : example));
       const expectedStr = String(expected[part]);
       const passed = result === expectedStr;
       results.push({ part, passed, expected: expectedStr, got: result });
