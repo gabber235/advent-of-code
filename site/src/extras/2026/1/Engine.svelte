@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Counter } from '#lib/replay/index.js';
+	import { Counter, flareFilter } from '#lib/replay/index.js';
 
 	/**
 	 * The old engine, facing left, with its plate on the side: the running product (`name` says which
@@ -36,7 +36,7 @@
 		{/each}
 		<line class="rail" x1="0" x2={w} y1={h - 3} y2={h - 3} />
 	</svg>
-	<span class="glow" style:left="0px" style:top="{h - 14 - body * 0.72 - 6}px" style:filter={lamp > 1 ? `brightness(${lamp})` : null}></span>
+	<span class="glow" style:left="0px" style:top="{h - 14 - body * 0.72 - 6}px" style:filter={flareFilter(lamp)}></span>
 	<span class="plate" style:left="14px" style:width="{w - 44}px" style:top="{h - 14 - body * 0.72 / 2 - plateH / 2}px" style:height="{plateH}px" style:font-size="{font}px">
 		{#if hidden}
 			<span class="sealed"></span>

@@ -79,7 +79,9 @@ How things are drawn. Every space can render on any surface that fits its size.
 
 - `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps.
 - `SvgLayer`: shapes, paths, and lines for smaller scenes and geometry.
-- `AsciiGrid`: character cells in VT323, for text maps and the comic page's panel scenes.
+- `AsciiGrid`: character cells in VT323, for text maps and the comic page's panel scenes. A cell
+  can carry a light's glow step (`AsciiFrame.glows`, `glow` prop): faint at half strength, bright and
+  flare with a stronger halo in the cell's own colour.
 - `AsciiBeat`: plays a `Beat` (a pure `frame(t)` with `PERIOD` and `STILL`, in `beat.ts`) on an
   `AsciiGrid` scaled to its box. A day's panel scene (`site/src/lib/scene.ts`) is its cousin: a
   pure `frame` that also takes the grid and the hover, played by `PanelScene` in big type.
@@ -91,13 +93,30 @@ How things are drawn. Every space can render on any surface that fits its size.
     (`core` on a tie) and `frame` gets it as `grid.core`. On a phone or tablet the comic page grows
     the panel to `narrowHeight`: the height the scene asks for at the panel's width, at up to 22 px
     and never under 16 px, which `PanelScene` reports as `need`.
+  - A scene draws on `Canvas` (`site/src/lib/scene.ts`): `set` a glyph with a tone and, for a light,
+    a glow step; `sprite`; `line` (`asciiLine`); `light` (`cellGlow` with its halo on blank cells).
+  - Scene checks (`site/src/lib/scene-check.ts`): pure checks of a scene's exports and frames, from
+    what critics kept catching by hand: moments, seam, fit at 390 px and on a desktop, the caption on
+    a phone, palette tones, a still mid move, and per cell over both loops a blink (`vanish`), a glow
+    that dips, changes hue or jumps, and an element that pops in or out. `site/src/extras/scene.test.ts`
+    runs them on every day's scene, as `pace.test.ts` does for pacing; the craft guide lists the
+    thresholds ([Checked for every scene](craft.md#checked-for-every-scene)).
 - `AsciiScene`: composes an ASCII frame from layers (`back`, `scenery`, `inside`, `front`, `fx`) with
   per sprite masks of walls and windows, so a thing sits inside a box or passes behind scenery, dimmed,
-  by design; its `mask()` is the obstacle mask for `cellArc`, and `glow()` draws a light with a halo.
+  by design; its `mask()` is the obstacle mask for `cellArc`, `glow()` draws a light with a halo in its
+  emitter's colour, and `line()` puts a straight line cell by cell (a rope behind a fence, dimmed).
 - `AsciiSprite`: multi row text sprites with named poses that keep one footprint, `flipX`, tumble
   cycles, and a tone per glyph or per sprite.
-- `toneRamp`: a glow level to a tone along `dim`, `mid`, `warm`, `hot` with halo rings, so lights fade
-  the same way in every beat.
+- `asciiLine` (`line.ts`): the cells of a straight line between two cells, one glyph per step (`-`,
+  `|`, `\`, `/`), one cell per column on a shallow line, the same cells from either end; `lineShare`
+  draws its first part, whole cells only, for a line drawing in like a beam.
+- Glow (`glow.ts`), the one glow rule of the craft guide (Light) as code: a glow is an emitter tone
+  plus a step (`off`, `faint`, `lit`, `bright`, `flare`; `glowStep` from a `glowLevel`). `cellGlow(level,
+  emitter)` gives a character cell its tone, step and halo rings, all in the emitter's tone (`warm` for
+  a light with no colour of its own); in CSS, `glowColor` (the emitter's token at a strength),
+  `textGlow` (a `text-shadow`), `glowFilter` (a bloom and halo `filter`) and `flareFilter` (the
+  brightness past full while `glowLevel` overshoots). They take a palette tone, never a raw colour, so
+  a glow cannot take another hue.
 - `Html`: chips and labels laid over the others.
 
 ### 3. Spaces (`space/`)
@@ -146,12 +165,19 @@ can be told apart by colour.
 ### 6. Motion (`motion/`)
 
 Shared by all parts, built from the craft guide: easing tokens, `tween`, `spring`, `arc` (thrown
-things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a beam drawing rows),
-`type` (typewriter), `squash`. Each respects reduced motion.
+things), `stagger`, `glowLevel` (a light fading in too bright and settling; draw it with the glow
+helpers in `surface/glow.ts`), `scan` (a beam drawing rows), `type` (typewriter), `squash`. Each
+respects reduced motion.
 
 - `hoist` and `clearance`: a carried thing lifts straight up above the tallest thing between its two
   rests (plus a margin), travels, and lowers, in cells or pixels on any surface; `trip` gives one
   carrier one trip at a time. `Stacks` flies its crates with it.
+- `carryAt` and `carryAll` (`carry.ts`): a value handed from one actor to another by a carrier, in a
+  space both share: it rests on the giver, is hoisted over the obstacles between them (`carryClear`)
+  and lands on the taker, and `holder` (`from`, `carrier`, `to`) says who draws it at every moment, so
+  it is never drawn twice or missing; `carryAll` makes several handoffs one trip at a time and
+  `carryBox` feeds `sweepOverlaps`. The stage has no carrier layer yet, so a day takes both ends from
+  `view.place` and draws the carried item itself.
 - `sweepOverlaps`: a test helper that samples a move and lists every moment a moving box overlaps a
   resting box it does not belong to, the craft rule as a test.
 - `Grow` and `SizeTween`: a part whose size follows its content (a counter gaining a digit, a tally
@@ -159,7 +185,8 @@ things), `stagger`, `glow` (fade in and out in the emitter's colour), `scan` (a 
   jumping; a change mid move carries on from the size shown and never moves back. `Grow` measures and
   wraps any content; `SizeTween` tweens a size a part computes itself.
 - `SoftGlow` (in `mark/`): glows on SVG marks with no box edge, a blur over the whole picture or a
-  round gradient, in the emitter's colour; never a CSS `drop-shadow` on a thin SVG shape.
+  round gradient, in the emitter's colour (`currentColor`: set `color` to `glowColor(emitter)`); never
+  a CSS `drop-shadow` on a thin SVG shape.
 - `cellArc`: a throw on a character grid that raises its peak until it clears an obstacle mask, steps
   at most one cell per axis per frame and changes column on at least two thirds of its frames.
 

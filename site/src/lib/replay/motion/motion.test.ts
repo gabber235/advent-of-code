@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arc, cubicBezier, easeIn, easeOut, EASE, glow, stagger, tween } from './motion';
+import { arc, cubicBezier, easeIn, easeOut, EASE, stagger, tween } from './motion';
 
 describe('easing', () => {
 	it('matches the tokens in aurora.css and the craft guide', () => {
@@ -77,12 +77,5 @@ describe('stagger', () => {
 
 	it('is zero under reduced motion', () => {
 		expect(stagger(5, 70, { reduced: true })).toBe(0);
-	});
-});
-
-describe('glow', () => {
-	it('glows in the colour of what emits it, fading with strength', () => {
-		expect(glow('var(--warm-a)', 1)).toContain('var(--warm-a)');
-		expect(glow('var(--warm-a)', 0)).toBe('none');
 	});
 });

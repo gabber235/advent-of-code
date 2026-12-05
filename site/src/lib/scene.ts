@@ -1,5 +1,8 @@
 import type { Tone } from './replay/surface/ascii.js';
 import type { AsciiFrame } from './replay/surface/beat.js';
+import { cellGlow, haloCells, type GlowStep } from './replay/surface/glow.js';
+import { asciiLine, lineShare } from './replay/surface/line.js';
+import type { Point } from './replay/motion/motion.js';
 
 /**
  * A day's panel scene on the year's comic page, in `src/extras/<year>/<day>/scene.ts`; the module's
@@ -88,10 +91,11 @@ export function narrowHeight(scene: Pick<PanelScene, 'core' | 'cores'>, width: n
 	return core.rows * Math.max(NARROW.min, size);
 }
 
-/** A blank grid of cells to draw a frame on, each with a character and a tone. */
+/** A blank grid of cells to draw a frame on, each with a character, a tone and, for a light, a glow step. */
 export class Canvas {
 	readonly lines: string[][];
 	readonly tones: (Tone | undefined)[][];
+	readonly glows: (GlowStep | undefined)[][];
 
 	constructor(
 		readonly cols: number,
@@ -99,13 +103,32 @@ export class Canvas {
 	) {
 		this.lines = Array.from({ length: rows }, () => new Array<string>(cols).fill(' '));
 		this.tones = Array.from({ length: rows }, () => new Array<Tone | undefined>(cols).fill(undefined));
+		this.glows = Array.from({ length: rows }, () => new Array<GlowStep | undefined>(cols).fill(undefined));
 	}
 
-	/** Writes a character, if it lands on the grid. */
-	set(x: number, y: number, ch: string, tone?: Tone) {
+	/**
+	 * Writes a character, if it lands on the grid. A light passes its glow step (`cellGlow(level,
+	 * emitter)` gives the tone and the step), so it brightens in its own colour.
+	 */
+	set(x: number, y: number, ch: string, tone?: Tone, glow?: GlowStep) {
 		if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
 		this.lines[y][x] = ch;
 		this.tones[y][x] = tone;
+		this.glows[y][x] = glow;
+	}
+
+	/** A straight line from one cell to another, a glyph per step (`asciiLine`); `share` draws only its first part, as a beam drawing in. */
+	line(from: Point, to: Point, tone?: Tone, share = 1) {
+		for (const c of lineShare(asciiLine(from, to), share)) this.set(c.x, c.y, c.ch, tone);
+	}
+
+	/** A light at (x, y): `core` lit by `cellGlow(level, emitter)`, its halo rings drawn on blank cells around it. */
+	light(x: number, y: number, core: string, level: number, emitter: Tone = 'warm') {
+		const { tone, step, rings } = cellGlow(level, emitter);
+		rings.forEach((ring, r) => {
+			for (const [dx, dy] of haloCells(r + 1)) if (this.lines[y + dy]?.[x + dx] === ' ') this.set(x + dx, y + dy, ring.glyph, ring.tone, ring.step);
+		});
+		this.set(x, y, core, tone, step);
 	}
 
 	/** Draws a sprite's rows with its top left at (x, y); a space leaves what is under it. */
@@ -118,6 +141,6 @@ export class Canvas {
 	}
 
 	frame(): AsciiFrame {
-		return { lines: this.lines.map((row) => row.join('')), tones: this.tones };
+		return { lines: this.lines.map((row) => row.join('')), tones: this.tones, glows: this.glows };
 	}
 }

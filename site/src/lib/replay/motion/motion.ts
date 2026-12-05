@@ -117,9 +117,3 @@ export function glowLevel(t: number, reduced = false): number {
 	return t < 0.3 ? 1.4 * easeOut(t / 0.3) : 1.4 - 0.4 * easeOut((t - 0.3) / 0.7);
 }
 
-/** A CSS filter that glows in the emitter's colour at `strength` (0 for none, 1 for full). */
-export function glow(color: string, strength = 1): string {
-	if (strength <= 0) return 'none';
-	const r = (n: number) => +(n * strength).toFixed(2);
-	return `drop-shadow(0 0 ${r(3)}px ${color}) drop-shadow(0 0 ${r(10)}px ${color})`;
-}

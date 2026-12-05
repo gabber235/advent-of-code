@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Counter, Redact, easeInOut, glowLevel } from '#lib/replay/index.js';
+	import { Counter, Redact, easeInOut, flareFilter, glowLevel, textGlow } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { toneOf } from './colors';
 	import { containerAt, containerCount, deckAt, FINISH, flightOf, LABEL, SNIP, stampAt, TAG_HOP, within } from './deck';
@@ -102,7 +102,7 @@
 	<span class="slot" style:left="{slot.x + 9}px" style:top="{slot.y}px" style:height="{font * 0.7}px" style:opacity={ink * 0.8}></span>
 	<!-- Part 2's number is printed when its tag posts; before that only the slot waits. Hidden only on the developer's input. -->
 	{#if view.mine || landed !== null}
-		<div class="answer" style:left="{centre.x}px" style:top="{centre.y}px" style:font-size="{font}px" style:opacity={view.mine ? ink : ink * arrive} style:filter={flare > 1 ? `brightness(${flare})` : null}>
+		<div class="answer" style:left="{centre.x}px" style:top="{centre.y}px" style:font-size="{font}px" style:opacity={view.mine ? ink : ink * arrive} style:filter={flareFilter(flare)} style:text-shadow={textGlow('warm')}>
 			{#if view.mine}
 				<Redact hidden width={4} />
 			{:else}
@@ -145,7 +145,6 @@
 		transform: translate(-50%, -50%);
 		font-family: var(--pixel);
 		color: var(--warm-a);
-		text-shadow: 0 0 10px rgba(255, 226, 122, 0.5);
 		white-space: nowrap;
 	}
 	/* The slot tags post into: a short upright line on the number's left. */

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Counter, Redact, arc, easeInOut, easeOut, glowLevel } from '#lib/replay/index.js';
+	import { Counter, Redact, arc, easeInOut, easeOut, flareFilter, glowLevel, textGlow } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { wave } from '#lib/replay/stage/index.js';
 	import { LABEL, chipBox, within } from './layout';
@@ -49,7 +49,7 @@
 
 <div class="result" style:opacity={fade}>
 	<span class="label">return sumOf<span class="type"> · part {part}</span></span>
-	<div class="answer" style:top="{target.y}px" style:font-size="{font}px" style:opacity={land} style:filter={flare > 1 ? `brightness(${flare})` : null}>
+	<div class="answer" style:top="{target.y}px" style:font-size="{font}px" style:opacity={land} style:filter={flareFilter(flare)} style:text-shadow={textGlow('warm')}>
 		<span class="arrow">part {part} =</span>
 		{#if value !== null && !view.mine && waiting}
 			<!-- The fade sits on a wrapper: the blink animates the cursor's own opacity. -->
@@ -65,7 +65,7 @@
 		{#if k > 0 && k < 1}
 			{@const p = arc(f, target, easeInOut(k), 50)}
 			<!-- It sinks into the sum as it lands, so it never sits on the digits it adds to. -->
-			<span class="count" style:left="{p.x}px" style:top="{p.y}px" style:opacity={1 - within(k, 0.6, 0.25)}>{f.n}</span>
+			<span class="count" style:left="{p.x}px" style:top="{p.y}px" style:opacity={1 - within(k, 0.6, 0.25)} style:text-shadow={textGlow('violet', { alpha: 0.6, radius: 8 })}>{f.n}</span>
 		{/if}
 	{/each}
 </div>
@@ -98,7 +98,6 @@
 		gap: 12px;
 		font-family: var(--pixel);
 		color: var(--warm-a);
-		text-shadow: 0 0 10px rgba(255, 226, 122, 0.5);
 		white-space: nowrap;
 	}
 	.arrow {
@@ -128,7 +127,6 @@
 		font-size: 20px;
 		line-height: 1;
 		color: var(--violet-a);
-		text-shadow: 0 0 8px color-mix(in srgb, var(--violet-a) 60%, transparent);
 		pointer-events: none;
 	}
 </style>

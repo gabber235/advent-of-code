@@ -101,7 +101,12 @@ A scene is a few beats: anticipation, main action, follow through, settle. Write
 - **Anticipation:** a small wind up before a big move (the present jiggles before it opens).
 - **Follow through:** big moves overshoot and settle (a door swings past and back).
 - **Weight:** heavy things start slowly; light things (paper scraps, snow) drift.
-- **Light:** glows fade in and out, never pop. A glow takes the colour of what emits it.
+- **Light:** a glow is its emitter's colour at a step of intensity: `off`, `faint`, `lit`, `bright`,
+  and `flare` for a moment past full as it settles. It brightens and fades by stepping, never pops
+  between off and full, and never takes another hue: a violet light glows brighter violet, not yellow.
+  A light with no colour of its own (a lamp, a fire, a result printed on the terminal) is `warm`. The
+  kit's glow helpers (`surface/glow.ts`, [kit](kit.md#2-surfaces-surface)) take the emitter as a
+  palette tone and a level, so following them follows this rule.
 - **Nothing clips** on a frame edge unless it is meant to leave the frame.
 - **The cause is on screen:** if a crane moves the crates, draw the hook; things do not move by
   themselves.
@@ -175,7 +180,32 @@ Panel scenes and other ASCII pictures move in whole cells, so the principles nee
 - A held thing is drawn above the carrier's head row and never on scenery rows.
 - Scenery keeps its shape: a building or a train car reads as one object in every frame; never cut a
   shape to make room for a path; move the path.
-- A glow steps along a tone ramp (`dim`, `mid`, `warm`, `hot`) with a halo, never a jump.
+- A glow steps in its emitter's own tone (Light, above): `off` draws it in `dim`, `faint` at half
+  strength, `lit` as the tone, `bright` with a halo ring, a `flare` with two, all in that tone
+  (`cellGlow(level, emitter)` gives each step; `Canvas.light` and `AsciiScene.glow` draw it). It
+  never jumps two steps in one frame and never swaps to `warm` or `hot` to look brighter.
+
+### Checked for every scene
+
+`site/src/extras/scene.test.ts` runs every day's `scene.ts` and `panel.json` through the kit's scene
+checks (`site/src/lib/scene-check.ts`), so a new scene gets them with no work. They sample both loops
+every 16 ms at each core, each core one row taller, and the phone and desktop boxes, and fail on:
+
+- **moments**: `PERIOD` or `HOVER` not a positive length, an idle loop past about 10 s, a still outside
+  its loop; **still**: `STILL` or `HOVER_STILL` in the middle of a move;
+- **seam**: `frame(PERIOD)` unlike `frame(0)`, or a hover frame at `HOVER` unlike the one at 0;
+- **fit**: under 16 px on a 390 px phone, or no core that fits the panel size on a desktop;
+  **caption**: a title that needs more lines than the phone caption has, or a word wider than a line;
+- **palette** and **shape**: a tone that is not an Aurora tone, a frame that does not fill its grid;
+- **vanish**: a glyph gone for under 4 frames (about 70 ms) and back, unless it only moved aside;
+- **dip**: a glyph that keeps its letter dims and is back up within 200 ms;
+- **hue**: a glyph that keeps its letter leaves its colour for another and is back within 1 s;
+- **jump**: a glyph that keeps its letter climbs two brightness steps in one frame (`dim` straight to a
+  colour); **pop**: an element of 3 cells or more appears or vanishes in one frame with nothing around
+  it before, and does not go on drawing in.
+
+A day that shipped before a check existed lists it in the test's `KNOWN`, with why; a new day never
+does. `SCENE_REPORT=1` prints every finding.
 
 ## Polish checklist
 

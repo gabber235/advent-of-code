@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flareFilter } from '#lib/replay/index.js';
 	import { SEALED } from './heat';
 
 	/**
@@ -99,7 +100,7 @@
 	style:opacity
 	style:transform="translate(-50%, -50%) rotate({rotate}deg)"
 	style:--lit={Math.min(1, lit)}
-	style:filter={lit > 1 ? `brightness(${lit})` : null}
+	style:filter={flareFilter(lit)}
 	style:font-size="{size}px"
 	style:--leading={leading}
 >

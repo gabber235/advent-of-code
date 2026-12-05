@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Counter, Redact, easeOut, glowLevel } from '#lib/replay/index.js';
+	import { Counter, Redact, easeOut, flareFilter, glowLevel, textGlow } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { LABEL, within } from './geometry';
 
@@ -21,7 +21,7 @@
 <div class="result" style:opacity={fade}>
 	<span class="label">return distance<span class="type"> · part {part}</span></span>
 	<!-- It lands where it stands: grows in from small, so it never passes over the title. -->
-	<div class="answer" style:top="{LABEL + (view.size.h - LABEL) / 2}px" style:font-size="{font}px" style:transform="translate(-50%, -50%) scale({0.6 + 0.4 * land})" style:opacity={land} style:filter={flare > 1 ? `brightness(${flare})` : null}>
+	<div class="answer" style:top="{LABEL + (view.size.h - LABEL) / 2}px" style:font-size="{font}px" style:transform="translate(-50%, -50%) scale({0.6 + 0.4 * land})" style:opacity={land} style:filter={flareFilter(flare)} style:text-shadow={textGlow('warm')}>
 		<span class="arrow">part {part} =</span>
 		{#if value !== null && !view.mine}
 			<Counter {value} size={font * 0.9} />
@@ -57,7 +57,6 @@
 		gap: 12px;
 		font-family: var(--pixel);
 		color: var(--warm-a);
-		text-shadow: 0 0 10px rgba(255, 226, 122, 0.5);
 		white-space: nowrap;
 	}
 	.arrow {
