@@ -7,7 +7,7 @@
 	}
 
 	/** The longest a name stays at each fit level; longer names keep their start and an ellipsis. */
-	const NAME_MAX = [Infinity, 7, Infinity, 7, 5];
+	export const NAME_MAX = [Infinity, 7, Infinity, 7, 5];
 	/** The first fit level that folds away the entries marked `fold`. */
 	export const FOLD_LEVEL = 2;
 
@@ -24,6 +24,23 @@
 	export function fitLevel(room: number, need: (level: number) => number, from = 0): number {
 		for (let level = from; level < NAME_MAX.length; level++) if (need(level) <= room) return level;
 		return NAME_MAX.length - 1;
+	}
+
+	/**
+	 * The last rule, when even the tightest level overflows (five names on a phone): how many entries
+	 * stay, from the start, so they and a `+N` chip for the rest fit `room`. Each entry is `widths[i]`
+	 * px wide with `gap` px between neighbours; the chip is `chip` px. Never under one, so the row
+	 * always names something.
+	 */
+	export function fitCount(widths: readonly number[], room: number, gap: number, chip: number): number {
+		const total = widths.reduce((s, w, i) => s + w + (i ? gap : 0), 0);
+		if (total <= room) return widths.length;
+		let used = 0;
+		for (let k = 0; k < widths.length; k++) {
+			used += widths[k] + (k ? gap : 0);
+			if (used + gap + chip > room) return Math.max(1, k);
+		}
+		return widths.length;
 	}
 </script>
 
@@ -64,6 +81,11 @@
 	 * fit folds away never shows for a moment (and never overflows the row) on its way out.
 	 */
 	let shown = $state<typeof entries>([]);
+	/** How many entries the row keeps, and the names folded into the `+N` chip past them. */
+	let count = $state(Infinity);
+	let more = $state<string[]>([]);
+	/** Measures the widest chip (`+00`) out of sight. */
+	let chip = $state<HTMLSpanElement>();
 	/** Until the first fit has shown its entries: a watch that just mounted (a new run) shows them at once. */
 	let first = true;
 	let fitted = { names: '', room: 0 };
@@ -77,17 +99,28 @@
 		const stacked = getComputedStyle(row).getPropertyValue('--stacked').trim() === '1';
 		const letter = ruler.getBoundingClientRect().width / 10;
 		const gap = stacked ? 18 : 22;
-		const need = (l: number) => {
-			const shown = l >= FOLD_LEVEL ? entries.filter((e) => !e.fold) : entries;
-			return shown.reduce((sum, e, i) => {
-				const name = shorten(e.name, NAME_MAX[l]).length * letter;
-				const val = values[e.name]?.scrollWidth ?? 0;
-				return sum + (stacked ? Math.max(name, val) : name + 2 * letter + 8 + val) + (i ? gap : 0);
-			}, 0);
+		const widthOf = (e: (typeof entries)[number], l: number) => {
+			const name = shorten(e.name, NAME_MAX[l]).length * letter;
+			const val = values[e.name]?.scrollWidth ?? 0;
+			return stacked ? Math.max(name, val) : name + 2 * letter + 8 + val;
 		};
+		const poolOf = (l: number) => (l >= FOLD_LEVEL ? entries.filter((e) => !e.fold) : entries);
+		const need = (l: number) => poolOf(l).reduce((sum, e, i) => sum + widthOf(e, l) + (i ? gap : 0), 0);
 		const next = fitLevel(room, need, restart ? 0 : untrack(() => level));
 		level = next;
-		shown = next >= FOLD_LEVEL ? entries.filter((e) => !e.fold) : entries;
+		// When even the tightest level overflows, the entries past the edge fold into a `+N` chip, so no
+		// name or value is ever cut; while the same names stay, the count only falls (no flicker).
+		const pool = poolOf(next);
+		let keep = fitCount(
+			pool.map((e) => widthOf(e, next)),
+			room,
+			gap,
+			chip?.getBoundingClientRect().width ?? 0
+		);
+		if (!restart) keep = Math.min(keep, untrack(() => count));
+		count = keep;
+		shown = pool.slice(0, keep);
+		more = pool.slice(keep).map((e) => e.name);
 	});
 
 	/**
@@ -135,6 +168,10 @@
 			</dd>
 		</div>
 	{/each}
+	<span class="chip ruler-chip" aria-hidden="true" bind:this={chip}>+00</span>
+	{#if more.length}
+		<span class="chip" title={more.join(', ')} aria-label="{more.length} more: {more.join(', ')}" in:fold={{ delay: 170 }} out:fold>+{more.length}</span>
+	{/if}
 </dl>
 
 <style>
@@ -157,6 +194,23 @@
 		font-family: var(--mono);
 		font-size: 12px;
 		white-space: pre;
+	}
+	/* The entries past the row's edge, folded into one chip; its full list is in the tooltip. */
+	.chip {
+		flex: none;
+		align-self: center;
+		padding: 0 5px;
+		border: 1px solid var(--dim);
+		font-family: var(--pixel);
+		font-size: 18px;
+		line-height: 1.1;
+		color: var(--cool-b);
+		white-space: nowrap;
+	}
+	.ruler-chip {
+		position: absolute;
+		visibility: hidden;
+		pointer-events: none;
 	}
 	/* The values drawn once more out of sight, one after another, each at its own width. */
 	.measure {

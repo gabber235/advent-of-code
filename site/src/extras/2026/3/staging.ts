@@ -1,5 +1,5 @@
 import type { PaceHints } from '#lib/replay/timeline/schedule.js';
-import { band, enter, fill, leave, phase, slot, staging, type StageStep, type Staging, type Watched } from '#lib/replay/stage/index.js';
+import { band, enter, fill, leave, phase, slot, staging, type PaceRun, type StageStep, type Staging, type Watched } from '#lib/replay/stage/index.js';
 import { LINES, featured, sweepTurns } from './survey';
 
 /**
@@ -102,15 +102,22 @@ export function tryRounds(steps: readonly StageStep[]): (number | undefined)[] {
 }
 
 /**
+ * An ordinary step per version, in ms. v1 traces more statements per try than v2 (eleven watched names
+ * to v2's seven), so its step is a little shorter: its longest example then keeps every featured sweep
+ * inside 60 s.
+ */
+export const BASE: Record<number, number> = { 1: 480, 2: 520 };
+
+/**
  * The day's pace hint for the kit's schedule. Each try is a round. The first try of each part traced
  * statement by statement plays in full, and so do the few sweeps that play square by square (`featured`),
  * which hold; every other try skims past in the chapter's speed ramp, which the kit fits to the budget.
  */
-export function pace(steps: readonly StageStep[]): PaceHints<StageStep> {
+export function pace(steps: readonly StageStep[], { version }: PaceRun): PaceHints<StageStep> {
 	const shown = featured(steps);
 	const tries = tryRounds(steps);
 	return {
-		base: 520,
+		base: BASE[version] ?? BASE[2],
 		first: 1.3,
 		round: (_, i) => tries[i],
 		show: (rounds) => {
@@ -134,3 +141,10 @@ export function pace(steps: readonly StageStep[]): PaceHints<StageStep> {
 		}
 	};
 }
+
+/**
+ * The runs allowed under 30 s, each with its reason (`extras/pace.test.ts` fails any other short run).
+ */
+export const short: Record<string, string> = {
+	'example-2 v2': 'part 1 only, 60 steps: v2 sweeps a tree in one step, and every step plays at its own pace'
+};

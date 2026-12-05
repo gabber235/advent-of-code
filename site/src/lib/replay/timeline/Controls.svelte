@@ -2,9 +2,10 @@
 	import type { Player } from './player.svelte';
 
 	/**
-	 * A replay's transport, like the buttons on a tape deck drawn on a terminal: step back, play or
-	 * pause, step forward, a scrub bar and the speed. The scrub bar fills up to the current step like a
-	 * progress meter; `marks` (step indices, such as the held moments) show as small ticks on it.
+	 * A replay's transport, like the buttons on a tape deck drawn on a terminal: back, play or pause,
+	 * forward, a scrub bar and the speed. Paused, back and forward step one at a time; playing, they
+	 * jump to a section's start (`marks`, such as the chapter starts) and play on. The scrub bar fills
+	 * up to the current step like a progress meter; `marks` show as small ticks on it.
 	 */
 	let { player, marks = [] }: { player: Player; marks?: readonly number[] } = $props();
 
@@ -25,13 +26,24 @@
 {/snippet}
 
 <div class="controls">
-	<button onclick={() => player.step(-1)} aria-label="Step back" title="step back (←, shift for 10)" disabled={player.index === 0}>
+	<!-- While playing, back and forward jump by chapter and play on; paused, they step one at a time. -->
+	<button
+		onclick={() => player.back(marks)}
+		aria-label={player.playing ? 'Back to the chapter start' : 'Step back'}
+		title={player.playing ? 'back to the chapter start, playing on' : 'step back (←, shift for 10)'}
+		disabled={player.index === 0}
+	>
 		{@render icon(glyph.back)}
 	</button>
 	<button class="play" class:on={player.playing} onclick={() => player.toggle()} aria-label={player.playing ? 'Pause' : 'Play'} title="play / pause (space)">
 		{@render icon(player.playing ? glyph.pause : glyph.play)}
 	</button>
-	<button onclick={() => player.step(1)} aria-label="Step forward" title="step (→, shift for 10)" disabled={player.atEnd}>
+	<button
+		onclick={() => player.forward(marks)}
+		aria-label={player.playing ? 'Next chapter' : 'Step forward'}
+		title={player.playing ? 'next chapter, playing on' : 'step (→, shift for 10)'}
+		disabled={player.atEnd}
+	>
 		{@render icon(glyph.forward)}
 	</button>
 	<label class="scrub" style:--at={at}>

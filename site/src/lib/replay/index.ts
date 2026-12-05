@@ -2,7 +2,7 @@
 export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, isInputName, byInputOrder } from './timeline/trace';
 export type { Trace, Run, Step, InputName, TraceModules } from './timeline/trace';
 export { schedule, indexAt, paceProblems, pickRounds, PACE, SEEN, FOLD, LIMIT, SHORT, SPEEDUP, SHOW } from './timeline/schedule';
-export type { Schedule, Timing, PaceHints, PaceProblem, Round } from './timeline/schedule';
+export type { Schedule, Timing, PaceHints, PaceProblem, Round, Fit } from './timeline/schedule';
 export { Player, keyAction, SPEEDS } from './timeline/player.svelte';
 export type { PlayerOptions, Frames, KeyAction } from './timeline/player.svelte';
 export { readDeepLink, pageDeepLink } from './timeline/deepLink';

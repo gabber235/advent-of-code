@@ -133,3 +133,12 @@ export const pace = (steps: readonly StageStep[]) => {
 		budget: BUDGET
 	};
 };
+
+/**
+ * The runs allowed under 30 s, each with its reason (`extras/pace.test.ts` fails any other short run):
+ * two of the puzzle's small examples trace part 1 only, in a few dozen steps, every one at its own pace.
+ */
+export const short: Record<string, string> = {
+	'example-5': 'part 1 only, 41 steps, every step at its own pace',
+	'example-6': 'part 1 only, 18 steps, every step at its own pace'
+};

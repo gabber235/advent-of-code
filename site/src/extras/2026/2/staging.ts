@@ -18,3 +18,19 @@ export default staging({
 		phase('return', { part: 2, lines: [53] }, [enter('result', 'result', 'source', { bind: 'distance' })], { watch: ['distance'] })
 	]
 });
+
+/**
+ * The runs allowed under 30 s, each with its reason (`extras/pace.test.ts` fails any other short run):
+ * the puzzle's small examples trace one part each in a few dozen steps, and every step already plays at
+ * its own unhurried pace with each chapter held; stretching them further would only slow the method down.
+ */
+const tiny = (steps: number) => `one part, ${steps} steps, every step at its own pace`;
+export const short: Record<string, string> = {
+	'example-1': tiny(21),
+	'example-2': tiny(25),
+	'example-3': tiny(25),
+	'example-4': tiny(25),
+	'example-5': tiny(31),
+	'example-6': tiny(31),
+	'example-7': tiny(51)
+};

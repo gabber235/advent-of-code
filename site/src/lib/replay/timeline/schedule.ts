@@ -9,9 +9,13 @@
  * ramps: a stretch eases in, flies in the middle and eases out. The budget picks how fast the ramps
  * fly, so a run lands on it by construction; a run that already fits keeps its own pace. No step ever
  * plays under `SEEN`: when ramps at that speed still do not fit, whole skimmed rounds from the middle
- * of a ramp are cut, never the last one. A cut is never a snap: each run of cut steps folds into its
- * last step, which takes `FOLD` ms while the stage crossfades from before the cut to after it. Speeding
- * up is always gradual; slowing down may be at once, so anything new gets its time.
+ * of a ramp are cut. Two things are never cut: a step that opens a chapter (`opens`; no round runs
+ * across one, so it never falls inside a fold) and a closing round (the last round of each repeat and
+ * of each part). When cutting every other skimmed round still runs long, the rounds picked to show are
+ * cut too, before the run is let past the budget; `fit` says where the time went. A cut is never a
+ * snap: each run of cut steps folds into its last step, which takes `FOLD` ms while the stage
+ * crossfades from before the cut to after it. Speeding up is always gradual; slowing down may be at
+ * once, so anything new gets its time.
  */
 
 export interface PaceHints<S> {
@@ -65,8 +69,35 @@ export interface PaceHints<S> {
 	 * into it. By default every step is in one stretch (the stage keys it by chapter).
 	 */
 	ramp?: (step: S, index: number) => string | number | undefined;
+	/**
+	 * True for a step that opens a chapter (and so for a part's first step). It is never cut, no round
+	 * runs across it (a round with steps on both sides is two rounds), so a fold never swallows it.
+	 */
+	opens?: (step: S, index: number) => boolean;
+	/** Which part a step belongs to. The last round of each part is its closing beat and is never cut. By default the run is one part. */
+	part?: (step: S, index: number) => string | number;
 	/** What the run aims at, in ms; it is never allowed past `LIMIT`. */
 	budget?: number;
+}
+
+/**
+ * How the run met its budget, and where its time went, so a run that cannot fit says why instead of
+ * running long in silence. Every time is in ms at 1x.
+ */
+export interface Fit {
+	/** The run the kit aimed at. */
+	budget: number;
+	/** How many rounds were cut, and how many of those the day picked to show (cut only once nothing else was left). */
+	cuts: number;
+	picked: number;
+	/** Held steps (chapter marks, finish beats, a day's holds). */
+	held: number;
+	/** The folds over cut rounds, `FOLD` each. */
+	folds: number;
+	/** The closing rounds, which are never cut. */
+	closing: number;
+	/** Every other step, at the pace it plays. */
+	rest: number;
 }
 
 /** One round of a repeat: steps `from` to `to` (exclusive). */
@@ -103,6 +134,10 @@ export interface Schedule extends Timing {
 	/** The rounds found, and which of them play in full. */
 	rounds: Round[];
 	shown: number[];
+	/** The closing rounds (each repeat's and each part's last), by index in `rounds`: never cut. */
+	closing: number[];
+	/** How the run met its budget. */
+	fit: Fit;
 }
 
 export const PACE = { base: 420, min: 24, rush: 0.6, budget: 55_000, learn: 3, first: 1.4, fade: 0.8, fast: 0.2 } as const;
@@ -168,18 +203,25 @@ export function pickRounds(rounds: readonly Round[]): number[] {
 	return out.sort((a, b) => a - b);
 }
 
-function findRounds<S>(steps: readonly S[], hints: PaceHints<S>, rampKey: (i: number) => string | number | undefined, kindOf: (i: number) => string | number | undefined): Round[] {
+function findRounds<S>(
+	steps: readonly S[],
+	hints: PaceHints<S>,
+	rampKey: (i: number) => string | number | undefined,
+	kindOf: (i: number) => string | number | undefined,
+	opens: (i: number) => boolean
+): Round[] {
 	const rounds: Round[] = [];
 	if (!hints.round) return rounds;
 	let i = 0;
 	while (i < steps.length) {
-		const key = hints.round(steps[i], i);
+		// A chapter's first step is in no round, so no cut ever takes it and no fold runs across it.
+		const key = opens(i) ? undefined : hints.round(steps[i], i);
 		if (key === undefined) {
 			i++;
 			continue;
 		}
 		let j = i + 1;
-		while (j < steps.length && hints.round(steps[j], j) === key) j++;
+		while (j < steps.length && !opens(j) && hints.round(steps[j], j) === key) j++;
 		// A round opening on a held step (a chapter's first) belongs to the stretch of its first ramp step.
 		let open = i;
 		while (open < j && rampKey(open) === undefined) open++;
@@ -238,27 +280,54 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 
 	const rampOf = hints.ramp ?? (() => 0);
 	const rampKey = (i: number) => (held[i] ? undefined : rampOf(steps[i], i));
-	const rounds = findRounds(steps, hints, rampKey, (i) => kinds[i]);
+	const opens = (i: number) => !!hints.opens?.(steps[i], i);
+	const rounds = findRounds(steps, hints, rampKey, (i) => kinds[i], opens);
 	const picked = [...new Set(hints.show ? hints.show(rounds) : pickRounds(rounds))].filter((r) => r >= 0 && r < rounds.length).sort((a, b) => a - b);
 
-	/** Which steps play in full, and the skimmed rounds in the order they are cut, for the rounds shown. */
-	const layout = (shown: readonly number[], kept: readonly number[] = []) => {
+	// The closing rounds: the last of each repeat and of each part. They are never cut, so every part
+	// and every stretch ends on its own last round, played.
+	const closing = new Set<number>();
+	const lastOf = (key: (r: Round) => string | number) => {
+		const last = new Map<string | number, number>();
+		rounds.forEach((r, i) => last.set(key(r), i));
+		for (const i of last.values()) closing.add(i);
+	};
+	lastOf((r) => r.repeat);
+	lastOf((r) => hints.part?.(steps[r.from], r.from) ?? 0);
+
+	/** The order to cut `members` in: from the middle outwards. */
+	const fromMiddle = (members: readonly number[]) => {
+		const mid = (members.length - 1) / 2;
+		return members
+			.map((r, j) => ({ r, d: Math.abs(j - mid) }))
+			.sort((a, b) => a.d - b.d)
+			.map((c) => c.r);
+	};
+	/** Takes turns between queues, so each repeat keeps its share. */
+	const interleave = (queues: readonly number[][]) => {
+		const out: number[] = [];
+		for (let k = 0; queues.some((q) => k < q.length); k++) for (const q of queues) if (k < q.length) out.push(q[k]);
+		return out;
+	};
+	const byRepeat = (members: readonly number[]) => {
+		const repeats = new Map<string | number, number[]>();
+		for (const i of members) repeats.set(rounds[i].repeat, [...(repeats.get(rounds[i].repeat) ?? []), i]);
+		return [...repeats.values()];
+	};
+
+	/**
+	 * Which steps play in full, and the skimmed rounds in the order they are cut, for the rounds shown.
+	 * From the middle of each repeat outwards, never a closing round nor the last skimmed one of a
+	 * repeat, and never a round `kept` (picked to show, then skimmed for the budget) unless `more`: then
+	 * the kept rounds follow, once every other round is in the order.
+	 */
+	const layout = (shown: readonly number[], kept: readonly number[] = [], more = false) => {
 		const inShown = new Array<boolean>(n).fill(false);
 		for (const r of shown) for (let s = rounds[r].from; s < rounds[r].to; s++) inShown[s] = true;
-		// From the middle of each repeat outwards, never the last of a repeat nor a round `kept` (picked
-		// to show, then skimmed for the budget), taking turns between repeats so each keeps its share.
-		const repeats = new Map<string | number, number[]>();
-		rounds.forEach((r, i) => !shown.includes(i) && repeats.set(r.repeat, [...(repeats.get(r.repeat) ?? []), i]));
-		const queues = [...repeats.values()].map((members) => {
-			const cands = members.slice(0, -1).filter((r) => !kept.includes(r));
-			const mid = (cands.length - 1) / 2;
-			return cands
-				.map((r, j) => ({ r, d: Math.abs(j - mid) }))
-				.sort((a, b) => a.d - b.d)
-				.map((c) => c.r);
-		});
-		const cutOrder: number[] = [];
-		for (let k = 0; queues.some((q) => k < q.length); k++) for (const q of queues) if (k < q.length) cutOrder.push(q[k]);
+		const skimmed = rounds.map((_, i) => i).filter((i) => !shown.includes(i));
+		const first = byRepeat(skimmed).map((members) => fromMiddle(members.slice(0, -1).filter((r) => !kept.includes(r) && !closing.has(r))));
+		const cutOrder = interleave(first);
+		if (more) cutOrder.push(...interleave(byRepeat(kept.filter((r) => !closing.has(r) && !shown.includes(r))).map(fromMiddle)));
 		return { inShown, cutOrder };
 	};
 
@@ -317,11 +386,11 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 	 * order, up to the first that fits. A cut only counts once it makes the run shorter, so a lone short
 	 * round (which costs more as a fold than it takes to play) is cut only with its neighbours.
 	 */
-	const chooseCuts = (lay: ReturnType<typeof layout>) => {
+	const chooseCuts = (lay: ReturnType<typeof layout>, target = budget) => {
 		let best = { cuts: [] as number[], total: plan(lay, 0, []).total };
 		const tried: number[] = [];
 		for (const r of lay.cutOrder) {
-			if (best.total <= budget) break;
+			if (best.total <= target) break;
 			tried.push(r);
 			const total = plan(lay, 0, tried).total;
 			if (total < best.total) best = { cuts: tried.slice(), total };
@@ -343,7 +412,17 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		chosen = chooseCuts(lay);
 		if (chosen.total < best.chosen.total) best = { shown, lay, chosen };
 	}
-	// When even that does not fit, the shortest of them plays (the check says when it passes `LIMIT`).
+	// The step floor and the budget never fight in silence: when every other skimmed round is cut and
+	// ramps at `SEEN` would still run past `LIMIT`, the rounds picked to show are cut too (never a
+	// closing round), as few as bring the run under `LIMIT`. Between the budget and `LIMIT` a day's
+	// picks stand: they are what the day chose to explain.
+	if (best.chosen.total > LIMIT && picked.length) {
+		const all = layout([], picked, true);
+		const more = chooseCuts(all, LIMIT);
+		if (more.total < best.chosen.total) best = { shown: [], lay: all, chosen: more };
+	}
+	// When even that does not fit, the shortest of them plays, and `fit` says where its time goes (the
+	// check fails a run past `LIMIT` with that).
 	({ shown, lay, chosen } = best);
 
 	let result = plan(lay, Infinity, []);
@@ -373,7 +452,16 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		while (end + 1 < n && result.cut[end + 1]) end++;
 		fold[end]++;
 	}
-	return { durations: result.d, starts, total, held, cut: result.cut, fold, rounds, shown };
+	const inClosing = new Array<boolean>(n).fill(false);
+	for (const r of closing) for (let s = rounds[r].from; s < rounds[r].to; s++) inClosing[s] = true;
+	const fit: Fit = { budget, cuts: chosen.cuts.length, picked: chosen.cuts.filter((r) => picked.includes(r)).length, held: 0, folds: 0, closing: 0, rest: 0 };
+	result.d.forEach((d, i) => {
+		if (result.cut[i]) fit.folds += d;
+		else if (held[i]) fit.held += d;
+		else if (inClosing[i]) fit.closing += d;
+		else fit.rest += d;
+	});
+	return { durations: result.d, starts, total, held, cut: result.cut, fold, rounds, shown, closing: [...closing].sort((a, b) => a - b), fit };
 }
 
 export interface PaceProblem {
@@ -386,8 +474,23 @@ export interface PaceProblem {
 export function paceProblems(s: Schedule): PaceProblem[] {
 	const out: PaceProblem[] = [];
 	const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-	if (s.total > LIMIT + 1)
-		out.push({ level: 'fail', message: `runs ${sec(s.total)}, past ${sec(LIMIT)}: mark its repeats with \`round\` so rounds can be cut, or record fewer steps` });
+	const f = s.fit;
+	if (s.total > LIMIT + 1) {
+		const where = f
+			? `; with every round it may cut already cut (${f.cuts}), held steps take ${sec(f.held)}, closing rounds ${sec(f.closing)}, folds ${sec(f.folds)}, every other step ${sec(f.rest)} at its fastest`
+			: '';
+		out.push({
+			level: 'fail',
+			message: `runs ${sec(s.total)}, past ${sec(LIMIT)}${where}: shorten the holds, mark its repeats with \`round\` so rounds can be cut, or record fewer steps`
+		});
+	}
+	else if (f && s.total > f.budget + 1)
+		out.push({
+			level: 'note',
+			message: `runs ${sec(s.total)}, past its ${sec(f.budget)} budget: with every skimmed round it may cut already cut (${f.cuts}), held steps take ${sec(f.held)}, closing rounds ${sec(f.closing)} and the rounds picked to show stand`
+		});
+	if (f && f.picked > 0)
+		out.push({ level: 'note', message: `cuts ${f.picked} of the rounds picked to show: with every other skimmed round cut, ramps at ${SEEN} ms still ran past ${sec(LIMIT)}` });
 	const blur = s.durations.findIndex((d, i) => !s.cut[i] && d < SEEN - 1e-6);
 	if (blur >= 0) out.push({ level: 'fail', message: `step ${blur} plays ${Math.round(s.durations[blur])} ms, under ${SEEN} ms` });
 	// A cut is never a snap: each run of cut steps ends on a fold that takes `FOLD`.

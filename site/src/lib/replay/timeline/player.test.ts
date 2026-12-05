@@ -29,6 +29,49 @@ describe('Player', () => {
 		expect(p.index).toBe(3);
 	});
 
+	it('forward, paused: steps one on and stays paused', () => {
+		const p = player(10);
+		p.forward([0, 4, 8]);
+		expect(p.index).toBe(1);
+		expect(p.playing).toBe(false);
+	});
+
+	it('forward, playing: jumps to the next section start and plays on; past the last, to the last step', () => {
+		const p = player(10);
+		p.play();
+		p.advance(150);
+		expect(p.index).toBe(1);
+		p.forward([0, 4, 8]);
+		expect(p.index).toBe(4);
+		expect(p.playing).toBe(true);
+		expect(p.elapsed).toBe(0);
+		p.forward([0, 4, 8]);
+		expect(p.index).toBe(8);
+		p.forward([0, 4, 8]);
+		expect(p.index).toBe(9);
+		expect(p.playing).toBe(true);
+	});
+
+	it('back, paused: steps one back and stays paused', () => {
+		const p = player(10);
+		p.seek(6);
+		p.back([0, 4, 8]);
+		expect(p.index).toBe(5);
+		expect(p.playing).toBe(false);
+	});
+
+	it('back, playing: jumps to the start of its section, or the one before from a start, and plays on', () => {
+		const p = player(10);
+		p.play();
+		p.seek(6);
+		p.back([0, 4, 8]);
+		expect(p.index).toBe(4);
+		expect(p.playing).toBe(true);
+		p.back([0, 4, 8]);
+		expect(p.index).toBe(0);
+		expect(p.playing).toBe(true);
+	});
+
 	it('does not move while paused', () => {
 		const p = player();
 		p.advance(1000);
