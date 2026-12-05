@@ -36,7 +36,9 @@
  * refusing edge `red`; the clearing beam `ice`; the mitten `text`; the factory `line` and `dim`.
  *
  * | motion (one press)                                            | ms, idle | fast |
- * | the mitten slides to its key (ease out; longer for two keys)  | 0 to 160 | 80   |
+ * | the mitten slides to its key, easing in and out, 40 ms a cell | to 160   | 80   |
+ * |   (35 fast): 6 cells 240 (210), the 12 back to `[1]` 480      |          |      |
+ * |   (420); a press waits when its trip needs longer             |          |      |
  * | jab: the mitten squashes (`w`), the key steps up to a flare   | 160, 150 | 80   |
  * |   and back down                                               |          |      |
  * | each number answers, 70 ms apart (35 fast), left to right:    | from 300 | 140  |
@@ -50,16 +52,16 @@
  * | a press lasts 640 (280 fast) or until its answers are drawn   |          |      |
  *
  * | loop  | beats                                                         | ms     |
- * | idle  | rest 300; three rounds, each three presses and a tick (the    | 8665   |
+ * | idle  | rest 300; three rounds, each three presses and a tick (the    | 8860   |
  * |       | pressed numbers settle, the timer types the next digit, 250); |        |
- * |       | the beep (1000, `STILL` in it); the beam clears (600); `0:03` |        |
- * |       | retyped (200)                                                 |        |
- * | hover | the timer flicks blank (500); rounds 1 to 3 fast, 4 to 6 at   | 12235  |
- * |       | full pace, each followed by a settle (120); every number      |        |
- * |       | flares in turn (900); hold (1000, `HOVER_STILL`); the beam    |        |
- * |       | clears (600); `0:03` retyped (200)                            |        |
+ * |       | the beep (1000, `STILL` at 7560 in it); the beam clears       |        |
+ * |       | (600); `0:03` retyped (200)                                   |        |
+ * | hover | the timer flicks blank (500); rounds 1 to 3 fast, 4 to 6 a    | 13087  |
+ * |       | little quicker than idle, each followed by a settle (120);    |        |
+ * |       | every number flares in turn (900); hold (1000, `HOVER_STILL`  |        |
+ * |       | at 11787); the beam clears (600); `0:03` retyped (200)        |        |
  */
-import { Beats, Canvas, asciiLine, cubicOut, lineShare, place, scroll, wrap, type GlowStep, type Tone } from '#lib/scene.js';
+import { Beats, Canvas, asciiLine, lineShare, quadInOut, place, scroll, wrap, type GlowStep, type Tone } from '#lib/scene.js';
 
 export const core = { cols: 21, rows: 14 };
 
@@ -112,8 +114,13 @@ function branch(key: number, from: string, to: string): Cell[] {
 }
 
 interface Pace {
-	/** When the mitten reaches its key and jabs. */
+	/** When the mitten reaches its key and jabs, from the press's start. */
 	slide: number;
+	/**
+	 * How long the mitten takes for 12 cells (the trip back to `[1]`); a trip of 6 cells takes half. Slow
+	 * enough that on its ease in and out it never moves more than about a cell a frame.
+	 */
+	cross: number;
 	/** How long the mitten stays squashed. */
 	press: number;
 	/** The key's glow steps after the jab, as ends: lit, bright, flare, bright, lit, then lit at rest. */
@@ -127,10 +134,10 @@ interface Pace {
 	/** The shortest press. */
 	base: number;
 }
-const NORMAL: Pace = { slide: 160, press: 80, flare: [20, 50, 90, 120, 150], answers: 300, stagger: 70, link: 100, type: 35, shrug: 300, base: 640 };
+const NORMAL: Pace = { slide: 160, cross: 480, press: 80, flare: [20, 50, 90, 120, 150], answers: 300, stagger: 70, link: 100, type: 35, shrug: 300, base: 640 };
 /** Hover rounds 4 to 6: new to the viewer, so every answer reads, but a little quicker than idle. */
-const MID: Pace = { slide: 120, press: 60, flare: [20, 45, 80, 105, 130], answers: 220, stagger: 60, link: 90, type: 30, shrug: 240, base: 460 };
-const FAST: Pace = { slide: 80, press: 50, flare: [20, 40, 70, 90, 110], answers: 140, stagger: 35, link: 50, type: 18, shrug: 220, base: 280 };
+const MID: Pace = { slide: 120, cross: 440, press: 60, flare: [20, 45, 80, 105, 130], answers: 220, stagger: 60, link: 90, type: 30, shrug: 240, base: 460 };
+const FAST: Pace = { slide: 80, cross: 420, press: 50, flare: [20, 40, 70, 90, 110], answers: 140, stagger: 35, link: 50, type: 18, shrug: 220, base: 280 };
 /** A refusal: the branch drops into the edge, it flares and steps back; then the number shrugs. */
 const REFUSE_MS = 380;
 /** The wait after a refusal before the next number answers, so each refusal reads on its own. */
@@ -191,10 +198,14 @@ class Loop extends Beats<Beat> {
 
 	private press(k: number, values: string[], pace: Pace, limit: boolean, found: string[]) {
 		const key = KEYS[k];
+		const cells = Math.abs(key.x - this.mx);
+		const dur = (pace.cross * cells) / 12;
+		// The trip leaves once the last jab is done; when that leaves too little room, the press waits.
+		const late = this.free + dur - (this.length + pace.slide);
+		if (cells && late > 0) this.push(late, { kind: 'rest' });
 		const start = this.length;
 		const jab = start + pace.slide;
-		if (this.mx !== key.x) {
-			const dur = (pace.slide * Math.abs(key.x - this.mx)) / 6;
+		if (cells) {
 			this.moves.push({ from: this.mx, to: key.x, start: Math.max(this.free, jab - dur), end: jab });
 			this.mx = key.x;
 		}
@@ -403,11 +414,11 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 		[...key.label].forEach((ch, i) => set(x0 + i, TOP, ch, key.tone, step));
 	});
 
-	// The mitten: slides between keys, squashes on a jab.
+	// The mitten: slides between keys (easing in and out, never from rest at full speed), squashes on a jab.
 	let mx = KEYS[2].x;
 	for (const m of loop.moves) {
 		if (time < m.start) break;
-		mx = time >= m.end ? m.to : m.from + (m.to - m.from) * cubicOut((time - m.start) / (m.end - m.start));
+		mx = time >= m.end ? m.to : m.from + (m.to - m.from) * quadInOut((time - m.start) / (m.end - m.start));
 		if (time < m.end) break;
 	}
 	const jabbing = loop.presses.some((p) => time >= p.jab && time < p.jab + p.pace.press);
