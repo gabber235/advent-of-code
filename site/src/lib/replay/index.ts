@@ -3,6 +3,8 @@ export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, isInputNam
 export type { Trace, Run, Step, InputName, TraceModules } from './timeline/trace';
 export { schedule, indexAt, paceProblems, pickRounds, PACE, SEEN, FOLD, LIMIT, SHORT, SPEEDUP, SHOW } from './timeline/schedule';
 export type { Schedule, Timing, PaceHints, PaceProblem, Round, Fit } from './timeline/schedule';
+export { roundMarks, roundKeys, firstRounds } from './timeline/rounds';
+export type { RoundMark, RoundRules } from './timeline/rounds';
 export { Player, keyAction, SPEEDS } from './timeline/player.svelte';
 export type { PlayerOptions, Frames, KeyAction } from './timeline/player.svelte';
 export { readDeepLink, pageDeepLink, linksReplay } from './timeline/deepLink';

@@ -1,4 +1,5 @@
 import type { PaceHints } from '#lib/replay/timeline/schedule.js';
+import { firstRounds } from '#lib/replay/timeline/rounds.js';
 import { band, enter, fill, leave, phase, slot, staging, type PaceRun, type StageStep, type Staging, type Watched } from '#lib/replay/stage/index.js';
 import { LINES, featured, sweepTurns } from './survey';
 
@@ -120,17 +121,12 @@ export function pace(steps: readonly StageStep[], { version }: PaceRun): PaceHin
 		base: BASE[version] ?? BASE[2],
 		first: 1.3,
 		round: (_, i) => tries[i],
-		show: (rounds) => {
-			const out = new Set<number>();
-			const opened = new Set<string | number>();
-			rounds.forEach((r, j) => {
-				const sweeps = steps.slice(r.from, r.to).some((s) => 'sweep' in s.data);
+		show: (rounds) =>
+			firstRounds(rounds, {
 				// The first try of each part traced statement by statement.
-				if (!sweeps && !opened.has(r.repeat)) out.add(j), opened.add(r.repeat);
-				if ([...shown].some((i) => i >= r.from && i < r.to)) out.add(j);
-			});
-			return out;
-		},
+				first: (r) => !steps.slice(r.from, r.to).some((s) => 'sweep' in s.data),
+				also: (r) => [...shown].some((i) => i >= r.from && i < r.to)
+			}),
 		hold: (step, i) => {
 			if (!('sweep' in step.data)) return false;
 			const { order, sweep } = step.data;
