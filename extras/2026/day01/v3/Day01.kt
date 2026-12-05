@@ -163,7 +163,7 @@ fun part2(input: String): Any? {
         trace(line = 76, every = if (targetCounts[i] == 0) 1 else 25) { mapOf("i" to i) } // trace
         if (pass) trace(line = 77) { mapOf("targetCounts[i]" to targetCounts[i], "targetCounts[i] > 0" to (targetCounts[i] > 0)) } // trace
         if (targetCounts[i] > 0) continue
-        for (j in i-1 downTo i-SIZE) {
+        for (j in i - 1 downTo i - SIZE) {
             trace(line = 78) { mapOf("j" to j) } // trace
             result *= targets[j]
             trace(line = 79) { mapOf("result" to result.takeIf { example }, "targets[j]" to targets[j].takeIf { example }) } // trace
