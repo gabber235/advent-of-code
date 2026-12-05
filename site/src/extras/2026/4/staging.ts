@@ -1,4 +1,5 @@
 import { band, enter, fill, leave, phase, slot, staging, type StageStep } from '#lib/replay/stage/index.js';
+import { pickRounds, type Round } from '#lib/replay/timeline/schedule.js';
 import { eventOf, type Event } from './deck';
 
 /**
@@ -41,13 +42,13 @@ export default staging({
  * across the stage, a refold or a jam keeps time enough to follow.
  */
 const MOVES: Partial<Record<Event, { first: number; least: number }>> = {
-	roll: { first: 800, least: 380 },
-	parse: { first: 460, least: 280 },
-	feed: { first: 1100, least: 340 },
-	refold: { first: 900, least: 320 },
+	roll: { first: 800, least: 320 },
+	parse: { first: 460, least: 260 },
+	feed: { first: 850, least: 280 },
+	refold: { first: 800, least: 280 },
 	cartridges: { first: 520, least: 50 },
 	feedline: { first: 420, least: 50 },
-	sweep: { first: 900, least: 260 },
+	sweep: { first: 760, least: 200 },
 	carriage: { first: 360, least: 50 },
 	skip: { first: 360, least: 50 },
 	bright: { first: 280, least: 50 },
@@ -57,10 +58,10 @@ const MOVES: Partial<Record<Event, { first: number; least: number }>> = {
 	fill: { first: 520, least: 50 },
 	match: { first: 380, least: 50 },
 	clash: { first: 460, least: 60 },
-	jam: { first: 1100, least: 320 },
-	reach: { first: 1100, least: 450 },
-	snip: { first: 1600, least: 900 },
-	tag: { first: 800, least: 180 },
+	jam: { first: 1000, least: 280 },
+	reach: { first: 1100, least: 380 },
+	snip: { first: 1300, least: 600 },
+	tag: { first: 600, least: 160 },
 	progress: { first: 400, least: 50 },
 	drop: { first: 520, least: 100 },
 	map: { first: 440, least: 140 },
@@ -94,6 +95,25 @@ function roundKeys(steps: readonly StageStep[]): (string | undefined)[] {
 }
 
 /**
+ * What a run aims at: 58 s, past the kit's 55 s default but inside its 60 s limit, so the yard of all
+ * six examples (example-7) fits every try at a pace that still reads, with nothing cut.
+ */
+const BUDGET = 58_000;
+
+/** A round with this kind of step was traced bar by bar (the carriage stepping onto a bar, line 29). */
+const BAR_BY_BAR = '29:carriage';
+
+/**
+ * The rounds that play at their own pace. A one line example traces every try bar by bar and keeps the
+ * kit's picks. Elsewhere the trace records only the first try bar by bar and every later one a fold a
+ * step: that first try plays at its own pace, with the first round of each repeat, and the swept
+ * tries skim in the chapter's one ramp, so no shown round splits it into stretches too short to speed
+ * up.
+ */
+const show = (rounds: readonly Round[]) =>
+	rounds.every((r) => r.kinds.has(BAR_BY_BAR)) ? pickRounds(rounds) : rounds.flatMap((r, i) => (r.kinds.has(BAR_BY_BAR) || rounds[i - 1]?.repeat !== r.repeat ? [i] : []));
+
+/**
  * The pace hints, for `StageReplay` and the pace check: familiarity keyed by what a step does (a fill
  * and a clash on line 36 are different things to learn), runs of sameness by the same, each move's
  * length, and the rounds the kit shows a few of in full while it skims the rest. A function of the
@@ -108,6 +128,8 @@ export const pace = (steps: readonly StageStep[]) => {
 			const ev = eventOf(step);
 			return ev === 'parse' && step.data?.it === null ? TYPED : (MOVES[ev] ?? false);
 		},
-		round: (_: StageStep, i: number) => keys[i]
+		round: (_: StageStep, i: number) => keys[i],
+		show,
+		budget: BUDGET
 	};
 };

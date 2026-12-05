@@ -134,15 +134,19 @@ No bar colour, input line or answer appears; each is the raw input or gives an a
   phase opens on the first step of its line. The chapter holds through `.minPatternLength()`.
 - **Pace.** The replay runs on the kit's round pacing: `staging.ts` exports `pace` with familiarity
   keyed by line and event, each move's length (`move`), and a `round` per size try (in part 1 within
-  its barcode; on the developer's part 2 per attempt's jam). The kit's default `show` picks the rounds
-  played in full and cuts whole skimmed tries from the middle when a run would pass 55 s, so every
-  input plays in 60 s or less.
-- **Detail by familiarity, in the trace.** A size tried for the first time in a run (up to five sizes)
-  plays bar by bar; a size already seen records one step per fold on line 28: the carriage returns and
-  walks the fold, the cartridges it passes fill, and a clash on its last bar leads into the jam. So a
-  few parts play in full and the rest are shown compressed. On the developer's input five barcodes play
-  in detail (one per fifth of the input, each of a new length and with two inks or more, so each one
-  refolds), not every 400th.
+  its barcode; on the developer's part 2 per attempt's jam). Every input plays in 60 s or less with
+  no round cut.
+- **Detail by familiarity, in the trace.** A one line example (examples 1 to 6) plays every new size
+  bar by bar, up to five. Every other input plays only its first try bar by bar (the first barcode's
+  size 1); every later try records one sweep step per fold on line 28 (the carriage returns and walks
+  the fold, the cartridges it passes fill, a clash on its last bar leads into the jam), and only for a
+  fold that fills a cartridge or jams, plus the try's last fold before the snip. So the trace is coarse
+  enough that the kit cuts nothing on any input, and every try still moves something. On the
+  developer's input three barcodes play in detail (one per third, of 4, 5 and 6 bars, each with a gap
+  and two inks or more, so each one refolds), not every 400th, and part 1's reading shows as one share
+  at the end instead of a step per 100 lines.
+- **Pace hints.** Only the bar by bar try plays at its own pace (`show`); the swept tries skim in one
+  ramp per chapter. A run aims at 58 s (`budget`, inside the kit's 60 s limit).
 - **Colours.** Violet ink is `--violet-a`; the hidden ink on the developer's input is ice (`--cool-b`,
   as this plan says). Each part 1 container has its own tone (deep, orchid, mid in turn) on its roof
   and its size tag, so equal tags flying into the sum are told apart. The jam's hottest point is a

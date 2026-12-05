@@ -117,9 +117,12 @@
 </div>
 
 <style>
+	/* A container rolls in from beyond the quay's right end and one leaving rolls off its left end: the
+	   quay's sides clip them, while the characters flying down from the input above stay visible. */
 	.yard {
 		position: absolute;
 		inset: 0;
+		overflow-x: clip;
 	}
 	/* The quay's edge, with the cold water a shade darker below it. */
 	.ground {
