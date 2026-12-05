@@ -143,6 +143,28 @@
 		const fresh = to.index === from.index + 1 && (to.steps === from.steps || from.index === -1);
 		return fresh ? move.t : 1;
 	});
+
+	/** For a fold (the last step of a run of cut rounds), the last step shown before the cut; else -1. */
+	const foldFrom = $derived.by(() => {
+		if (!plan.fold[index]) return -1;
+		let i = index;
+		while (i > 0 && plan.cut[i - 1]) i--;
+		return i - 1;
+	});
+	/**
+	 * How far the crossfade over a fold has come, eased, 0 to 1; null when the step shown is no fold
+	 * reached by playing on from the step before the cut. A cut is never a snap: the stage before the
+	 * cut fades out while the stage after it fades in, over the fold's time.
+	 */
+	const fade = $derived.by(() => {
+		if (foldFrom < 0) return null;
+		const { from, to } = move;
+		if (to.index !== index || to.steps !== steps) return to.index === foldFrom && steps === to.steps ? 0 : null;
+		if (from.index !== foldFrom || from.steps !== steps) return null;
+		const k = move.t;
+		return k * k * (3 - 2 * k);
+	});
+	const fading = $derived(fade !== null && fade < 1);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -157,7 +179,16 @@
 		<InputSwitch {inputs} bind:value={input} />
 	</header>
 	<div class="floor">
-		<Stage {script} {now} {prev} {t} ms={stageMove(plan.moves[index] ?? 0, player.speed)} {mine} {steps} {renderers} />
+		{#if fading}
+			{@const before = frames.at(foldFrom)}
+			<div class="layer" style:opacity={1 - fade!}><Stage {script} now={before} prev={before} t={1} ms={0} {mine} {steps} {renderers} /></div>
+		{/if}
+		<div class="layer" style:opacity={fading ? fade : null}>
+			<Stage {script} {now} {prev} {t} ms={stageMove(plan.moves[index] ?? 0, player.speed)} {mine} {steps} {renderers} />
+		</div>
+		{#if fading}
+			<span class="skip" style:opacity={Math.min(1, 4 * Math.min(fade!, 1 - fade!))}>skipping {plan.fold[index]} {plan.fold[index] === 1 ? 'round' : 'rounds'}</span>
+		{/if}
 	</div>
 	<footer>
 		{#key version}<Watch entries={watchOf(script, now)} {value} {mine} />{/key}
@@ -204,6 +235,20 @@
 		background:
 			repeating-linear-gradient(0deg, rgba(125, 255, 168, 0.025) 0 1px, transparent 1px 3px),
 			radial-gradient(ellipse at 50% 40%, rgba(79, 227, 208, 0.06), transparent 70%);
+	}
+	/* The stage before a fold and the stage after it lie on top of each other while they crossfade. */
+	.layer {
+		position: absolute;
+		inset: 0;
+	}
+	.skip {
+		position: absolute;
+		top: 6px;
+		right: 10px;
+		font-family: var(--pixel);
+		font-size: 17px;
+		color: var(--warm-a);
+		pointer-events: none;
 	}
 	footer {
 		display: grid;
