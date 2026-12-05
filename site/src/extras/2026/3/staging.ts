@@ -75,47 +75,55 @@ export const BLOCK_SWEEP = 3200;
 export const BLOCK_SKIM = 1100;
 /** The share of a sweep step the frame spends on its squares; the rest is its start and end. */
 export const SWEEP_SPAN = 0.88;
-/**
- * The fastest step in the middle of a ramp, and how many steps each end of a ramp eases over. A short
- * run has few steps to fly through, so its ramps fly less fast (`rampFloor`) and it still lasts about
- * 30 s.
- */
-export const RAMP_SHAPE = { floor: 55, edge: 5 } as const;
-export const rampFloor = (steps: number) => Math.round(Math.max(RAMP_SHAPE.floor, Math.min(300, 18_000 / Math.max(1, steps))));
-
 /** One turn of a featured sweep of `turns` turns, in ms. */
 export const featureTurn = (turns: number) => Math.max(FEATURE_MIN, Math.min(FEATURE_TURN, (FEATURE_MS * SWEEP_SPAN) / Math.max(1, turns)));
 
 /**
- * Which stretch a step belongs to, for the speed ramps: the parse letter by letter, the trees lifting
- * out, the statements of a part's first trees, and from the part's first sweep on the run of trees.
+ * Which try a step belongs to, for the kit's rounds: a round opens on each step that counts `tries`
+ * (each square size tried, a whole sweep) and runs to the next; a tree's pin opens the round of its
+ * first try. `undefined` outside
+ * the squares (the parse, the tree list, the sum).
  */
-function stretch(step: StageStep, i: number, firstSweep: ReadonlyMap<number, number>): string | undefined {
-	if ('sumOf { ... }' in step.data) return undefined;
-	if ('grid' in step.data) return `parse${step.part}`;
-	if ('grid.findAll(Place.Tree)' in step.data) return `find${step.part}`;
-	const from = firstSweep.get(step.part);
-	return from !== undefined && i >= from ? `trees${step.part}` : `work${step.part}`;
+export function tryRounds(steps: readonly StageStep[]): (number | undefined)[] {
+	const out: (number | undefined)[] = [];
+	let at: number | undefined;
+	let n = 0;
+	/** Right after a tree's pin: its first try (or its sweep) goes on in the pin's round. */
+	let pinned = false;
+	for (const { data } of steps) {
+		if ('sumOf { ... }' in data || 'grid' in data || 'grid.findAll(Place.Tree)' in data) at = undefined;
+		else if ('tries' in data) {
+			if (!pinned) at = n++;
+			pinned = !!data.startPoint && typeof data.count !== 'number';
+		}
+		out.push(at);
+	}
+	return out;
 }
 
 /**
- * The day's pace hint for the kit's schedule. Each long repetitive stretch is a speed ramp (kit
- * `ramp`): it starts slow, flies in the middle and slows down at its end, and a line running for the
- * first time inside it still plays slowly. Only a few sweeps per part play square by square
- * (`featured`); they hold and end the ramp around them, so the run slows down into each and speeds up
- * after it. Every other sweep skims past inside its ramp.
+ * The day's pace hint for the kit's schedule. Each try is a round. The first try of each part traced
+ * statement by statement plays in full, and so do the few sweeps that play square by square (`featured`),
+ * which hold; every other try skims past in the chapter's speed ramp, which the kit fits to the budget.
  */
 export function pace(steps: readonly StageStep[]): PaceHints<StageStep> {
 	const shown = featured(steps);
-	const firstSweep = new Map<number, number>();
-	steps.forEach((s, i) => 'sweep' in s.data && !firstSweep.has(s.part) && firstSweep.set(s.part, i));
+	const tries = tryRounds(steps);
 	return {
 		base: 520,
 		first: 1.3,
-		min: 40,
-		budget: 56_000,
-		rampShape: { ...RAMP_SHAPE, floor: rampFloor(steps.length) },
-		ramp: (step, i) => stretch(step, i, firstSweep),
+		round: (_, i) => tries[i],
+		show: (rounds) => {
+			const out = new Set<number>();
+			const opened = new Set<string | number>();
+			rounds.forEach((r, j) => {
+				const sweeps = steps.slice(r.from, r.to).some((s) => 'sweep' in s.data);
+				// The first try of each part traced statement by statement.
+				if (!sweeps && !opened.has(r.repeat)) out.add(j), opened.add(r.repeat);
+				if ([...shown].some((i) => i >= r.from && i < r.to)) out.add(j);
+			});
+			return out;
+		},
 		hold: (step, i) => {
 			if (!('sweep' in step.data)) return false;
 			const { order, sweep } = step.data;
@@ -126,4 +134,3 @@ export function pace(steps: readonly StageStep[]): PaceHints<StageStep> {
 		}
 	};
 }
-

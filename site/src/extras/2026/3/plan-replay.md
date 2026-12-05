@@ -200,13 +200,12 @@ works, just not for every tree:
   closed a square statement by statement, the tree at work sweeps the squares it has left in one step,
   and every later tree takes three steps (pin, sweep, count). Every storyboard line still lights at
   least once on every example run (`traces.test.ts`).
-- **Speed ramps.** Each long repetitive stretch is a speed ramp (the kit's opt in `ramp`): the parse
-  letter by letter, the trees lifting out of the map, the statements of a part's first trees, and the
-  run of trees from the part's first sweep on. A ramp starts at its first step's pace, eases down over
-  five steps to its floor, flies its middle and eases back up over its last five steps. A line that
-  runs for the first time inside a ramp still plays slowly. A short run has few steps to fly through,
-  so its floor is higher (`rampFloor`: 18 s over its step count, between 55 and 300 ms) and it still
-  lasts about 30 s.
+- **Speed ramps.** Each chapter is a speed ramp (the kit's default): the parse letter by letter, the
+  trees lifting out of the map, and the tries on the trees. Each try is a kit round (`round`): the
+  first try of each part traced statement by statement and the featured sweeps play in full (`show`),
+  every other try skims in the ramp, and on the longest examples tries from the middle of a ramp are
+  cut. The kit solves the ramp speed so every run lands at about 55 s, at most 60 s. A line that runs
+  for the first time inside a ramp still plays slowly.
 - **A few sweeps in full.** Per part at most two sweeps play square by square (`featured`): the ones
   closing the most squares among those of at most 22 turns, more tries breaking a tie, so misses
   show too. Each square gets a turn of 120 to 200 ms, a closed one 2.4 turns, and the sweep ends
