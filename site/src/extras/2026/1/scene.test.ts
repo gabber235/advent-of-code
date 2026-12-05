@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import * as scene from './scene';
 
-const { WIDE, STACKED, PLANS, SYNC, H_RESET } = scene._plans;
+const { WIDE, STACKED, PLANS, SYNC, H_RESET, CODES, CODE_TONE, TALLEST, SINGLES } = scene._plans;
 const CORE = { ...scene.core, core: scene.core };
 const TALL = { ...scene.cores[0], core: scene.cores[0] };
 /** Each arrangement on its own core and on a bigger grid, with the layout it draws. */
 const GRIDS = [
 	{ name: 'side by side', L: WIDE, grid: CORE },
-	{ name: 'side by side, wide', L: WIDE, grid: { cols: 132, rows: 16, core: scene.core } },
+	{
+		name: 'side by side, wide',
+		L: WIDE,
+		grid: { cols: 132, rows: 16, core: scene.core }
+	},
 	{ name: 'stacked', L: STACKED, grid: TALL },
-	{ name: 'stacked, roomy', L: STACKED, grid: { cols: 37, rows: 23, core: scene.cores[0] } }
+	{
+		name: 'stacked, roomy',
+		L: STACKED,
+		grid: { cols: 37, rows: 23, core: scene.cores[0] }
+	}
 ];
 const lines = (t: number, hover: number | null, grid = CORE) => scene.frame(t, grid, hover).lines;
 /** Every 16 ms frame of a loop, idle or hovered (the idle clock runs on underneath a hover). */
@@ -95,12 +103,42 @@ describe('Dusty Shed panel scene', () => {
 	 */
 	it('steps the shed along the ramp with the light, one tone at a time, one way per phase', () => {
 		const RAMP = ['line', 'dim', 'mid', 'warm', 'hot'];
-		const rank = (ch: string, tone: string | undefined) => (ch === ' ' ? -1 : RAMP.indexOf(tone ?? ''));
+		// At full light a crate shows its code's colour, on the step where `warm` stands (or on `mid`,
+		// for the code whose colour is `mid`).
+		const rank = (ch: string, tone: string | undefined) =>
+			ch === ' '
+				? -1
+				: RAMP.includes(tone ?? '')
+					? RAMP.indexOf(tone ?? '')
+					: (CODE_TONE as readonly string[]).includes(tone ?? '')
+						? 3
+						: -2;
 		const phases = [
 			{ name: 'idle opens', from: 0, to: 1000, at: 1000, way: 1, hover: false },
-			{ name: 'idle shuts', from: scene.PERIOD - 600, to: scene.PERIOD, at: scene.PERIOD - 600, way: -1, hover: false },
-			{ name: 'hover shuts', from: H_RESET - 440, to: H_RESET - 1, at: H_RESET - 440, way: -1, hover: true },
-			{ name: 'hover opens', from: H_RESET, to: scene.HOVER, at: scene.HOVER, way: 1, hover: true }
+			{
+				name: 'idle shuts',
+				from: scene.PERIOD - 600,
+				to: scene.PERIOD,
+				at: scene.PERIOD - 600,
+				way: -1,
+				hover: false
+			},
+			{
+				name: 'hover shuts',
+				from: H_RESET - 440,
+				to: H_RESET - 1,
+				at: H_RESET - 440,
+				way: -1,
+				hover: true
+			},
+			{
+				name: 'hover opens',
+				from: H_RESET,
+				to: scene.HOVER,
+				at: scene.HOVER,
+				way: 1,
+				hover: true
+			}
 		];
 		for (const { name, grid } of GRIDS)
 			for (const phase of phases) {
@@ -252,7 +290,8 @@ describe('Dusty Shed panel scene', () => {
 		] as const) {
 			const { loads, dim } = PLANS.get(L)!.walk;
 			expect(dim - loads[2].set).toBeLessThanOrEqual(100);
-			expect(scene.frame(4000, grid, dim - 16).tones?.[y]?.[x]).toBe('mid');
+			const before = scene.frame(4000, grid, dim - 16);
+			expect(before.tones?.[y]?.[x]).toBe(CODE_TONE[CODES.indexOf(Number(before.lines[y][x]))]);
 			expect(scene.frame(4000, grid, dim + 320).tones?.[y]?.[x]).toBe('line');
 		}
 	});
@@ -266,9 +305,129 @@ describe('Dusty Shed panel scene', () => {
 	});
 
 	it('hover: the beam rises onto the tops of the singles, and pile 1 stands a row above it', () => {
-		const rows = lines(0, 1000);
+		const rows = lines(0, 1100);
 		expect(rows[9].slice(19, 44)).toBe('_[6]_[3]_[1]_____________');
 		expect(rows[10].slice(32, 43)).toMatch(/^\[2\].\[9\].\[8\]$/);
+	});
+
+	/** Every whole crate in a frame: where it is, its code, and the tones of its brackets and its code. */
+	function crates(frame: ReturnType<typeof scene.frame>) {
+		const found: {
+			x: number;
+			y: number;
+			pile: number;
+			box: [string?, string?];
+			code?: string;
+		}[] = [];
+		frame.lines.forEach((line, y) => {
+			for (const m of line.matchAll(/\[(\d)\]/g)) {
+				const x = m.index!;
+				const tone = (dx: number) => frame.tones?.[y]?.[x + dx];
+				found.push({
+					x,
+					y,
+					pile: CODES.indexOf(Number(m[1])),
+					box: [tone(0), tone(2)],
+					code: tone(1)
+				});
+			}
+		});
+		return found;
+	}
+
+	it('gives each code its own colour: six clearly different tones, none of them a glow', () => {
+		expect(new Set(CODE_TONE).size).toBe(CODES.length);
+		// Pairs that read as one colour never tell two codes apart.
+		for (const [a, b] of [
+			['text', 'cool'],
+			['rose', 'orchid']
+		])
+			expect(CODE_TONE.includes(a as never) && CODE_TONE.includes(b as never), `${a} and ${b}`).toBe(false);
+		// The glow, the glint, the warnings and the dark keep their own jobs.
+		for (const tone of ['warm', 'hot', 'spark', 'red', 'text', 'dim', 'line']) expect(CODE_TONE).not.toContain(tone);
+	});
+
+	it('shows each crate in its code colour at full light: on its pile, rolling in, and on the hook', () => {
+		for (const { name, L, grid } of GRIDS) {
+			// The lit shed with the six full piles: every crate, brackets and code, in its code's colour.
+			const full = crates(scene.frame(0, grid, 0));
+			expect(full.length, name).toBe(12);
+			for (const c of full)
+				expect([...c.box, c.code], `${name}: [${CODES[c.pile]}] at (${c.x}, ${c.y})`).toEqual(Array(3).fill(CODE_TONE[c.pile]));
+			const { trips } = PLANS.get(L)!.idle;
+			for (const trip of trips) {
+				const own = CODE_TONE[trip.pile];
+				// Inside the door, waiting for the hook, it already matches its pile.
+				const waiting = crates(scene.frame(trip.grabbed - 20, grid, null)).filter(
+					(c) => c.pile === trip.pile && c.y === Math.floor((grid.rows - L.core.rows) / 2) + 10
+				);
+				const atDoor = waiting.reduce((a, b) => (b.x > a.x ? b : a));
+				expect([...atDoor.box, atDoor.code], `${name}: [${CODES[trip.pile]}] at the door`).toEqual([own, own, own]);
+				// On the hook, halfway to its pile, too.
+				const f = scene.frame((trip.grabbed + trip.set) / 2, grid, null);
+				const { x, y } = hook(f.lines, Math.floor((grid.rows - L.core.rows) / 2));
+				const held = crates(f).find((c) => c.y === y + 1 && Math.abs(c.x + 1 - x) <= 1);
+				expect(held && [CODES[held.pile], ...held.box, held.code], `${name}: [${CODES[trip.pile]}] on the hook`).toEqual([
+					CODES[trip.pile],
+					own,
+					own,
+					own
+				]);
+			}
+		}
+	});
+
+	it('keeps a picked crate its code colour on the code and puts the warm glow on its brackets', () => {
+		for (const { name, L, grid } of GRIDS) {
+			const { idle, walk } = PLANS.get(L)!;
+			const check = (t: number, hover: number | null, picked: readonly number[], where: string) => {
+				const seen = crates(scene.frame(t, grid, hover));
+				for (const c of seen) {
+					const box = picked.includes(c.pile) ? 'warm' : CODE_TONE[c.pile];
+					expect([...c.box, c.code], `${name}, ${where}: [${CODES[c.pile]}] at (${c.x}, ${c.y})`).toEqual([box, box, CODE_TONE[c.pile]]);
+				}
+				return seen;
+			};
+			// Idle: the beam has lit 3, 6 and 1 and the last has settled (the first may be on the hook).
+			const settled = SYNC.beam + 960;
+			expect(idle.loads[1].grabbed, name).toBeGreaterThan(settled);
+			expect(check(settled, null, TALLEST, 'lit on the floor').length).toBe(12);
+			// Idle: a lit pile on the hook, and all three on the cars.
+			for (const load of idle.loads) check((load.grabbed + load.set) / 2, null, TALLEST, `pile ${CODES[load.pile]} on the hook`);
+			check(idle.loads[2].set + 700, null, TALLEST, 'on the cars');
+			// Hover: the singles lit and settled, one on the hook, and all three on the cars.
+			check(1300, 4000, SINGLES, 'singles lit');
+			for (const load of walk.loads) check((load.grabbed + load.set) / 2, 4000, SINGLES, `single ${CODES[load.pile]} on the hook`);
+			const cars = check(walk.loads[2].set + 50, 4000, SINGLES, 'singles on the cars');
+			expect(cars.filter((c) => SINGLES.includes(c.pile)).length).toBe(3);
+		}
+	});
+
+	it('glints one spark where the beam stops, as it flashes, in both loops', () => {
+		for (const { name, L, grid } of GRIDS) {
+			const ox = Math.floor((grid.cols - L.core.cols) / 2);
+			const oy = Math.floor((grid.rows - L.core.rows) / 2);
+			for (const [hover, last, row] of [
+				[false, TALLEST[2], 8],
+				[true, SINGLES[2], 9]
+			] as const) {
+				const lit: number[] = [];
+				for (const { t, frame } of loop(hover, grid)) {
+					const sparks: [number, number][] = [];
+					frame.tones?.forEach((r, y) => r?.forEach((tone, x) => tone === 'spark' && sparks.push([x, y])));
+					expect(sparks.length, `${name} ${t} ms`).toBeLessThanOrEqual(1);
+					if (!sparks.length) continue;
+					lit.push(t);
+					// Right over the code of the last pile the beam lit, on the beam's row.
+					expect(sparks[0], `${name} ${t} ms`).toEqual([ox + L.piles[last] + 1, oy + row]);
+					expect(frame.lines[oy + row + 1][ox + L.piles[last] + 1]).toBe(String(CODES[last]));
+					// While the rest of the beam flashes hot.
+					expect(frame.tones?.[oy + row]?.[ox + L.beam[0]], `${name} ${t} ms`).toBe('hot');
+				}
+				expect(lit.length, `${name}, ${hover ? 'hover' : 'idle'}`).toBeGreaterThanOrEqual(8);
+				expect(lit.at(-1)! - lit[0], 'one glint, unbroken').toBeLessThan(170);
+			}
+		}
 	});
 
 	it('hover starts on the lit shed with the six full piles, not in the dark', () => {

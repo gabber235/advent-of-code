@@ -46,6 +46,14 @@
  * crates, the train and its cargo step from `line` to nothing at the darkest, so at each loop seam the
  * shed is dark and the reset (piles, cargo, the train's place) happens unseen.
  *
+ * Colour. At full light each code has its own colour (`CODE_TONE`), so a crate rolling in already
+ * matches its pile; while the light ramps, every crate steps through `line`, `dim` and `mid` like the
+ * rest of the shed. `warm` is the glow: the leading pile's brackets while counting, and the brackets
+ * of each picked crate, on its pile, on the hook and on its car, while its code keeps its colour, so
+ * you see which code got picked. `hot` is a flash (a crate landing, a pile lit, the beam stopping),
+ * `ice` the beam, and one cell of `spark`, the one true white, glints where the beam stops as it
+ * flashes.
+ *
  * Idle, 10 000 ms (the trip times come from the hook's moves; `PLANS` holds them; both arrangements
  * share the beam's time, and the stacked one pulls the train up a car between loads):
  *
@@ -78,6 +86,14 @@ export const PERIOD = 10_000;
 
 /** The pile codes, left to right in order of first arrival, and which pile each crate goes to. */
 const CODES = [6, 3, 1, 2, 9, 8];
+/**
+ * Each code's colour, so a crate shows its pile from the moment it rolls in. Six tones from the cool
+ * and violet families, picked so no two piles that stand or ride side by side (in either arrangement,
+ * or on the cars) get neighbouring tones: 6 ice, 3 cool, 1 violet, 2 mid, 9 orchid, 8 deep. Never
+ * `text` (it reads as `cool`) and never `rose` (it reads as `orchid`); `warm` and `hot` are kept for
+ * the glow, `spark` for the beam's glint.
+ */
+const CODE_TONE: readonly Tone[] = ['ice', 'cool', 'violet', 'mid', 'orchid', 'deep'];
 const ARRIVALS = [0, 1, 0, 2, 0, 1, 3, 1, 4, 2, 5, 1];
 /** Crates of pile `i` among the first `k` to arrive. */
 const before = (k: number, i: number) => ARRIVALS.slice(0, k).filter((p) => p === i).length;
@@ -229,8 +245,20 @@ const SWAY = 80;
 interface Load {
 	pile: number;
 	n: number;
-	tone: Tone;
+	/** Picked by the beam: it glows warm on its brackets. */
+	picked: boolean;
 }
+
+/** How a crate is lit: its brackets and its stencilled code, each a tone. */
+interface Paint {
+	box: Tone;
+	code: Tone;
+}
+/** A crate in its code's colour; picked, the warm glow sits on its brackets and the code keeps its colour. */
+const paintOf = (pile: number, picked: boolean): Paint => ({
+	box: picked ? 'warm' : CODE_TONE[pile],
+	code: CODE_TONE[pile]
+});
 /** One stretch of the hook's path: a move along one axis, or a wait in place. */
 interface Seg {
 	t0: number;
@@ -265,7 +293,15 @@ class Hook {
 		this.wait(t - this.t);
 	}
 	private push(ms: number, to: Pt, ramp: number, sway: number) {
-		this.segs.push({ t0: this.t, t1: this.t + ms, from: this.at, to, ramp, load: this.load, sway });
+		this.segs.push({
+			t0: this.t,
+			t1: this.t + ms,
+			from: this.at,
+			to,
+			ramp,
+			load: this.load,
+			sway
+		});
 		this.t += ms;
 		this.at = to;
 	}
@@ -367,14 +403,14 @@ const ABOVE = FLOOR - 5;
  * and time: each one whole, the train pulling up a car between loads where it must. The hook ends
  * clear of the floor.
  */
-function loadCars(L: Layout, hook: Hook, piles: number[], which: readonly number[], tone: Tone) {
+function loadCars(L: Layout, hook: Hook, piles: number[], which: readonly number[]) {
 	const loads: Loading[] = [];
 	const shunts: Shunt[] = [];
 	which.forEach((pile, k) => {
 		const n = piles[pile];
 		piles[pile] = 0;
 		const car = L.order[k];
-		const r = carry(L, hook, piles, L.piles[pile] + 1, n, n, L.car(car, k * L.shunt) + 2, { pile, n, tone }, {
+		const r = carry(L, hook, piles, L.piles[pile] + 1, n, n, L.car(car, k * L.shunt) + 2, { pile, n, picked: true }, {
 			floor: L.deck,
 			notBefore: shunts.length ? shunts[shunts.length - 1].t0 + SHUNT : 0
 		});
@@ -418,7 +454,7 @@ function idleSchedule(L: Layout, sync: Sync, gap = 0) {
 		const free = trips.length ? trips[trips.length - 1].grabbed + 100 + gap : COUNT;
 		const rolled = Math.max(free + ROLL_MS, hook.t + drop - 40);
 		hook.until(rolled - drop + 40);
-		const { grabbed, set } = carry(L, hook, piles, L.pick, 1, 1, L.piles[pile] + 1, { pile, n: 1, tone: 'mid' }, { under: piles[pile] });
+		const { grabbed, set } = carry(L, hook, piles, L.pick, 1, 1, L.piles[pile] + 1, { pile, n: 1, picked: false }, { under: piles[pile] });
 		trips.push({ pile, roll: rolled - ROLL_MS, grabbed, set });
 		piles[pile]++;
 	}
@@ -426,7 +462,7 @@ function idleSchedule(L: Layout, sync: Sync, gap = 0) {
 	hook.move([hook.at[0], 4], EMPTY);
 	const beam = Math.max(hook.t + 80, sync.beam);
 	hook.until(beam + BEAM_STEP * 3.5);
-	const { loads, shunts } = loadCars(L, hook, piles, TALLEST, 'warm');
+	const { loads, shunts } = loadCars(L, hook, piles, TALLEST);
 	const ready = hook.t;
 	// Home to the door, quietly, as the engine puffs and the shutter drops.
 	hook.wait(100);
@@ -441,7 +477,7 @@ const WALK = HOVER_BEAM + 800;
 function walkSchedule(L: Layout, sync: Sync) {
 	const park = parkOf(L);
 	const hook = new Hook(WALK, park);
-	const { loads, shunts } = loadCars(L, hook, [...FULL], SINGLES, 'warm');
+	const { loads, shunts } = loadCars(L, hook, [...FULL], SINGLES);
 	// The tall piles dim as the hook lets go of the last single, in each arrangement.
 	const dim = hook.t;
 	const hold = Math.max(dim, sync.hold);
@@ -488,7 +524,8 @@ export const HOVER_STILL = SYNC.hold + 500;
 
 /** The tone ramp light climbs and falls along, darkest first. */
 const RAMP: readonly Tone[] = ['line', 'dim', 'mid', 'warm', 'hot'];
-const rank = (tone: Tone) => (tone === 'ice' || tone === 'cool' ? 3 : tone === 'text' ? 2 : Math.max(0, RAMP.indexOf(tone)));
+/** A tone's step on the ramp: the code colours and other full tones stand where `warm` does, `text` where `mid` does. */
+const rank = (tone: Tone) => (RAMP.includes(tone) ? RAMP.indexOf(tone) : tone === 'text' ? 2 : 3);
 
 /**
  * A tone as the shed's light lets it show: in the dark everything steps down the ramp to `line`, and
@@ -554,7 +591,7 @@ interface State {
 	lightAgo: (dt: number) => number;
 	/** Crates standing on each pile, and the tone of each crate (bottom first). */
 	piles: number[];
-	pileTone: (i: number, k: number) => Tone;
+	pileTone: (i: number, k: number) => Paint;
 	cars: (Load | null)[];
 	/** When the load on each car was set down, for the dip. */
 	carSet: number[];
@@ -567,6 +604,8 @@ interface State {
 	arrival: { x: number; pile: number; since: number } | null;
 	rolled: number;
 	beam: { row: number; to: number; tone: Tone } | null;
+	/** The beam's glint as it flashes: where it stopped, and how far into the flash (0 to 1). */
+	glint: { at: Pt; u: number } | null;
 	/** Time into the engine's latest puff, or null, where the train stood as it puffed, and how many puffs it lets out. */
 	puff: number | null;
 	puffShift: number;
@@ -600,7 +639,24 @@ function puffAt(L: Layout, shunts: readonly Shunt[], ready: number, t: number) {
 	if (!starts.length) return none;
 	const last = starts.reduce((a, b) => (b.at > a.at ? b : a));
 	const u = t - last.at;
-	return u < PUFF ? { puff: u, puffShift: Math.round(shiftAt(L, shunts, last.at)), puffs: last.puffs } : none;
+	return u < PUFF
+		? {
+				puff: u,
+				puffShift: Math.round(shiftAt(L, shunts, last.at)),
+				puffs: last.puffs
+			}
+		: none;
+}
+
+/** The beam flashes `hot` this long as it lights its third pile and stops. */
+const FLASH = 160;
+/**
+ * The beam's glint: one cell of `spark` where the beam stops, on its last row (`row`) right over the
+ * code of the last pile it lit (`which`'s third), for as long as the beam flashes from `flash`.
+ */
+function glintAt(L: Layout, which: readonly number[], flash: number, row: number, t: number): State['glint'] {
+	if (t < flash || t >= flash + FLASH) return null;
+	return { at: [L.piles[which[2]] + 1, row], u: (t - flash) / FLASH };
 }
 
 function idle(L: Layout, t: number): State {
@@ -626,9 +682,10 @@ function idle(L: Layout, t: number): State {
 		// It draws in well before its first step down, so no cell of it shows for only a few frames.
 		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(t, beamAt, beamAt + BEAM_STEP - 80));
 		const flash = lit[2];
-		const tone: Tone = t < flash ? 'ice' : t < flash + 160 ? 'hot' : stepTone('ice', 'line', t - flash - 360, 300);
+		const tone: Tone = t < flash ? 'ice' : t < flash + FLASH ? 'hot' : stepTone('ice', 'line', t - flash - 360, 300);
 		beam = { row, to, tone };
 	}
+	const glint = glintAt(L, TALLEST, lit[2], 8, t);
 
 	// Loading: each lit pile leaves its place as it is lifted and stands on its car once set down.
 	const cars: (Load | null)[] = [null, null, null];
@@ -636,29 +693,39 @@ function idle(L: Layout, t: number): State {
 	for (const l of loads) {
 		if (t >= l.grabbed) piles[l.pile] = 0;
 		if (t >= l.set) {
-			cars[l.car] = { pile: l.pile, n: FULL[l.pile], tone: 'warm' };
+			cars[l.car] = { pile: l.pile, n: FULL[l.pile], picked: true };
 			carSet[l.car] = l.set;
 		}
 	}
 
-	// Tones: the leader glows warm through the counting; a crate flashes as it lands; then the beam
-	// lights the three it reaches, each flaring from the tone it had.
+	// Tones: each crate in its code's colour. The leader's brackets glow warm through the counting; a
+	// crate flashes as it lands; then the beam lights the three it reaches, each flaring from the tone
+	// it had and settling warm on its brackets, its code keeping its own colour.
 	const lastTrip = landed > 0 ? trips[landed - 1] : null;
 	const lead = leader(L.first + landed);
 	const prevLead = leader(L.first + Math.max(0, landed - 1));
 	const sinceLanding = lastTrip ? t - lastTrip.set : Infinity;
-	const pileTone = (i: number, k: number): Tone => {
-		let tone: Tone = 'mid';
-		if (i === lead) tone = lead === prevLead ? 'warm' : stepTone('mid', 'warm', sinceLanding, 300);
-		else if (i === prevLead) tone = stepTone('warm', 'mid', sinceLanding, 300);
+	const pileTone = (i: number, k: number): Paint => {
+		const own = CODE_TONE[i];
+		let box = own;
+		if (i === lead) box = lead === prevLead ? 'warm' : stepTone(own, 'warm', sinceLanding, 300);
+		else if (i === prevLead) box = stepTone('warm', own, sinceLanding, 300);
 		const at = TALLEST.indexOf(i);
-		if (t >= beamAt && at >= 0) return flare(t - lit[at], tone, 'warm');
-		// The crate just set down flashes as it lands, a tally ticking; the one under it glows a step.
+		if (t >= beamAt && at >= 0)
+			return {
+				box: flare(t - lit[at], box, 'warm'),
+				code: flare(t - lit[at], own, own)
+			};
+		// The crate just set down flashes as it lands, a tally ticking; the brackets under it glow a step.
 		if (lastTrip && i === lastTrip.pile) {
-			if (k === piles[i] - 1) return flare(sinceLanding, tone, tone);
-			if (k === piles[i] - 2 && sinceLanding < 280) return rank(tone) < 3 ? 'warm' : tone;
+			if (k === piles[i] - 1)
+				return {
+					box: flare(sinceLanding, box, box),
+					code: flare(sinceLanding, own, own)
+				};
+			if (k === piles[i] - 2 && sinceLanding < 280) return { box: box === 'hot' ? box : 'warm', code: own };
 		}
-		return tone;
+		return { box, code: own };
 	};
 
 	return {
@@ -676,6 +743,7 @@ function idle(L: Layout, t: number): State {
 		arrival,
 		rolled,
 		beam,
+		glint,
 		...puffAt(L, shunts, ready, t),
 		jolt: t >= ready + 100 && t < ready + 220 ? 1 : 0,
 		t
@@ -692,9 +760,10 @@ function hovered(L: Layout, h: number): State {
 	if (h >= HOVER_BEAM && h < HOVER_BEAM + 1100) {
 		const row = h < HOVER_BEAM + 300 ? 10 : 9;
 		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(h, HOVER_BEAM, HOVER_BEAM + 200));
-		const tone: Tone = h < lit[2] ? 'ice' : h < lit[2] + 160 ? 'hot' : stepTone('ice', 'line', h - lit[2] - 360, 300);
+		const tone: Tone = h < lit[2] ? 'ice' : h < lit[2] + FLASH ? 'hot' : stepTone('ice', 'line', h - lit[2] - 360, 300);
 		beam = { row, to, tone };
 	}
+	const glint = glintAt(L, SINGLES, lit[2], 9, h);
 	const cars: (Load | null)[] = [null, null, null];
 	const carSet = [-Infinity, -Infinity, -Infinity];
 	let hook: Pt = parkOf(L);
@@ -705,16 +774,22 @@ function hovered(L: Layout, h: number): State {
 		for (const l of loads) {
 			if (h >= l.grabbed) piles[l.pile] = 0;
 			if (h >= l.set) {
-				cars[l.car] = { pile: l.pile, n: 1, tone: 'warm' };
+				cars[l.car] = { pile: l.pile, n: 1, picked: true };
 				carSet[l.car] = l.set;
 			}
 		}
 	}
-	const pileTone = (i: number): Tone => {
-		if (reset) return 'mid';
+	const pileTone = (i: number): Paint => {
+		const own = CODE_TONE[i];
+		if (reset) return paintOf(i, false);
 		const at = SINGLES.indexOf(i);
-		if (at >= 0) return flare(h - lit[at], 'mid', 'warm');
-		return h >= dim ? stepTone('mid', 'line', h - dim, 300) : 'mid';
+		if (at >= 0)
+			return {
+				box: flare(h - lit[at], own, 'warm'),
+				code: flare(h - lit[at], own, own)
+			};
+		const tone = h >= dim ? stepTone(own, 'line', h - dim, 300) : own;
+		return { box: tone, code: tone };
 	};
 	return {
 		open: hoverShutter(h),
@@ -731,6 +806,7 @@ function hovered(L: Layout, h: number): State {
 		arrival: null,
 		rolled: 0,
 		beam,
+		glint,
 		...(reset ? { puff: null, puffShift: 0, puffs: 0 } : puffAt(L, shunts, H_READY, h)),
 		jolt: h >= H_READY + 100 && h < H_READY + 220 ? 1 : 0,
 		t: h
@@ -855,15 +931,20 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	if (s.beam) for (let x = L.beam[0]; x < Math.min(s.beam.to, L.beam[1] + 1); x++) set(x, s.beam.row, '_', s.beam.tone);
 
 	// The piles, each a column of stencilled crates.
-	const crate = (x: number, y: number, pile: number, tone: Tone | null) => {
-		if (!tone) return;
-		set(x, y, '[', tone);
-		set(x + 1, y, String(CODES[pile]), tone);
-		set(x + 2, y, ']', tone);
+	// Brackets and code each take the shed's light, so in the dark they step down the ramp together.
+	const crate = (x: number, y: number, pile: number, paint: Paint) => {
+		const box = content(paint.box);
+		const code = content(paint.code);
+		if (!box || !code) return;
+		set(x, y, '[', box);
+		set(x + 1, y, String(CODES[pile]), code);
+		set(x + 2, y, ']', box);
 	};
 	s.piles.forEach((n, i) => {
-		for (let k = 0; k < n; k++) crate(L.piles[i], FLOOR - 1 - k, i, content(s.pileTone(i, k)));
+		for (let k = 0; k < n; k++) crate(L.piles[i], FLOOR - 1 - k, i, s.pileTone(i, k));
 	});
+	// The glint: one cell of the one true white where the beam stops, a twinkle that opens and closes.
+	if (s.glint) set(s.glint.at[0], s.glint.at[1], s.glint.u < 0.25 || s.glint.u >= 0.75 ? '+' : '*', 'spark');
 
 	const shift = Math.round(s.shift) + s.jolt;
 	const engine = L.engine(shift);
@@ -892,7 +973,7 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 		const dip = cargo && cargo.n > 1 && s.t - s.carSet[c] < 120;
 		const x = L.car(c, shift);
 		if (deck) canvas.sprite(ox + x, oy + L.deck, dip ? CAR_DIP : CAR_ART, deck);
-		if (cargo) for (let k = 0; k < cargo.n; k++) crate(x + 1, L.deck - 1 - k, cargo.pile, content(cargo.tone));
+		if (cargo) for (let k = 0; k < cargo.n; k++) crate(x + 1, L.deck - 1 - k, cargo.pile, paintOf(cargo.pile, cargo.picked));
 	}
 	// A crate rolling in through the doorway. Outside it is a dim shape in the snow light, looming up
 	// out of the dark as it starts to roll; each cell takes the shed's light as it passes the wall.
@@ -901,7 +982,7 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 		const outside: Tone = since < 80 ? 'line' : 'dim';
 		[...`[${CODES[pile]}]`].forEach((ch, dx) => {
 			const cx = Math.round(x) + dx;
-			set(cx, FLOOR - 1, ch, cx > L.wall ? outside : content('mid'));
+			set(cx, FLOOR - 1, ch, cx > L.wall ? outside : content(CODE_TONE[pile]));
 		});
 	}
 
@@ -911,10 +992,21 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	set(hx, RAIL, 'T', fixture('mid'));
 	for (let y = RAIL + 1; y < hy; y++) set(hx, y, ':', fixture('dim'));
 	set(hx, hy, 'J', fixture('warm'));
-	if (s.load) for (let k = 0; k < s.load.n; k++) crate(hx - 1 + s.sway, hy + s.load.n - k, s.load.pile, content(s.load.tone));
+	if (s.load)
+		for (let k = 0; k < s.load.n; k++) crate(hx - 1 + s.sway, hy + s.load.n - k, s.load.pile, paintOf(s.load.pile, s.load.picked));
 
 	return canvas.frame();
 }
 
 /** For tests: the schedules each arrangement plays, and the beat times they share. */
-export const _plans = { WIDE, STACKED, PLANS, SYNC, H_RESET };
+export const _plans = {
+	WIDE,
+	STACKED,
+	PLANS,
+	SYNC,
+	H_RESET,
+	CODES,
+	CODE_TONE,
+	TALLEST,
+	SINGLES
+};
