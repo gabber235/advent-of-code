@@ -15,11 +15,19 @@ export interface Viewport {
 
 export interface Options {
 	mode: Mode;
+	/** The page of this run; `paths` and `inputs` list every page of the call. */
 	path: string;
-	base: string;
-	serve: boolean;
+	paths: string[];
+	/** `--inputs`: each path is run once per replay input (`all` for every traced one), or null. */
+	inputs: string[] | null;
+	/** The running site, or null to start or reuse this worktree's preview (`extras-frames serve`). */
+	base: string | null;
 	actions: Action[];
 	times: number[];
+	/** `--for run`: capture through the replay's whole run (its length from `extras-frames pace`). */
+	forRun: boolean;
+	/** The picture step, for `--for run`. */
+	every: number;
 	viewports: Viewport[];
 	reduced: boolean;
 	crop: string | null;
@@ -43,8 +51,7 @@ export interface Options {
 
 /** `extras-frames kit`: every demo on /kit, with lint, at every viewport. */
 export interface KitOptions {
-	base: string;
-	serve: boolean;
+	base: string | null;
 	viewports: Viewport[];
 	/** Demo names to run, or null for all. */
 	only: string[] | null;
@@ -58,22 +65,29 @@ export interface KitOptions {
 	out: string;
 }
 
-export const USAGE = `extras-frames <frozen|real> <path> [flags]
+export const USAGE = `extras-frames <frozen|real> <path> [<path> ...] [flags]
 extras-frames kit [--only Name,Name] [--for <ms>] [--every <ms>] [--viewports ..] [--video] [--no-seek]
-                  [--parallel <n>] [--base <url>] [--serve] [--out <dir>]
+                  [--parallel <n>] [--base <url>] [--out <dir>]
+extras-frames pace <year>/<day> [--input <name>] [--json]
+extras-frames image <diff|crop|colours> ...
+extras-frames serve [--rebuild] | stop | status
 
-  --base <url>          running preview (default http://localhost:4179)
-  --serve               start vite preview on the base port for this run, stop it after
+  Several paths, or --inputs, run one after another in one call and end with summary.txt.
+  --base <url>          a site already running (default: this worktree's preview, started, reused
+                        and rebuilt when stale as by extras-frames serve)
+  --inputs <a,b|all>    run each path once per replay input (example-1,mine; all: every trace)
   --do <action>         before capturing, repeatable: click:<sel> hover:<sel> waitfor:<sel>
                         wait:<ms> press:<key> seek:<step>
   --at <ms,ms,...>      capture times after the last action
   --every <ms>          capture every so many ms (with --for)
-  --for <ms>            how long to capture (default 1600 frozen, 2000 real)
+  --for <ms|run>        how long to capture (default 1600 frozen, 2000 real); run: the replay's
+                        whole run for that input, plus a second
   --viewports <WxH,..>  default 1440x900,390x844
   --reduced             also capture under prefers-reduced-motion and report what still moves
   --crop <sel>          capture one element
   --stage <sel>         the box the picture rules (sparse, hard-edge) judge (default: the crop)
-  --text <sel>          also dump the element's innerText per frame
+  --text <sel>          also write the element as text per picture, with its colours and their
+                        palette tokens (text/<viewport>.txt)
   --watch <sel>         elements to report on (default: every element with an animation)
   --within <sel>        report watched elements that leave this box (default: the viewport)
   --settle <ms>         wait after the page loads, before actions (default 800)
@@ -83,7 +97,8 @@ extras-frames kit [--only Name,Name] [--for <ms>] [--every <ms>] [--viewports ..
   --video               real: also write the run as a WebM
   --seek                real: also compare frozen frames with playing ones (seek equals play)
   --name <name>         output folder name (default from the path and mode)
-  --out <dir>           output folder (default /tmp/extras-frames/<name>)`;
+  --out <dir>           output folder (default /tmp/extras-frames/<name>); with several runs, each
+                        gets a folder inside it`;
 
 function numbers(value: string, flag: string): number[] {
 	const list = value.split(',').map((part) => Number(part.trim()));
@@ -152,12 +167,12 @@ function readFlags(rest: string[], switches: Set<string>, known: Set<string>): M
 }
 
 export function parseKit(argv: string[]): KitOptions {
+	// `--serve` is what every run does now; it is still accepted so older commands keep working.
 	const flags = readFlags(argv, new Set(['--serve', '--video', '--no-seek']), new Set(['--only', '--for', '--every', '--viewports', '--settle', '--parallel', '--base', '--out']));
 	const one = (flag: string) => flags.get(flag)?.at(-1) ?? null;
 	const num = (flag: string, fallback: number) => (one(flag) === null ? fallback : numbers(one(flag)!, flag)[0]);
 	return {
-		base: one('--base') ?? 'http://localhost:4179',
-		serve: flags.has('--serve'),
+		base: one('--base'),
 		viewports: viewports(one('--viewports') ?? '1440x900,390x844'),
 		only: one('--only')?.split(',').map((n) => n.trim()).filter(Boolean) ?? null,
 		span: num('--for', 6000),
@@ -171,18 +186,25 @@ export function parseKit(argv: string[]): KitOptions {
 }
 
 export function parseArgs(argv: string[]): Options {
-	const [mode, path, ...rest] = argv;
+	const [mode, ...words] = argv;
 	if (mode !== 'frozen' && mode !== 'real') throw new Error(`the first word is the mode, frozen or real\n\n${USAGE}`);
-	if (!path || path.startsWith('--')) throw new Error(`missing the page path, such as /2026/1\n\n${USAGE}`);
+	const firstFlag = words.findIndex((w) => w.startsWith('--'));
+	const paths = firstFlag === -1 ? words : words.slice(0, firstFlag);
+	const rest = firstFlag === -1 ? [] : words.slice(firstFlag);
+	if (!paths.length) throw new Error(`missing the page path, such as /2026/1\n\n${USAGE}`);
+	const path = paths[0];
 
+	// `--serve` is what every run does now; it is still accepted so older commands keep working.
 	const flags = readFlags(
 		rest,
 		new Set(['--serve', '--reduced', '--video', '--seek']),
-		new Set(['--base', '--do', '--at', '--every', '--for', '--viewports', '--crop', '--stage', '--text', '--watch', '--within', '--settle', '--jump', '--speed', '--probe-every', '--name', '--out'])
+		new Set(['--base', '--inputs', '--do', '--at', '--every', '--for', '--viewports', '--crop', '--stage', '--text', '--watch', '--within', '--settle', '--jump', '--speed', '--probe-every', '--name', '--out'])
 	);
 	const one = (flag: string) => flags.get(flag)?.at(-1) ?? null;
 
-	const span = one('--for') === null ? (mode === 'frozen' ? 1600 : 2000) : numbers(one('--for')!, '--for')[0];
+	const forRun = one('--for') === 'run';
+	if (forRun && one('--at') !== null) throw new Error('--for run and --at do not go together');
+	const span = one('--for') === null || forRun ? (mode === 'frozen' ? 1600 : 2000) : numbers(one('--for')!, '--for')[0];
 	const every = one('--every') === null ? (mode === 'frozen' ? 80 : 100) : numbers(one('--every')!, '--every')[0];
 	const times = one('--at') === null ? spaced(every, span) : numbers(one('--at')!, '--at');
 	const name = one('--name') ?? `${slug(path)}-${mode}`;
@@ -190,9 +212,12 @@ export function parseArgs(argv: string[]): Options {
 	return {
 		mode,
 		path,
-		base: one('--base') ?? 'http://localhost:4179',
-		serve: flags.has('--serve'),
+		paths,
+		inputs: one('--inputs')?.split(',').map((n) => n.trim()).filter(Boolean) ?? null,
+		base: one('--base'),
 		actions: (flags.get('--do') ?? []).map(action),
+		forRun,
+		every,
 		times: [...new Set(times)].sort((a, b) => a - b),
 		viewports: viewports(one('--viewports') ?? '1440x900,390x844'),
 		reduced: flags.has('--reduced'),

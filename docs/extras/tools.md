@@ -1,27 +1,80 @@
 # Tools
 
+## Setup
+
+There is nothing to set up by hand. The root devenv shell prepares a worktree when it starts: it links
+`results/` and `.cache/` from the main checkout and installs the site's packages (`devenv.nix`,
+`enterShell`). The worktree tools (the T3 app, the agent harness's worktree hook) do not read
+`.worktreeinclude`, which is why the shell does it.
+
+Call every script one way, from the worktree root:
+
+```sh
+devenv shell -- extras-frames <command> [flags]
+```
+
+Inside a devenv shell (`DEVENV_ROOT` is set) drop the `devenv shell --` prefix. The same goes for
+`site-build`, `site-test` and `aoc`. The scripts work from any folder in the repository.
+
 ## extras-frames
 
 One command to see motion on the site and to judge it without a person: frame sheets at frozen times
 or at real speed, at both screen sizes, a lint of every element and every picture at rest and during
 motion, diff strips, motion charts and a video. Makers use it while polishing; critics use it for their
-frame strips. It lives in `site/tools/frames/` and runs from any folder in the repository (inside the
-root devenv shell, drop the `devenv shell --` prefix):
+frame strips. It also reads a frame as text with its colours, prints a replay's run length and pacing,
+and compares and crops pictures. It lives in `site/tools/frames/`:
 
 ```sh
-devenv shell -- extras-frames <frozen|real> <path> [flags]
-devenv shell -- extras-frames kit [flags]
+extras-frames <frozen|real> <path> [<path> ...] [flags]   capture and judge pages
+extras-frames kit [flags]                                 every kit demo
+extras-frames pace <year>/<day>                           a replay's run lengths and pacing
+extras-frames image <diff|crop|colours> ...               pictures, without an image library
+extras-frames serve | stop | status                       this worktree's preview
 ```
 
-It opens `<path>` on a preview that is already running (default `http://localhost:4179`), runs the
-`--do` actions, then probes the page at every frame and takes a picture at every capture time. Time 0
-is the moment the last action ran. The first run installs Chromium into the main checkout's devenv state folder, which every worktree
-shares.
+A capture opens `<path>` on this worktree's preview, runs the `--do` actions, then probes the page at
+every frame and takes a picture at every capture time. Time 0 is the moment the last action ran. The
+first run installs Chromium into the main checkout's devenv state folder, which every worktree shares.
 Every page it opens carries `?frames`, which also stops the site's falling snow (`Crt.svelte`), so no
 flake lands in a picture or the lint; the live site keeps its snow.
 
-Build and start a preview first: `devenv shell -- site-build`, then `bunx vite preview --port 4179` in `site/`.
-Restart the preview after every build; it does not see new files.
+### The preview
+
+A capture needs no server started by hand. Without `--base`, each call finds this worktree's
+preview, rebuilds the site first when a file the build reads changed since the last build (anything
+in `site/src` or `site/static`, the site's config, `results/`, or a solution file the results point
+at), and starts the preview when none runs. The preview is a small static server over `site/build`,
+the folder the site deploys, on a port picked from the worktree's path (4200 to 4899), so worktrees
+never share one. It sees a new build without a restart.
+
+- `extras-frames serve` starts or reuses it and prints its URL, for looking at a page yourself;
+  `serve --rebuild` builds first in any case.
+- `extras-frames status` says whether it runs and whether the build is current.
+- `extras-frames stop` stops it. Run it before you hand back. A preview nobody asks for stops by
+  itself after 30 minutes.
+
+Never start `vite preview` for a capture: Vite allows one preview per project, and the extras tools
+do not need it. `--base <url>` still points a capture at another server, such as `site-dev`.
+
+### One call, many runs
+
+Give several paths, or `--inputs`, and the runs go one after another in one call (one browser capture
+at a time), each into its own folder under the call's folder, and the call ends with `summary.txt`
+there: one block per run with its findings by severity, when the picture last changed, and the path
+of its report, or why it failed. A run that fails does not stop the others; the call then exits 1.
+
+```sh
+extras-frames real /2026/3 --inputs all --for run --crop .replay
+```
+
+That plays every traced input of day 3 from the start, each for its whole run (`--for run` takes the
+length from `extras-frames pace`, plus a second), at both viewports. Start a long call in the
+background with your harness, wait for it to exit with the harness's wait tool, then read
+`/tmp/extras-frames/2026-3-real/summary.txt`. Never poll its folder.
+
+A real run of a full replay (60 s, both viewports) records in one call; there is no length limit to
+split around. A real run takes about the run's length per viewport to record, then about as long
+again to crop, judge and draw its sheets.
 
 ### Judge your own motion
 
@@ -53,17 +106,17 @@ Tests and a short report are not a verdict. Before you call motion done:
 
 | Flag | What it does |
 | --- | --- |
-| `--base <url>` | The running preview. Default `http://localhost:4179`. |
-| `--serve` | Start `vite preview` on the base port for this run and stop it after. Build first. |
+| `--base <url>` | A site already running. Default: this worktree's preview (above). |
+| `--inputs <a,b,...>` | Run each path once per replay input (`example-1,mine`); `all` runs every traced input of the day. |
 | `--do <action>` | Run before capturing; repeat for several, in order. `click:<sel>`, `hover:<sel>`, `waitfor:<sel>`, `wait:<ms>`, `press:<key>`, `seek:<step>` (moves a replay's scrub bar). |
 | `--at <ms,...>` | Take pictures at these times. |
-| `--every <ms>` `--for <ms>` | A picture every so many ms through `--for`. Defaults: every 80 for 1600 (frozen), every 100 for 2000 (real). |
+| `--every <ms>` `--for <ms>` | A picture every so many ms through `--for`. Defaults: every 80 for 1600 (frozen), every 100 for 2000 (real). `--for run` is the replay's whole run for that page's input (first version), plus a second. |
 | `--probe-every <ms>` | Frozen: the probe step between pictures. Default 16. |
 | `--viewports <WxH,...>` | Default `1440x900,390x844`; both every run. |
 | `--reduced` | Also capture each viewport under `prefers-reduced-motion`, with the same actions, on the real clock. The report says whether the picture still changed. |
 | `--crop <sel>` | Pictures of only this element (scrolled into view first); the lint measures what is inside it. |
 | `--stage <sel>` | The box the picture rules (`sparse`, `hard-edge`) judge. Default: the crop. |
-| `--text <sel>` | Also write the element's text per picture to `text/<viewport>.txt`, for ASCII scenes. |
+| `--text <sel>` | Also write the element as text per picture, with its colours, to `text/<viewport>.txt` (below). |
 | `--watch <sel>` | Only these elements (inside the crop) are measured and charted. Default: every element. |
 | `--within <sel>` | The box elements may not leave (`escape`). Default: the crop. |
 | `--settle <ms>` | Wait after the page loads, before the actions. Default 800. |
@@ -71,11 +124,11 @@ Tests and a short report are not a verdict. Before you call motion done:
 | `--speed <px/ms>` | Report moves faster than this (`fast`). Default 3. |
 | `--video` | Real: also write the run as a WebM (`run-<viewport>.webm`), cut to the crop. |
 | `--seek` | Real: also compare frozen pictures with the playing ones (seek equals play). |
-| `--name <name>` `--out <dir>` | Output folder. Default `/tmp/extras-frames/<path>-<mode>`; it is emptied first. |
+| `--name <name>` `--out <dir>` | Output folder. Default `/tmp/extras-frames/<first path>-<mode>`; it is emptied first. With several runs, each gets a folder inside it. |
 
 `kit` takes `--only <Name,...>`, `--for` (default 6000), `--every` (default 100), `--viewports`,
-`--settle`, `--video`, `--no-seek`, `--parallel <n>` (demos run side by side, default 3), `--base`,
-`--serve` and `--out` (default `/tmp/extras-frames/kit`).
+`--settle`, `--video`, `--no-seek`, `--parallel <n>` (demos run side by side, default 3), `--base`
+and `--out` (default `/tmp/extras-frames/kit`).
 
 CSS selectors only (`--crop`, `--stage`, `--text`, `--watch`, `--within` run inside the page); `--do`
 also takes Playwright selectors such as `button:has-text("part 2")`. A `--crop`, `--stage`, `--text`
@@ -85,6 +138,7 @@ or `--within` that matches nothing stops the run.
 
 ```
 <out>/
+  summary.txt                  how each run of the call went (several runs: one folder each, below)
   report.txt                   the report: findings per viewport, most severe first
   report.json                  every finding, every picture's numbers, every option
   sheet-1440x900-1.png         contact sheets, 12 pictures each: first "around findings",
@@ -96,7 +150,66 @@ or `--within` that matches nothing stops the run.
   text/<viewport>.txt          with --text
 ```
 
-The report ends each viewport with `look at:` and the files to open.
+The report ends each viewport with `look at:` and the files to open. With several runs, `<out>` holds
+`summary.txt` and one folder per run (`<path>-<mode>`), each laid out as above.
+
+### Read a frame as text
+
+To read a frame as text, give `--text` the element: a scene, a replay's stage, a kit demo. Each picture
+time gets a block in `text/<viewport>.txt`:
+
+```
+--- 1000 ms ---
+============T====
+   [6] [3]  :   |
+colours:
+  a  #1b5047       --line      6 chars
+  b  #2f7a63       --dim       152 chars
+  c  #ffe27a       --warm-a    8 chars
+  d  #9ad8ff  40%  ~--cool-b   3 chars, 2 shapes
+colour grid:
+abbbbbbbbbbbbbbbb
+   cdc cdc  b   b
+text colours:
+  c  span.label  "ex 1"
+shape colours:
+  d  rect.bar x12
+```
+
+- The text is the element's `innerText`, as a reader sees it.
+- `colours` gives each colour a letter, its resolved value, its opacity when under 100% (its alpha
+  times every ancestor's opacity), and the site palette token it is (`--warm-a`), or nearest to
+  (`~--cool-b`, a mixed or faded colour), or `-` when no token is close. The tokens are the custom
+  properties on `:root` (`site/src/lib/aurora.css`).
+- `colour grid` repeats each preformatted block (an `AsciiGrid`, a `<pre>`) with every character
+  replaced by its colour's letter, cell for cell under the text, so a line of the grid reads against
+  the same line of the text. Blanks stay blank.
+- `text colours` names the colour of every other element with text of its own; `shape colours` counts
+  the drawn elements (SVG shapes, filled boxes) by kind and colour.
+
+A single frame is a frozen run at one time: `extras-frames frozen /kit/scene --crop .scene --text
+.scene --at 1000`. This is the way to check a frame as text; do not write a dump script.
+
+### Pace
+
+`extras-frames pace <year>/<day>` prints every replay run of the day, one per traced input and
+version, as the kit schedules it at 1x: its length, its steps, how many were cut, and whether it keeps
+the pace rules (at most 60 s, every step shown at least 50 ms, no jump to fast), then each chapter's
+first step, start, length, steps cut and held, and its fastest, median and slowest step. These are the
+numbers `pace.test.ts` checks; `--input mine` keeps one input and `--json` prints them as JSON. It
+exits 1 when a run breaks a rule. Use it for `--for` and `--at` times, and for the plan's pace table.
+
+### Pictures
+
+`extras-frames image` does the checks a picture needs, on any PNG (a frame from `frames/<viewport>/`,
+a sheet, a screenshot), writing what it makes to `/tmp/extras-frames/image/` unless `--out` says
+otherwise:
+
+- `image diff a.png b.png`: the share of pixels that differ (any channel by more than `--tolerance`,
+  default 24), the box around them, and a picture of `b` in grey with the changed pixels in magenta.
+- `image crop in.png x,y,w,h --scale 4`: a part of a picture, scaled up by whole pixels to read.
+- `image colours in.png [--box x,y,w,h] [--top 12]`: the most used colours with their share and
+  nearest palette token; `--at x,y` prints one pixel.
 
 ### Reading the sheets, diff strips and charts
 
@@ -207,44 +320,52 @@ onto that step.
 
 ### Examples
 
+Each line runs as is inside a devenv shell; from outside one, put `devenv shell --` before it.
+
 An unwrap on day 1, frozen, both sizes, cropped to the code panel:
 
 ```sh
-devenv shell -- extras-frames frozen /2026/1 --do hover:.present --do click:.present --crop .code --every 80 --for 1800
+extras-frames frozen /2026/1 --do hover:.present --do click:.present --crop .code --every 80 --for 1800
 ```
 
 The same at real speed, with the reduced motion check, the seek check and a video:
 
 ```sh
-devenv shell -- extras-frames real /2026/1 --do hover:.present --do click:.present --crop .code --reduced --seek --video
+extras-frames real /2026/1 --do hover:.present --do click:.present --crop .code --reduced --seek --video
 ```
 
 A replay step: step 40 on the second example, frozen through the move into it, then the same move at
 real speed after stepping forward once:
 
 ```sh
-devenv shell -- extras-frames frozen '/2026/1?step=40&input=example-2' --crop .replay --every 40 --for 800
-devenv shell -- extras-frames real '/2026/1?step=39&input=example-2' --do click:'button[aria-label="Step forward"]' --crop .replay --every 40 --for 1200
+extras-frames frozen '/2026/1?step=40&input=example-2' --crop .replay --every 40 --for 800
+extras-frames real '/2026/1?step=39&input=example-2' --do click:'button[aria-label="Step forward"]' --crop .replay --every 40 --for 1200
 ```
 
 ### Full playthrough
 
 A replay is judged on whole runs, because its jumps live in the joins between steps. Play every input
-from the start at real speed, at both viewports, and set `--for` to the run's length. A link with
-only `input` opens the replay and plays; one with `step` opens paused, so click play:
+from the start at real speed, at both viewports, for the whole run, in one call:
 
 ```sh
-devenv shell -- extras-frames real '/2026/2?input=example-1' --crop .replay --every 100 --for 17000
-devenv shell -- extras-frames real '/2026/2?input=mine&step=0' --do 'click:button[aria-label=Play]' --crop .replay --every 100 --for 22000
+extras-frames pace 2026/2
+extras-frames real /2026/2 --inputs all --for run --crop .replay
 ```
 
-A run much longer than about 25 s can crash the capture. Split it into segments that start at
-chapter starts (`step=150`, `step=340`, ...) and play each one.
+A link with only `input` opens the replay and plays. One with `step` opens paused, so click play, and
+`--for run` still plays the whole run from the start:
+
+```sh
+extras-frames real '/2026/2?input=mine&step=0' --do 'click:button[aria-label=Play]' --crop .replay --for run
+```
+
+The deep link has no version: a run plays the version the replay opens on. For another version,
+click its switch with `--do` and set `--for` from that version's line in `extras-frames pace`.
 
 One kit demo, with its text for an ASCII part, and every demo:
 
 ```sh
-devenv shell -- extras-frames real /kit --crop .demo-Counter --stage '.demo-Counter .stage' --for 6000 --seek
-devenv shell -- extras-frames frozen /kit --crop .demo-Tape --text .demo-Tape --at 0,500,1000
-devenv shell -- extras-frames kit
+extras-frames real /kit --crop .demo-Counter --stage '.demo-Counter .stage' --for 6000 --seek
+extras-frames frozen /kit --crop .demo-Tape --text .demo-Tape --at 0,500,1000
+extras-frames kit
 ```

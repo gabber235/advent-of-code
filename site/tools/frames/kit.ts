@@ -54,11 +54,11 @@ async function demos(browser: Browser, base: string): Promise<string[]> {
 	}
 }
 
-export async function sweep(kit: KitOptions) {
+export async function sweep(kit: KitOptions & { base: string }) {
 	const browser = await chromium.launch();
 	const videos = join(tmpdir(), `extras-frames-kit-video-${process.pid}`);
 	try {
-		const room = await darkroom(await browser.newPage());
+		const room = await darkroom(await browser.newPage(), await browser.newPage());
 		const all = await demos(browser, kit.base);
 		if (!all.length) throw new Error(`no .demo panels on ${kit.base}/kit; is the preview running?`);
 		const names = kit.only ? all.filter((n) => kit.only!.includes(n)) : all;

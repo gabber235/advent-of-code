@@ -1,0 +1,91 @@
+/**
+ * A day's replay runs as the kit schedules them, for `extras-frames pace` and `--for run`: the same
+ * grouping and schedule as `src/extras/pace.test.ts` (every traced input and version, the day's
+ * `staging.ts` script and pace hints). Loaded through Vite (`import.meta.glob`, `#lib`), so only
+ * `pace.ts` imports it, by `runnerImport`.
+ */
+import { stageSchedule, type StagePace } from '#lib/replay/stage/pace.js';
+import { forVersion, phaseStarts, type Scripts, type StageStep } from '#lib/replay/stage/stage.js';
+import { paceProblems, type PaceProblem } from '#lib/replay/timeline/schedule.js';
+
+interface TraceRun {
+	version: number;
+	part: number;
+	steps: { line: number; data: Record<string, unknown> }[];
+}
+interface Staged {
+	default?: Scripts;
+	pace?: StagePace;
+}
+
+export interface Chapter {
+	title: string;
+	/** Its first step and when that step starts, in ms at 1x. */
+	step: number;
+	at: number;
+	/** How long it plays, in ms at 1x. */
+	length: number;
+	steps: number;
+	/** Steps cut away (folded rounds) and held. */
+	cut: number;
+	held: number;
+	/** The shortest, middle and longest step that plays in it, in ms; null when none plays. */
+	fastest: number | null;
+	median: number | null;
+	slowest: number | null;
+}
+
+export interface PacedRun {
+	input: string;
+	version: number;
+	steps: number;
+	/** The whole run at 1x, in ms. */
+	total: number;
+	cut: number;
+	problems: PaceProblem[];
+	chapters: Chapter[];
+}
+
+const stagings = import.meta.glob<Staged>('/src/extras/*/*/staging.ts');
+const traces = import.meta.glob<{ input: string; runs: TraceRun[] }>('/src/extras/*/*/trace-*.json', { import: 'default' });
+
+/** Every `<year>/<day>` with a staged replay. */
+export const stagedDays = () => Object.keys(stagings).map((p) => p.split('/').slice(3, 5).join('/'));
+
+export async function pacedRuns(day: string): Promise<PacedRun[]> {
+	const load = stagings[`/src/extras/${day}/staging.ts`];
+	if (!load) throw new Error(`no src/extras/${day}/staging.ts; staged replays: ${stagedDays().join(', ') || 'none'}`);
+	const mod = await load();
+	if (!mod.default) throw new Error(`src/extras/${day}/staging.ts exports no default script`);
+	const files = Object.entries(traces).filter(([p]) => p.startsWith(`/src/extras/${day}/`));
+	const runs: PacedRun[] = [];
+	for (const [, read] of files) {
+		const trace = await read();
+		for (const version of [...new Set(trace.runs.map((r) => r.version))].sort((a, b) => a - b)) {
+			const parts = trace.runs.filter((r) => r.version === version).sort((a, b) => a.part - b.part);
+			const steps: StageStep[] = parts.flatMap((r) => r.steps.map((s) => ({ part: r.part, line: s.line, data: s.data })));
+			const script = forVersion(mod.default, version);
+			const plan = stageSchedule(script, steps, mod.pace);
+			const starts = phaseStarts(script, steps);
+			const opened = starts.map((step, i) => ({ step, title: script.phases[i].title })).filter((c): c is { step: number; title: string } => c.step !== null).sort((a, b) => a.step - b.step);
+			const chapters = opened.map(({ step, title }, k) => {
+				const end = opened[k + 1]?.step ?? steps.length;
+				const plays: number[] = [];
+				let cut = 0;
+				let held = 0;
+				for (let i = step; i < end; i++) {
+					if (plan.cut[i]) cut++;
+					else if (plan.held[i]) held++;
+					else plays.push(plan.durations[i]);
+				}
+				plays.sort((a, b) => a - b);
+				const at = plan.starts[step] ?? 0;
+				const next = end < steps.length ? plan.starts[end] : plan.total;
+				return { title, step, at, length: next - at, steps: end - step, cut, held, fastest: plays[0] ?? null, median: plays.length ? plays[Math.floor(plays.length / 2)] : null, slowest: plays.at(-1) ?? null };
+			});
+			runs.push({ input: trace.input, version, steps: steps.length, total: plan.total, cut: plan.cut.filter(Boolean).length, problems: paceProblems(plan), chapters });
+		}
+	}
+	const order = (input: string) => (input === 'mine' ? Infinity : Number(input.replace(/\D/g, '')) || 0);
+	return runs.sort((a, b) => order(a.input) - order(b.input) || a.version - b.version);
+}

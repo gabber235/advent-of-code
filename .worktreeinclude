@@ -1,4 +1,9 @@
 # Git ignored files that a new agent worktree needs: the site reads benchmark results, and the
 # storyteller reads the cached puzzle text. Both stay local and are never committed.
+#
+# Only Claude Code's own worktree creation copies these. The worktrees here come from the T3 app
+# (plain `git worktree add`) and from a WorktreeCreate hook in the harness settings, which replaces
+# Claude Code's creation and so skips this file. The root devenv shell links both folders from the
+# main checkout on entry instead (devenv.nix, enterShell); keep this list and that loop in step.
 results/
 .cache/

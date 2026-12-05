@@ -7,12 +7,14 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Action, Options, Viewport } from './args.ts';
 import type { Detail, Sample, Track } from './lint.ts';
 import { decode, difference, onStages, shiftedDifference } from './pixels.ts';
-import { probe, type Probe, type ProbeArgs, type Rect4, type ScopeProbe } from './probe.ts';
+import { probe, type Probe, type ProbeArgs, type Rect4, type ScopeProbe, type TextColours } from './probe.ts';
 import type { Box } from './report.ts';
 
 export interface Shot {
@@ -23,6 +25,8 @@ export interface Shot {
 	stage: Box | null;
 	/** The scope's text at that time, with `--text`. */
 	text?: string | null;
+	/** The colours in that text, with `--text`. */
+	colours?: TextColours | null;
 	/**
 	 * Real passes: when the screencast frame shown was painted, in ms after the last action. A busy
 	 * machine paints late, so this can lie a few frames before `t`; the seek check freezes at it.
@@ -71,7 +75,7 @@ type Hooked = Window & {
 export const digest = (png: Buffer) => createHash('sha1').update(png).digest('hex');
 
 function pageUrl(options: Options): string {
-	const url = new URL(options.path, options.base);
+	const url = new URL(options.path, options.base ?? undefined);
 	url.searchParams.set('frames', '');
 	return url.toString();
 }
@@ -203,7 +207,7 @@ export async function frozenPass(browser: Browser, plan: Plan, viewport: Viewpor
 			track.add(t, found);
 			if (!picture) continue;
 			const cut = clip(found.crop, viewport);
-			shots.push({ t, png: await page.screenshot({ clip: cut }), stage: stageIn(found, cut), text: found.text });
+			shots.push({ t, png: await page.screenshot({ clip: cut }), stage: stageIn(found, cut), text: found.text, colours: found.colours });
 			ends.push(...found.ends);
 			running.push(found.running);
 		}
@@ -213,32 +217,122 @@ export async function frozenPass(browser: Browser, plan: Plan, viewport: Viewpor
 	}
 }
 
-async function screencast(context: BrowserContext, page: Page, viewport: Viewport) {
+/**
+ * Which screencast frames a picture can still need. The picture probed at `t` shows the last frame
+ * painted at or before `t`, so a frame is needed only when a picture probe falls between it and the
+ * next frame. Probes are announced in order, so once the next frame is older than the latest probe, a
+ * frame no picture landed on can go. The first frame stays, as the fallback before any frame.
+ * Without this a real run held every frame (about 70 MB a second at 1440x900) in memory.
+ */
+export class Reel {
+	readonly frames: { at: number; keep: boolean | null }[] = [];
+	private pictures: number[] = [];
+	private latest = -Infinity;
+	private decided = 0;
+	private readonly decide: (index: number, keep: boolean) => void;
+	/** `decide` is called with the index of each frame once it is known to be needed or not. */
+	constructor(decide: (index: number, keep: boolean) => void) {
+		this.decide = decide;
+	}
+
+	frame(at: number) {
+		this.frames.push({ at, keep: null });
+		this.settle();
+	}
+
+	/** No probe will come before `at` (ms on the frames' clock); `picture` when that probe takes a picture. */
+	probe(at: number, picture: boolean) {
+		if (picture) this.pictures.push(at);
+		this.latest = Math.max(this.latest, at);
+		this.settle();
+	}
+
+	private settle() {
+		while (this.decided + 1 < this.frames.length && this.frames[this.decided + 1].at <= this.latest) {
+			const i = this.decided++;
+			const [from, to] = [this.frames[i].at, this.frames[i + 1].at];
+			const keep = i === 0 || this.pictures.some((p) => p >= from && p < to);
+			this.frames[i].keep = keep;
+			this.decide(i, keep);
+		}
+	}
+}
+
+/**
+ * Records the page with the screencast. Frames wait in memory until the reel decides on them; the ones
+ * a picture can need go to `dir` on disk, the rest are dropped.
+ */
+async function screencast(context: BrowserContext, page: Page, viewport: Viewport, dir: string) {
 	const cdp = await context.newCDPSession(page);
-	const shots: { at: number; png: Buffer }[] = [];
+	const pending = new Map<number, Buffer>();
+	const files = new Map<number, string>();
+	const writes: Promise<void>[] = [];
+	const reel = new Reel((i, keep) => {
+		const png = pending.get(i)!;
+		pending.delete(i);
+		if (!keep) return;
+		const file = join(dir, `${String(i).padStart(6, '0')}.png`);
+		files.set(i, file);
+		writes.push(writeFile(file, png));
+	});
+	// Until the run starts, no probe can come earlier than a second ago: the run has not begun.
+	let running = false;
 	cdp.on('Page.screencastFrame', (frame) => {
-		shots.push({ at: (frame.metadata.timestamp ?? Date.now() / 1000) * 1000, png: Buffer.from(frame.data, 'base64') });
+		pending.set(reel.frames.length, Buffer.from(frame.data, 'base64'));
+		reel.frame((frame.metadata.timestamp ?? Date.now() / 1000) * 1000);
+		if (!running) reel.probe(Date.now() - 1000, false);
 		cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
 	});
+	await mkdir(dir, { recursive: true });
 	await cdp.send('Page.startScreencast', { format: 'png', maxWidth: viewport.width, maxHeight: viewport.height, everyNthFrame: 1 });
-	return { shots, stop: () => cdp.send('Page.stopScreencast') };
+	return {
+		reel,
+		start: () => (running = true),
+		async stop() {
+			await cdp.send('Page.stopScreencast');
+			await Promise.all(writes);
+		},
+		/** The frame shown at `at`: the last one painted at or before it, or the first. */
+		async shown(at: number): Promise<{ at: number; png: Buffer }> {
+			let i = 0;
+			for (let k = 0; k < reel.frames.length && reel.frames[k].at <= at; k++) i = k;
+			const png = pending.get(i) ?? (files.has(i) ? await readFile(files.get(i)!) : null);
+			if (!png) throw new Error(`the screencast frame at ${Math.round(at)} was dropped; the reel missed a picture probe`);
+			return { at: reel.frames[i].at, png };
+		}
+	};
 }
 
 export async function realPass(browser: Browser, plan: Plan, viewport: Viewport, reduced: boolean, crop: (png: Buffer, box: Box) => Promise<Buffer>): Promise<Pass> {
 	const { context, page, opened } = await open(browser, plan, viewport, reduced, false);
+	const reelDir = await mkdtemp(join(tmpdir(), 'extras-frames-reel-'));
 	let video: Pass['video'] = null;
 	try {
-		const cast = await screencast(context, page, viewport);
+		const cast = await screencast(context, page, viewport, reelDir);
+		// Each picture probe tells the reel which screencast frame it needs; see `Reel`.
+		await page.exposeBinding('__framesTick', (_source, at: number, picture: boolean) => cast.reel.probe(at, picture));
 		// A first frame of the page at rest, so every sample has a picture before it.
 		await page.mouse.move(viewport.width - 1, viewport.height - 1);
 		await page.waitForTimeout(300);
 		for (const action of plan.options.actions) await act(page, action);
 		const t0 = Date.now();
-		const run = await page.evaluate(
+		cast.start();
+		// Probes leave the page as JSON lines while it plays, a batch at a time. Handing the whole run
+		// back in one evaluate broke past 10 to 30 s ("Execution context was destroyed"): the result grew
+		// to hundreds of MB once serialized, more than the protocol carries.
+		const lines: string[] = [];
+		const drain = async () => {
+			const batch = await page.evaluate(() => {
+				const w = window as unknown as { __framesOut: string[] };
+				return w.__framesOut.splice(0).join('\n');
+			});
+			if (batch) lines.push(batch);
+		};
+		const playing = page.evaluate(
 			({ t0, times, light, full }) =>
-				new Promise<{ probes: { t: number; picture: number | null; probe: Probe }[]; offset: number | null }>((resolve) => {
-					const w = window as unknown as Hooked;
-					const out: { t: number; picture: number | null; probe: Probe }[] = [];
+				new Promise<{ offset: number | null }>((resolve) => {
+					const w = window as unknown as Hooked & { __framesOut: string[]; __framesTick: (at: number, picture: boolean) => void };
+					w.__framesOut = [];
 					let next = 0;
 					const span = times.at(-1)!;
 					// Each frame is timed by its own timestamp and measured in a task after it, once every frame
@@ -249,40 +343,60 @@ export async function realPass(browser: Browser, plan: Plan, viewport: Viewport,
 						const picture = next < times.length && times[next] <= t;
 						while (next < times.length && times[next] <= t) next++;
 						setTimeout(() => {
-							out.push({ t, picture: picture ? times[next - 1] : null, probe: w.__framesProbe(picture ? full : light) });
+							w.__framesOut.push(JSON.stringify({ t, picture: picture ? times[next - 1] : null, probe: w.__framesProbe(picture ? full : light) }));
+							void w.__framesTick(t0 + t, picture);
 							if (t < span) requestAnimationFrame(tick);
-							else resolve({ probes: out, offset: w.__framesStarted === undefined ? null : t0 - performance.timeOrigin - w.__framesStarted });
+							else resolve({ offset: w.__framesStarted === undefined ? null : t0 - performance.timeOrigin - w.__framesStarted });
 						}, 0);
 					};
 					requestAnimationFrame(tick);
 				}),
 			{ t0, times: plan.times, light: probeArgs(plan, false), full: probeArgs(plan, true) }
 		);
+		let done = false;
+		const run = playing.finally(() => (done = true));
+		while (!done) {
+			await Promise.race([run, new Promise((r) => setTimeout(r, 500))]);
+			await drain();
+		}
+		const { offset } = await run;
+		await drain();
 		await page.waitForTimeout(200);
 		await cast.stop();
-		const casts = cast.shots.sort((a, b) => a.at - b.at);
-		if (!casts.length) throw new Error('the screencast sent no frames');
+		if (!cast.reel.frames.length) throw new Error('the screencast sent no frames');
 		const track = tracker(() => [0, 0, viewport.width, viewport.height]);
 		const shots: Shot[] = [];
 		const ends: number[] = [];
 		const running: number[] = [];
 		let firstCrop: Box | null = null;
-		for (const { t, picture, probe: found } of run.probes) {
+		const cuts: (() => Promise<void>)[] = [];
+		for (const line of lines.flatMap((batch) => batch.split('\n'))) {
+			const { t, picture, probe: found } = JSON.parse(line) as { t: number; picture: number | null; probe: Probe };
 			track.add(t, found, picture ?? t);
 			if (picture === null) continue;
-			const shown = casts.filter((s) => s.at <= t0 + t).at(-1) ?? casts[0];
 			const box = clip(found.crop, viewport);
 			firstCrop ??= box ?? null;
-			shots.push({ t: picture, png: box ? await crop(shown.png, box) : shown.png, stage: stageIn(found, box), text: found.text, shown: shown.at - t0 });
+			const shot: Shot = { t: picture, png: Buffer.alloc(0), stage: stageIn(found, box), text: found.text, colours: found.colours };
+			shots.push(shot);
+			cuts.push(async () => {
+				const shown = await cast.shown(t0 + t);
+				shot.png = box ? await crop(shown.png, box) : shown.png;
+				shot.shown = shown.at - t0;
+			});
 			ends.push(...found.ends);
 			running.push(found.running);
 		}
+		// Crops run a few at a time; each one is a round trip through the darkroom page.
+		await Promise.all(Array.from({ length: 6 }, async () => {
+			for (let cut = cuts.shift(); cut; cut = cuts.shift()) await cut();
+		}));
 		const recording = page.video();
 		await context.close();
 		if (recording) video = { path: await recording.path(), start: t0 - opened, crop: firstCrop };
-		return { viewport, reduced, mode: 'real', track: track.track(), shots, ends, running, clockOffset: run.offset, video };
+		return { viewport, reduced, mode: 'real', track: track.track(), shots, ends, running, clockOffset: offset, video };
 	} finally {
 		await context.close().catch(() => {});
+		await rm(reelDir, { recursive: true, force: true });
 	}
 }
 

@@ -15,7 +15,11 @@ export interface Darkroom {
 	svg(svg: string): Promise<Buffer>;
 }
 
-export async function darkroom(page: Page): Promise<Darkroom> {
+/**
+ * `page` lays out sheets and charts one job at a time; crops only draw on a canvas, so they run side by
+ * side on a page of their own (`cropPage`, default `page`, then serialised with the rest).
+ */
+export async function darkroom(page: Page, cropPage?: Page): Promise<Darkroom> {
 	// One page serves every pass, and the kit runs passes side by side: each job waits for the one
 	// before, or two sheets would be laid out on the page at once.
 	let last: Promise<unknown> = Promise.resolve();
@@ -26,7 +30,7 @@ export async function darkroom(page: Page): Promise<Darkroom> {
 	};
 	const room: Darkroom = {
 		async crop(png, box) {
-			const out = await page.evaluate(
+			const out = await (cropPage ?? page).evaluate(
 				async ({ src, box }) => {
 					const image = new Image();
 					image.src = src;
@@ -70,5 +74,5 @@ export async function darkroom(page: Page): Promise<Darkroom> {
 			return page.screenshot({ fullPage: true });
 		}
 	};
-	return { crop: one(room.crop), sheet: one(room.sheet), svg: one(room.svg) };
+	return { crop: cropPage ? room.crop : one(room.crop), sheet: one(room.sheet), svg: one(room.svg) };
 }
