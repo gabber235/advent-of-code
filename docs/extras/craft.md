@@ -68,8 +68,9 @@ A rough version handed in as finished is the worst outcome: the developer would 
 | Text that must be read | at least 2.5 s on screen, or until dismissed |
 
 - Stagger a group 40 to 110 ms per item, in the order the eye should read.
-- One carrier makes one trip at a time; repeated trips (crates on one crane) never overlap, and each
-  trip takes a small part's 200 to 400 ms.
+- One carrier makes one trip at a time; repeated trips (crates on one crane) never overlap. A trip
+  takes as long as its distance needs to read as travel (about 400 to 900 ms across a panel), and
+  speeds up with the run's pace like every other move.
 
 ### Beat budget
 

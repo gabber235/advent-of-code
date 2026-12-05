@@ -37,10 +37,12 @@ checkpoints where the developer looks and gives feedback:
    craft guide, the kit, the tools, or the workflow; its postmortem goes in `docs/extras/postmortems/`.
 4. **Review** (stage `fix`), checkpoint 2. The skill serves the merged pieces on a local preview and
    gives the developer links to each. Their notes go to each piece's artist, who fixes it on its
-   branch, followed by one critic round. This repeats until the developer approves.
+   branch, followed by one critic round. At most two such rounds per piece: after the second the
+   developer ships it with its known issues listed, or drops it.
 5. **Ship** (stage `ship`). Only after approval: the pieces merge into `extras/<year>-<day>`, the
    checks run, and a pull request opens. A piece the developer dropped does not land; the site keeps
-   its default.
+   its default. Ship each piece as soon as it is approved (`pieces: [<piece>]`); never hold a done
+   piece back for a sibling that is still in review.
 
 Every stage starts from these branches, never from an earlier stage's memory, so the stages can run in
 separate turns. Run without a stage, the workflow still does the whole thing unattended (story, build,
@@ -51,13 +53,70 @@ review, analyse, ship), landing only the pieces that pass review.
 - [house-rules.md](house-rules.md): the rules nobody breaks.
 - [craft.md](craft.md): how motion and pixel art should feel on this site.
 - [tools.md](tools.md): `extras-frames`, the one way makers and critics watch a piece.
+- [Working fast](#working-fast) below.
 - Its own brief in [roles/](roles/).
 
-Every maker, on a fix round, answers each critic note with the check that proves the fix against the
-note's **rule**, not only its symptom, and lists every change made beyond the notes. When a suggested
+Every maker, on a fix round, answers each critic note and each also seen line with the check that
+proves the fix against the note's **rule**, not only its symptom (or, for an also seen line, why it
+stays), and lists every change made beyond the notes. When a suggested
 fix would break another rule, say so and fix the rule's problem another way; never ship a fix that
 trades one broken rule for another. A known problem that breaks a craft rule is fixed, not reported
 as imperfect.
+
+## Working fast
+
+Days 1 to 4 of 2026 took days each. Most of that time went to tooling loops, leftover processes and
+rounds that never closed, not to the pieces. These rules hold for every agent and for the session
+that runs the skill.
+
+**Raise blockers early**
+
+The costliest pattern was an agent quietly working around a broken tool or a missing kit part for
+hours, when one line back to the developer would have fixed it for every day. Stop and hand back
+with `blocked` (what broke, what you tried, what you need) as soon as:
+
+- the same tool or setup failure happens twice;
+- you are about to write a helper the tools or the kit should provide (a capture, dump or pace
+  script, a copy of a kit part, a hand made `results/`);
+- the approved plan cannot be built with the kit as it is;
+- two rules conflict, or a note cannot be fixed without breaking another rule.
+
+A blocked hand back is a good result, not a failure. The session running the skill shows it to the
+developer at once instead of starting a review.
+
+**Scope and rounds**
+
+- **Freeze scope** at plan approval. A new idea during build goes in the hand back under `later`,
+  not into this round.
+- **Two rounds, then ship.** At most two critic rounds and two developer fix rounds per piece. After
+  that the piece ships with its known issues listed, or the developer drops it. No third round.
+- **Fix small things directly.** A note that needs a few lines (a colour, a delay, a label) is fixed
+  in place by whoever holds the branch, without a new critic round; say so in the hand back.
+- **Ship done pieces.** A piece the developer approved ships on its own pull request now. Do not
+  stack pull requests; when one must build on another, base it on `main` after the first merges.
+- A known break is fixed or listed under `problems`, never described as open polish.
+
+**Cleanup**
+
+- Before you hand back, stop every server, browser and background job you started, delete your
+  scratch files, and check: `pgrep -fl "vite preview|chrom"` lists nothing that is yours.
+- The session that runs the skill checks the same after every stage and stops leftovers from
+  finished agents.
+- Run captures in one batched `extras-frames` call (several paths or inputs at once) rather than
+  many calls in parallel; long real clock runs belong in one call, not a loop.
+
+**Working in a worktree**
+
+- Run `extras-setup` first (tools, "Setup"). It links `results/` and `.cache/` from the main
+  checkout and installs packages. Never copy or forge them by hand.
+- Run commands from the worktree root with paths, not `cd <dir> && ...` chains; the harness refuses
+  chains it cannot verify.
+- Edit files with the edit tool. Never patch files with Python or sed scripts.
+- Wait on a background job with the harness's wait tool. Never poll with `sleep` or `until` loops.
+- Read a frame as text, a run's length and its pacing with `extras-frames` (tools); never write
+  your own dump or pace script. If the tool lacks something, say so in the hand back.
+- Every lint finding gets a verdict (fixed, intended and why, or the lint is wrong); warnings are not
+  noise to accept.
 
 ## Where things live
 
