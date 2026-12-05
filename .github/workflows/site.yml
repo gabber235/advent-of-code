@@ -37,17 +37,15 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('2026/*.gradle.kts', '2026/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      # Every step enters the one devenv at the repository root; its scripts work from there.
       - name: Benchmark 2026
-        working-directory: 2026
         run: devenv shell -- aoc export
 
       - name: Check and build the site
-        working-directory: site
         run: devenv shell -- bash -c 'site-test && site-build'
 
       - name: Deploy
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        working-directory: site
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: devenv shell -- bun run deploy
+        run: devenv shell -- bash -c 'cd site && bun run deploy'

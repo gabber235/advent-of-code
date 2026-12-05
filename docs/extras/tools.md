@@ -5,7 +5,8 @@
 One command to see motion on the site and to judge it without a person: frame sheets at frozen times
 or at real speed, at both screen sizes, a lint of every element and every picture at rest and during
 motion, diff strips, motion charts and a video. Makers use it while polishing; critics use it for their
-frame strips. It lives in `site/tools/frames/` and runs from `site/`:
+frame strips. It lives in `site/tools/frames/` and runs from any folder in the repository (inside the
+root devenv shell, drop the `devenv shell --` prefix):
 
 ```sh
 devenv shell -- extras-frames <frozen|real> <path> [flags]
@@ -14,11 +15,12 @@ devenv shell -- extras-frames kit [flags]
 
 It opens `<path>` on a preview that is already running (default `http://localhost:4179`), runs the
 `--do` actions, then probes the page at every frame and takes a picture at every capture time. Time 0
-is the moment the last action ran. The first run installs Chromium into the devenv state folder.
+is the moment the last action ran. The first run installs Chromium into the main checkout's devenv state folder, which every worktree
+shares.
 Every page it opens carries `?frames`, which also stops the site's falling snow (`Crt.svelte`), so no
 flake lands in a picture or the lint; the live site keeps its snow.
 
-Build and start a preview first: `devenv shell -- site-build`, then `bunx vite preview --port 4179`.
+Build and start a preview first: `devenv shell -- site-build`, then `bunx vite preview --port 4179` in `site/`.
 Restart the preview after every build; it does not see new files.
 
 ### Judge your own motion
