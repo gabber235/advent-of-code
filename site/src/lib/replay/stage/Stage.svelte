@@ -16,6 +16,7 @@
 		now,
 		prev,
 		t,
+		ms = 0,
 		mine,
 		steps,
 		renderers
@@ -24,6 +25,8 @@
 		now: StageState;
 		prev: StageState;
 		t: number;
+		/** How long the move into this step lasts on screen, in ms. */
+		ms?: number;
 		mine: boolean;
 		steps: readonly StageStep[];
 		renderers: Renderers;
@@ -85,6 +88,7 @@
 			entering: actor.since === now.index,
 			leaving,
 			t: own(actor.id),
+			ms,
 			timeOf: own,
 			place,
 			mine,

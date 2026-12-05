@@ -47,7 +47,13 @@ geometry, and grid with Dijkstra.
 - `player`: play, pause, step, scrub, speed, loop; keyboard (space, arrows, home, end); a step can
   carry a hold time so important moments linger. `schedule` paces by familiarity: a kind of step
   (its line) plays slowly the first times, faster on every repeat, and slow again when something
-  new runs; it speeds up gradually and slows down at once.
+  new runs; it speeds up gradually and slows down at once. A day marks its repeats with `round`
+  (the car a step loads, the tree it surveys); a few rounds play in full (`show`, by default
+  `pickRounds`: the first, and the most telling from the middle and from near the end), the rest
+  skim in speed ramps whose speed the budget picks, so a run lands at about 55 s by construction.
+  No step plays under `SEEN` (50 ms): when even that does not fit, whole skimmed rounds from the
+  middle of a ramp are cut. `paceProblems` says when a run breaks the rules (past 60 s, a step under
+  50 ms, a jump to fast); `site/src/extras/pace.test.ts` checks it for every day and input.
 - `codeLink`: the current step lights its line in the code panel; a click on a line seeks to its
   first step. Several lines (a call and its body) can light at once.
 - `inputSwitch`: example, example 2, the developer's input.
@@ -192,6 +198,19 @@ items, marked +1, +2, … Every example `aoc trace` writes (`example-N`) is a se
 Aurora tones gained `rose` (`--red-b`) for a sixth hue. When a day's versions build different things,
 `StageReplay` takes one script per version (`script={{ 1: v1, 2: v2 }}`, `forVersion`), and plays
 the one for the version the code panel shows (2026 day 1).
+
+`stageSchedule` is the stage's pacing as a pure function, checked for every day and input by
+`site/src/extras/pace.test.ts` (a day's `staging.ts` exports its script as `default` and its hints as
+`pace`, hints or a function of the run). A chapter's first step holds; a day's `hold` adds its own
+moments and never shortens a chapter's, and a step it holds moves for its whole hold (a sweep through
+many poses). The stage's move into a step never outlasts the step at any speed (`stageMove`), and a
+renderer gets its length as `view.ms`, so it can drop a flourish too short to see. Speed ramps are on
+by default, one stretch per chapter (a day's `ramp` keys its own): when a run is too long for the
+budget, its skimmed steps ease down from their own pace, fly at the speed the budget solves for and
+ease back up at the stretch's end, and a line running for the first time inside a ramp keeps its own
+slower pace. A held step or a shown round splits a ramp, so a run slows into it. A shown round too
+long for the budget skims too, but is never cut. A cut round takes no time; the stage snaps past it.
+A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
 
 Aurora tones gained `deep` (`--cool-c`), `violet` (`--violet-a`), `orchid` (`--violet-b`) and the
 white highlight `spark` (`--spark`), with a `gt-violet` gradient; `craft.md` lists every tone and its job.
