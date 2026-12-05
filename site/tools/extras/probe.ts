@@ -82,6 +82,8 @@ export interface Swatch {
 	/** Characters (text) and elements (shapes) drawn in it. */
 	chars: number;
 	shapes: number;
+	/** The scene tone it stands for (`extras scene`), when known. */
+	tone?: string;
 }
 
 /** The colours of the `--text` element in one picture. */

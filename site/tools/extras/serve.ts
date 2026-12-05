@@ -1,10 +1,10 @@
 /**
- * `extras-frames serve`, `stop` and `status`: one preview of the built site per worktree, shared by every
+ * `extras serve`, `stop` and `status`: one preview of the built site per worktree, shared by every
  * capture. `ensureServer` reuses a healthy one, rebuilds when a file the build reads changed since the
  * last build, and starts one on a free port picked from the worktree's path. The server is a small
  * static file server over `build/` (what the site deploys: `wrangler.jsonc` serves the same folder), so
  * it sees a new build without a restart and never meets Vite's one preview per project lock. It stops by
- * itself after `IDLE_MINUTES` without a request, or with `extras-frames stop`.
+ * itself after `IDLE_MINUTES` without a request, or with `extras stop`.
  *
  * Only `node:` modules here, so it runs before `bun install` too.
  */
@@ -50,9 +50,9 @@ export interface Served {
 	built: boolean;
 }
 
-const readState = (): State | null => {
+const readState = (file = STATE): State | null => {
 	try {
-		return JSON.parse(readFileSync(STATE, 'utf8')) as State;
+		return JSON.parse(readFileSync(file, 'utf8')) as State;
 	} catch {
 		return null;
 	}
@@ -72,7 +72,7 @@ async function healthy(state: State | null): Promise<boolean> {
 	try {
 		const answer = await fetch(`http://127.0.0.1:${state.port}${HEALTH}`, { signal: AbortSignal.timeout(1500) });
 		const body = (await answer.json()) as { site?: string; pid?: number };
-		return body.site === SITE && body.pid === state.pid;
+		return body.site === state.site && body.pid === state.pid;
 	} catch {
 		return false;
 	}
@@ -147,7 +147,7 @@ export function staleness(): string | null {
 	try {
 		built = Number(readFileSync(STAMP, 'utf8'));
 	} catch {
-		return 'the build was not made by extras-frames';
+		return 'the build was not made by extras serve';
 	}
 	const results = join(SITE, '..', 'results');
 	const inputs = ['src', 'static', 'vite.config.ts', 'svelte.config.js', 'package.json', 'bun.lock', 'tsconfig.json'].map((p) => join(SITE, p));
@@ -196,7 +196,7 @@ export async function ensureServer(options: { rebuild?: boolean } = {}): Promise
 		let built = false;
 		const why = options.rebuild ? 'asked to rebuild' : staleness();
 		if (why) {
-			process.stderr.write(`extras-frames: building the site (${why})\n`);
+			process.stderr.write(`extras: building the site (${why})\n`);
 			build();
 			built = true;
 		}
@@ -220,15 +220,33 @@ export async function ensureServer(options: { rebuild?: boolean } = {}): Promise
 	});
 }
 
-/** Stops this worktree's preview. True when one was running. */
-export async function stopServer(): Promise<boolean> {
-	const state = readState();
+/** Stops the preview written down in `file` (default this worktree's). True when one was running. */
+export async function stopServer(file = STATE): Promise<boolean> {
+	const state = readState(file);
 	const up = await healthy(state);
-	rmSync(STATE, { force: true });
+	rmSync(file, { force: true });
 	if (!state || !up) return false;
 	process.kill(state.pid);
 	for (let i = 0; i < 50 && alive(state.pid); i++) await new Promise((r) => setTimeout(r, 100));
 	return true;
+}
+
+/** The state file of every worktree of this repository, from `git worktree list`. */
+function everyState(): { site: string; file: string }[] {
+	const listed = spawnSync('git', ['worktree', 'list', '--porcelain'], { cwd: SITE, encoding: 'utf8' });
+	if (listed.status !== 0) throw new Error(`git worktree list failed: ${listed.stderr.trim()}`);
+	return listed.stdout
+		.split('\n')
+		.filter((line) => line.startsWith('worktree '))
+		.map((line) => join(line.slice('worktree '.length), 'site'))
+		.map((site) => ({ site, file: join(site, 'node_modules/.cache/extras-serve/server.json') }));
+}
+
+/** `extras stop --all`: stops the preview of every worktree of this repository; the sites it stopped. */
+export async function stopAll(): Promise<string[]> {
+	const stopped: string[] = [];
+	for (const { site, file } of everyState()) if (existsSync(file) && (await stopServer(file))) stopped.push(site);
+	return stopped;
 }
 
 const TYPES: Record<string, string> = {
@@ -309,9 +327,37 @@ function child(port: number): Server {
 	return server;
 }
 
-export const SERVE_USAGE = `extras-frames serve [--rebuild]   start or reuse this worktree's preview (rebuilds a stale build), print its URL
-extras-frames stop                stop it
-extras-frames status              say whether it runs and whether the build is current`;
+/**
+ * Capture browsers whose capture process is gone: the main Chromium process of a Playwright launch from
+ * this repository's browser folder, handed to launchd or init (parent 1) when the capture that started it
+ * died. A running capture is still its browser's parent, so another session's capture is never touched.
+ */
+export function orphanBrowsers(ps: string, folder: string): number[] {
+	return ps
+		.split('\n')
+		.map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+		.filter((m): m is RegExpExecArray => !!m && m[2] === '1' && m[3].includes(folder) && m[3].includes('chrom'))
+		.map((m) => Number(m[1]));
+}
+
+function stopOrphans(): number[] {
+	const folder = process.env.PLAYWRIGHT_BROWSERS_PATH || '/.devenv/state/playwright/';
+	const ps = spawnSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' });
+	if (ps.status !== 0) return [];
+	const pids = orphanBrowsers(ps.stdout, folder);
+	for (const pid of pids) {
+		try {
+			process.kill(pid);
+		} catch {
+			// Gone already.
+		}
+	}
+	return pids;
+}
+
+export const SERVE_USAGE = `extras serve [--rebuild]   start or reuse this worktree's preview (rebuilds a stale build), print its URL
+extras stop [--all]        stop it (--all: every worktree's), and close capture browsers a dead capture left
+extras status              say whether it runs and whether the build is current`;
 
 export async function serveMain(argv: string[]): Promise<void> {
 	const [command, ...rest] = argv;
@@ -323,11 +369,18 @@ export async function serveMain(argv: string[]): Promise<void> {
 		const unknown = rest.filter((a) => a !== '--rebuild');
 		if (unknown.length) throw new Error(`unexpected ${unknown.join(' ')}\n\n${SERVE_USAGE}`);
 		const served = await ensureServer({ rebuild: rest.includes('--rebuild') });
-		console.log(`${served.url}  (${served.reused ? 'reused' : 'started'}${served.built ? ', rebuilt' : ''}; pid ${served.pid}; stops after ${IDLE_MINUTES} idle minutes or with extras-frames stop)`);
+		console.log(`${served.url}  (${served.reused ? 'reused' : 'started'}${served.built ? ', rebuilt' : ''}; pid ${served.pid}; stops after ${IDLE_MINUTES} idle minutes or with extras stop)`);
 		return;
 	}
 	if (command === 'stop') {
-		console.log((await stopServer()) ? 'stopped' : 'no preview was running');
+		const unknown = rest.filter((a) => a !== '--all');
+		if (unknown.length) throw new Error(`unexpected ${unknown.join(' ')}\n\n${SERVE_USAGE}`);
+		if (rest.includes('--all')) {
+			const stopped = await stopAll();
+			console.log(stopped.length ? `stopped the preview of ${stopped.join(', ')}` : 'no preview was running in any worktree');
+		} else console.log((await stopServer()) ? 'stopped the preview' : 'no preview was running');
+		const orphans = stopOrphans();
+		if (orphans.length) console.log(`closed ${orphans.length} capture browser${orphans.length === 1 ? '' : 's'} left by a capture that died (pid ${orphans.join(', ')})`);
 		return;
 	}
 	if (command === 'status') {

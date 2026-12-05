@@ -11,7 +11,7 @@
 	import { origin } from '#lib/site.js';
 	import { formatDuration } from '#lib/format.js';
 	import { extras } from '#lib/extras.js';
-	import { CodeLink, pageDeepLink } from '#lib/replay/index.js';
+	import { CodeLink, linksReplay, pageDeepLink } from '#lib/replay/index.js';
 	import { shortcuts } from '#lib/keys.svelte.js';
 	import { goto } from '$app/navigation';
 	import type { PageProps } from './$types';
@@ -29,8 +29,15 @@
 	let chosenSolution = $state<Record<string, string>>({});
 	let chosen = $state<Record<string, number>>({});
 	const solution = $derived(day.solutions.find((s) => s.id === chosenSolution[key]) ?? day.solutions[0]);
-	// Opens on the fastest version until the reader picks another.
-	const versionNumber = $derived(chosen[`${key}/${solution.id}`] ?? fastestVersion(solution.versions));
+	// Opens on the version a deep link names (`?version=N`), else the fastest, until the reader picks
+	// another. The link is read once mounted, so the prerendered page and the first client render agree.
+	let linkedVersion = $state<number | null>(null);
+	$effect(() => {
+		void key;
+		const v = pageDeepLink().version;
+		linkedVersion = v !== null && solution.versions.some((s) => s.version === v) ? v : null;
+	});
+	const versionNumber = $derived(chosen[`${key}/${solution.id}`] ?? linkedVersion ?? fastestVersion(solution.versions));
 	const version = $derived(solution.versions.find((v) => v.version === versionNumber) ?? solution.versions.at(-1)!);
 
 	// The nearest days that have a page, skipping days without results.
@@ -50,13 +57,12 @@
 		link.onShow = (v) => (chosen = { ...chosen, [`${key}/${solution.id}`]: v });
 	});
 	// The bench shows first, so the code's secrets wait for the reader; unwrapping the code switches to
-	// the replay, which a tab also opens at any time. A replay deep link (`?step`, `?input`) opens it at once.
+	// the replay, which a tab also opens at any time. A replay deep link (`?step`, `?input`, `?version`) opens it at once.
 	const views: View[] = $derived([{ id: 'bench', label: 'bench', body: bench }, ...(dayExtras.replay ? [{ id: 'replay', label: 'replay', body: replay }] : [])]);
 	let picked = $state<string | null>(null);
 	$effect.pre(() => {
 		void key;
-		const deep = pageDeepLink();
-		picked = (deep.step !== null || deep.input !== null) && dayExtras.replay ? 'replay' : null;
+		picked = linksReplay(pageDeepLink()) && dayExtras.replay ? 'replay' : null;
 	});
 
 	/** The code can take the whole width, hiding the stage, for reading long lines. */

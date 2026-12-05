@@ -37,6 +37,13 @@ describe('parseArgs', () => {
 		expect(parseArgs(['real', '/2026/1', '--serve']).base).toBeNull();
 	});
 
+	it('takes the code versions to run', () => {
+		expect(parseArgs(['real', '/2026/1']).versions).toBeNull();
+		expect(parseArgs(['real', '/2026/1', '--versions', '1, 2']).versions).toEqual(['1', '2']);
+		expect(parseArgs(['real', '/2026/1', '--versions', 'all']).versions).toEqual(['all']);
+		expect(() => parseArgs(['real', '/2026/1', '--versions', 'v2'])).toThrow(/--versions wants/);
+	});
+
 	it('says what is wrong', () => {
 		expect(() => parseArgs(['/2026/1'])).toThrow(/mode/);
 		expect(() => parseArgs(['real', '--crop', '.x'])).toThrow(/missing the page path/);

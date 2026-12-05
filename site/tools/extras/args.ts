@@ -1,4 +1,4 @@
-/** The command line of `extras-frames`; see docs/extras/tools.md. */
+/** The command line of `extras frames`; see docs/extras/tools.md. */
 
 export type Mode = 'frozen' | 'real';
 
@@ -20,11 +20,13 @@ export interface Options {
 	paths: string[];
 	/** `--inputs`: each path is run once per replay input (`all` for every traced one), or null. */
 	inputs: string[] | null;
-	/** The running site, or null to start or reuse this worktree's preview (`extras-frames serve`). */
+	/** `--versions`: each of those once per code version (`?version=N`; `all` for every traced one), or null. */
+	versions: string[] | null;
+	/** The running site, or null to start or reuse this worktree's preview (`extras serve`). */
 	base: string | null;
 	actions: Action[];
 	times: number[];
-	/** `--for run`: capture through the replay's whole run (its length from `extras-frames pace`). */
+	/** `--for run`: capture through the replay's whole run (its length from `extras pace`). */
 	forRun: boolean;
 	/** The picture step, for `--for run`. */
 	every: number;
@@ -49,7 +51,7 @@ export interface Options {
 	out: string;
 }
 
-/** `extras-frames kit`: every demo on /kit, with lint, at every viewport. */
+/** `extras frames kit`: every demo on /kit, with lint, at every viewport. */
 export interface KitOptions {
 	base: string | null;
 	viewports: Viewport[];
@@ -65,23 +67,21 @@ export interface KitOptions {
 	out: string;
 }
 
-export const USAGE = `extras-frames <frozen|real> <path> [<path> ...] [flags]
-extras-frames kit [--only Name,Name] [--for <ms>] [--every <ms>] [--viewports ..] [--video] [--no-seek]
+export const USAGE = `extras frames <frozen|real> <path> [<path> ...] [flags]
+extras frames kit [--only Name,Name] [--for <ms>] [--every <ms>] [--viewports ..] [--video] [--no-seek]
                   [--parallel <n>] [--base <url>] [--out <dir>]
-extras-frames pace <year>/<day> [--input <name>] [--json]
-extras-frames image <diff|crop|colours> ...
-extras-frames serve [--rebuild] | stop | status
 
-  Several paths, or --inputs, run one after another in one call and end with summary.txt.
+  Several paths, --inputs or --versions run one after another in one call and end with summary.txt.
   --base <url>          a site already running (default: this worktree's preview, started, reused
-                        and rebuilt when stale as by extras-frames serve)
+                        and rebuilt when stale as by extras serve)
   --inputs <a,b|all>    run each path once per replay input (example-1,mine; all: every trace)
+  --versions <1,2|all>  run each of those once per code version (?version=N; all: every traced one)
   --do <action>         before capturing, repeatable: click:<sel> hover:<sel> waitfor:<sel>
                         wait:<ms> press:<key> seek:<step>
   --at <ms,ms,...>      capture times after the last action
   --every <ms>          capture every so many ms (with --for)
   --for <ms|run>        how long to capture (default 1600 frozen, 2000 real); run: the replay's
-                        whole run for that input, plus a second
+                        whole run for that input and version, plus a second
   --viewports <WxH,..>  default 1440x900,390x844
   --reduced             also capture under prefers-reduced-motion and report what still moves
   --crop <sel>          capture one element
@@ -125,6 +125,14 @@ function action(value: string): Action {
 		default:
 			throw new Error(`--do ${value}: unknown action "${kind}"`);
 	}
+}
+
+/** `--versions 1,2` or `all` (kept as the word, resolved per day by the caller). */
+function versionList(value: string | null): string[] | null {
+	if (value === null) return null;
+	const list = value.split(',').map((v) => v.trim()).filter(Boolean);
+	if (list.some((v) => v !== 'all' && !/^\d+$/.test(v))) throw new Error(`--versions wants version numbers or all, got "${value}"`);
+	return list;
 }
 
 function viewports(value: string): Viewport[] {
@@ -198,7 +206,7 @@ export function parseArgs(argv: string[]): Options {
 	const flags = readFlags(
 		rest,
 		new Set(['--serve', '--reduced', '--video', '--seek']),
-		new Set(['--base', '--inputs', '--do', '--at', '--every', '--for', '--viewports', '--crop', '--stage', '--text', '--watch', '--within', '--settle', '--jump', '--speed', '--probe-every', '--name', '--out'])
+		new Set(['--base', '--inputs', '--versions', '--do', '--at', '--every', '--for', '--viewports', '--crop', '--stage', '--text', '--watch', '--within', '--settle', '--jump', '--speed', '--probe-every', '--name', '--out'])
 	);
 	const one = (flag: string) => flags.get(flag)?.at(-1) ?? null;
 
@@ -214,6 +222,7 @@ export function parseArgs(argv: string[]): Options {
 		path,
 		paths,
 		inputs: one('--inputs')?.split(',').map((n) => n.trim()).filter(Boolean) ?? null,
+		versions: versionList(one('--versions')),
 		base: one('--base'),
 		actions: (flags.get('--do') ?? []).map(action),
 		forRun,

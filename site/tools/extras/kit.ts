@@ -1,5 +1,5 @@
 /**
- * `extras-frames kit`: every demo on /kit (each panel has the class `demo-<Name>`) at every viewport,
+ * `extras frames kit`: every demo on /kit (each panel has the class `demo-<Name>`) at every viewport,
  * on the real clock with lint and the seek check, into one folder per demo and one ranked table.
  */
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -94,7 +94,7 @@ export async function sweep(kit: KitOptions & { base: string }) {
 
 		for (const demo of names) {
 			const mine = results.filter((r) => r.demo === demo).sort((a, b) => a.pass.localeCompare(b.pass));
-			const text = [`extras-frames kit · ${demo}`, ...mine.flatMap((r) => ['', ...passLines(r.judged)])].join('\n') + '\n';
+			const text = [`extras frames kit · ${demo}`, ...mine.flatMap((r) => ['', ...passLines(r.judged)])].join('\n') + '\n';
 			await writeFile(join(kit.out, demo, 'report.txt'), text);
 			await writeFile(join(kit.out, demo, 'report.json'), JSON.stringify(mine.map((r) => r.judged), null, '\t'));
 		}
@@ -102,7 +102,7 @@ export async function sweep(kit: KitOptions & { base: string }) {
 		const quiet = names.filter((n) => !rows.some((r) => r.demo === n));
 		const table = rowsTable(rows);
 		const text = [
-			`extras-frames kit: ${names.length} demos at ${kit.viewports.map((v) => `${v.width}x${v.height}`).join(', ')}, ${kit.span} ms each on the real clock`,
+			`extras frames kit: ${names.length} demos at ${kit.viewports.map((v) => `${v.width}x${v.height}`).join(', ')}, ${kit.span} ms each on the real clock`,
 			'',
 			table,
 			'',

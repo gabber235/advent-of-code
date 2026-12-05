@@ -50,11 +50,11 @@ The unwrap plan holds the story moment and its physical motion (step 1 below), t
 1. Name the story moment and the physical motion in one sentence.
 2. Plan the key poses (wrapped, anticipation, peak, open), then the beat table (beat, start ms, end
    ms) against the craft guide's beat budget, before writing keyframes.
-3. Build it, then do the polish pass with `extras-frames` at 1440 by 900 and 390 by 844. Every beat's
+3. Build it, then do the polish pass with `extras frames` at 1440 by 900 and 390 by 844. Every beat's
    key prop (a latch, a knot) reads at both sizes and scales with the panel.
 4. Under reduced motion, hover, focus and click: nothing animates, and `onopened` comes at once.
 
 ## Hand back
 
 The component, the sentence from step 1, the beat table as built, and the final strips and report
-from `extras-frames`.
+from `extras frames`.

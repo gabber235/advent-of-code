@@ -42,7 +42,7 @@ Every animation is checked against them. Most cheap looking motion breaks two or
 
 A first version of an animation is always rough. Before handing in:
 
-1. **Step through it frame by frame** with `extras-frames` ([the tools](tools.md)): a frozen strip at
+1. **Step through it frame by frame** with `extras frames` ([the tools](tools.md)): a frozen strip at
    a dozen points, and for every kind of move a dozen points inside the move, at 1440 by 900 and 390 by
    844. Read its report: anything that vanishes and comes back, jumps in size, leaves its box, or
    moves too fast is listed there.
@@ -50,7 +50,7 @@ A first version of an animation is always rough. Before handing in:
    line when it should arc, stop dead, or happen at the same moment as something else that competes
    for the eye?
 3. **Watch it at full speed** at least three times, and once at a quarter speed; record one real clock
-   strip (`extras-frames real`) so the timing is the one a viewer gets, not a fake clock's. For
+   strip (`extras frames real`) so the timing is the one a viewer gets, not a fake clock's. For
    anything that plays a sequence (a replay), that strip is a full playthrough from the start, so the
    joins between steps are seen too.
 4. **Fix and repeat.** Expect two or three rounds. Hand in the final frame strip with the work.

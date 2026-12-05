@@ -12,7 +12,7 @@ contract a replay meets is in `docs/extras/roles/replay.md`. Import everything f
 - `codeLink.svelte.ts`: `CodeLink`, shared by a replay and the code panel: the replay `attach`es its run and calls `show(index)`; the panel reads `lit` (one or more lines) and calls `pick(line)` to seek to the first step on it; `live` only while the panel shows the traced version, `follow()` asks the page to switch.
 - `redact.ts` and `Redact.svelte`: `hide(value, mine)` swaps a private value for a hidden marker that keeps nothing of it, not even its length; `<Redact {value} />` draws a hidden one as shimmering, scrambling phosphor glyphs.
 - `InputSwitch.svelte`: example 1, example 2, mine; shown only when there is more than one; `?input=` picks one.
-- `deepLink.ts`: `readDeepLink` reads `?step=` and `?input=`.
+- `deepLink.ts`: `readDeepLink` reads `?step=`, `?input=` and `?version=` (the code version shown, whose traces play); `linksReplay` says whether a link names any of them.
 - `Controls.svelte`: step back, play or pause, step forward, a scrub bar with ticks at `marks`, the step count and the speed.
 
 ## Motion (`motion/`)
@@ -45,4 +45,4 @@ Ready combinations of parts for the shapes days keep coming back to (kit.md, sec
 - `mark/README.md` and `mark-structural/index.ts`: everything drawn into a space, including `Span` and `Pulse`.
 - `meter/README.md`: Counter, Plot, Sparkline, Progress, Gauge, Tally, Result.
 - `/kit` shows every part's demo; `/kit?t=<ms>` freezes them for frame strips.
-- `extras-frames` captures frame strips and motion reports of any page, frozen or at real speed; see `docs/extras/tools.md`.
+- `extras frames` captures frame strips and motion reports of any page, frozen or at real speed; see `docs/extras/tools.md`.
