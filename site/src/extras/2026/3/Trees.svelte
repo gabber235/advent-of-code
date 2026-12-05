@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Counter, arc, easeIn, easeInOut, easeOut } from '#lib/replay/index.js';
+	import { Counter, arc, easeInOut, easeOut, shutOff } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { FLIGHT, LABEL, QUICK, canFly, chipBox, lerp, mapBox, within, type ChipBox } from './layout';
 	import { countsAt, key, mapOf, type Pos } from './survey';
@@ -79,13 +79,10 @@
 		return { ...arc(start, to, k, 40), k, o: 1 };
 	}
 
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
+	const off = $derived(shutOff(view.leaving ? view.t : 0));
 </script>
 
-<div class="trees" style:transform="scale({sx}, {sy})" style:opacity={fade}>
+<div class="trees" style:transform={off.transform} style:opacity={off.fade}>
 	<!-- Without chips the counter below shows the length, so the label does not repeat it (on a phone it would not fit). -->
 	<span class="label">trees{#if list}<span class="type" class:hide={!roomy}> · {length}</span>{/if}</span>
 	{#if list}

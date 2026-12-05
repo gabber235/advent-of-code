@@ -14,3 +14,7 @@ export { default as PhaseBar } from './PhaseBar.svelte';
 export { default as Watch } from './Watch.svelte';
 export type { WatchEntry } from './Watch.svelte';
 export { default as WatchValue } from './WatchValue.svelte';
+export { TITLE, titled } from './titled';
+export type { Titled } from './titled';
+export { default as ActorTitle } from './ActorTitle.svelte';
+export { default as TypedInput, TYPING } from './TypedInput.svelte';

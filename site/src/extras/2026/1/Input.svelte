@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { easeIn, easeOut } from '#lib/replay/index.js';
+	import { shutOff } from '#lib/replay/index.js';
 	import { NARROW, type ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
 	import { toneOf } from './tone';
@@ -70,14 +70,10 @@
 	 */
 	const torn = (i: number) => i < read;
 
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const bright = $derived(view.leaving ? 1 + 1.6 * within(off, 0, 0.45) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
+	const off = $derived(shutOff(view.leaving ? view.t : 0));
 </script>
 
-<div class="input" style:transform="scale({sx}, {sy})" style:filter={bright > 1 ? `brightness(${bright})` : null} style:opacity={fade}>
+<div class="input" style:transform={off.transform} style:filter={off.filter} style:opacity={off.fade}>
 	<span class="label">input<span class="type">: String</span></span>
 	{#if n > 0}
 		{#each codes as code, i (i)}

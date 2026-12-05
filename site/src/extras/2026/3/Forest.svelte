@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Counter, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, ghostLevel, glowLevel, type CellPainter } from '#lib/replay/index.js';
+	import { Counter, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, ghostLevel, glowLevel, shutOff, type CellPainter } from '#lib/replay/index.js';
 	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
 	import { SizeTween } from '#lib/replay/motion/size.svelte.js';
 	import { cameraTransform, type Camera } from '#lib/replay/space/grid.js';
@@ -403,10 +403,7 @@
 	});
 
 	const enter = $derived(view.entering ? easeOut(within(t, 0, 0.7)) : 1);
-	const off = $derived(view.leaving ? view.t : 0);
-	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0, 0.45)) : 1);
-	const sx = $derived(view.leaving ? 1 - 0.97 * easeIn(within(off, 0.45, 0.3)) : 1);
-	const fade = $derived(view.leaving ? 1 - easeOut(within(off, 0.7, 0.3)) : 1);
+	const { sx, sy, fade } = $derived(shutOff(view.leaving ? view.t : 0));
 	const border = $derived([
 		{ x: -0.5, y: -0.5 },
 		{ x: w - 0.5, y: -0.5 },
