@@ -150,6 +150,49 @@ describe('schedule', () => {
 		expect(s.total).toBeLessThanOrEqual(30_000 + 1);
 	});
 
+	it('never cuts a step that opens a chapter, and no round runs across one', () => {
+		// One round key over the whole run: a chapter opens at step 1000, inside it.
+		const run: S[] = range(2000).map((i) => ({ line: (i % 10) + 1, data: { v: i, round: Math.floor(i / 10) } }));
+		const opens = (_: S, i: number) => i === 1000 || i === 1005;
+		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0], opens });
+		expect(s.cut[1000]).toBe(false);
+		expect(s.cut[1005]).toBe(false);
+		for (const r of s.rounds) expect(r.from <= 1000 && r.to > 1000).toBe(false);
+		// The round the chapter opened in is split: its steps after the chapter's first are a round of their own.
+		expect(s.rounds.some((r) => r.from === 1001 && r.to === 1005)).toBe(true);
+	});
+
+	it('keeps the last round of each part, its closing beat', () => {
+		const run: S[] = loop(200, 10);
+		const part = (_: S, i: number) => (i < 1000 ? 1 : 2);
+		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0], part });
+		expect(s.closing).toEqual(expect.arrayContaining([99, 199]));
+		expect(s.cut[99 * 10]).toBe(false);
+		expect(s.cut[199 * 10]).toBe(false);
+		expect(s.cut[98 * 10]).toBe(true);
+	});
+
+	it('cuts rounds picked to show before it lets a run pass LIMIT, and says so', () => {
+		// Every round is picked; holds leave the rest of the run no room under 60 s.
+		const run: S[] = loop(120, 10);
+		const hold = (st: S) => (st.data.v % 10 === 0 ? 900 : undefined);
+		const all = range(120);
+		const picked = schedule(run, { base: 400, round: (st) => st.data.round, show: () => all, hold });
+		expect(picked.total).toBeLessThanOrEqual(LIMIT + 1);
+		expect(picked.fit.picked).toBeGreaterThan(0);
+		for (const r of picked.closing) expect(picked.cut[picked.rounds[r].from]).toBe(false);
+		expect(paceProblems(picked).some((p) => p.level === 'note' && p.message.includes('picked to show'))).toBe(true);
+	});
+
+	it('says why a run that cannot fit runs long: where its time goes', () => {
+		const held = schedule(steps(range(40), range(40)), { hold: () => 2000 });
+		expect(held.total).toBeGreaterThan(LIMIT);
+		expect(held.fit.held).toBe(80_000);
+		const [problem] = paceProblems(held);
+		expect(problem.level).toBe('fail');
+		expect(problem.message).toContain('held steps take 80.0 s');
+	});
+
 	it('says what breaks the pace rules, and passes a run the kit paced', () => {
 		const ok = schedule(loop(200, 10), { base: 400, round: (st) => st.data.round });
 		expect(paceProblems(ok).filter((p) => p.level === 'fail')).toEqual([]);

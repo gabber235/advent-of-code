@@ -45,18 +45,31 @@ geometry, and grid with Dijkstra.
 
 - `loadTrace(day, input)`: the trace for an input, with key frames every N steps so seeking is fast.
 - `player`: play, pause, step, scrub, speed, loop; keyboard (space, arrows, home, end); a step can
-  carry a hold time so important moments linger. `schedule` paces by familiarity: a kind of step
+  carry a hold time so important moments linger. The transport's back and forward buttons step one
+  at a time while paused; while playing they jump to a chapter's start (`forward`, `back`, given the
+  chapter marks) and play on, and their labels say which. `schedule` paces by familiarity: a kind of step
   (its line) plays slowly the first times, faster on every repeat, and slow again when something
   new runs; it speeds up gradually and slows down at once. A day marks its repeats with `round`
   (the car a step loads, the tree it surveys); a few rounds play in full (`show`, by default
   `pickRounds`: the first, and the most telling from the middle and from near the end), the rest
   skim in speed ramps whose speed the budget picks, so a run lands at about 55 s by construction.
   No step plays under `SEEN` (50 ms): when even that does not fit, whole skimmed rounds from the
-  middle of a ramp are cut, and the stage crossfades over each cut in 700 ms. `paceProblems` says
-  when a run breaks the rules (past 60 s, a step under 50 ms, a jump to fast, a cut that snaps); `site/src/extras/pace.test.ts` checks it for every day and input.
+  middle of a ramp are cut, and the stage crossfades over each cut in 700 ms. Two things are never
+  cut: a step that `opens` a chapter (no round runs across one, so no fold swallows it) and a closing
+  round, the last of each repeat and of each `part`. The floor and the budget never fight in silence:
+  when every other skimmed round is cut and the run would still pass 60 s, the rounds the day picked
+  to show are cut too, and `fit` on the schedule says where the time went (held steps, closing rounds,
+  folds, the rest). `paceProblems` says when a run breaks the rules (past 60 s, with that breakdown;
+  a step under 50 ms; a jump to fast; a cut that snaps) and notes a run past its budget or one that
+  cut picked rounds. `site/src/extras/pace.test.ts` checks every traced input and version of every
+  day with no way around it: a day folder with a trace needs a `staging.ts`, its `Replay.svelte`
+  must pass that file's `pace`, every run is 30 to 60 s, a run under 30 s needs an entry in the day's
+  `short` with its reason (a listed run that is no longer short fails), and no chapter start or
+  closing round is cut.
 - `codeLink`: the current step lights its line in the code panel; a click on a line seeks to its
   first step. Several lines (a call and its body) can light at once.
-- `inputSwitch`: example, example 2, the developer's input.
+- `inputSwitch`: example, example 2, the developer's input. A choice never wraps, and its colours meet
+  WCAG AA on the panel (`timeline/contrast.test.ts`).
 - `redact`: the style for hidden input lines and answers (a scrambled glyph block that shimmers), and
   helpers that apply it.
 
@@ -217,8 +230,15 @@ into one tab; a title or line slides over its own measured width, so it never ho
 shuts in a frame. The watch is one row of fixed height: long names shorten, then entries a script
 marks `{ name, fold: true }` fold away (the rest keep their whole names), then names shorten again; a
 leaving entry fades before its room shuts. New names are fitted before they show (a hidden row
-measures their values), so an entry the fit folds away never flashes in and overflows the row. The input switch folds to one example with arrows beside
-the developer's input when its row does not fit.
+measures their values), so an entry the fit folds away never flashes in and overflows the row. When
+even the tightest level overflows (2026 day 4's five names on a phone), the entries past the edge fold
+into a `+N` chip whose tooltip names them (`fitCount`), so no name or value is ever cut. The input
+switch folds to one example with arrows beside the developer's input when its row does not fit.
+`PHONE` (`stage/phone.ts`) is the phone layout box: the room the kit's labels get on a 390 px phone,
+measured on the day page, with the type sizes and font advances the labels use.
+`site/src/extras/phone.test.ts` checks every day's watch rows (each entry alone, and each phase's row
+as the fit rules lay it out), its fold tag and its input switch against it, with each day's own names,
+values, inputs and folds, and fails when a kit label would overflow its box.
 Grid2D draws a board whole when it fits `WHOLE_BOARD_PX` at the zoomed cell size (`viewWindow`), so
 its drawn box only grows, shrinks or slides with the camera; a crop to the cells in view made it
 grow and shrink back in a sawtooth through every zoom; zoomed in, the window's edges fade (wider as
@@ -230,8 +250,13 @@ moves one way while it closes in, pans or opens out; a step shorter than the gli
 restarts it (2026 day 3's block camera). `SizeTween` takes a `min` for values in other units.
 
 `stageSchedule` is the stage's pacing as a pure function, checked for every day and input by
-`site/src/extras/pace.test.ts` (a day's `staging.ts` exports its script as `default` and its hints as
-`pace`, hints or a function of the run). A chapter's first step holds; a day's `hold` adds its own
+`site/src/extras/pace.test.ts` (a day's `staging.ts` exports its script as `default`, its hints as
+`pace`, hints or a function of the run and its version, `pace(steps, { version })`, and any runs
+allowed under 30 s as `short`, each with its reason). A step's `part` is on the step, so a day paces
+its parts differently by `step.part` and its versions by `version` (2026 day 3 gives v1, which traces
+more statements per try, a shorter ordinary step). A chapter's first step holds and is never cut, and
+each part's last round plays (the stage passes `opens` and `part` to `schedule`; a day cannot turn
+either off); a day's `hold` adds its own
 moments and never shortens a chapter's, and a step it holds moves for its whole hold (a sweep through
 many poses). The stage's move into a step never outlasts the step at any speed (`stageMove`), and a
 renderer gets its length as `view.ms`, so it can drop a flourish too short to see. Speed ramps are on
@@ -239,7 +264,13 @@ by default, one stretch per chapter (a day's `ramp` keys its own): when a run is
 budget, its skimmed steps ease down from their own pace, fly at the speed the budget solves for and
 ease back up at the stretch's end, and a line running for the first time inside a ramp keeps its own
 slower pace. A held step or a shown round splits a ramp, so a run slows into it. A shown round too
-long for the budget skims too, but is never cut. A cut is never a snap: each run of cut rounds folds into its last step (`FOLD`, 700 ms), over which the stage crossfades from the last step before the cut to the step after it, tagged with how many rounds it skips.
+long for the budget skims too, and is cut only when the run would otherwise pass 60 s. A cut is never
+a snap: each run of cut rounds folds into its last step (`FOLD`, 700 ms), over which the stage
+crossfades from the last step before the cut to the step after it, like a tape deck's fast forward:
+the stage before slides a little left and blurs out, the one after comes in from the right and
+sharpens (a plain crossfade under reduced motion), under a plate with a fast forward glyph, "skipping
+N rounds" and a bar that fills over the fold. The plate reads whole for about 500 ms of the 700 and
+shortens to "N skipped" on a stage under 230 px.
 A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
 
 Aurora tones gained `deep` (`--cool-c`), `violet` (`--violet-a`), `orchid` (`--violet-b`) and the

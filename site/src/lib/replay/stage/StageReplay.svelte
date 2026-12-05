@@ -69,7 +69,7 @@
 	const frames = $derived(keyframes(steps, EMPTY, (at, step, i) => advance(script, at, step, i), { every: 32 }));
 	const starts = $derived(phaseStarts(script, steps));
 	const marks = $derived(starts.filter((s): s is number => s !== null));
-	const plan = $derived(stageSchedule(script, steps, pace));
+	const plan = $derived(stageSchedule(script, steps, pace, version === null ? null : { version }));
 	// The same rules `extras/pace.test.ts` checks for every input, said on the run playing while a day is made.
 	$effect(() => {
 		if (!import.meta.env.DEV || !steps.length) return;
@@ -156,15 +156,21 @@
 	 * reached by playing on from the step before the cut. A cut is never a snap: the stage before the
 	 * cut fades out while the stage after it fades in, over the fold's time.
 	 */
-	const fade = $derived.by(() => {
+	/** How far through the fold, linear, 0 to 1; null as for `fade`. */
+	const foldT = $derived.by(() => {
 		if (foldFrom < 0) return null;
 		const { from, to } = move;
 		if (to.index !== index || to.steps !== steps) return to.index === foldFrom && steps === to.steps ? 0 : null;
 		if (from.index !== foldFrom || from.steps !== steps) return null;
-		const k = move.t;
-		return k * k * (3 - 2 * k);
+		return move.t;
 	});
+	const fade = $derived(foldT === null ? null : foldT * foldT * (3 - 2 * foldT));
 	const fading = $derived(fade !== null && fade < 1);
+	/**
+	 * The tag over a fold: in over its first seventh and out over its last, so it reads whole for most
+	 * of the fold (about 500 ms of 700) instead of only at the crossfade's midpoint.
+	 */
+	const tagIn = $derived(foldT === null ? 0 : Math.min(1, 7 * Math.min(foldT, 1 - foldT)));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -181,13 +187,19 @@
 	<div class="floor">
 		{#if fading}
 			{@const before = frames.at(foldFrom)}
-			<div class="layer" style:opacity={1 - fade!}><Stage {script} now={before} prev={before} t={1} ms={0} {mine} {steps} {renderers} /></div>
+			<div class="layer out" style:opacity={1 - fade!} style:--k={fade}><Stage {script} now={before} prev={before} t={1} ms={0} {mine} {steps} {renderers} /></div>
 		{/if}
-		<div class="layer" style:opacity={fading ? fade : null}>
+		<div class="layer" class:in={fading} style:opacity={fading ? fade : null} style:--k={fading ? fade : null}>
 			<Stage {script} {now} {prev} {t} ms={stageMove(plan.moves[index] ?? 0, player.speed)} {mine} {steps} {renderers} />
 		</div>
 		{#if fading}
-			<span class="skip" style:opacity={Math.min(1, 4 * Math.min(fade!, 1 - fade!))}>skipping {plan.fold[index]} {plan.fold[index] === 1 ? 'round' : 'rounds'}</span>
+			{@const rounds = plan.fold[index]}
+			<!-- Like a tape deck's fast forward: the stage smears forward through the cut under a plate that says what it skips. -->
+			<span class="skip" style:opacity={tagIn} style:--k={foldT}>
+				<svg viewBox="0 0 7 7" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 1h1v5H0zM1 2h1v3H1zM2 3h1v1H2zM4 1h1v5H4zM5 2h1v3H5zM6 3h1v1H6z" /></svg>
+				<span class="long">skipping {rounds} {rounds === 1 ? 'round' : 'rounds'}</span>
+				<span class="short" aria-hidden="true">{rounds} skipped</span>
+			</span>
 		{/if}
 	</div>
 	<footer>
@@ -230,7 +242,10 @@
 	}
 	.floor {
 		position: relative;
+		container: floor / inline-size;
 		min-height: 0;
+		/* The fold's slide moves each layer up to 12 px sideways; the floor's edge clips it. */
+		overflow: clip;
 		border: 1px solid var(--line);
 		background:
 			repeating-linear-gradient(0deg, rgba(125, 255, 168, 0.025) 0 1px, transparent 1px 3px),
@@ -251,15 +266,65 @@
 		left: 50%;
 		bottom: 8px;
 		transform: translateX(-50%);
-		padding: 1px 10px 2px;
-		border: 1px solid var(--line);
-		background: color-mix(in srgb, var(--bg) 88%, transparent);
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		max-width: calc(100% - 16px);
+		box-sizing: border-box;
+		padding: 2px 10px 3px 8px;
+		border: 1px solid color-mix(in srgb, var(--warm-a) 55%, var(--line));
+		background: color-mix(in srgb, var(--bg) 94%, transparent);
+		box-shadow: 0 0 12px color-mix(in srgb, var(--warm-a) 22%, transparent);
 		font-family: var(--pixel);
 		font-size: 18px;
 		line-height: 1.1;
 		color: var(--warm-a);
+		fill: currentColor;
 		white-space: nowrap;
+		overflow: hidden;
 		pointer-events: none;
+	}
+	/* A bar along the plate's foot fills over the fold, so the skip reads as time passing, not a glitch. */
+	.skip::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		height: 2px;
+		width: calc(var(--k, 0) * 100%);
+		background: linear-gradient(90deg, var(--warm-b), var(--warm-a));
+	}
+	.skip .short {
+		display: none;
+	}
+	/* On a very narrow stage the plate keeps its glyph and number, never cut by the edge. */
+	@container floor (max-width: 230px) {
+		.skip .long {
+			display: none;
+		}
+		.skip .short {
+			display: inline;
+		}
+	}
+	/*
+	 * The fold smears forward: the stage before the cut slides a little left and blurs as it fades, the
+	 * one after it comes in from a little right and sharpens. Short and small, so it reads as fast
+	 * forward and never as a scene change; under reduced motion it stays a plain crossfade.
+	 */
+	.layer.out {
+		transform: translateX(calc(var(--k) * -12px));
+		filter: blur(calc(var(--k) * 2.5px));
+	}
+	.layer.in {
+		transform: translateX(calc((1 - var(--k)) * 12px));
+		filter: blur(calc((1 - var(--k)) * 2.5px));
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.layer.out,
+		.layer.in {
+			transform: none;
+			filter: none;
+		}
 	}
 	footer {
 		display: grid;

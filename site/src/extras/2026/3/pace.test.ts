@@ -23,8 +23,8 @@ const played = Object.values(traces).flatMap((t) =>
 		const runs = t.runs.filter((r) => r.version === version).sort((a, b) => a.part - b.part);
 		if (!runs.length) return [];
 		const steps: StageStep[] = runs.flatMap((r) => r.steps.map((s) => ({ part: r.part, line: s.line, data: s.data })));
-		const plan = stageSchedule(forVersion(scripts, version), steps, pace);
-		const hints = pace(steps);
+		const plan = stageSchedule(forVersion(scripts, version), steps, pace, { version });
+		const hints = pace(steps, { version });
 		const shown = featured(steps);
 		const ordinary = plan.durations.filter((_, i) => !hints.hold?.(steps[i], i) && !plan.cut[i] && plan.durations[i] < 2400);
 		return [{ name: `${t.input} v${version}`, input: t.input, steps, plan, ordinary, shown }];

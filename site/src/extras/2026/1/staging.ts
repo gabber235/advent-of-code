@@ -1,4 +1,4 @@
-import { band, enter, fill, forVersion, leave, phase, phaseStarts, slot, STAGE_PACE, staging, type StageStep } from '#lib/replay/stage/index.js';
+import { band, enter, fill, forVersion, leave, phase, phaseStarts, slot, STAGE_PACE, staging, type PaceRun, type StageStep } from '#lib/replay/stage/index.js';
 import { SHOW, type PaceHints, type Round } from '#lib/replay/timeline/schedule.js';
 
 /**
@@ -90,10 +90,6 @@ const LOOPS: Record<number, readonly Loop[]> = {
 	]
 };
 
-/** The version a run comes from, by lines only it has: v3's scan (18, 54), v2's car checks (28, 33). */
-const versionOf = (steps: readonly StageStep[]) =>
-	steps.some((s) => s.line === 18 || s.line === 54) ? 3 : steps.some((s) => s.line === 28 || s.line === 33) ? 2 : 1;
-
 /** A crane carrying a crate or card across the floor in about half its step, so it keeps a carrier's pace (craft guide: nothing faster than about 3 px a ms). */
 const ACROSS = { first: 680, least: 560 };
 /** A stencil or a plate carried to the next car. */
@@ -140,8 +136,7 @@ const PICKS: Record<number, Record<number, number>> = {
  * Held: a part's finish and v3's picks. A crane's carry has a least time (`move`), so the trolley keeps
  * a carrier's pace however fast the stretch around it skims.
  */
-export function pace(steps: readonly StageStep[]): PaceHints<StageStep> {
-	const version = versionOf(steps);
+export function pace(steps: readonly StageStep[], { version }: PaceRun): PaceHints<StageStep> {
 	const loops = LOOPS[version];
 	const starts = phaseStarts(forVersion(scripts, version), steps).filter((s): s is number => s !== null);
 	const chapter: number[] = [];

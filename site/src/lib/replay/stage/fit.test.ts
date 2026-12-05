@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { barFit } from './PhaseBar.svelte';
-import { fitLevel, FOLD_LEVEL, shorten } from './Watch.svelte';
+import { fitCount, fitLevel, FOLD_LEVEL, shorten } from './Watch.svelte';
 import { EMPTY, phase, staging, watchOf } from './stage';
 
 describe('the chapter line fits its row', () => {
@@ -33,6 +33,13 @@ describe('the watch fits one row', () => {
 		expect(fitLevel(500, need, 1)).toBe(1);
 		// Folding comes before the names shorten again, so the variables that stay keep their whole names.
 		expect(FOLD_LEVEL).toBe(2);
+	});
+
+	it('folds the entries past the edge into a `+N` chip when even the tightest level overflows, never under one', () => {
+		// Five entries of 60 px with 18 px gaps need 312 px; a 308 px row keeps three and the chip.
+		expect(fitCount([60, 60, 60, 60, 60], 308, 18, 34)).toBe(3);
+		expect(fitCount([60, 60, 60], 308, 18, 34)).toBe(3);
+		expect(fitCount([400, 60], 308, 18, 34)).toBe(1);
 	});
 
 	it('tells the watch which variables a script lets it fold away', () => {

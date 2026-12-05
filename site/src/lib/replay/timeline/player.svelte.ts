@@ -162,6 +162,30 @@ export class Player {
 		this.seek(this.index + by);
 	}
 
+	/**
+	 * The transport's forward button. Paused, it steps one on, as `step(1)`. Playing, it jumps to the
+	 * start of the next section (`sections`: step indices, such as a staged replay's chapter starts)
+	 * and keeps playing; past the last section it goes to the last step.
+	 */
+	forward(sections: readonly number[] = []) {
+		if (!this.playing) return this.step(1);
+		this.#start = null;
+		const next = [...sections].sort((a, b) => a - b).find((s) => s > this.index);
+		this.seek(next ?? this.count - 1);
+	}
+
+	/**
+	 * The transport's back button, the mirror of `forward`. Paused, it steps one back. Playing, it jumps
+	 * to the start of the section the step shown is in, or the one before when it already stands on a
+	 * section's start, and keeps playing; before the first section it goes to the first step.
+	 */
+	back(sections: readonly number[] = []) {
+		if (!this.playing) return this.step(-1);
+		this.#start = null;
+		const before = [...sections].sort((a, b) => a - b).filter((s) => s < this.index);
+		this.seek(before.at(-1) ?? 0);
+	}
+
 	seek(index: number) {
 		this.index = Math.max(0, Math.min(this.count - 1, Math.round(index)));
 		this.elapsed = 0;

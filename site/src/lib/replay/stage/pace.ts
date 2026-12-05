@@ -23,8 +23,18 @@ export const STAGE_PACE = {
 /** The longest an ordinary or chapter step's stage move lasts; a longer step rests on its end pose. */
 export const MOVE_MAX = 2600;
 
-/** A day's pace hints, or a function of the run that gives them (when a hint depends on the steps around it). */
-export type StagePace = PaceHints<StageStep> | ((steps: readonly StageStep[]) => PaceHints<StageStep>);
+/** What a day's pace function knows of the run besides its steps (each step carries its own `part`). */
+export interface PaceRun {
+	/** The version of the solution the run comes from (v1, v2, ...), so a day can pace its versions differently. */
+	version: number;
+}
+
+/**
+ * A day's pace hints, or a function of the run that gives them (when a hint depends on the steps
+ * around it, or on the version played). A step's `part` is on the step, so a day paces its parts
+ * differently by `step.part`.
+ */
+export type StagePace = PaceHints<StageStep> | ((steps: readonly StageStep[], run: PaceRun) => PaceHints<StageStep>);
 
 export interface StageSchedule extends Schedule {
 	/** How long the stage's move into each step lasts at 1x, in ms: never longer than the step. */
@@ -36,9 +46,12 @@ export interface StageSchedule extends Schedule {
  * closed square, a sweep through many poses) and never shortens a chapter's hold. A step the day holds
  * moves for its whole hold (its own motion needs that long, such as a sweep through many poses); any
  * other step's move is its own time, at most `MOVE_MAX`. Without a `ramp` of its own, each chapter is
- * one ramp stretch.
+ * one ramp stretch. A chapter's first step is never cut and no round runs across it, and the last round
+ * of each part is never cut (the closing beat); a day cannot turn either off.
  */
-export function stageSchedule(script: Staging, steps: readonly StageStep[], pace: StagePace = {}): StageSchedule {
+export function stageSchedule(script: Staging, steps: readonly StageStep[], pace: StagePace, run: PaceRun | null): StageSchedule {
+	// No run yet (the trace still loading): a day's hints are never asked about a run that does not exist.
+	if (!steps.length || run === null) return { ...schedule([], {}), moves: [] };
 	const starts = phaseStarts(script, steps).filter((s): s is number => s !== null);
 	const chapters = new Set(starts);
 	const chapterOf: number[] = [];
@@ -47,7 +60,7 @@ export function stageSchedule(script: Staging, steps: readonly StageStep[], pace
 		if (chapters.has(i)) c = i;
 		chapterOf.push(c);
 	});
-	const { hold, ...rest } = typeof pace === 'function' ? pace(steps) : pace;
+	const { hold, ...rest } = typeof pace === 'function' ? pace(steps, run) : pace;
 	const own = (step: StageStep, i: number) => hold?.(step, i) || 0;
 	const plan = schedule(steps, {
 		base: STAGE_PACE.base,
@@ -58,7 +71,9 @@ export function stageSchedule(script: Staging, steps: readonly StageStep[], pace
 		ease: STAGE_PACE.ease,
 		ramp: (_, i) => chapterOf[i],
 		...rest,
-		hold: (step, i) => Math.max(chapters.has(i) ? STAGE_PACE.chapter : 0, own(step, i)) || undefined
+		hold: (step, i) => Math.max(chapters.has(i) ? STAGE_PACE.chapter : 0, own(step, i)) || undefined,
+		opens: (_, i) => chapters.has(i),
+		part: (step) => step.part
 	});
 	const moves = plan.durations.map((d, i) => (own(steps[i], i) > (chapters.has(i) ? STAGE_PACE.chapter : 0) ? d : Math.min(MOVE_MAX, d)));
 	return { ...plan, moves };

@@ -77,6 +77,24 @@
 	.ruler {
 		width: max-content;
 	}
+	/*
+	 * Contrast to WCAG AA on the dark panel: a choice not taken reads in `--cool-mid` (about 12:1 on
+	 * `--bg`; `--dim` was under 4:1), the chosen one stays dark on the lit knob, and the frame that holds
+	 * the choices is `--dim` (about 3.7:1, over the 3:1 a control's edge needs).
+	 */
+	.switch :global(.picker) {
+		border-color: var(--dim);
+	}
+	.switch :global(.picker button:not(.on)) {
+		color: var(--cool-mid);
+	}
+	/* A choice never wraps: `ex 1` broke onto two lines in the folded switch at 390 px. */
+	.switch :global(.picker button) {
+		white-space: nowrap;
+	}
+	.switch :global(.picker button:not(.on):hover) {
+		color: var(--cool-b);
+	}
 	.folded {
 		display: flex;
 		align-items: stretch;
@@ -86,7 +104,7 @@
 		all: unset;
 		cursor: pointer;
 		padding: 0 8px;
-		border: 1px solid var(--line);
+		border: 1px solid var(--dim);
 		color: var(--cool-b);
 		font-family: var(--pixel);
 		font-size: 18px;
