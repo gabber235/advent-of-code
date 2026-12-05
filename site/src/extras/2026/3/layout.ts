@@ -26,10 +26,8 @@ export const FLIGHT_MS_PER_PX = 1;
 /** Whether a flight of `px` fits in `share` of a move of `ms`. */
 export const canFly = (ms: number, share: number, px: number) => ms * share >= px * FLIGHT_MS_PER_PX;
 
-export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-/** The local time of a part of a move that runs from `start` to `start + span` of the whole. */
-export const within = (t: number, start: number, span: number) => clamp01((t - start) / span);
-export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+// The kit's shared maths, under the names this day's renderers import them by.
+export { clamp01, lerp, within } from '#lib/replay/index.js';
 
 export interface Box {
 	w: number;

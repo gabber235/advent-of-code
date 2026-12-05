@@ -5,10 +5,11 @@
  */
 import type { ActorView, StageStep } from '#lib/replay/stage/index.js';
 
-export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-/** The local time of a part of a move that runs from `start` to `start + span` of the whole. */
-export const within = (t: number, start: number, span: number) => clamp01((t - start) / span);
-export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+import { clamp01, lerp as mix, within } from '#lib/replay/index.js';
+
+// The kit's shared maths and path walk, under the names this day's renderers import them by.
+export { clamp01, mix, within };
+export { along } from '#lib/replay/index.js';
 
 /** Height of an actor's name line. */
 export const LABEL = 18;
@@ -100,22 +101,6 @@ export function grid(n: number, w: number, h: number, max: number, gap = 0.18) {
 		/** The centre of cell `i`. */
 		at: (i: number): Point => ({ x: x0 + (i % cols) * pitch + size / 2, y: y0 + Math.floor(i / cols) * pitch + size / 2 })
 	};
-}
-
-/** The point `f` (0 to 1) of the way along a path of straight legs, by length. */
-export function along(points: readonly Point[], f: number): Point {
-	const legs = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
-	const total = legs.reduce((a, b) => a + b, 0);
-	if (total === 0) return points[0];
-	let left = clamp01(f) * total;
-	for (let i = 0; i < legs.length; i++) {
-		if (left <= legs[i] || i === legs.length - 1) {
-			const k = legs[i] === 0 ? 1 : Math.min(1, left / legs[i]);
-			return { x: points[i].x + (points[i + 1].x - points[i].x) * k, y: points[i].y + (points[i + 1].y - points[i].y) * k };
-		}
-		left -= legs[i];
-	}
-	return points.at(-1)!;
 }
 
 export const isList = (v: unknown): v is unknown[] => Array.isArray(v);
