@@ -31,7 +31,7 @@
  * the containers (roof, bars, letters, panel, floor), the quay and two rows of water. Around it the
  * yard goes on: the beam, more containers in dim steel, the quay, the water, and spray in the sky.
  *
- * Each container has its own steel: A `deep`, B `violet`, C `mid`. A lifted copy keeps its bars in
+ * Each container has its own steel: A `deep`, B `violet`, C `orchid`, all apart from the printer's `mid`. A lifted copy keeps its bars in
  * that steel, so the joined ribbon shows which stripes came from which container; the letters keep
  * their ink tones. The ribbon's bars ride on the top lane row, its letters below them, and its trail
  * and stamps on the third lane row.
@@ -40,12 +40,14 @@
  * | the printer glides to the next chunk (ease out)                | 120 to 320 by length |
  * |                                                                | 100 to 260           |
  * | a stripe: skip, learn (the letter rises into its slot), match  | 100, 270, 180        |
- * |   (the rise takes 0.65 of a learn: about 90 ms per lane row)   | 70, 150, 120         |
+ * |   (it rises from the row right above the roof, through the     |                      |
+ * |   three lane rows, in 0.75 of a learn: about 70 ms a row)      |                      |
  * | clash: `x` stamps under the stripe, the printer knocked back   | 380; 360, held 760   |
  * | grow: ink and trail drain, the printer rides back to the       | 260 or the glide,    |
  * |   strip's start, the right bracket pushes out one cell         | 220 or the glide     |
  * | hold: slots and trail flare                                    | 260, 260             |
- * | ink a gap, sweeping back from the end: a drop falls, it lights | 130, 130             |
+ * | ink a gap, sweeping back from the end: a drop falls through    | 130, 130             |
+ * |   the lane rows to the row above the roof (0.7), it lights     |                      |
  * | `+k` floats up one row (after 100, 260) and fades              | 520, 800             |
  * | idle start: a rest; after each hold and its inking: a rest     | 60; 160, C 240       |
  * | between strips: standing, the printer drains and pulls in      | 120 + 220            |
@@ -70,7 +72,7 @@ type Stripe = Ink | null;
 
 const INK: Record<Ink, Tone> = { r: 'red', y: 'warm', g: 'cool', b: 'ice' };
 /** Each container's own steel, carried by its strip's copy in the joined ribbon (its bars). */
-const STEEL: Tone[] = ['deep', 'violet', 'mid'];
+const STEEL: Tone[] = ['deep', 'violet', 'orchid'];
 
 /** The made up barcodes, one per container; `null` is a scoured stripe. */
 const STRIPS: Stripe[][] = [
@@ -92,6 +94,12 @@ const LANE2 = 4;
 /** Under the ribbon in hover: its trail and stamps. Empty air above the roofs in idle. */
 const LANE3 = 5;
 const ROOF = 6;
+/**
+ * The lowest open row over a tape's stripes, where a copy starts its rise and a drop of ink lands:
+ * right above a container's roof, or right above the ribbon's bars (the printer's own row, so the
+ * ribbon has no lane to cross).
+ */
+const lowLane = (tape: Tape) => (tape.row === LETTERS ? ROOF - 1 : tape.row - 2);
 const BARS = 7;
 const LETTERS = 8;
 const PANEL = 9;
@@ -413,12 +421,12 @@ function view(beat: Beat): (u: number) => View {
 				} else {
 					// The stripe lights; its letter's copy rises up the open lane rows over the roofs (it
 					// never cuts through the container) and lands bright in its slot. The rise takes most
-					// of the beat, so each lane row holds the copy for about 100 ms (idle).
-					// Every tape has its bars on the row above its letters; the copy skips them too.
-					const low = Math.min(beat.tape.row - 2, LANE2);
+					// of the beat, so each lane row holds the copy for about 70 ms (idle). It starts on the
+					// row right above the roof, so it leaves the stripe without a jump.
+					const low = lowLane(beat.tape);
 					const lanes = low - HEAD;
 					if (p < 0.35) v.stripe[key] = 'hot';
-					const rise = (p - 0.1) / 0.65;
+					const rise = (p - 0.1) / 0.75;
 					if (rise < 0) v.slots[beat.slot] = { ch: '_', tone: 'ice' };
 					else if (rise < 1 && lanes > 0) {
 						v.marks.push({ x: beat.tape.xs[beat.i], y: low - Math.floor(rise * lanes), ch: ink!, tone: INK[ink!] });
@@ -458,13 +466,14 @@ function view(beat: Beat): (u: number) => View {
 				const key = `${beat.tape.key}:${beat.i}`;
 				const x = beat.tape.xs[beat.i];
 				v.slots[beat.slot] = { ch: v.slots[beat.slot].ch, tone: 'hot' };
-				// A drop of ink falls through the lane rows above the stripe, then the stripe takes it.
-				const rows = beat.tape.row - HEAD - 2;
-				if (rows > 0 && p < 0.55) {
-					const y = HEAD + 1 + Math.min(rows - 1, Math.floor((p / 0.55) * Math.min(rows, 2)));
+				// A drop of ink falls through every lane row down to the one right above the roof, then
+				// the stripe takes it.
+				const rows = lowLane(beat.tape) - HEAD;
+				if (rows > 0 && p < 0.7) {
+					const y = HEAD + 1 + Math.min(rows - 1, Math.floor((p / 0.7) * rows));
 					v.marks.push({ x, y, ch: "'", tone: INK[st.slots[beat.slot]!] });
 				}
-				if (p >= 0.45) [v.stripe[key], v.fill[key]] = ['hot', st.slots[beat.slot]!];
+				if (p >= 0.62) [v.stripe[key], v.fill[key]] = ['hot', st.slots[beat.slot]!];
 				break;
 			}
 			case 'join':
