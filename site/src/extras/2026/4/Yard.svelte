@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { easeIn, easeOut, flareFilter, glowLevel } from '#lib/replay/index.js';
-	import { wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { easeIn, easeOut, glowLevel } from '#lib/replay/index.js';
+	import { Tag, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { inkOf, toneOf } from './colors';
 	import { barcodeLengths, carry, containerAt, containerCount, deckAt, flightOf, hopOf, TAG_HOP, textLayout, within } from './deck';
 
@@ -99,7 +99,7 @@
 		</div>
 		{#if tagOf(k) != null && !lifted(k)}
 			{@const t = click(k)}
-			<span class="tag" style:--tone={toneOf(k)} style:left="{c.tag.x}px" style:top="{c.tag.y}px" style:transform="translate(-50%, calc(-50% + {t.dy + hop(k)}px)) translateX({r.dx}px)" style:opacity={r.o} style:filter={flareFilter(t.glow)}>{tagOf(k)}</span>
+			<Tag x={c.tag.x} y={c.tag.y} tone={toneOf(k)} transform="translateY({t.dy + hop(k)}px) translateX({r.dx}px)" opacity={r.o} glow={t.glow}>{tagOf(k)}</Tag>
 		{/if}
 	{/each}
 	{#each { length: Math.min(deck.containers, n) } as _, k (k)}
@@ -193,19 +193,6 @@
 		to {
 			background-position: 0 3px;
 		}
-	}
-	.tag {
-		position: absolute;
-		min-width: 14px;
-		padding: 0 3px;
-		box-sizing: border-box;
-		font-family: var(--pixel);
-		font-size: 15px;
-		line-height: 14px;
-		text-align: center;
-		color: var(--tone);
-		border: 1px solid var(--tone);
-		background: rgba(4, 17, 10, 0.95);
 	}
 	.fly {
 		position: absolute;

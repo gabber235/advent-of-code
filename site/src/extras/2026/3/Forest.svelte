@@ -4,7 +4,7 @@
 	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
 	import { SizeTween } from '#lib/replay/motion/size.svelte.js';
 	import { cameraTransform, type Camera } from '#lib/replay/space/grid.js';
-	import { ActorTitle, Collapse, type ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, Collapse, Tag, textWidth, type ActorView } from '#lib/replay/stage/index.js';
 	import { BAND, FLIGHT, QUICK, canFly, lerp, mapBox, textBox, within } from './layout';
 	import { LIT, TREE } from './sprites';
 	import { LINES, blockSweep, corners, featured, mapOf, survey, sweepPose, swing, type Frame, type Peg, type Pos, type Survey } from './survey';
@@ -647,8 +647,11 @@
 		{/key}
 	{/if}
 	{#if badge && badge.k > 0}
+		<!-- A plate beside the tree, never cut at the map's edge: on a phone's small cells it reads over the trees under it. -->
 		{@const p = badge.at}
-		<span class="badge" class:none={badge.n === 0} style:left="{p.x + p.cell * 0.4}px" style:top="{p.y - p.cell * 0.55}px" style:opacity={badge.k}>×{badge.n}</span>
+		{@const text = `×${badge.n}`}
+		{@const size = Math.max(14, Math.min(20, p.cell * 1.2))}
+		<Tag x={p.x + p.cell * 0.4 + textWidth(text, size, 'pixel') / 2 + 4} y={p.y - p.cell * 0.55} tone={badge.n === 0 ? 'var(--cool-mid)' : 'var(--violet-a)'} {size} within={view.size} opacity={badge.k}>{text}</Tag>
 	{/if}
 </div>
 
@@ -815,20 +818,6 @@
 		color: var(--warm-a);
 		text-shadow: 0 0 8px rgba(255, 226, 122, 0.6);
 		pointer-events: none;
-	}
-	.badge {
-		position: absolute;
-		transform: translate(0, -50%);
-		font-family: var(--pixel);
-		font-size: 20px;
-		line-height: 1;
-		color: var(--violet-a);
-		text-shadow: 0 0 8px color-mix(in srgb, var(--violet-a) 50%, transparent);
-		white-space: nowrap;
-	}
-	.badge.none {
-		color: var(--cool-mid);
-		text-shadow: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.tries {

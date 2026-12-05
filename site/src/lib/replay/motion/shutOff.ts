@@ -4,6 +4,7 @@
  */
 import { clamp01, within } from './maths';
 import { easeIn, easeOut } from './motion';
+import { flareFilter } from '../surface/glow';
 
 export interface ShutOff {
 	/** The scale across and down. */
@@ -26,5 +27,5 @@ export function shutOff(t: number): ShutOff {
 	const sx = 1 - 0.97 * easeIn(within(k, 0.45, 0.3));
 	const bright = 1 + 1.6 * within(k, 0, 0.45);
 	const fade = 1 - easeOut(within(k, 0.7, 0.3));
-	return { sx, sy, bright, fade, transform: `scale(${sx}, ${sy})`, filter: bright > 1 ? `brightness(${bright})` : null };
+	return { sx, sy, bright, fade, transform: `scale(${sx}, ${sy})`, filter: flareFilter(bright) };
 }

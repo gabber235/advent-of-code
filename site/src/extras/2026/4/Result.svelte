@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Counter, Redact, easeInOut, flareFilter, glowLevel, textGlow } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { Redact, easeInOut, glowLevel } from '#lib/replay/index.js';
+	import { Finish, Tag, titled, type ActorView } from '#lib/replay/stage/index.js';
 	import { toneOf } from './colors';
 	import { containerAt, containerCount, deckAt, FINISH, flightOf, LABEL, SNIP, stampAt, TAG_HOP, within } from './deck';
 
@@ -28,7 +28,7 @@
 
 	/** The answer fits the box, however narrow (a phone). */
 	const font = $derived(Math.max(14, Math.min(34, (view.size.w - 24) / 4, (view.size.h - LABEL) * 0.42)));
-	const centre = $derived({ x: view.size.w / 2, y: LABEL + (view.size.h - LABEL) / 2 });
+	const centre = $derived(titled(view.size, LABEL).mid);
 	/**
 	 * The slot tags post into: beside the number on its left, clear of its widest (four places, or the
 	 * wider redaction block on the developer's input) with room for a tag pushed in.
@@ -91,83 +91,28 @@
 	const ink = $derived(view.entering ? within(view.t, frameAt[0] + (frameAt[1] * 2) / 3, frameAt[1] / 2) : 1);
 	const lastLanding = $derived(part === 1 ? FINISH.end : PART2_FLIGHT[0] + PART2_FLIGHT[1]);
 	const flare = $derived(view.entering ? glowLevel(within(view.t, lastLanding - 0.02, 0.2)) : 1);
-	const fade = $derived(view.leaving ? 1 - within(view.t, 0, 0.6) : 1);
 	/** Part 2's number glows up on the terminal as its tag posts, over a short beat rather than at once. */
 	const arrive = $derived(part === 2 && view.entering ? within(view.t, PART2_FLIGHT[0] + PART2_FLIGHT[1] * 0.8, 0.06) : 1);
 </script>
 
-<div class="result" style:opacity={fade}>
-	<span class="frame" style:transform="scaleX({draw})" style:opacity={draw > 0 ? 1 : 0}></span>
-	<span class="label" style:opacity={ink}>return<span class="type"> · part {part}</span></span>
-	<span class="slot" style:left="{slot.x + 9}px" style:top="{slot.y}px" style:height="{font * 0.7}px" style:opacity={ink * 0.8}></span>
-	<!-- Part 2's number is printed when its tag posts; before that only the slot waits. Hidden only on the developer's input. -->
-	{#if view.mine || landed !== null}
-		<div class="answer" style:left="{centre.x}px" style:top="{centre.y}px" style:font-size="{font}px" style:opacity={view.mine ? ink : ink * arrive} style:filter={flareFilter(flare)} style:text-shadow={textGlow('warm')}>
-			{#if view.mine}
-				<Redact hidden width={4} />
-			{:else}
-				<Counter value={landed ?? 0} size={font * 0.9} />
-			{/if}
-		</div>
-	{/if}
-	{#each flights as f (f.key)}
-		<span class="tag" style:--tone={f.tone} style:left="{f.x}px" style:top="{f.y}px" style:opacity={f.o} style:transform="translate(-50%, -50%) scaleX({f.squeeze})">
-			{#if f.value === null}<Redact hidden width={2} />{:else}{f.value}{/if}
-		</span>
-	{/each}
-</div>
+<!-- Part 2's number is printed when its tag posts; before that only the slot waits. Hidden only on the developer's input. -->
+<Finish {view} name="return" value={landed} arrow={false} band={LABEL} {font} land={view.mine ? ink : landed === null ? 0 : ink * arrive} {flare} {draw} {ink}>
+	{#snippet over()}
+		<span class="slot" style:left="{slot.x + 9}px" style:top="{slot.y}px" style:height="{font * 0.7}px" style:opacity={ink * 0.8}></span>
+		{#each flights as f (f.key)}
+			<Tag x={f.x} y={f.y} tone={f.tone} opacity={f.o} transform="scaleX({f.squeeze})" origin="100% 50%" z={5}>
+				{#if f.value === null}<Redact hidden width={2} />{:else}{f.value}{/if}
+			</Tag>
+		{/each}
+	{/snippet}
+</Finish>
 
 <style>
-	.result {
-		position: absolute;
-		inset: 0;
-	}
-	.frame {
-		position: absolute;
-		inset: 0;
-		border: 1px solid color-mix(in srgb, var(--warm-a) 40%, transparent);
-		transform-origin: 0 50%;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
-	.type {
-		color: var(--dim);
-	}
-	.answer {
-		position: absolute;
-		transform: translate(-50%, -50%);
-		font-family: var(--pixel);
-		color: var(--warm-a);
-		white-space: nowrap;
-	}
 	/* The slot tags post into: a short upright line on the number's left. */
 	.slot {
 		position: absolute;
 		width: 2px;
 		transform: translateY(-50%);
 		background: color-mix(in srgb, var(--warm-a) 55%, transparent);
-	}
-	.tag {
-		position: absolute;
-		z-index: 5;
-		min-width: 14px;
-		padding: 0 3px;
-		box-sizing: border-box;
-		transform-origin: 100% 50%;
-		font-family: var(--pixel);
-		/* The same tag as on the container's roof and at the stamp, so a hand over never changes its size. */
-		font-size: 15px;
-		line-height: 14px;
-		text-align: center;
-		color: var(--tone);
-		border: 1px solid var(--tone);
-		background: rgba(4, 17, 10, 0.95);
 	}
 </style>

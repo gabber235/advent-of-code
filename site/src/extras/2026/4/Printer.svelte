@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Redact, easeIn, easeInOut, easeOut, flareFilter, glowLevel, redactWidth } from '#lib/replay/index.js';
-	import { ActorTitle, wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { Redact, easeIn, easeInOut, easeOut, glowLevel, redactWidth } from '#lib/replay/index.js';
+	import { ActorTitle, Tag, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { Transit } from '#lib/replay/space/transit.svelte.js';
 	import { inkOf, toneOf, type Bar } from './colors';
 	import {
@@ -601,9 +601,10 @@
 		<span class="tick end" style:left="{track.x + track.w}px" style:top="{track.y + track.h + 6}px">100%</span>
 	{/if}
 	{#if tag}
-		<span class="tag" style:--tone={tag.tone} style:left="{tag.x}px" style:top="{tag.y}px" style:opacity={tag.o} style:transform="translate(-50%, -50%) scale({tag.scale})" style:filter={flareFilter(tag.glow)}>
+		<!-- The same tag the yard and the result draw, so the hand over to either never changes it. -->
+		<Tag x={tag.x} y={tag.y} tone={tag.tone} opacity={tag.o} transform="scale({tag.scale})" glow={tag.glow} z={5}>
 			{#if tag.value === null}<Redact hidden width={2} />{:else}{tag.value}{/if}
-		</span>
+		</Tag>
 	{/if}
 </div>
 
@@ -762,22 +763,6 @@
 		stroke-width: 1.4;
 		stroke-linejoin: miter;
 		filter: drop-shadow(0 0 2px var(--warm-b));
-	}
-	.tag {
-		position: absolute;
-		z-index: 5;
-		min-width: 14px;
-		padding: 0 3px;
-		box-sizing: border-box;
-		font-family: var(--pixel);
-		/* The same tag the yard and the result draw, so the hand over to either never changes it. The
-		   stamp's flare is a brightness, not a halo, for the same reason. */
-		font-size: 15px;
-		line-height: 14px;
-		text-align: center;
-		color: var(--tone, var(--warm-a));
-		border: 1px solid var(--tone, var(--warm-a));
-		background: rgba(4, 17, 10, 0.95);
 	}
 	.band {
 		position: absolute;
