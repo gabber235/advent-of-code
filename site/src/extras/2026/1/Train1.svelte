@@ -6,6 +6,7 @@
 	import Hook from './Hook.svelte';
 	import { counted, GUTTER, hookOver, parkOf, RAIL, rows } from './chain';
 	import { enginePlate, train } from './train';
+	import { pickLight, toneOf } from './tone';
 	import { finalOf, isList, mix, moment, num, partId, route, swing, within, type Point } from './world';
 
 	/**
@@ -35,6 +36,9 @@
 	const folds = $derived(view.steps.slice(0, m.i + 1).filter((s) => s.part === m.part && s.line === at + 8).length);
 	const keyText = (c: number) => (isList(keys) && c < keys.length ? String(keys[c]) : isList(top[c]) ? String((top[c] as unknown[])[0]) : '');
 	const countOf = (e: unknown) => (isList(e) ? Number(e[1]) : Number(e));
+	/** Car `c`'s code's colour (none on the developer's input), and the light on a pick: warm in part 1, violet in part 2. */
+	const toneAt = (c: number) => (mine ? null : toneOf(view.steps, keyText(c)));
+	const pick = $derived(pickLight(m.part));
 
 	// ---- Where the chain stands, in this box ----
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
@@ -155,9 +159,9 @@
 				<span class="ghost" style:left="{p.x}px" style:top="{p.y}px" style:width="{crateW}px" style:height="{cardH}px"></span>
 			{:else if c < mapped && !(c === mapped - 1 && off === 7 && fresh && t < 0.45)}
 				{@const knock = off === 7 && c === mapped - 1 && fresh ? t : 1}
-				<Box x={p.x} y={p.y} w={mix(cardW, crateW, within(knock, 0.45, 0.4))} h={cardH} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={knock < 1 ? glowLevel(within(knock, 0.45, 0.55)) - 1 : 0} />
+				<Box x={p.x} y={p.y} w={mix(cardW, crateW, within(knock, 0.45, 0.4))} h={cardH} kind="crate" text={mine ? '' : keyText(c)} tone={toneAt(c)} hidden={mine} lit={knock < 1 ? glowLevel(within(knock, 0.45, 0.55)) - 1 : 0} light={pick} />
 			{:else}
-				<Box x={p.x} y={p.y} w={cardW} h={cardH} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(c)}=${countOf(e)}`} hidden={mine} />
+				<Box x={p.x} y={p.y} w={cardW} h={cardH} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(c)}=${countOf(e)}`} tone={toneAt(c)} hidden={mine} />
 			{/if}
 			{#if c === mapped - 1 && off === 7 && fresh && t < 1}
 				<!-- The `=count` half drops off the card's end, tipping as it falls. -->
@@ -175,18 +179,18 @@
 		</div>
 		{#if taking && taking.f > 0 && taking.f < 1}
 			{@const e = top[taking.c]}
-			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} hidden={mine} lit={0.6} />
+			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} tone={toneAt(taking.c)} hidden={mine} lit={0.6} light={pick} />
 		{:else if taking && taking.f <= 0 && fresh}
 			{@const e = top[taking.c]}
 			<!-- Still in its slot while the hook comes over. -->
-			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} hidden={mine} />
+			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} tone={toneAt(taking.c)} hidden={mine} />
 		{/if}
 		{#each trips as c (c)}
 			{@const trip = tripOf(c)!}
 			{#if trip.f > 0 && trip.f < 1}
 				<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 				{@const sink = within(trip.f, 0.86, 0.14)}
-				<Box x={trip.p.x} y={trip.p.y} w={crateW} h={cardH} kind="crate" text={mine ? '' : keyText(c)} hidden={mine} lit={0.8} opacity={1 - sink} />
+				<Box x={trip.p.x} y={trip.p.y} w={crateW} h={cardH} kind="crate" text={mine ? '' : keyText(c)} tone={toneAt(c)} hidden={mine} lit={0.8} light={pick} opacity={1 - sink} />
 			{/if}
 		{/each}
 	</div>

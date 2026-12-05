@@ -6,6 +6,7 @@
 	import Hook from './Hook.svelte';
 	import Name from './Name.svelte';
 	import { enginePlate, train } from './train';
+	import { pickLight, toneOf } from './tone';
 	import { mix, moment, num, route, swing, within, type Point } from './world';
 
 	/**
@@ -70,6 +71,9 @@
 	const carry = $derived(stencil ? easeInOut(within(t, 0.34, 0.38)) : 0);
 	const press = $derived(stencil ? within(t, 0.7, 0.3) : 1);
 	const text = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+	/** A code's colour (a `targets` value or `key`; none for a start value, a count, or the developer's input), and the light on a pick. */
+	const tone = (v: number | null | undefined) => (mine || v === null || v === undefined ? null : toneOf(view.steps, v));
+	const pick = $derived(pickLight(m.part));
 
 	/** The crane rests over the plate it pressed last; on a stencil it comes over, carries, presses. */
 	const crane = $derived.by(() => {
@@ -162,7 +166,7 @@
 	<!-- The cradle over the engine: the entry the loop is reading. -->
 	{#if m.vars.value !== undefined && cradleLevel > 0}
 		<div class="cradle" style:opacity={cradleLevel}>
-		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} hidden={mine} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
+		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} tone={tone(num(m.vars.key))} hidden={mine} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
 		<Box x={cradle.value.x} y={cradle.value.y} w={cW} h={sH} kind="plate" text={text(num(m.vars.value))} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : cmpGlow} />
 		<span class="name" style:left="{cradle.key.x}px" style:top="{lane + sH / 2 + 2}px">key</span>
 		<span class="name" style:left="{cradle.value.x}px" style:top="{lane + sH / 2 + 2}px">value</span>
@@ -190,7 +194,7 @@
 			<span class="ghost" style:left="{tp.x}px" style:top="{tp.y}px" style:width="{pW}px" style:height="{pH}px"></span>
 		{:else}
 			{@const pressing = stencil && stencil.row === 'targets' && stencil.d === c}
-			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 30 && c === i ? 1 : 0} />
+			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} tone={tone(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 30 && c === i ? 1 : 0} />
 		{/if}
 		{#if counts.length}
 			{@const pressing = stencil && stencil.row === 'targetCounts' && stencil.d === c}
@@ -213,12 +217,12 @@
 		{#if trip.f > 0 && trip.f < 1}
 			<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 			{@const sink = within(trip.f, 0.86, 0.14)}
-			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} hidden={mine} lit={0.8} opacity={1 - sink} />
+			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} tone={tone(targets[c])} hidden={mine} lit={0.8} light={pick} opacity={1 - sink} />
 		{/if}
 	{/each}
 	{#if stencil && carry > 0 && press < 0.2}
 		{@const p = hoist(stencil.from, stencil.to, carry, { clear: lane })}
-		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={mine && stencil.value === null ? '' : text(stencil.value)} hidden={mine && stencil.value === null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
+		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={mine && stencil.value === null ? '' : text(stencil.value)} tone={stencil.row === 'targets' ? tone(stencil.value) : null} hidden={mine && stencil.value === null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
 	{/if}
 </div></div>
 

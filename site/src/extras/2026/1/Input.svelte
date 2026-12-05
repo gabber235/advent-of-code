@@ -2,6 +2,7 @@
 	import { Redact, easeIn, easeOut } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
+	import { toneOf } from './tone';
 	import { codesOf, inputCells, LABEL, reads, within } from './world';
 
 	/**
@@ -85,7 +86,7 @@
 				{#if torn(i)}
 					<span class="hole" style:left="{p.x}px" style:top="{p.y}px" style:width="{cells.size * 1.12}px" style:height="{cells.size * 0.9}px"></span>
 				{:else}
-					<Box x={p.x} y={p.y} w={cells.size * 1.12} h={cells.size * 0.9} kind="slip" text={code} opacity={show} font={cells.size * 0.5} />
+					<Box x={p.x} y={p.y} w={cells.size * 1.12} h={cells.size * 0.9} kind="slip" text={code} tone={toneOf(view.steps, code)} opacity={show} font={cells.size * 0.5} />
 				{/if}
 				{#if (counting || counted > 0) && breakAt(i) > 0}
 					<!-- The line break at the end of this code's line, drawn on the slip's right end as it is counted. -->

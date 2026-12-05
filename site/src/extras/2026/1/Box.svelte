@@ -6,6 +6,11 @@
 	 * stencilled `crate` (an Int), a floor `tag`, an entry `card`, or a flat car's `plate`. `lit` (0 to
 	 * about 1.6) warms its edge and glow like a lamp turned on it; `dust` (0 to 1) is a stencilled number
 	 * puffing off as the new one is pressed on: it rises, spreads and fades, never pops.
+	 *
+	 * `tone` is the colour of the code it carries (see `tone.ts`): its digits and a tint of its edge
+	 * take it, and a lamp on it lights only the edge and the glow, so the code's colour still shows
+	 * while it is read. `light` is the lamp's colour: warm for what the code reads, violet for part 2's
+	 * picks. Without a tone the digits warm with the lamp, as before.
 	 */
 	let {
 		x,
@@ -22,6 +27,8 @@
 		old = null,
 		dust = 1,
 		inked = 1,
+		tone = null,
+		light = 'var(--warm-a)',
 		font = Math.min(w / Math.max(2, text.length) * 1.5, h * 0.8)
 	}: {
 		x: number;
@@ -40,6 +47,10 @@
 		dust?: number;
 		/** How much of its text shows (0 to 1): a slip torn off small writes its code in as it grows. */
 		inked?: number;
+		/** The code's colour, or null for a box with no code (a count, a hidden code). */
+		tone?: string | null;
+		/** The colour of the lamp `lit` turns on it. */
+		light?: string;
 		font?: number;
 	} = $props();
 
@@ -60,6 +71,9 @@
 <div
 	class="box {kind}"
 	class:dim
+	class:toned={!!tone}
+	style:--tone={tone}
+	style:--light={light}
 	style:left="{x}px"
 	style:top="{y}px"
 	style:width="{w}px"
@@ -91,9 +105,10 @@
 		white-space: nowrap;
 		font-family: var(--pixel);
 		--edge: var(--line);
-		border: 1px solid color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--edge));
-		box-shadow: 0 0 calc(var(--lit) * 14px) color-mix(in srgb, var(--warm-a) calc(var(--lit) * 55%), transparent);
-		color: color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--text));
+		--light: var(--warm-a);
+		border: 1px solid color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--edge));
+		box-shadow: 0 0 calc(var(--lit) * 14px) color-mix(in srgb, var(--light) calc(var(--lit) * 55%), transparent);
+		color: color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--text));
 		transition: opacity 300ms var(--ease-out);
 	}
 	.box.dim {
@@ -110,14 +125,14 @@
 	.crate {
 		--edge: var(--cool-mid);
 		border-width: 2px;
-		color: color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--cool-b));
+		color: color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--cool-b));
 		background:
 			repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, var(--cool-mid) 14%, transparent) 5px 6px),
 			color-mix(in srgb, var(--cool-mid) 8%, var(--bg));
 	}
 	.tag {
 		--edge: var(--cool-a);
-		color: color-mix(in srgb, var(--warm-a) calc(var(--lit) * 100%), var(--cool-a));
+		color: color-mix(in srgb, var(--light) calc(var(--lit) * 100%), var(--cool-a));
 		background: var(--bg);
 	}
 	.card {
@@ -127,6 +142,17 @@
 	.plate {
 		--edge: var(--dim);
 		background: color-mix(in srgb, var(--text) 5%, var(--bg));
+	}
+	/* A box carrying a code: the code's colour on its digits and, tinted, on its edge; the lamp only lights the edge. */
+	.box.toned {
+		--edge: color-mix(in srgb, var(--tone) 55%, var(--line));
+		color: var(--tone);
+	}
+	.crate.toned {
+		--edge: color-mix(in srgb, var(--tone) 70%, var(--line));
+		background:
+			repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, var(--tone) 14%, transparent) 5px 6px),
+			color-mix(in srgb, var(--tone) 8%, var(--bg));
 	}
 	/* The glyphs' own line box is as tall as the font draws them (`fit` keeps it inside the box), so nothing reads as trimmed. */
 	.ink {

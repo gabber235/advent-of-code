@@ -5,6 +5,7 @@
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
 	import { floor } from './floor';
+	import { toneOf } from './tone';
 	import { scripts } from './staging';
 	import { slotRects } from '#lib/replay/stage/index.js';
 	import { PAD } from '#lib/replay/stage/layout.js';
@@ -158,9 +159,9 @@
 			{#if n > 0}
 				{#each { length: s } as _, j (j)}
 					{@const p = slot(c, j)}
-					<Box x={p.x} y={p.y} w={fl.crateW} h={fl.crate} kind="crate" text={kk} font={fl.crate * 0.8} />
+					<Box x={p.x} y={p.y} w={fl.crateW} h={fl.crate} kind="crate" text={kk} tone={toneOf(view.steps, kk)} font={fl.crate * 0.8} />
 				{/each}
-				<Box x={tg.x} y={tg.y} w={Math.min(fl.colW - 6, 64)} h={fl.tagH} kind="tag" text="{kk}→{Math.max(1, s)}" opacity={s === 0 ? within(t, 0.6, 0.2) : 1} lit={kk === reading ? 1 : kk === key && m.line === 17 && landed ? glowLevel(within(t, 0.7, 0.3)) : 0} />
+				<Box x={tg.x} y={tg.y} w={Math.min(fl.colW - 6, 64)} h={fl.tagH} kind="tag" text="{kk}→{Math.max(1, s)}" tone={toneOf(view.steps, kk)} opacity={s === 0 ? within(t, 0.6, 0.2) : 1} lit={kk === reading ? 1 : kk === key && m.line === 17 && landed ? glowLevel(within(t, 0.7, 0.3)) : 0} />
 			{/if}
 		{/each}
 	{/if}
@@ -170,10 +171,10 @@
 	{#if item}
 		<div class="flying" style:opacity={item.fade}>
 			{#if item.slip > 0}
-				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${key}"`} hidden={mine} inked={(item.inked ?? 1) * within(item.slip, 0.3, 0.4)} opacity={item.slip} font={item.h * 0.55} />
+				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${key}"`} tone={mine ? null : toneOf(view.steps, key)} hidden={mine} inked={(item.inked ?? 1) * within(item.slip, 0.3, 0.4)} opacity={item.slip} font={item.h * 0.55} />
 			{/if}
 			{#if item.slip < 1}
-				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : key} hidden={mine} inked={within(1 - item.slip, 0.3, 0.4)} opacity={1 - item.slip} font={item.h * 0.75} />
+				<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : key} tone={mine ? null : toneOf(view.steps, key)} hidden={mine} inked={within(1 - item.slip, 0.3, 0.4)} opacity={1 - item.slip} font={item.h * 0.75} />
 			{/if}
 		</div>
 	{/if}

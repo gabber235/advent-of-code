@@ -6,6 +6,7 @@
 	import Hook from './Hook.svelte';
 	import { cars, ENGINE_X, engineWidth, field, loadWidth } from './cars';
 	import { enginePlate } from './train';
+	import { pickLight, toneOf } from './tone';
 	import { moment, num, partId, route, swing, within, type Point } from './world';
 
 	/**
@@ -96,7 +97,7 @@
 		{#if trip && trip.f > 0 && trip.f < 1}
 			<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 			{@const sink = within(trip.f, 0.86, 0.14)}
-			<Box x={trip.p.x} y={trip.p.y} w={loadW} h={loadH} kind="plate" text={mine ? '' : String(code ?? '')} hidden={mine} lit={0.9} opacity={1 - sink} />
+			<Box x={trip.p.x} y={trip.p.y} w={loadW} h={loadH} kind="plate" text={mine ? '' : String(code ?? '')} tone={mine ? null : toneOf(view.steps, code)} hidden={mine} lit={0.9} light={pickLight(m.part)} opacity={1 - sink} />
 		{/if}
 	</div>
 {/if}

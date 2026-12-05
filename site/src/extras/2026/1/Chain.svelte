@@ -4,6 +4,7 @@
 	import Bins from './Bins.svelte';
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
+	import { toneOf } from './tone';
 	import { counted, countFloor, hookOver, parkOf, RAIL, rows, stations, throughLane } from './chain';
 	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, isList, lastOn, mix, moment, numbers, reads, route, swing, within, type Point } from './world';
 
@@ -268,14 +269,14 @@
 				{@const tagged = item.tag > 0 && !ordering}
 				<div class="flying" style:opacity={item.fade}>
 					{#if item.crate < 1}
-						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${slipText}"`} hidden={mine} inked={('inked' in item ? item.inked : 1) * within(1 - item.crate, 0.3, 0.4)} opacity={1 - item.crate} rotate={item.rotate} font={item.h * 0.55} />
+						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="slip" text={mine ? '' : `"${slipText}"`} tone={mine ? null : toneOf(view.steps, slipText)} hidden={mine} inked={('inked' in item ? item.inked : 1) * within(1 - item.crate, 0.3, 0.4)} opacity={1 - item.crate} rotate={item.rotate} font={item.h * 0.55} />
 					{/if}
 					{#if item.crate > 0}
-						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : crateText} hidden={mine} inked={within(item.crate, 0.3, 0.4)} opacity={item.crate} font={item.h * 0.75} />
+						<Box x={item.x} y={item.y} w={item.w} h={item.h} kind="crate" text={mine ? '' : crateText} tone={mine ? null : toneOf(view.steps, crateText)} hidden={mine} inked={within(item.crate, 0.3, 0.4)} opacity={item.crate} font={item.h * 0.75} />
 					{/if}
 					{#if tagged}
 						<!-- The key tag hangs off the crate's corner on a string, swinging on and settling. -->
-						<span class="key" style:left="{item.x - item.w / 2}px" style:top="{item.y - item.h / 2}px" style:opacity={Math.min(1, item.tag * 2)} style:transform="translateX(-100%) rotate({(1 - easeOut(item.tag)) * 50 - Math.sin(item.tag * Math.PI * 3) * 8 * (1 - item.tag)}deg)">
+						<span class="key" style:--tone={mine ? null : toneOf(view.steps, key)} style:left="{item.x - item.w / 2}px" style:top="{item.y - item.h / 2}px" style:opacity={Math.min(1, item.tag * 2)} style:transform="translateX(-100%) rotate({(1 - easeOut(item.tag)) * 50 - Math.sin(item.tag * Math.PI * 3) * 8 * (1 - item.tag)}deg)">
 							{#if mine}·{:else}{key}{/if}
 						</span>
 					{/if}
@@ -303,7 +304,7 @@
 					{#each { length: s } as _, j (j)}
 						{@const p = fl.slot(c, j)}
 						{@const z = off === 4 ? 1 - easeIn(within(fold, j * 0.04, 0.45)) : 1}
-						{#if z > 0}<Box x={p.x} y={mix(p.y, tg.y, 1 - z)} w={fl.crateW * z} h={fl.crate * z} kind="crate" text={z > 0.7 ? kk : ''} font={fl.crate * 0.8} />{/if}
+						{#if z > 0}<Box x={p.x} y={mix(p.y, tg.y, 1 - z)} w={fl.crateW * z} h={fl.crate * z} kind="crate" text={z > 0.7 ? kk : ''} tone={toneOf(view.steps, kk)} font={fl.crate * 0.8} />{/if}
 					{/each}
 				{/if}
 				{@const state = ordering ? entryState(kk) : null}
@@ -318,6 +319,7 @@
 						w={tagW}
 						h={fl.tagH * Math.max(0.08, Math.abs(Math.cos(Math.PI * flip)))}
 						kind={flip > 0.5 ? 'card' : 'tag'}
+						tone={toneOf(view.steps, kk)}
 						text={flip > 0.5 ? `${kk}=${n}` : `${kk}→${Math.max(1, s)}`}
 						opacity={!ordering && s === 0 ? within(t, 0.55, 0.2) : 1}
 						lit={kk === key && off === 3 && landed ? glowLevel(within(t, 0.75, 0.25)) : 0}
@@ -345,11 +347,11 @@
 			{#each sorted as e, s (keyOf(e))}
 				{@const to = rw.sorted(s)}
 				{#if s === laying && card && lay < 1}
-					{#if lay > 0}<Box x={card.x} y={card.y} w={card.w} h={card.h} kind="card" text={pairText(e)} lit={0.6} />{/if}
+					{#if lay > 0}<Box x={card.x} y={card.y} w={card.w} h={card.h} kind="card" text={pairText(e)} tone={toneOf(view.steps, keyOf(e))} lit={0.6} />{/if}
 				{:else if s < takingNow}
 					{#if slotGhost(s) > 0}<span class="ghost" style:left="{to.x}px" style:top="{to.y}px" style:width="{rw.cardW}px" style:height="{rw.cardH}px" style:opacity={slotGhost(s)}></span>{/if}
 				{:else if !(off === 6 && s === taken - 1)}
-					<Box x={to.x} y={to.y} w={rw.cardW} h={rw.cardH} kind="card" text={pairText(e)} dim={taken > 0 && s >= 3} />
+					<Box x={to.x} y={to.y} w={rw.cardW} h={rw.cardH} kind="card" text={pairText(e)} tone={toneOf(view.steps, keyOf(e))} dim={taken > 0 && s >= 3} />
 				{:else}
 					<!-- The train's crane holds this card now; it draws it. -->
 					<span class="ghost" style:left="{to.x}px" style:top="{to.y}px" style:width="{rw.cardW}px" style:height="{rw.cardH}px"></span>
@@ -417,8 +419,9 @@
 		font-family: var(--pixel);
 		font-size: 13px;
 		line-height: 1;
-		color: var(--warm-a);
-		border: 1px solid var(--warm-a);
+		/* The key is the code itself: it takes the code's colour. */
+		color: var(--tone, var(--cool-b));
+		border: 1px solid var(--tone, var(--cool-b));
 		background: var(--bg);
 	}
 	.ghost {

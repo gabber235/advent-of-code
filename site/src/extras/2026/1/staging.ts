@@ -12,7 +12,7 @@ import { band, enter, fill, leave, phase, slot, staging } from '#lib/replay/stag
  * cars, stencilling values from car to car.
  *
  * v3 keeps two arrays as long as the input on one long train: a lamp scans for each number's car and
- * the gold `j` mark bubbles each count forward; the engine multiplies the first (or last) three.
+ * the deep blue `j` mark bubbles each count forward; the engine multiplies the first (or last) three.
  */
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
