@@ -1,7 +1,7 @@
 /**
  * The phone layout box: the room a replay's kit labels get on a 390 px phone, so a test can check
  * every label against it without a browser (`site/src/extras/phone.test.ts`). Measured on the day page
- * at 390 by 844 (extras-frames, `--crop .replay`): the replay is 324 px wide, and its padding (8 px a
+ * at 390 by 844 (extras frames, `--crop .replay`): the replay is 324 px wide, and its padding (8 px a
  * side under 560 px) leaves 308.
  */
 export const PHONE = {

@@ -91,7 +91,7 @@ export async function pacedRuns(day: string, site: string): Promise<PacedRun[]> 
 			const parts = trace.runs.filter((r) => r.version === version).sort((a, b) => a.part - b.part);
 			const steps: StageStep[] = parts.flatMap((r) => r.steps.map((s) => ({ part: r.part, line: s.line, data: s.data })));
 			const script = forVersion(mod.default, version);
-			const plan = stageSchedule(script, steps, mod.pace);
+			const plan = stageSchedule(script, steps, mod.pace ?? {}, { version });
 			const starts = phaseStarts(script, steps);
 			const opened = starts.map((step, i) => ({ step, title: script.phases[i].title })).filter((c): c is { step: number; title: string } => c.step !== null).sort((a, b) => a.step - b.step);
 			const chapters = opened.map(({ step, title }, k) => {
