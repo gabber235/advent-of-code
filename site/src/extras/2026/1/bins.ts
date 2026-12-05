@@ -31,6 +31,3 @@ export function binGrid(n: number, w: number, h: number, max = 12, tall = 1): Bi
 	const y0 = Math.floor((h - (rows * (cell * tall + 1) - 1)) / 2);
 	return { cols, rows, cell, pitch, x0, y0, at: (i) => ({ x: x0 + (i % cols) * pitch + cell / 2, y: y0 + Math.floor(i / cols) * (cell * tall + 1) + (cell * tall) / 2 }) };
 }
-
-/** A count's brightness step, 0 (empty) to 4, on the scale of the largest count. */
-export const level = (count: number, most: number) => (count <= 0 ? 0 : 1 + Math.min(3, Math.floor(((count - 1) / Math.max(1, most)) * 4)));

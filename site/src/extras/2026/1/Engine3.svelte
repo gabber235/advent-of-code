@@ -6,6 +6,7 @@
 	import Hook from './Hook.svelte';
 	import { cars, ENGINE_X, engineWidth, field, loadWidth } from './cars';
 	import { enginePlate } from './train';
+	import { pickLight, toneOf } from './tone';
 	import { moment, num, partId, route, swing, within, type Point } from './world';
 
 	/**
@@ -14,7 +15,7 @@
 	 * into the plate) lift the code off car `i`'s `targets` plate, carry it along the lane over the
 	 * train and set it into the engine's plate, which turns over to the new product (41). The return
 	 * lights the head lamp and holds (43). Part 2 does the same from the last three cars before the first
-	 * empty one (78, 79, 83). On the developer's input codes and products are hidden.
+	 * empty one (78, 79, 83). On the developer's input codes and products are sealed: one colour, nothing written.
 	 */
 	let { view }: { view: ActorView } = $props();
 
@@ -33,9 +34,9 @@
 	const finishing = $derived(m.line === 43 || m.line === 83);
 	const result = $derived(num(m.vars.result));
 	const before = $derived(num(m.prev.result));
-	/** Each product trip: the hook goes over to the car (to 0.3), carries the code into the plate (to 0.75), then the plate turns over. */
-	const REACH = 0.3;
-	const CARRY = 0.75;
+	/** Each product trip: the hook goes over to the car (to 0.38), carries the code into the plate (to 0.94), then the plate turns over; the two long legs keep the hook under about 3 px a ms. */
+	const REACH = 0.38;
+	const CARRY = 0.94;
 	const plate = $derived(multiplying && fresh && t < CARRY ? before : result);
 	const car = $derived(m.line === 79 ? num(m.vars.j) : num(m.vars.i));
 	const code = $derived(num(m.line === 79 ? m.vars['targets[j]'] : m.vars['targets[i]']));
@@ -96,7 +97,9 @@
 		{#if trip && trip.f > 0 && trip.f < 1}
 			<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 			{@const sink = within(trip.f, 0.86, 0.14)}
-			<Box x={trip.p.x} y={trip.p.y} w={loadW} h={loadH} kind="plate" text={mine ? '' : String(code ?? '')} hidden={mine} lit={0.9} opacity={1 - sink} />
+			<!-- Its glow fades out as it is lowered toward the plate, gone before it touches, so no halo is cut off by the plate edge. -->
+			{@const glow = 1 - within(trip.f, 0.66, 0.2)}
+			<Box x={trip.p.x} y={trip.p.y} w={loadW} h={loadH} kind="plate" text={mine ? '' : String(code ?? '')} tone={mine ? null : toneOf(view.steps, code)} hidden={mine} lit={glow} light={pickLight(m.part)} opacity={1 - sink} />
 		{/if}
 	</div>
 {/if}

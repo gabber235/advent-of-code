@@ -2,22 +2,25 @@
 	import { easeIn, easeInOut, easeOut, glowLevel, hoist } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Bins from './Bins.svelte';
+	import { heatOf, HEAT_TOKENS, SEALED_TOKEN } from './heat';
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
 	import Name from './Name.svelte';
 	import { cars, field } from './cars';
-	import { behind, codesOf, drift, finalOf, inputCells, mix, moment, num, spread, swing, varsAt, within, type Point } from './world';
+	import { pickLight, toneOf } from './tone';
+	import { behind, codesOf, drift, inputCells, mix, moment, num, spread, swing, varsAt, within, type Point } from './world';
 
 	/**
 	 * v3's `targets` and `targetCounts`, two arrays as long as the input, as one long train folded onto
 	 * rows: car `c` carries `targets[c]` over `targetCounts[c]`. Each number's slip drifts down from the
 	 * input onto the crane's hook (line 17); the lamp on the decks walks car by car (18), lighting each
 	 * plate it reads (19) and what each test gave (20, 25). An empty car gets the number stencilled on and
-	 * a count of 1 (21, 22); the car holding it counts up (26), and then the gold `j` mark walks back (27)
+	 * a count of 1 (21, 22); the car holding it counts up (26), and then the deep blue `j` mark walks back (27)
 	 * comparing neighbours (28 to 30) while the crane's spreader lifts both plates of a pair and turns
 	 * them a half turn, so they pass in two lanes, the back one dimmed (31, 32). On the developer's input
-	 * the arrays are two pixel fields, `targets` lit where a car holds a code, `targetCounts` bright by
-	 * count; a frame marks the car `i` reads, a gold one the car `j` compares; codes are hidden. From the
+	 * the arrays are two pixel fields, `targets` sealed where a car holds a code, `targetCounts` coloured
+	 * by count from cool to hot (`heat.ts`); a warm frame marks the car `i` reads, a deep blue one the
+	 * car `j` compares; nothing is written on anything. From the
 	 * first product step of a return the engine draws the crane, so it can reach down into its plate.
 	 */
 	let { view }: { view: ActorView } = $props();
@@ -137,10 +140,17 @@
 		return { ...rest, busy: 0 };
 	});
 
-	// ---- Marks: the lamp of i, the gold mark of j, what a test gave ----
+	// ---- Marks: the lamp of i, the deep blue mark of j, what a test gave ----
 	const scanning = (ln: number, r: boolean, part: number) => (!r ? ln - (part === 2 ? 36 : 0) >= 18 && ln - (part === 2 ? 36 : 0) <= 32 : part === 1 ? ln >= 40 && ln <= 41 : ln >= 76 && ln <= 77);
 	const scanNow = $derived(scanning(m.line, ret, m.part));
 	const fl = $derived(mine ? field(w, h, n) : null);
+	/** On the developer's input a car holding a code is sealed, its count a colour from cool to hot (`heat.ts`); an empty car has none. */
+	const heat = $derived(heatOf(view.steps));
+	const paintCount = (v: number) => {
+		const k = heat(v);
+		return k === null ? null : HEAT_TOKENS[k];
+	};
+	const paintCode = (v: number) => (v > 0 ? SEALED_TOKEN : null);
 	const markAt = (c: number) => (fl ? fl.at(c, 'targets') : { x: at(c).x, y: g.row(g.rowOf(c)).deck });
 	const lamp = $derived.by(() => {
 		if (i === null) return null;
@@ -166,6 +176,10 @@
 		if (j === null) return null;
 		if (!bubbling(m.line, ret, m.part)) return prevJ !== null && fresh && bubbling(prevLine, ret, m.part) ? { ...jAt(prevJ), on: 1 - within(t, 0, 0.35) } : null;
 		const to = jAt(j);
+		// A return's pick lifts the code off car `j`: the mark steps aside (fades) so it never sits on the
+		// lifted code, and lights again as it walks back to the next pick.
+		if (ret && m.line === 79) return { ...to, on: fresh ? 1 - within(t, 0, 0.2) : 0 };
+		if (ret && m.line === 78 && prevLine === 79 && fresh) return { ...to, on: within(t, 0, 0.3) };
 		// It walks one car on within a bubble; a new bubble's mark lights where it starts, never sliding
 		// over from where the last number's bubble ended.
 		const going = bubbling(prevLine, ret, m.part);
@@ -202,6 +216,13 @@
 		if (!v.pair) return { ...p, end: false };
 		return { x: p.x - 9, y: p.y, end: true };
 	};
+	/**
+	 * The lamp's colour on a plate: warm while the scan reads it; on a return's product line the car whose
+	 * code goes into the product is a pick, warm in part 1 and violet in part 2.
+	 */
+	const lightOf = (row: 'targets' | 'targetCounts') => (row === 'targets' && ret && (m.line === 41 || m.line === 79) ? pickLight(m.part) : 'var(--warm-a)');
+	/** A code's colour on a `targets` plate or the load (none for an empty car, -1, or the developer's input). */
+	const tone = (v: unknown) => (mine || v === null || v === undefined ? null : toneOf(view.steps, v));
 	const lit = (row: 'targets' | 'targetCounts', c: number) => {
 		const k = fresh ? glowLevel(within(t, 0, 0.6)) : 1;
 		if (row === 'targets' && c === i && (line === 19 || line === 20 || line === 25) && !ret) return k;
@@ -219,7 +240,6 @@
 		const k = fresh ? easeInOut(t) : 1;
 		return { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), on: fresh ? 1 - within(t, 0.85, 0.15) : 0 };
 	});
-	const most = $derived(Math.max(1, ...spread(finalOf(view.steps, m.part, 'targetCounts'))));
 
 	const dress = $derived(view.entering ? within(view.t, 0, 0.5) : 1);
 	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(view.t, 0, 0.5)) : 1);
@@ -233,14 +253,14 @@
 		{#if mine && fl}
 			<span class="label" style:left="{fl.x}px" style:top="{fl.label1 + 6}px">targets<span class="type"> · a code in the car</span></span>
 			<div class="field" style:left="{fl.x}px" style:top="{fl.y1}px">
-				<Bins values={counts.length ? counts.map((v) => (v ? 1 : 0)) : Array.from({ length: n }, () => 0)} most={1} w={fl.w} h={fl.h} max={8} label="targets: one cell per car, lit when it holds a code" />
+				<Bins values={counts.length ? counts.map((v) => (v ? 1 : 0)) : Array.from({ length: n }, () => 0)} paint={paintCode} w={fl.w} h={fl.h} max={8} label="targets: one cell per car, sealed when it holds a code" />
 			</div>
-			<span class="label" style:left="{fl.x}px" style:top="{fl.label2 + 6}px">targetCounts<span class="type"> · bright by count</span></span>
+			<span class="label" style:left="{fl.x}px" style:top="{fl.label2 + 6}px">targetCounts<span class="type"> · cool to hot by count</span></span>
 			<div class="field" style:left="{fl.x}px" style:top="{fl.y2}px">
-				<Bins values={counts.length ? counts.map((v) => v ?? 0) : Array.from({ length: n }, () => 0)} {most} w={fl.w} h={fl.h} max={8} label="targetCounts: one cell per car, bright by its count" />
+				<Bins values={counts.length ? counts.map((v) => v ?? 0) : Array.from({ length: n }, () => 0)} paint={paintCount} w={fl.w} h={fl.h} max={8} label="targetCounts: one cell per car, coloured by its count from cool (low) to hot (high)" />
 			</div>
 			{#if glide && glide.on > 0}
-				<span class="frame gold" style:left="{glide.x}px" style:top="{glide.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={glide.on}></span>
+				<span class="frame jframe" style:left="{glide.x}px" style:top="{glide.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={glide.on}></span>
 			{/if}
 		{:else}
 			{#if g.names}
@@ -271,7 +291,7 @@
 						</svg>
 						<span class="index" style:left="{p.x}px" style:top="{rg.deck + 4}px">{c}</span>
 						{@const pt = pressOf('targets', c)}
-						<Box x={st?.x ?? p.x} y={st?.y ?? p.y} w={g.carW} h={g.pH} kind="plate" text={text(tv)} lit={lit('targets', c)} old={pt?.old ?? null} dust={pt?.k ?? 1} opacity={st?.back ? 0.45 : 1} />
+						<Box x={st?.x ?? p.x} y={st?.y ?? p.y} w={g.carW} h={g.pH} kind="plate" text={text(tv)} tone={tone(tv)} lit={lit('targets', c)} light={lightOf('targets')} old={pt?.old ?? null} dust={pt?.k ?? 1} opacity={st?.back ? 0.45 : 1} />
 						{#if counts.length}
 							{@const pc = pressOf('targetCounts', c)}
 							<Box x={sc?.x ?? q.x} y={sc?.y ?? q.y} w={g.carW} h={g.pH} kind="plate" text={text(counts[c])} lit={lit('targetCounts', c)} old={pc?.old ?? null} dust={pc?.k ?? 1} opacity={sc?.back ? 0.45 : line === 14 && !ret && fresh ? within(t, Math.min(0.5, c * 0.025), 0.3) : 1} />
@@ -289,7 +309,7 @@
 		{/if}
 		{#if jMark && jMark.on > 0}
 			{#if fl}
-				<span class="frame gold" style:left="{jMark.x}px" style:top="{jMark.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={jMark.on}></span>
+				<span class="frame jframe" style:left="{jMark.x}px" style:top="{jMark.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={jMark.on}></span>
 			{:else}
 				<span class="jmark" style:left="{jMark.x}px" style:top="{jMark.y}px" style:opacity={jMark.on}>j</span>
 			{/if}
@@ -307,10 +327,10 @@
 		{#if load && load.fade > 0}
 			<div class="flying" style:opacity={load.fade}>
 				{#if load.slip > 0}
-					<Box x={load.x} y={load.y} w={load.w ?? g.carW} h={load.h ?? g.cH} kind="slip" text={mine ? '' : `"${number ?? ''}"`} hidden={mine} inked={(load.inked ?? 1) * within(load.slip, 0.3, 0.4)} opacity={load.slip} font={g.cH * 0.55} />
+					<Box x={load.x} y={load.y} w={load.w ?? g.carW} h={load.h ?? g.cH} kind="slip" text={mine ? '' : `"${number ?? ''}"`} tone={tone(number)} hidden={mine} inked={(load.inked ?? 1) * within(load.slip, 0.3, 0.4)} opacity={load.slip} font={g.cH * 0.55} />
 				{/if}
 				{#if load.slip < 1}
-					<Box x={load.x} y={load.y} w={Math.min(load.w ?? g.carW, g.carW)} h={load.h ?? g.cH} kind="crate" text={mine ? '' : String(number ?? '')} hidden={mine} inked={within(1 - load.slip, 0.3, 0.4)} opacity={1 - load.slip} font={g.cH * 0.7} />
+					<Box x={load.x} y={load.y} w={Math.min(load.w ?? g.carW, g.carW)} h={load.h ?? g.cH} kind="crate" text={mine ? '' : String(number ?? '')} tone={tone(number)} hidden={mine} inked={within(1 - load.slip, 0.3, 0.4)} opacity={1 - load.slip} font={g.cH * 0.7} />
 				{/if}
 			</div>
 		{/if}
@@ -404,7 +424,7 @@
 		background: var(--warm-a);
 		box-shadow: 0 0 10px rgba(255, 226, 122, 0.7);
 	}
-	/* On the developer's input: a lit frame around the cell the code looks at. */
+	/* On the developer's input: a lit frame around the cell the code looks at; deep blue for `j`, as its mark. */
 	.frame {
 		position: absolute;
 		transform: translate(-50%, -50%);
@@ -412,9 +432,9 @@
 		border: 1px solid var(--warm-a);
 		box-shadow: 0 0 8px rgba(255, 226, 122, 0.7);
 	}
-	.frame.gold {
-		border-color: var(--warm-b);
-		box-shadow: 0 0 8px rgba(255, 159, 90, 0.7);
+	.frame.jframe {
+		border-color: var(--cool-c);
+		box-shadow: 0 0 8px color-mix(in srgb, var(--cool-c) 70%, transparent);
 	}
 	.jmark {
 		position: absolute;
@@ -424,8 +444,8 @@
 		font-size: 15px;
 		line-height: 16px;
 		color: var(--bg);
-		background: var(--warm-b);
-		box-shadow: 0 0 8px rgba(255, 159, 90, 0.6);
+		background: var(--cool-c);
+		box-shadow: 0 0 8px color-mix(in srgb, var(--cool-c) 60%, transparent);
 	}
 	.verdict {
 		position: absolute;

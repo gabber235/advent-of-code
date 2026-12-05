@@ -6,6 +6,8 @@
 	import Hook from './Hook.svelte';
 	import Name from './Name.svelte';
 	import { enginePlate, train } from './train';
+	import { pickLight, toneOf } from './tone';
+	import { heatColour, heatOf } from './heat';
 	import { mix, moment, num, route, swing, within, type Point } from './world';
 
 	/**
@@ -17,7 +19,7 @@
 	 * cut from the source plate (which keeps its number), carries it over the cars, and presses it onto
 	 * the target, whose old number puffs off as dust. Each fold of the product has the crane lift a car's
 	 * code over the cab and set it into the engine's plate; the last one lights the head lamp and the
-	 * product holds. On the developer's input codes and products are hidden, counts show.
+	 * product holds. On the developer's input nothing is written: codes and products are sealed, counts are colours.
 	 */
 	let { view }: { view: ActorView } = $props();
 
@@ -67,9 +69,21 @@
 		const before = row === 'targets' ? prevTargets : prevCounts;
 		return { row, d, from, to: plate(row, d), value: now[d], old: before[d] ?? null };
 	});
-	const carry = $derived(stencil ? easeInOut(within(t, 0.34, 0.38)) : 0);
-	const press = $derived(stencil ? within(t, 0.7, 0.3) : 1);
+	// Over (to 0.3), across (to 0.8: half the step, so a long carry keeps a carrier's pace), pressed on.
+	const carry = $derived(stencil ? easeInOut(within(t, 0.3, 0.5)) : 0);
+	const press = $derived(stencil ? within(t, 0.78, 0.22) : 1);
 	const text = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+	/** A code's colour (a `targets` value or `key`; none for a start value, a count, or the developer's input), and the light on a pick. */
+	const tone = (v: number | null | undefined) => (mine || v === null || v === undefined ? null : toneOf(view.steps, v));
+	const pick = $derived(pickLight(m.part));
+	/**
+	 * On the developer's input nothing is written: a code is sealed, a count is its colour on the cool
+	 * to hot scale (`heat.ts`), and a start value (-1, or 1000 in part 2) leaves the plate blank.
+	 */
+	const heat = $derived(heatOf(view.steps));
+	const start = (v: number | null | undefined) => v === -1 || v === 1000;
+	const countFill = (v: number | null | undefined) => (mine && !start(v) ? heatColour(heat, v) : null);
+	const plainText = (v: number | null | undefined) => (mine ? '' : text(v));
 
 	/** The crane rests over the plate it pressed last; on a stencil it comes over, carries, presses. */
 	const crane = $derived.by(() => {
@@ -97,9 +111,9 @@
 		}
 		if (!stencil) return { ...rest, busy: 0 };
 		const grip = { x: stencil.from.x, y: stencil.from.y - sH / 2 - 3 };
-		if (t < 0.34) return { ...hoist(rest, grip, within(t, 0, 0.34), { clear: RAIL + 6 }), busy: 0.3 };
+		if (t < 0.3) return { ...hoist(rest, grip, within(t, 0, 0.3), { clear: RAIL + 6 }), busy: 0.3 };
 		const p = hoist(stencil.from, stencil.to, carry, { clear: lane });
-		const down = t > 0.7 ? Math.sin(Math.PI * within(t, 0.7, 0.3)) * 3 : 0;
+		const down = t > 0.78 ? Math.sin(Math.PI * within(t, 0.78, 0.22)) * 3 : 0;
 		return { x: p.x, y: p.y - sH / 2 - 3 + down, busy: 1 - within(t, 0.85, 0.15) };
 	});
 
@@ -119,12 +133,14 @@
 
 	/**
 	 * Line 39: each fold has the crane set the next car's code into the engine's plate: the first fold
-	 * two codes one after the other, the last fold one, early, so its product rolls in, the head lamp
-	 * warms and the result holds to the end of the part.
+	 * two codes one after the other, the last fold one in a trip as long as each of those (its step
+	 * holds 2100 ms against the first's 2400, see `FINISH` in staging.ts, so its trip takes 53% of it to
+	 * the first's 46%); only once it is set in does its product roll in, the head lamp warm and the
+	 * result hold to the end of the part.
 	 */
 	const trips = $derived(m.line === 39 ? (folds === 1 ? [0, 1] : [folds]) : []);
 	const REACH = 0.35;
-	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
+	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.53]);
 	const engineH = $derived(th - (yC - pH / 2) + 2);
 	const ep = $derived(enginePlate(g.engineX, g.engineW, engineH));
 	const plateIn = $derived({ x: ep.x, y: ep.y + (th - engineH) });
@@ -146,7 +162,7 @@
 	const acc = $derived(num(m.vars.acc));
 	const product = $derived(num(m.vars['acc * i']));
 	const result = $derived(m.line !== 39 ? null : folds === 1 ? (landedBy(1) ? product : landedBy(0) ? acc : null) : landedBy(folds) ? product : acc);
-	const lamp = $derived(m.line === 39 && folds === 2 ? glowLevel(fresh ? within(t, 0.42, 0.16) : 1) : 0);
+	const lamp = $derived(m.line === 39 && folds === 2 ? glowLevel(fresh ? within(t, 0.56, 0.2) : 1) : 0);
 	/** The loop is done at line 39: the entry it last read leaves the cradle as the crane comes over. */
 	const cradleLevel = $derived(m.line !== 39 ? 1 : folds === 1 && fresh ? 1 - within(t, 0, 0.2) : 0);
 
@@ -162,8 +178,8 @@
 	<!-- The cradle over the engine: the entry the loop is reading. -->
 	{#if m.vars.value !== undefined && cradleLevel > 0}
 		<div class="cradle" style:opacity={cradleLevel}>
-		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} hidden={mine} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
-		<Box x={cradle.value.x} y={cradle.value.y} w={cW} h={sH} kind="plate" text={text(num(m.vars.value))} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : cmpGlow} />
+		<Box x={cradle.key.x} y={cradle.key.y} w={cW} h={sH} kind="plate" text={mine ? '' : text(num(m.vars.key))} tone={tone(num(m.vars.key))} hidden={mine} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : 0} />
+		<Box x={cradle.value.x} y={cradle.value.y} w={cW} h={sH} kind="plate" text={plainText(num(m.vars.value))} fill={countFill(num(m.vars.value))} lit={m.line === 26 ? glowLevel(within(t, 0, 0.6)) - 1 : cmpGlow} />
 		<span class="name" style:left="{cradle.key.x}px" style:top="{lane + sH / 2 + 2}px">key</span>
 		<span class="name" style:left="{cradle.value.x}px" style:top="{lane + sH / 2 + 2}px">value</span>
 		</div>
@@ -190,11 +206,11 @@
 			<span class="ghost" style:left="{tp.x}px" style:top="{tp.y}px" style:width="{pW}px" style:height="{pH}px"></span>
 		{:else}
 			{@const pressing = stencil && stencil.row === 'targets' && stencil.d === c}
-			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={mine && targets[c] === null ? '' : text(targets[c])} hidden={mine && targets[c] === null} old={pressing ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 30 && c === i ? 1 : 0} />
+			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={plainText(targets[c])} tone={tone(targets[c])} hidden={mine && targets[c] === null} old={pressing && !mine ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 30 && c === i ? 1 : 0} />
 		{/if}
 		{#if counts.length}
 			{@const pressing = stencil && stencil.row === 'targetCounts' && stencil.d === c}
-			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={text(counts[c])} opacity={pressed(c)} old={pressing ? text(stencil!.old) : m.line === 23 ? '' : null} dust={pressing ? press : m.line === 23 ? pressed(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
+			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={plainText(counts[c])} fill={countFill(counts[c])} opacity={pressed(c)} old={mine ? null : pressing ? text(stencil!.old) : m.line === 23 ? '' : null} dust={pressing ? press : m.line === 23 ? pressed(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
 		{/if}
 	{/each}
 	{#if lampX !== null && lampOn > 0}
@@ -213,18 +229,21 @@
 		{#if trip.f > 0 && trip.f < 1}
 			<!-- Set into the plate: it fades into the plate over the last of the lowering, keeping its size so its code stays whole. -->
 			{@const sink = within(trip.f, 0.86, 0.14)}
-			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} hidden={mine} lit={0.8} opacity={1 - sink} />
+			<!-- Its glow fades out as it is lowered toward the plate, gone before it touches, so no halo is cut off by the plate edge. -->
+			{@const glow = 1 - within(trip.f, 0.66, 0.2)}
+			<Box x={trip.p.x} y={trip.p.y} w={pW} h={pH} kind="plate" text={mine ? '' : text(targets[c])} tone={tone(targets[c])} hidden={mine} lit={glow} light={pick} opacity={1 - sink} />
 		{/if}
 	{/each}
 	{#if stencil && carry > 0 && press < 0.2}
 		{@const p = hoist(stencil.from, stencil.to, carry, { clear: lane })}
-		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={mine && stencil.value === null ? '' : text(stencil.value)} hidden={mine && stencil.value === null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
+		<Box x={p.x} y={p.y} w={pW * 0.9} h={sH} kind="plate" text={plainText(stencil.value)} tone={stencil.row === 'targets' ? tone(stencil.value) : null} hidden={mine && stencil.value === null} fill={stencil.row === 'targetCounts' ? countFill(stencil.value) : null} lit={0.9} opacity={1 - within(press, 0, 0.2)} />
 	{/if}
 </div></div>
 
 {#if legend}
 	<!-- Which plate is which, under the train: the upper left one is `targets`, the lower right one `targetCounts`. -->
-	<span class="legend" style:right="6px" style:top="{th + 8}px">
+	<!-- It goes with the train: it fades as the train pulls out, before the floor above grows into its place. -->
+	<span class="legend" style:right="6px" style:top="{th + 8}px" style:opacity={view.leaving ? 1 - within(view.t, 0, 0.3) : view.entering ? within(view.t, 0.5, 0.5) : 1}>
 		<span class="key"><svg width="13" height="11" aria-hidden="true"><rect class="on" x="0.5" y="0.5" width="6" height="4" /><rect x="6.5" y="6.5" width="6" height="4" /></svg>targets</span>
 		{#if counts.length}<span class="key" style:opacity={m.line === 23 && fresh ? within(t, 0, 0.3) : 1}><svg width="13" height="11" aria-hidden="true"><rect x="0.5" y="0.5" width="6" height="4" /><rect class="on" x="6.5" y="6.5" width="6" height="4" /></svg>targetCounts</span>{/if}
 	</span>

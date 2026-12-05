@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Redact, easeIn, easeOut } from '#lib/replay/index.js';
+	import { easeIn, easeOut } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
+	import { toneOf } from './tone';
 	import { codesOf, inputCells, LABEL, reads, within } from './world';
 
 	/**
@@ -9,7 +10,8 @@
 	 * another; as the code reads a line its slip is torn off (the actor reading it draws the slip in
 	 * flight) and a dashed outline stays where it hung. When the code is done with the input it switches
 	 * off like a picture tube: down to a bright line, then a dot, then dark. On the developer's input it
-	 * is a hidden block with a bar showing how far the reading has come.
+	 * is a row of sealed slips, all one colour and never written on, with a bar showing how far the
+	 * reading has come.
 	 *
 	 * `setup` names the lines that only look at the input (v3): on a `count` line its line breaks blink
 	 * once, one after another, as the code counts them; from a `lazy` line on a dashed frame stands
@@ -85,7 +87,7 @@
 				{#if torn(i)}
 					<span class="hole" style:left="{p.x}px" style:top="{p.y}px" style:width="{cells.size * 1.12}px" style:height="{cells.size * 0.9}px"></span>
 				{:else}
-					<Box x={p.x} y={p.y} w={cells.size * 1.12} h={cells.size * 0.9} kind="slip" text={code} opacity={show} font={cells.size * 0.5} />
+					<Box x={p.x} y={p.y} w={cells.size * 1.12} h={cells.size * 0.9} kind="slip" text={code} tone={toneOf(view.steps, code)} opacity={show} font={cells.size * 0.5} />
 				{/if}
 				{#if (counting || counted > 0) && breakAt(i) > 0}
 					<!-- The line break at the end of this code's line, drawn on the slip's right end as it is counted. -->
@@ -97,7 +99,7 @@
 			{/if}
 		{/each}
 	{:else}
-		<span class="secret" style:top="{LABEL + (view.size.h - LABEL) / 2 - 4}px" style:clip-path="inset(0 {100 - typing * 100}% 0 0)"><Redact hidden width={18} /></span>
+		<span class="secret" style:top="{LABEL + (view.size.h - LABEL) / 2 - 4}px" style:width="{Math.max(40, Math.min(360, view.size.w - 64))}px" style:clip-path="inset(0 {100 - typing * 100}% 0 0)" aria-label="input: sealed"></span>
 		{#if counting && tick < 1}
 			<!-- Counting the hidden lines: a beam runs along the block once, on the step's beat. -->
 			{@const k = within(tick, 0.05, 0.8)}
@@ -179,11 +181,13 @@
 		color: var(--cool-mid);
 		white-space: nowrap;
 	}
+	/* The developer's input: sealed slips side by side, one colour, nothing written on them. */
 	.secret {
 		position: absolute;
 		left: 50%;
+		height: 16px;
 		transform: translate(-50%, -50%);
-		font-size: 24px;
+		background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--cool-b) 42%, var(--bg)) 0 18px, transparent 18px 24px);
 	}
 	.bar {
 		position: absolute;
