@@ -17,6 +17,7 @@ export { default as Controls } from './timeline/Controls.svelte';
 export { default as InputSwitch } from './timeline/InputSwitch.svelte';
 export { default as Redact } from './timeline/Redact.svelte';
 export * from './motion/motion';
+export * from './motion/maths';
 export * from './motion/hoist';
 export * from './motion/cellArc';
 export * from './motion/carry';
