@@ -305,7 +305,8 @@ describe('Dusty Shed panel scene', () => {
 	});
 
 	it('hover: the beam rises onto the tops of the singles, and pile 1 stands a row above it', () => {
-		const rows = lines(0, 1100);
+		// Once the glint has gone and before the beam is wiped off.
+		const rows = lines(0, 1240);
 		expect(rows[9].slice(19, 44)).toBe('_[6]_[3]_[1]_____________');
 		expect(rows[10].slice(32, 43)).toMatch(/^\[2\].\[9\].\[8\]$/);
 	});
@@ -403,7 +404,15 @@ describe('Dusty Shed panel scene', () => {
 		}
 	});
 
-	it('glints one spark where the beam stops, as it flashes, in both loops', () => {
+	/** Tones a crate's brackets and code take while it glows: lit means warm or hot on its brackets. */
+	const LIT = ['warm', 'hot'];
+
+	/**
+	 * The glint: one cell over the code of the last pile the beam lit, on the beam's row. It comes only
+	 * once that pile is lit, fades up through warm and hot to one cell of spark and back down the same
+	 * way, a tone at a time, and lasts a small part's 200 to 400 ms.
+	 */
+	it('glints where the beam stops once its pile is lit, fading up to one spark and back', () => {
 		for (const { name, L, grid } of GRIDS) {
 			const ox = Math.floor((grid.cols - L.core.cols) / 2);
 			const oy = Math.floor((grid.rows - L.core.rows) / 2);
@@ -411,21 +420,104 @@ describe('Dusty Shed panel scene', () => {
 				[false, TALLEST[2], 8],
 				[true, SINGLES[2], 9]
 			] as const) {
-				const lit: number[] = [];
+				const where = `${name}, ${hover ? 'hover' : 'idle'}`;
+				const gx = ox + L.piles[last] + 1;
+				const gy = oy + row;
+				const seen: { t: number; ch: string; tone?: string }[] = [];
 				for (const { t, frame } of loop(hover, grid)) {
 					const sparks: [number, number][] = [];
 					frame.tones?.forEach((r, y) => r?.forEach((tone, x) => tone === 'spark' && sparks.push([x, y])));
-					expect(sparks.length, `${name} ${t} ms`).toBeLessThanOrEqual(1);
-					if (!sparks.length) continue;
-					lit.push(t);
-					// Right over the code of the last pile the beam lit, on the beam's row.
-					expect(sparks[0], `${name} ${t} ms`).toEqual([ox + L.piles[last] + 1, oy + row]);
-					expect(frame.lines[oy + row + 1][ox + L.piles[last] + 1]).toBe(String(CODES[last]));
-					// While the rest of the beam flashes hot.
-					expect(frame.tones?.[oy + row]?.[ox + L.beam[0]], `${name} ${t} ms`).toBe('hot');
+					expect(sparks.length, `${where} ${t} ms`).toBeLessThanOrEqual(1);
+					if (sparks.length) expect(sparks[0], `${where} ${t} ms: the spark sits on the glint`).toEqual([gx, gy]);
+					// A glint cell glows (dust motes drifting through it are dim).
+					const ch = frame.lines[gy][gx];
+					const tone = frame.tones?.[gy]?.[gx];
+					if (!/[.+*]/.test(ch) || !['warm', 'hot', 'spark'].includes(tone ?? '')) continue;
+					seen.push({ t, ch, tone });
+					// Right over the code of the last pile the beam lit, and that pile already lit.
+					expect(frame.lines[gy + 1].slice(gx - 1, gx + 2), `${where} ${t} ms`).toBe(`[${CODES[last]}]`);
+					const under = frame.tones?.[gy + 1];
+					expect([under?.[gx - 1], under?.[gx + 1]].every((tone) => LIT.includes(tone ?? '')), `${where} ${t} ms: pile under the glint lit`).toBe(true);
 				}
-				expect(lit.length, `${name}, ${hover ? 'hover' : 'idle'}`).toBeGreaterThanOrEqual(8);
-				expect(lit.at(-1)! - lit[0], 'one glint, unbroken').toBeLessThan(170);
+				// One unbroken glint of 200 to 400 ms.
+				expect(seen.length, where).toBeGreaterThan(0);
+				for (let i = 1; i < seen.length; i++) expect(seen[i].t - seen[i - 1].t, `${where}: one glint`).toBe(16);
+				const lasts = seen.at(-1)!.t - seen[0].t + 16;
+				expect(lasts, where).toBeGreaterThanOrEqual(200);
+				expect(lasts, where).toBeLessThanOrEqual(400);
+				// It fades in and out a tone at a time, never popping in or out at full spark.
+				const runs = seen.map((s) => s.tone).filter((tone, i, all) => i === 0 || tone !== all[i - 1]);
+				expect(runs, where).toEqual(['warm', 'hot', 'spark', 'hot', 'warm']);
+			}
+		}
+	});
+
+	/** The tones a cell takes from `t0` to `t1`, each run of the same tone once. */
+	function runsOf(grid: (typeof GRIDS)[number]['grid'], hover: boolean, t0: number, t1: number, pick: (frame: ReturnType<typeof scene.frame>) => string | undefined) {
+		const runs: (string | undefined)[] = [];
+		for (let t = t0; t <= t1; t += 4) {
+			const tone = pick(hover ? scene.frame(4000, grid, t) : scene.frame(t, grid, null));
+			if (runs.at(-1) !== tone) runs.push(tone);
+		}
+		return runs;
+	}
+
+	/**
+	 * A glow climbs the ramp a tone at a time: every code, as its pile lights and as a crate lands on
+	 * it, steps from its own colour to warm to hot and back the same way, never from its colour straight
+	 * to hot.
+	 */
+	it('steps every code colour, warm, hot and back as its pile lights or a crate lands', () => {
+		const lightOf = (hover: boolean, at: number) => (hover ? [650, 760, 870][at] : SYNC.beam + 200 * (at + 1));
+		for (const { name, L, grid } of GRIDS) {
+			const ox = Math.floor((grid.cols - L.core.cols) / 2);
+			const oy = Math.floor((grid.rows - L.core.rows) / 2);
+			/** The top crate standing on pile `i`. */
+			const top = (i: number) => (frame: ReturnType<typeof scene.frame>) =>
+				crates(frame)
+					.filter((c) => c.pile === i && c.x === ox + L.piles[i] && c.y <= oy + 10)
+					.sort((a, b) => a.y - b.y)[0];
+			let codes = 0;
+			for (const [hover, which] of [
+				[false, TALLEST],
+				[true, SINGLES]
+			] as const)
+				which.forEach((i, at) => {
+					const own = CODE_TONE[i];
+					const t = lightOf(hover, at);
+					const code = runsOf(grid, hover, t - 16, t + 400, (f) => top(i)(f)?.code);
+					expect(code, `${name}: [${CODES[i]}] lighting, its code`).toEqual([own, 'warm', 'hot', 'warm', own]);
+					const box = runsOf(grid, hover, t - 16, t + 400, (f) => top(i)(f)?.box[0]);
+					const from = box[0] === 'warm' ? ['warm'] : [own, 'warm'];
+					expect(box, `${name}: [${CODES[i]}] lighting, its brackets`).toEqual([...from, 'hot', 'warm']);
+					codes++;
+				});
+			expect(codes).toBe(CODES.length);
+			for (const trip of PLANS.get(L)!.idle.trips) {
+				const own = CODE_TONE[trip.pile];
+				const code = runsOf(grid, false, trip.set - 8, trip.set + 400, (f) => top(trip.pile)(f)?.code);
+				// Just before it lands the crate is on the hook, so the pile's top is the one under it.
+				expect(code.slice(code.indexOf('warm') - 1), `${name}: [${CODES[trip.pile]}] landing`).toEqual([own, 'warm', 'hot', 'warm', own]);
+			}
+		}
+	});
+
+	it('gives the beam a tone no code and no snow has', () => {
+		const SNOW = ['ice', 'cool', 'dim'];
+		for (const { name, L, grid } of GRIDS) {
+			const ox = Math.floor((grid.cols - L.core.cols) / 2);
+			const oy = Math.floor((grid.rows - L.core.rows) / 2);
+			for (const hover of [false, true]) {
+				const tones = new Set<string>();
+				for (const { frame } of loop(hover, grid))
+					for (const row of [5, 6, 7, 8, 9, 10])
+						for (let x = L.beam[0]; x <= L.beam[1]; x++)
+							if (frame.lines[oy + row][ox + x] === '_') tones.add(frame.tones?.[oy + row]?.[ox + x] ?? '');
+				expect(tones.size, `${name} ${hover ? 'hover' : 'idle'}`).toBeGreaterThan(0);
+				for (const tone of tones) {
+					expect(CODE_TONE, `${name}: beam ${tone}`).not.toContain(tone);
+					expect(SNOW, `${name}: beam ${tone}`).not.toContain(tone);
+				}
 			}
 		}
 	});

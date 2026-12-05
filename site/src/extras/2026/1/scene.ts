@@ -38,7 +38,8 @@
  * a frame across and 0.8 rows down, a crate 1.3 and 0.6, a whole pile 1 and 0.4 with a long, heavy
  * start. Each carry lifts just clear of the tallest pile on its way. A pile swings a cell past on the
  * hook when the trolley stops, and the car dips as the pile is set on it. The beam draws rows like a
- * CRT (`_` sits on the tops of the piles it touches; it passes behind the rest).
+ * CRT (`_` sits on the tops of the piles it touches; it passes behind the rest), and is wiped off the
+ * same way, left to right, in the 120 ms before it goes.
  *
  * Light. The shed is lit only through the door. The shutter's tug and bounce move its slats, never the
  * light: the light follows the shutter's main rise and fall, a little behind it, and only ever rises
@@ -50,9 +51,11 @@
  * matches its pile; while the light ramps, every crate steps through `line`, `dim` and `mid` like the
  * rest of the shed. `warm` is the glow: the leading pile's brackets while counting, and the brackets
  * of each picked crate, on its pile, on the hook and on its car, while its code keeps its colour, so
- * you see which code got picked. `hot` is a flash (a crate landing, a pile lit, the beam stopping),
- * `ice` the beam, and one cell of `spark`, the one true white, glints where the beam stops as it
- * flashes.
+ * you see which code got picked. A glow climbs a step at a time: a crate lighting or landing goes
+ * from its code colour to `warm` to `hot` and back the same way (`ladder`). The beam is light, so it is
+ * `warm` too, the tone it lights its piles with, and no code shares it; it flashes `hot` as it stops.
+ * Once the last pile it lit glows, one cell of `spark`, the one true white, glints where the beam
+ * stopped: it fades up through `warm` and `hot` and back down over 240 ms.
  *
  * Idle, 10 000 ms (the trip times come from the hook's moves; `PLANS` holds them; both arrangements
  * share the beam's time, and the stacked one pulls the train up a car between loads):
@@ -91,7 +94,7 @@ const CODES = [6, 3, 1, 2, 9, 8];
  * and violet families, picked so no two piles that stand or ride side by side (in either arrangement,
  * or on the cars) get neighbouring tones: 6 ice, 3 cool, 1 violet, 2 mid, 9 orchid, 8 deep. Never
  * `text` (it reads as `cool`) and never `rose` (it reads as `orchid`); `warm` and `hot` are kept for
- * the glow, `spark` for the beam's glint.
+ * the glow and the beam, `spark` for the beam's glint.
  */
 const CODE_TONE: readonly Tone[] = ['ice', 'cool', 'violet', 'mid', 'orchid', 'deep'];
 const ARRIVALS = [0, 1, 0, 2, 0, 1, 3, 1, 4, 2, 5, 1];
@@ -507,8 +510,8 @@ const SYNC: Sync = {
 };
 const PLANS = new Map(LAYOUTS.map((L) => [L, { idle: idleSchedule(L, SYNC, GAPS.get(L)), walk: walkSchedule(L, SYNC) }]));
 
-/** At rest: the beam stopped on row 8, the tallest three piles lit, the singles dim below it. */
-export const STILL = SYNC.beam + BEAM_STEP * 4.4;
+/** At rest: the beam stopped on row 8, the tallest three piles lit and settled, the glint gone, the singles dim below it. */
+export const STILL = SYNC.beam + BEAM_STEP * 4.8;
 
 const HOLD = 700;
 /** The engine puffs; once the train has jolted, the shutter drops. */
@@ -526,6 +529,11 @@ export const HOVER_STILL = SYNC.hold + 500;
 const RAMP: readonly Tone[] = ['line', 'dim', 'mid', 'warm', 'hot'];
 /** A tone's step on the ramp: the code colours and other full tones stand where `warm` does, `text` where `mid` does. */
 const rank = (tone: Tone) => (RAMP.includes(tone) ? RAMP.indexOf(tone) : tone === 'text' ? 2 : 3);
+/**
+ * The steps a tone climbs to glow and falls back along: a code colour stands its own step under
+ * `warm`, so a crate lighting goes code colour, `warm`, `hot`, and back the same way.
+ */
+const ladder = (tone: Tone): readonly Tone[] => (RAMP.includes(tone) ? RAMP : ['line', 'dim', 'mid', tone, 'warm', 'hot']);
 
 /**
  * A tone as the shed's light lets it show: in the dark everything steps down the ramp to `line`, and
@@ -542,10 +550,11 @@ function shade(tone: Tone, light: number, content = false): Tone | null {
 function stepTone(from: Tone, to: Tone, u: number, ms: number): Tone {
 	if (u >= ms) return to;
 	if (u <= 0) return from;
-	const a = rank(from);
-	const b = rank(to);
+	const steps = RAMP.includes(from) ? ladder(to) : ladder(from);
+	const a = steps.indexOf(from);
+	const b = steps.indexOf(to);
 	const i = Math.round(a + (b - a) * (u / ms));
-	return i === b ? to : i === a ? from : RAMP[i];
+	return steps[i];
 }
 
 /** A glow flaring from `base` up the ramp to hot and settling back to `rest`, a step at a time. */
@@ -603,8 +612,9 @@ interface State {
 	/** A crate rolling in or waiting inside the door, and how far the rollers have turned. */
 	arrival: { x: number; pile: number; since: number } | null;
 	rolled: number;
-	beam: { row: number; to: number; tone: Tone } | null;
-	/** The beam's glint as it flashes: where it stopped, and how far into the flash (0 to 1). */
+	/** The beam: its row, the columns drawn (`from` to before `to`) and its tone. */
+	beam: { row: number; from: number; to: number; tone: Tone } | null;
+	/** The beam's glint: where it stopped, and ms into the glint. */
 	glint: { at: Pt; u: number } | null;
 	/** Time into the engine's latest puff, or null, where the train stood as it puffed, and how many puffs it lets out. */
 	puff: number | null;
@@ -650,13 +660,28 @@ function puffAt(L: Layout, shunts: readonly Shunt[], ready: number, t: number) {
 
 /** The beam flashes `hot` this long as it lights its third pile and stops. */
 const FLASH = 160;
+/** The beam is wiped off, left to right, over the last `WIPE` ms before it goes at `end`. */
+const WIPE = 120;
+const wiped = (L: Layout, t: number, end: number) => L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(t, end - WIPE, end));
+/** The glint comes once its pile has flared to `hot` (90 ms after it starts to light), and lasts this long. */
+const GLINT_AFTER = 100;
+const GLINT = 240;
+/** The glint's steps as it fades up to the one true white and back: glyph and tone, from its start in ms. */
+const GLINT_STEPS: readonly { from: number; ch: string; tone: Tone }[] = [
+	{ from: 0, ch: '.', tone: 'warm' },
+	{ from: 40, ch: '+', tone: 'hot' },
+	{ from: 80, ch: '*', tone: 'spark' },
+	{ from: 160, ch: '+', tone: 'hot' },
+	{ from: 200, ch: '.', tone: 'warm' }
+];
 /**
- * The beam's glint: one cell of `spark` where the beam stops, on its last row (`row`) right over the
- * code of the last pile it lit (`which`'s third), for as long as the beam flashes from `flash`.
+ * The beam's glint: one cell where the beam stops, on its last row (`row`) right over the code of the
+ * last pile it lit (`which`'s third), from `GLINT_AFTER` ms after that pile starts to light at `lit`.
  */
-function glintAt(L: Layout, which: readonly number[], flash: number, row: number, t: number): State['glint'] {
-	if (t < flash || t >= flash + FLASH) return null;
-	return { at: [L.piles[which[2]] + 1, row], u: (t - flash) / FLASH };
+function glintAt(L: Layout, which: readonly number[], lit: number, row: number, t: number): State['glint'] {
+	const u = t - lit - GLINT_AFTER;
+	if (u < 0 || u >= GLINT) return null;
+	return { at: [L.piles[which[2]] + 1, row], u };
 }
 
 function idle(L: Layout, t: number): State {
@@ -677,13 +702,14 @@ function idle(L: Layout, t: number): State {
 	// The beam: draws in along row 5, then steps down a row at a time; each pile it reaches lights.
 	let beam: State['beam'] = null;
 	const lit = [1, 2, 3].map((r) => beamAt + BEAM_STEP * r);
-	if (t >= beamAt && t < beamAt + BEAM_STEP * 5.5) {
+	const beamEnd = beamAt + BEAM_STEP * 5.5;
+	if (t >= beamAt && t < beamEnd) {
 		const row = 5 + Math.min(3, Math.floor((t - beamAt) / BEAM_STEP));
 		// It draws in well before its first step down, so no cell of it shows for only a few frames.
 		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(t, beamAt, beamAt + BEAM_STEP - 80));
 		const flash = lit[2];
-		const tone: Tone = t < flash ? 'ice' : t < flash + FLASH ? 'hot' : stepTone('ice', 'line', t - flash - 360, 300);
-		beam = { row, to, tone };
+		const tone: Tone = t >= flash && t < flash + FLASH ? 'hot' : 'warm';
+		beam = { row, from: wiped(L, t, beamEnd), to, tone };
 	}
 	const glint = glintAt(L, TALLEST, lit[2], 8, t);
 
@@ -757,11 +783,12 @@ function hovered(L: Layout, h: number): State {
 	const piles = [...FULL];
 	let beam: State['beam'] = null;
 	const lit = [650, 760, 870];
-	if (h >= HOVER_BEAM && h < HOVER_BEAM + 1100) {
+	const beamEnd = HOVER_BEAM + 1100;
+	if (h >= HOVER_BEAM && h < beamEnd) {
 		const row = h < HOVER_BEAM + 300 ? 10 : 9;
 		const to = L.beam[0] + Math.ceil((L.beam[1] - L.beam[0] + 1) * span(h, HOVER_BEAM, HOVER_BEAM + 200));
-		const tone: Tone = h < lit[2] ? 'ice' : h < lit[2] + FLASH ? 'hot' : stepTone('ice', 'line', h - lit[2] - 360, 300);
-		beam = { row, to, tone };
+		const tone: Tone = h >= lit[2] && h < lit[2] + FLASH ? 'hot' : 'warm';
+		beam = { row, from: wiped(L, h, beamEnd), to, tone };
 	}
 	const glint = glintAt(L, SINGLES, lit[2], 9, h);
 	const cars: (Load | null)[] = [null, null, null];
@@ -928,7 +955,7 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	for (let x = 0; x <= L.trackTo; x++) set(x, L.track, '=', fixture('mid'));
 
 	// The beam: a level line drawn behind the piles; `_` lies on the tops of the piles it touches.
-	if (s.beam) for (let x = L.beam[0]; x < Math.min(s.beam.to, L.beam[1] + 1); x++) set(x, s.beam.row, '_', s.beam.tone);
+	if (s.beam) for (let x = s.beam.from; x < Math.min(s.beam.to, L.beam[1] + 1); x++) set(x, s.beam.row, '_', s.beam.tone);
 
 	// The piles, each a column of stencilled crates.
 	// Brackets and code each take the shed's light, so in the dark they step down the ramp together.
@@ -943,8 +970,12 @@ export function frame(t: number, grid: Grid | { cols: number; rows: number }, ho
 	s.piles.forEach((n, i) => {
 		for (let k = 0; k < n; k++) crate(L.piles[i], FLOOR - 1 - k, i, s.pileTone(i, k));
 	});
-	// The glint: one cell of the one true white where the beam stops, a twinkle that opens and closes.
-	if (s.glint) set(s.glint.at[0], s.glint.at[1], s.glint.u < 0.25 || s.glint.u >= 0.75 ? '+' : '*', 'spark');
+	// The glint: one cell where the beam stopped, a twinkle that fades up to the one true white and back.
+	if (s.glint) {
+		const u = s.glint.u;
+		const step = [...GLINT_STEPS].reverse().find((g) => u >= g.from)!;
+		set(s.glint.at[0], s.glint.at[1], step.ch, step.tone);
+	}
 
 	const shift = Math.round(s.shift) + s.jolt;
 	const engine = L.engine(shift);
