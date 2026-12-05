@@ -176,6 +176,10 @@
 		if (j === null) return null;
 		if (!bubbling(m.line, ret, m.part)) return prevJ !== null && fresh && bubbling(prevLine, ret, m.part) ? { ...jAt(prevJ), on: 1 - within(t, 0, 0.35) } : null;
 		const to = jAt(j);
+		// A return's pick lifts the code off car `j`: the mark steps aside (fades) so it never sits on the
+		// lifted code, and lights again as it walks back to the next pick.
+		if (ret && m.line === 79) return { ...to, on: fresh ? 1 - within(t, 0, 0.2) : 0 };
+		if (ret && m.line === 78 && prevLine === 79 && fresh) return { ...to, on: within(t, 0, 0.3) };
 		// It walks one car on within a bubble; a new bubble's mark lights where it starts, never sliding
 		// over from where the last number's bubble ended.
 		const going = bubbling(prevLine, ret, m.part);

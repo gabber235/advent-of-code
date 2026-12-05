@@ -182,6 +182,10 @@ export function pace(steps: readonly StageStep[]): PaceHints<StageStep> {
 	};
 }
 
+/** v1's sorts (`sortedByDescending`, `sortedBy`, by their part 1 `kind`) and the most entries a sort plays every card of. */
+const SORTS = new Set<string | number>([12]);
+const SORT_ALL = 6;
+
 /**
  * Which rounds play in full: per repeat its first round, then each round that runs a line for the first
  * time (v3's first car to count up, its first swap); a line part 1 ran (its `kind`) has run in part 2.
@@ -196,8 +200,10 @@ export function cover(rounds: readonly Round[], seen: ReadonlySet<string | numbe
 	const out: number[] = [];
 	const have = new Set<string | number>();
 	for (const members of repeats.values()) {
-		// A short repeat plays every round (v1's three loads onto the train).
-		if (members.length <= SHOW) {
+		// A short repeat plays every round (v1's three loads onto the train), and so does a sort short
+		// enough to watch card by card (the example's six entries), so its row fills one card per step.
+		const sorting = members.every((i) => [...rounds[i].kinds.keys()].every((k) => SORTS.has(k)));
+		if (members.length <= SHOW || (sorting && members.length <= SORT_ALL)) {
 			out.push(...members);
 			continue;
 		}
