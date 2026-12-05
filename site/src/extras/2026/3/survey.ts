@@ -48,12 +48,12 @@ export interface Lines {
 
 export const LINES: Record<number, Record<number, Lines>> = {
 	1: {
-		1: { parse: 37, find: 38, tree: 31, bound: 32, size: 33, tray: 22, adds: [23, 24, 25, 26], drive: [28], ret: 33 },
-		2: { parse: 42, find: 43, tree: 60, bound: 61, zero: 62, size: 63, tilt: 64, cross: 65, tray: 47, adds: [48, 50, 52, 54], points: [49, 51, 53], drive: [56], inc: 66, ret: 70 }
+		1: { parse: 42, find: 43, tree: 36, bound: 37, size: 38, tray: 26, adds: [28, 29, 30, 31], drive: [33], ret: 38 },
+		2: { parse: 47, find: 48, tree: 69, bound: 70, zero: 71, size: 72, tilt: 73, cross: 74, tray: 56, adds: [58, 60, 62, 64], points: [59, 61, 63], drive: [66], inc: 75, ret: 79 }
 	},
 	2: {
-		1: { parse: 34, find: 35, tree: 28, bound: 29, size: 30, drive: [23, 24, 25], ret: 30 },
-		2: { parse: 39, find: 40, tree: 50, bound: 51, zero: 52, size: 53, clamp: [54, 55], tilt: 56, drive: [44, 45, 46], inc: 58, ret: 62 }
+		1: { parse: 37, find: 38, tree: 31, bound: 32, size: 33, drive: [27, 28, 29], ret: 33 },
+		2: { parse: 42, find: 43, tree: 55, bound: 56, zero: 57, size: 58, clamp: [59, 60], tilt: 61, drive: [51, 52, 53], inc: 63, ret: 67 }
 	}
 };
 
@@ -78,7 +78,7 @@ export interface Survey {
 	bound: number | null;
 	size: number | null;
 	frame: Frame | null;
-	/** The cross step mark at the pin (v1 part 2, line 65), shown from that line until the next tilt. */
+	/** The cross step mark at the pin (v1 part 2, line 74), shown from that line until the next tilt. */
 	crossMark: boolean;
 	tray: boolean;
 	pegs: Peg[];

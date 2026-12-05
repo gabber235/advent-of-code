@@ -47,7 +47,7 @@ the edge with a small outward arrow.
 
 ## v1 storyboard
 
-### Part 1, phase `parse` (line 37)
+### Part 1, phase `parse` (line 42)
 
 `val grid = input.grid().map { _, ch -> ch.toPlace() }`
 
@@ -56,124 +56,124 @@ the edge with a small outward arrow.
   `toPlace()` gives: `.` settles as a fog dot, `#` grows into a tree (a short squash as it plants).
 - Watch: `ch`, `ch.toPlace()`.
 
-### Part 1, phase `find trees` (line 38, the `findAll`)
+### Part 1, phase `find trees` (line 43, the `findAll`)
 
 - One step per tree, reading order. The tree glows; a chip `(x,y)` lifts off it and slides into
   `trees`. On the first step `input` folds up and leaves, and `trees` is born from `grid`.
 - Watch: `grid.findAll(Place.Tree)`.
 
-### Part 1, phase `squares` (lines 31, 32, 33, 22 to 26, 28)
+### Part 1, phase `squares` (lines 36, 37, 38, 26 to 31, 33)
 
 Per tree, in order:
 
 | Line | Step | What the developer sees |
 | --- | --- | --- |
-| 31 `treeSquares(startPoint)` | 1 per tree | The pin travels on an arc to `startPoint`; its chip lights; the old frame folds into the pin. |
-| 32 `maxSize = minOf(...)` | 1 per tree | A faint dashed bound grows to `maxSize`. |
-| 33 `(1..maxSize).count { ... }` | 1 per size | The dashed frame grows to `it`. |
-| 22 `buildList {` | 1 per size | An empty peg tray (four slots) opens beside the pin. |
-| 23 `add(startPoint)` | 1 per size | A hollow peg leaves the tray and stands on the pin itself. |
-| 24 `add(... Point(size, 0))` | 1 per size | Hollow peg on the right corner. |
-| 25 `add(... Point(0, size))` | 1 per size | Hollow peg on the bottom corner. |
-| 26 `add(... Point(size, size))` | 1 per size | Hollow peg on the far corner. Four hollow pegs now stand, none checked. |
-| 28 `places.all { isTree(it) }` | 1 per peg driven | Pegs are driven in list order. The pin's peg first: it always holds. Then each corner holds (tree glows warm) or drops (fog). At the first miss `all` stops: the hollow pegs left are pulled out unchecked (grey). If the last holds: four trees flare, the cord turns solid warm, the chip's tally ticks, a ghost frame stays and fades. |
-| 33 (the `count` returns) | 1 per tree | The chip settles with its count (`×2`); the frame folds into the pin. |
+| 36 `treeSquares(startPoint)` | 1 per tree | The pin travels on an arc to `startPoint`; its chip lights; the old frame folds into the pin. |
+| 37 `maxSize = minOf(...)` | 1 per tree | A faint dashed bound grows to `maxSize`. |
+| 38 `(1..maxSize).count { ... }` | 1 per size | The dashed frame grows to `it`. |
+| 26 `buildList {` | 1 per size | An empty peg tray (four slots) opens beside the pin. |
+| 28 `add(startPoint)` | 1 per size | A hollow peg leaves the tray and stands on the pin itself. |
+| 29 `add(... Point(size, 0))` | 1 per size | Hollow peg on the right corner. |
+| 30 `add(... Point(0, size))` | 1 per size | Hollow peg on the bottom corner. |
+| 31 `add(... Point(size, size))` | 1 per size | Hollow peg on the far corner. Four hollow pegs now stand, none checked. |
+| 33 `places.all { isTree(it) }` | 1 per peg driven | Pegs are driven in list order. The pin's peg first: it always holds. Then each corner holds (tree glows warm) or drops (fog). At the first miss `all` stops: the hollow pegs left are pulled out unchecked (grey). If the last holds: four trees flare, the cord turns solid warm, the chip's tally ticks, a ghost frame stays and fades. |
+| 38 (the `count` returns) | 1 per tree | The chip settles with its count (`×2`); the frame folds into the pin. |
 
 - `tries` ticks once per size.
 - Watch: `startPoint`, `maxSize`, `it` (the size at 33, the point at 28, as in the code), `size`,
   `places`, `isTree(it)`.
 
-### Part 1, phase `return` (line 38, the `sumOf`)
+### Part 1, phase `return` (line 43, the `sumOf`)
 
 - **Finish beat:** each chip's count lifts out of `trees`, staggered, and lands in `result`, which
   rolls up; the frame and fog settle; it holds. Watch: `sumOf { ... }`.
 
-### Part 2, phases `parse` (line 42) and `find trees` (line 43)
+### Part 2, phases `parse` (line 47) and `find trees` (line 48)
 
 As part 1. On entering, `result`, `trees` and `grid` leave, `input` re-enters `side`, and `grid` is
 born from it again (the code parses again). On `example-4` this repeat plays fast (`same`).
 
-### Part 2, phase `tilted squares` (lines 60 to 66, 47 to 54, 56, 70)
+### Part 2, phase `tilted squares` (lines 69 to 75, 56 to 64, 66, 79)
 
 | Line | Step | What the developer sees |
 | --- | --- | --- |
-| 60 `treeRotatedSquares(startPoint)` | 1 per tree | Pin moves to the tree, its chip lights. |
-| 61 `maxSize = maxOf(...)` | 1 per tree | Two dashed bounds run out, right to the edge and down to the edge; the longer one wins and the shorter **carries on past the map into the void**. |
-| 62 `var count = 0` | 1 per tree | The chip's tally clears to 0. |
-| 63 `for (size in 1..maxSize)` | 1 per size | The frame grows to `size`; on large sizes it already reaches into the void. |
-| 64 `for (main in 1..size)` | 1 per tilt | The frame swings on the pin to `main`: first the most tilted, last upright (angle and side tween together, so it turns, not morphs). No clamp: tilts that hang off the map are swung too. |
-| 65 `if (treeSquare(startPoint, main, size - main))` | 1 per tilt | `size - main` appears as the frame's cross step, a small right-angle mark at the pin. |
-| 47 `buildList {` | 1 per tilt | Empty peg tray opens. |
-| 48 `add(startPoint)` | 1 per tilt | Hollow peg on the pin. |
-| 49 `point2 = startPoint + Point(main, cross)` | 1 per tilt | A tape runs from the pin `main` across and `cross` down; a cross mark at its end. |
-| 50 `add(point2)` | 1 per tilt | Hollow peg there (in the void if it is off the map). |
-| 51 `point3 = point2 + Point(-cross, main)` | 1 per tilt | The tape turns a right angle at `point2` and runs on to `point3`. |
-| 52 `add(point3)` | 1 per tilt | Hollow peg. |
-| 53 `point4 = point3 + Point(-main, -cross)` | 1 per tilt | The tape turns again and runs to `point4`. |
-| 54 `add(point4)` | 1 per tilt | Hollow peg; the chained tape now runs pin, 2, 3, 4. |
-| 56 `places.all { isTree(it) }` | 1 per peg driven | Driven in order, pin first. A peg in the void drops and fades below the band. First miss stops `all`; the rest are pulled out grey. |
-| 66 `count++` | on a hit | Four trees flare, diamond goes solid, tally ticks, ghost fades. |
-| 70 `return count` | 1 per tree | Chip settles with its count; frame folds into the pin. |
+| 69 `treeRotatedSquares(startPoint)` | 1 per tree | Pin moves to the tree, its chip lights. |
+| 70 `maxSize = maxOf(...)` | 1 per tree | Two dashed bounds run out, right to the edge and down to the edge; the longer one wins and the shorter **carries on past the map into the void**. |
+| 71 `var count = 0` | 1 per tree | The chip's tally clears to 0. |
+| 72 `for (size in 1..maxSize)` | 1 per size | The frame grows to `size`; on large sizes it already reaches into the void. |
+| 73 `for (main in 1..size)` | 1 per tilt | The frame swings on the pin to `main`: first the most tilted, last upright (angle and side tween together, so it turns, not morphs). No clamp: tilts that hang off the map are swung too. |
+| 74 `if (treeSquare(startPoint, main, size - main))` | 1 per tilt | `size - main` appears as the frame's cross step, a small right-angle mark at the pin. |
+| 56 `buildList {` | 1 per tilt | Empty peg tray opens. |
+| 58 `add(startPoint)` | 1 per tilt | Hollow peg on the pin. |
+| 59 `point2 = startPoint + Point(main, cross)` | 1 per tilt | A tape runs from the pin `main` across and `cross` down; a cross mark at its end. |
+| 60 `add(point2)` | 1 per tilt | Hollow peg there (in the void if it is off the map). |
+| 61 `point3 = point2 + Point(-cross, main)` | 1 per tilt | The tape turns a right angle at `point2` and runs on to `point3`. |
+| 62 `add(point3)` | 1 per tilt | Hollow peg. |
+| 63 `point4 = point3 + Point(-main, -cross)` | 1 per tilt | The tape turns again and runs to `point4`. |
+| 64 `add(point4)` | 1 per tilt | Hollow peg; the chained tape now runs pin, 2, 3, 4. |
+| 66 `places.all { isTree(it) }` | 1 per peg driven | Driven in order, pin first. A peg in the void drops and fades below the band. First miss stops `all`; the rest are pulled out grey. |
+| 75 `count++` | on a hit | Four trees flare, diamond goes solid, tally ticks, ghost fades. |
+| 79 `return count` | 1 per tree | Chip settles with its count; frame folds into the pin. |
 
 - `tries` ticks once per tilt.
 - Watch: `startPoint`, `maxSize`, `count`, `size`, `main`, `size - main`, `point2`, `point3`,
   `point4`, `places`, `isTree(it)`.
 
-### Part 2, phase `return` (line 43)
+### Part 2, phase `return` (line 48)
 
 Same finish beat as part 1.
 
 ## v2 storyboard
 
-### Part 1, phases `parse` (line 34) and `find trees` (line 35)
+### Part 1, phases `parse` (line 37) and `find trees` (line 38)
 
-As v1 (lines 37 and 38 there).
+As v1 (lines 42 and 43 there).
 
-### Part 1, phase `squares` (lines 28, 29, 30, 23, 24, 25)
+### Part 1, phase `squares` (lines 31, 32, 33, 27, 28, 29)
 
 | Line | Step | What the developer sees |
 | --- | --- | --- |
-| 28 `treeSquares(startPoint)` | 1 per tree | Pin travels to `startPoint`, chip lights, old frame folds. |
-| 29 `maxSize = minOf(...)` | 1 per tree | Dashed bound grows to `maxSize`. |
-| 30 `(1..maxSize).count { ... }` | 1 per size | Dashed frame grows to `it`. |
-| 23 `isTree(startPoint + Point(size, 0))` | 1 per size | A peg is placed and driven at once on the right corner: holds or drops. No peg on the pin. |
-| 24 `&& isTree(... Point(0, size))` | only if 23 held | Same, bottom corner. |
-| 25 `&& isTree(... Point(size, size))` | only if 24 held | Same, far corner. If it holds: flare, solid cord, tally ticks, ghost fades. |
-| 30 (the `count` returns) | 1 per tree | Chip settles with its count; frame folds into the pin. |
+| 31 `treeSquares(startPoint)` | 1 per tree | Pin travels to `startPoint`, chip lights, old frame folds. |
+| 32 `maxSize = minOf(...)` | 1 per tree | Dashed bound grows to `maxSize`. |
+| 33 `(1..maxSize).count { ... }` | 1 per size | Dashed frame grows to `it`. |
+| 27 `isTree(startPoint + Point(size, 0))` | 1 per size | A peg is placed and driven at once on the right corner: holds or drops. No peg on the pin. |
+| 28 `&& isTree(... Point(0, size))` | only if 27 held | Same, bottom corner. |
+| 29 `&& isTree(... Point(size, size))` | only if 28 held | Same, far corner. If it holds: flare, solid cord, tally ticks, ghost fades. |
+| 33 (the `count` returns) | 1 per tree | Chip settles with its count; frame folds into the pin. |
 
 - `&&` stops at the first miss: no peg ever appears on the corners after it.
 - `tries` ticks once per size.
 - Watch: `startPoint`, `maxSize`, `it`, `size`.
 
-### Part 1, phase `return` (line 35)
+### Part 1, phase `return` (line 38)
 
 Same finish beat.
 
-### Part 2, phases `parse` (line 39) and `find trees` (line 40)
+### Part 2, phases `parse` (line 42) and `find trees` (line 43)
 
 As part 1.
 
-### Part 2, phase `tilted squares` (lines 50 to 58, 62, 44 to 46)
+### Part 2, phase `tilted squares` (lines 55 to 63, 67, 51 to 53)
 
 | Line | Step | What the developer sees |
 | --- | --- | --- |
-| 50 `treeRotatedSquares(startPoint)` | 1 per tree | Pin moves to the tree, chip lights. |
-| 51 `maxSize = height - startPoint.y` | 1 per tree | One dashed bound runs down to the bottom edge only. |
-| 52 `var count = 0` | 1 per tree | Tally clears to 0. |
-| 53 `for (size in 1..maxSize)` | 1 per size | Frame grows to `size`, upright; a faint fan of every tilt from 0 to `size - 1` opens round the pin. |
-| 54 `startRotation = maxOf(0, ...)` | 1 per size | A stop clamps the fan's upright end where the frame would cross the right edge; the tilts before it are hatched out. |
-| 55 `endRotation = minOf(size-1, x)` | 1 per size | A stop clamps the tilted end where the frame would cross the left edge; hatched out too. Only the open part of the fan is left. |
-| 56 `for (rotation in ...)` | 1 per tilt | The frame swings inside the open fan, upright end first. |
-| 44 `isTree(startPoint + Point(size-rotation, rotation))` | 1 per tilt | A tape runs **straight from the pin** to the corner; peg placed and driven, holds or drops. |
-| 45 `&& isTree(... Point(size - 2*rotation, size))` | if 44 held | Second tape from the pin, peg. |
-| 46 `&& isTree(... Point(-rotation, size - rotation))` | if 45 held | Third tape from the pin, peg. |
-| 58 `count++` | on a hit | Flare, diamond goes solid, tally ticks, ghost fades. |
-| 62 `return count` | 1 per tree | Chip settles with its count; frame folds into the pin. |
+| 55 `treeRotatedSquares(startPoint)` | 1 per tree | Pin moves to the tree, chip lights. |
+| 56 `maxSize = height - startPoint.y` | 1 per tree | One dashed bound runs down to the bottom edge only. |
+| 57 `var count = 0` | 1 per tree | Tally clears to 0. |
+| 58 `for (size in 1..maxSize)` | 1 per size | Frame grows to `size`, upright; a faint fan of every tilt from 0 to `size - 1` opens round the pin. |
+| 59 `startRotation = maxOf(0, ...)` | 1 per size | A stop clamps the fan's upright end where the frame would cross the right edge; the tilts before it are hatched out. |
+| 60 `endRotation = minOf(size-1, x)` | 1 per size | A stop clamps the tilted end where the frame would cross the left edge; hatched out too. Only the open part of the fan is left. |
+| 61 `for (rotation in ...)` | 1 per tilt | The frame swings inside the open fan, upright end first. |
+| 51 `isTree(startPoint + Point(size-rotation, rotation))` | 1 per tilt | A tape runs **straight from the pin** to the corner; peg placed and driven, holds or drops. |
+| 52 `&& isTree(... Point(size - 2*rotation, size))` | if 51 held | Second tape from the pin, peg. |
+| 53 `&& isTree(... Point(-rotation, size - rotation))` | if 52 held | Third tape from the pin, peg. |
+| 63 `count++` | on a hit | Flare, diamond goes solid, tally ticks, ghost fades. |
+| 67 `return count` | 1 per tree | Chip settles with its count; frame folds into the pin. |
 
 - `tries` ticks once per tilt.
 - Watch: `startPoint`, `maxSize`, `count`, `size`, `startRotation`, `endRotation`, `rotation`.
 
-### Part 2, phase `return` (line 40)
+### Part 2, phase `return` (line 43)
 
 Same finish beat.
 
@@ -254,11 +254,11 @@ take the same steps.
 - **find trees:** progress in a few steps; `trees` shows its length, no chips.
 - **squares and tilted squares:** five trees per part, spread evenly over the tree list (the same
   trees on every line). Per sampled tree, 3 steps:
-  1. the signature line (31, 28, 60, 50): the pin lands on the tree's **block**;
-  2. one sweep on the size loop line (33, 30, 63, 53): the frame grows and swings at block scale,
+  1. the signature line (36, 31, 69, 55): the pin lands on the tree's **block**;
+  2. one sweep on the size loop line (38, 33, 72, 58): the frame grows and swings at block scale,
      flashing once per closed square. v1's sweep spills into the void; v2's fan shows its two stops
      as fixed marks, not at their true tilts;
-  3. the return line (33, 30, 70, 62): that tree's count.
+  3. the return line (38, 33, 79, 67): that tree's count.
   Corner, `add` and `point` lines light on the examples only.
 - **Hidden** (anything giving a tree's row or column, and every answer): the input, tree chips,
   `startPoint` (block only), `maxSize`, `it`, `size`, `main`, `size - main`, `point2` to `point4`,
@@ -274,7 +274,7 @@ take the same steps.
   (closed frames), Tape (`trees`), Counter (`tries`, tallies), Result, Redact. No recipe fits:
   `Search` brings a frontier and visited cells this code does not have.
 - **Kit change 1 (approved):** `phaseOf` keeps a step in the phase showing when that phase covers its
-  line. Line 38 (v1) and 35 (v2) open both `find trees` and `return`. Test in `stage.test.ts`, a line
+  line. Line 43 (v1) and 38 (v2) open both `find trees` and `return`. Test in `stage.test.ts`, a line
   in `kit.md`.
 - **Kit change 2 (proposed):** `StageReplay` takes `script` as one staging script or one per version
   (`{ 1: v1, 2: v2 }`) and uses the one for the run it plays. The two versions open their phases on

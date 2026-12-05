@@ -8,16 +8,16 @@ const P = (x: number, y: number) => ({ x, y });
 describe('survey, v1 part 1 statement by statement', () => {
 	// Tree (0,0) on a 2 by 2 map: size 1 lays out four pegs, then drives them; the second misses.
 	const steps = [
-		s(1, 31, { startPoint: P(0, 0), tries: 0 }),
-		s(1, 32, { maxSize: 2 }),
-		s(1, 33, { it: 1, tries: 1 }),
-		s(1, 22, { size: 1, places: [] }),
-		s(1, 23, { places: [P(0, 0)] }),
-		s(1, 24, { places: [P(0, 0), P(1, 0)] }),
-		s(1, 25, { places: [P(0, 0), P(1, 0), P(0, 1)] }),
-		s(1, 26, { places: [P(0, 0), P(1, 0), P(0, 1), P(1, 1)] }),
-		s(1, 28, { it: P(0, 0), 'isTree(it)': true, driven: 0, hit: false }),
-		s(1, 28, { it: P(1, 0), 'isTree(it)': false, driven: 1, hit: false })
+		s(1, 36, { startPoint: P(0, 0), tries: 0 }),
+		s(1, 37, { maxSize: 2 }),
+		s(1, 38, { it: 1, tries: 1 }),
+		s(1, 26, { size: 1, places: [] }),
+		s(1, 28, { places: [P(0, 0)] }),
+		s(1, 29, { places: [P(0, 0), P(1, 0)] }),
+		s(1, 30, { places: [P(0, 0), P(1, 0), P(0, 1)] }),
+		s(1, 31, { places: [P(0, 0), P(1, 0), P(0, 1), P(1, 1)] }),
+		s(1, 33, { it: P(0, 0), 'isTree(it)': true, driven: 0, hit: false }),
+		s(1, 33, { it: P(1, 0), 'isTree(it)': false, driven: 1, hit: false })
 	];
 
 	it('pins the tree, bounds it and grows the frame to the size', () => {
@@ -37,14 +37,14 @@ describe('survey, v1 part 1 statement by statement', () => {
 	});
 
 	it('is empty before the part’s first tree and for a step past the run', () => {
-		expect(survey([s(1, 37, { ch: '#' })], 0, 1).pin).toBeNull();
+		expect(survey([s(1, 42, { ch: '#' })], 0, 1).pin).toBeNull();
 		expect(survey(steps, 99, 1).pin).toBeNull();
 	});
 });
 
 describe('survey, sweeps', () => {
 	it('a sweep closes its squares in the code’s order and ends the frame on the last square tried', () => {
-		const steps = [s(2, 60, { startPoint: P(1, 0), tries: 0 }), s(2, 63, { sweep: [[2, 1]], order: [[1, 1], [2, 1], [2, 2]], tries: 4 }), s(2, 70, { startPoint: P(1, 0), count: 1 })];
+		const steps = [s(2, 69, { startPoint: P(1, 0), tries: 0 }), s(2, 72, { sweep: [[2, 1]], order: [[1, 1], [2, 1], [2, 2]], tries: 4 }), s(2, 79, { startPoint: P(1, 0), count: 1 })];
 		const at = survey(steps, 1, 1);
 		expect(at.order).toEqual([
 			{ main: 1, cross: 0 },
@@ -61,9 +61,9 @@ describe('survey, sweeps', () => {
 
 	it('a pin step that clears the watched values (count: null) still opens its tree, and only a number is a count', () => {
 		const steps = [
-			s(2, 60, { startPoint: P(1, 0), count: null, size: null, tries: 0 }),
-			s(2, 63, { sweep: [[2, 1]], order: [[1, 1], [2, 1]], count: null, tries: 3 }),
-			s(2, 70, { startPoint: P(1, 0), count: 1, size: null })
+			s(2, 69, { startPoint: P(1, 0), count: null, size: null, tries: 0 }),
+			s(2, 72, { sweep: [[2, 1]], order: [[1, 1], [2, 1]], count: null, tries: 3 }),
+			s(2, 79, { startPoint: P(1, 0), count: 1, size: null })
 		];
 		const pinned = survey(steps, 0, 1);
 		expect(pinned.pin).toEqual(P(1, 0));
@@ -74,7 +74,7 @@ describe('survey, sweeps', () => {
 	});
 
 	it('on the developer’s input a sweep knows only how many squares closed', () => {
-		const steps = [s(1, 31, { startPoint: P(3, 0) }), s(1, 33, { sweep: 4, tries: 12 })];
+		const steps = [s(1, 36, { startPoint: P(3, 0) }), s(1, 38, { sweep: 4, tries: 12 })];
 		const at = survey(steps, 1, 1);
 		expect(at.sweep).toBe(4);
 		expect(at.order).toBeNull();
@@ -160,7 +160,7 @@ describe('sweeps show only what the code tries', () => {
 
 describe('countsAt and mapOf', () => {
 	it('collects each tree’s returned count in the part, as far as the run has come', () => {
-		const steps = [s(1, 33, { startPoint: P(0, 0), count: 2 }), s(1, 33, { startPoint: P(4, 0), count: 0 }), s(2, 70, { startPoint: P(0, 0), count: 5 })];
+		const steps = [s(1, 38, { startPoint: P(0, 0), count: 2 }), s(1, 38, { startPoint: P(4, 0), count: 0 }), s(2, 79, { startPoint: P(0, 0), count: 5 })];
 		expect([...countsAt(steps, 1)]).toEqual([
 			['0,0', 2],
 			['4,0', 0]
