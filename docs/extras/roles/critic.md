@@ -26,6 +26,9 @@ and `story.md`. You did not make the piece; judge it as a stranger.
    - **The code running** (a replay): against the approved storyboard, does the lit line walk every
      traced line, does the watch row show the code's variables by name, does every transformation
      show item by item, does every pass move something, does each part end on a finish beat?
+   - **Length and pace** (a replay): time the full playthrough of every input. Send it back if any
+     run lasts past 60 seconds, or if the speed jumps from slow to instant anywhere (rules in the
+     replay brief, "Length and pace").
    - **Craft:** the twelve principles, the Continuity rules and the polish checklist, frame by frame.
    - **Fit:** phone and wide sizes; nothing clips or overlaps.
    - **Kit changes:** general, named for data and not the puzzle, with a line in `kit.md`.

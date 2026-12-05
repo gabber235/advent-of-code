@@ -156,6 +156,13 @@ A replay can have thousands of steps. Hold the moments that matter (a first matc
 result) for longer, and speed through stretches where nothing new happens. The viewer should always
 know what changed since the last moment.
 
+- A replay run lasts roughly 30 to 60 seconds on every input.
+- Show a few representative repeats in detail, then skim or skip the rest; trim repeats in the
+  trace (coarser steps) rather than playing every step faster.
+- Speed ramps up smoothly and back down at the end of a stretch; it never jumps from slow to
+  instant, and every item stays visible.
+- The replay brief has the full rules ([Length and pace](roles/replay.md#length-and-pace)).
+
 ## On a character grid
 
 Panel scenes and other ASCII pictures move in whole cells, so the principles need numbers:

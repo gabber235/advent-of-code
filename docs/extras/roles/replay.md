@@ -136,6 +136,26 @@ every example file, `mine`), each holding every traced part and version:
 - It fits every stage size, from a phone (where the lit line must stay in view) to a wide screen.
 - It loads lazily; the prerendered page shows its first frame or a still.
 
+### Length and pace
+
+Three replays in a row failed here: one played at a single speed and dropped its last load
+instantly, one example ran six minutes, one squeezed over a thousand steps into 17 ms each so
+everything blurred. The rules:
+
+- **Length:** each run plays in roughly 30 to 60 seconds, on every input, examples and the
+  developer's input alike. Measure it on the full playthrough.
+- **Show the method, not every repeat:** play a few representative rounds in detail (the ones that
+  show the method best, not necessarily the first), then skim, shorten or skip the rest.
+- **Fewer steps, not faster steps:** when the first rounds are already too slow, record repeats at a
+  coarser level in the trace (one step per round instead of one per item). Squeezing every step
+  into a few milliseconds is not a fix.
+- **Ramp the speed:** a long repetitive stretch starts slow, speeds up smoothly through the middle
+  and slows down again for its last items. Never jump from slow to instant; every item stays
+  visible. Use the kit's ramp option for this; the rule holds whatever mechanism the kit offers.
+- **Colour:** give each colour one job, and use colour to separate things that would otherwise blur
+  (identical numbers each in their own colour). The palette and its rules are in
+  [the craft guide](../craft.md#the-aurora-palette).
+
 ## 4. Smooth from frame to frame
 
 The developer's notes on day 2 were almost all about frames that jump or text that lands on lines.
