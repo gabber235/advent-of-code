@@ -1,6 +1,8 @@
 <script lang="ts" module>
+	import { TITLE } from './titled';
+
 	/** The answer's font: as large as the body allows, between 14 and 32 px, so it fits a phone's short band. */
-	export const finishFont = (size: { w: number; h: number }, band = 24): number => Math.max(14, Math.min(32, (size.w - 24) / 4, (size.h - band) * 0.7));
+	export const finishFont = (size: { w: number; h: number }, band = TITLE): number => Math.max(14, Math.min(32, (size.w - 24) / 4, (size.h - band) * 0.7));
 </script>
 
 <script lang="ts">
@@ -12,7 +14,7 @@
 	import { easeOut, glowLevel } from '../motion/motion';
 	import { flareFilter, textGlow } from '../surface/glow';
 	import ActorTitle from './ActorTitle.svelte';
-	import { TITLE, titled } from './titled';
+	import { titled } from './titled';
 	import type { ActorView } from './view';
 
 	/**
