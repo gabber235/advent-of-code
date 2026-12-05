@@ -125,6 +125,29 @@ No bar colour, input line or answer appears; each is the raw input or gives an a
    rules allow showing which branch ran; colours stay hidden). Stricter: hide gaps too, so a sampled
    barcode shows only the carriage, fills and jams on uniform bars.
 
+## Departures from the plan
+
+- **No `Tape` `wrap` in the kit.** The fold stack, the refold glide and the cartridges are drawn by
+  hand in the day folder (`Printer.svelte`, `deck.ts`) instead. The developer accepted the folds drawn
+  this way at review; the kit's `Tape` is unchanged.
+- **Part 2's return opens on `return size` (41)**, not on 53: the join runs on line 53 too, and a
+  phase opens on the first step of its line. The chapter holds through `.minPatternLength()`.
+- **Pace.** The replay runs on the kit's own pace (familiarity keyed by line and event); the day adds
+  no pace mechanism of its own. The kit's pacing is being redesigned; this replay moves onto it once
+  that lands, so run lengths over 60 s wait on that work.
+- **Detail by familiarity, in the trace.** A size tried for the first time in a run (up to five sizes)
+  plays bar by bar; a size already seen records one step per fold on line 28: the carriage returns and
+  walks the fold, the cartridges it passes fill, and a clash on its last bar leads into the jam. So a
+  few parts play in full and the rest are shown compressed. On the developer's input five barcodes play
+  in detail (one per fifth of the input, each of a new length and with two inks or more, so each one
+  refolds), not every 400th.
+- **Colours.** Violet ink is `--violet-a`; the hidden ink on the developer's input is ice (`--cool-b`,
+  as this plan says). Each part 1 container has its own tone (deep, orchid, mid in turn) on its roof
+  and its size tag, so equal tags flying into the sum are told apart. The jam's hottest point is a
+  few pixels of `--spark`; its rays stay warm.
+- **Refold.** The old folds lift taut and flatten row by row, then the new folds drop open row by
+  row, instead of every bar gliding to its new cell (the glides crossed and covered each other).
+
 ## The two sentences
 
 The replay shows the printer learning each barcode: the strip folds into rows the pattern's width,
