@@ -69,6 +69,21 @@ Days 1 to 4 of 2026 took days each. Most of that time went to tooling loops, lef
 rounds that never closed, not to the pieces. These rules hold for every agent and for the session
 that runs the skill.
 
+**Raise blockers early**
+
+The costliest pattern was an agent quietly working around a broken tool or a missing kit part for
+hours, when one line back to the developer would have fixed it for every day. Stop and hand back
+with `blocked` (what broke, what you tried, what you need) as soon as:
+
+- the same tool or setup failure happens twice;
+- you are about to write a helper the tools or the kit should provide (a capture, dump or pace
+  script, a copy of a kit part, a hand made `results/`);
+- the approved plan cannot be built with the kit as it is;
+- two rules conflict, or a note cannot be fixed without breaking another rule.
+
+A blocked hand back is a good result, not a failure. The session running the skill shows it to the
+developer at once instead of starting a review.
+
 **Scope and rounds**
 
 - **Freeze scope** at plan approval. A new idea during build goes in the hand back under `later`,

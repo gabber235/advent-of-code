@@ -68,6 +68,7 @@ const HANDBACK = {
     evidence: { type: 'array', items: { type: 'string' }, description: 'paths to frame strips, screenshots, check output' },
     problems: { type: 'string', description: 'every known break that is not fixed, plainly; empty when none' },
     later: { type: 'array', items: { type: 'string' }, description: 'ideas and problems outside this piece or this round, one line each; scope stays frozen' },
+    blocked: { type: 'string', description: 'set when you stopped early because something outside your piece (a tool, the kit, the setup, a rule conflict) must be fixed first: what broke, what you tried, and what you need; empty otherwise' },
   },
   required: ['branch', 'commit', 'idea', 'evidence', 'problems'],
 }
@@ -128,7 +129,7 @@ async function writePlans() {
         : `Start from ${storyBranch} (it holds today's story.md). ${onBranch(planBranch(piece), storyBranch)}`
       return agent(
         `${common}
-You are the ${piece.key} artist, planning only. Follow the "Plan first" section of ${piece.brief}, and read the rest of it and ${piece.also} so the plan is buildable. Write ${dayDir}/plan-${piece.key}.md and nothing else; build nothing yet. The developer reads it before anything is built, so make it concrete and short. Plan only what the kit and tools can build today; name every kit part you need and mark any that is missing.${piece.key === 'replay' ? ' Give each phase its length in seconds and the total per input (30 to 60 s each), not only step counts, and say which rounds are shown in full and which are skimmed.' : ''}${piece.key === 'scene' || piece.key === 'unwrap' ? ' Give the beat table in milliseconds and check the text fits a 390 px wide phone panel.' : ''}
+You are the ${piece.key} artist, planning only. Follow the "Plan first" section of ${piece.brief}, and read the rest of it and ${piece.also} so the plan is buildable. Write ${dayDir}/plan-${piece.key}.md and nothing else; build nothing yet. The developer reads it before anything is built, so make it concrete and short. If the plan needs a kit part or tool that does not exist, say so under questions, so the developer can decide before the build starts.
 ${task}`,
         { label: `plan:${piece.key}`, phase: 'Plan', schema: PLAN, isolation: 'worktree' },
       ).then((plan) => plan && { piece: piece.key, ...plan })
@@ -152,6 +153,7 @@ You are the critic for the ${piece.key}, round ${round} of ${rounds}. Follow doc
     if (verdict.pass || round === rounds) return { piece: piece.key, made: current, verdict, trail }
     const fixed = await fix(piece, current, verdict.notes, verdict.also ?? [], `fix:${piece.key}:${round}`)
     if (!fixed) return { piece: piece.key, made: current, verdict, trail }
+    if (fixed.blocked) return { piece: piece.key, made: fixed, verdict, trail: [...trail, { made: fixed }] }
     current = fixed
     trail.push({ made: fixed })
   }
@@ -189,7 +191,11 @@ You are the ${piece.key} artist. Follow ${piece.brief}. Also read ${piece.also}.
 Start from ${story} (it holds today's story.md${stage === 'all' ? '' : ' and the approved plans'}). ${onBranch(pieceBranch(piece), story)} Work only on the files your brief names.`,
         { label: `make:${piece.key}`, phase: 'Make', schema: HANDBACK, isolation: 'worktree' },
       ),
-    (made, piece) => (made ? review(piece, made, ROUNDS) : { piece: piece.key, made: null, verdict: null, trail: [] }),
+    // A blocked maker goes straight back to the developer: reviewing half built work wastes a round.
+    (made, piece) =>
+      !made ? { piece: piece.key, made: null, verdict: null, trail: [] }
+      : made.blocked ? { piece: piece.key, made, verdict: null, trail: [{ made }] }
+      : review(piece, made, ROUNDS),
     (reviewed, piece) => analyse(piece, reviewed),
   )
   const done = results.filter(Boolean)
@@ -205,6 +211,7 @@ const report = (r) => ({
   idea: r.made?.idea ?? null,
   problems: r.made?.problems ?? '',
   later: r.trail?.flatMap((t) => t.made?.later ?? []) ?? [],
+  blocked: r.made?.blocked ?? '',
   pass: r.verdict?.pass ?? false,
   notes: r.verdict?.notes ?? [],
   also: r.verdict?.also ?? [],
@@ -264,6 +271,7 @@ if (stage === 'fix') {
       const notes = [].concat(feedback[piece.key])
       const fixed = await fix(piece, current, notes, [], `fix:${piece.key}:developer`, 'developer')
       if (!fixed) return { piece: piece.key, made: null, verdict: null, trail: [] }
+      if (fixed.blocked) return { piece: piece.key, made: fixed, verdict: null, trail: [{ made: fixed }] }
       return review(piece, fixed, 1, { from: 'developer', notes })
     }),
   )

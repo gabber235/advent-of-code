@@ -45,7 +45,8 @@ the background; wait for its notification, then continue here.
 
 After every stage, follow "Working fast" in `docs/extras/README.md`: check for leftover servers and
 browsers (`pgrep -fl "vite preview|chrom"`) and stop the ones finished agents left, and collect every
-piece's `later` list for the developer instead of acting on it.
+piece's `later` list for the developer instead of acting on it. A piece handed back `blocked` goes to
+the developer right away, with what the agent needs; do not review it or work around the blocker.
 
 ## Flow
 
