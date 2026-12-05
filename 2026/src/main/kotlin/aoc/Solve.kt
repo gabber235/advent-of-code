@@ -12,7 +12,12 @@ import aoc.harness.play
  * fun main() = solve(3, part = 1, input = Input.Example(2))
  * ```
  */
-fun solve(day: Int, version: Int? = null, part: Int? = null, input: Input = Input.All) = play(day, version, part, input)
+fun solve(
+    day: Int,
+    version: Int? = null,
+    part: Int? = null,
+    input: Input = Input.All,
+) = play(day, version, part, input)
 
 /** Which inputs [solve] runs each part on. */
 sealed interface Input {
@@ -23,7 +28,9 @@ sealed interface Input {
     data object Examples : Input
 
     /** One example, counted from 1 as the run shows it (`example 2`), from the part's example file. */
-    data class Example(val number: Int) : Input
+    data class Example(
+        val number: Int,
+    ) : Input
 
     /** Only the real input. */
     data object Real : Input
