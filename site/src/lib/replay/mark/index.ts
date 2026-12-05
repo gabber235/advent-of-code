@@ -16,6 +16,8 @@ export { Clock, frozen, createFreeze, installFreeze, type FreezeHook } from './c
 export type { Frozen } from './clock.svelte';
 export { token, css } from './tone';
 export type { Ink } from './tone';
+export { HUES, HUE_LETTER, HUE_TONE, HUE_INK, isHue } from './hues';
+export type { Hue } from './hues';
 export { moveBetween, facingOf, walkFrame, fadeTrail } from './agent';
 export type { Facing, Moving, MoveOptions } from './agent';
 export { parseSprite, spritePixels } from './sprite';
