@@ -8,7 +8,7 @@ Every solved day on the site gets four extras made by agents on the developer's 
 - a **scene** for the day's panel on the year's comic page: a short looping ASCII comic of how the
   day works, with a bigger move on hover. Panel by panel the page tells the year's story.
 
-The developer's solution code is never changed. Puzzle inputs and answers are never published.
+The developer's solution code is never changed. Puzzle inputs and answers are never published. The inputs are committed encrypted (see 2026/README.md, Encrypted inputs); never copy a decrypted input into another committed file.
 
 ## Flow
 

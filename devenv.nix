@@ -30,6 +30,8 @@ in
   packages = [
     # Reads the Advent of Code session cookie that input downloads need (see secretspec.toml).
     pkgs.secretspec
+    # Encrypts the committed puzzle inputs (see .gitattributes); the key is in 1Password.
+    pkgs.git-crypt
     # Samples running code into flame graphs for `aoc profile`.
     pkgs.async-profiler
   ];
@@ -52,6 +54,40 @@ in
         fi
         ./gradlew -q installDist --console=plain || exit 1
         exec build/install/advent-of-code-2026/bin/advent-of-code-2026 "$@"
+      '';
+    };
+
+    # git-crypt keeps a key per worktree, so a plain `git-crypt unlock` decrypts only the checkout
+    # it runs in. This puts the key in the shared git folder instead and points the filter there,
+    # so the main checkout and every worktree decrypt with it, including worktrees made later.
+    inputs-unlock = {
+      description = "Decrypts the puzzle inputs with the key from 1Password (2026/README.md)";
+      exec = ''
+        set -euo pipefail
+        cd "$DEVENV_ROOT"
+        key="$(git rev-parse --path-format=absolute --git-common-dir)/git-crypt/keys/default"
+        if [ ! -s "$key" ]; then
+          mkdir -p "$(dirname "$key")"
+          (umask 077 && op document get "Advent of Code git-crypt key" --vault HomeLabbing --out-file "$key")
+        fi
+        shared='GIT_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"'
+        git config filter.git-crypt.smudge "$shared git-crypt smudge"
+        git config filter.git-crypt.clean "$shared git-crypt clean"
+        git config filter.git-crypt.required true
+        git config diff.git-crypt.textconv "$shared git-crypt diff"
+        # Inputs checked out before the key was there are still encrypted; check those out again.
+        header=$(printf '\0GITCRYPT\0' | od -An -tx1 | tr -d ' \n')
+        locked=()
+        while IFS= read -r -d "" file; do
+          if [ "$(head -c 10 "$file" | od -An -tx1 | tr -d ' \n')" = "$header" ]; then
+            locked+=("$file")
+          fi
+        done < <(git ls-files -z ':(attr:filter=git-crypt)')
+        if [ "''${#locked[@]}" -gt 0 ]; then
+          rm -- "''${locked[@]}"
+          git checkout -- "''${locked[@]}"
+        fi
+        echo "Puzzle inputs unlocked (''${#locked[@]} decrypted now)"
       '';
     };
 

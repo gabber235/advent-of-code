@@ -26,6 +26,21 @@ jobs:
       - name: Install devenv
         run: nix profile install nixpkgs#devenv
 
+      # The puzzle inputs are committed encrypted (see .gitattributes) and the benchmark below runs
+      # every day on its input. The check runs first, on the committed blobs, so a plain input fails
+      # the build; then the key (the secret holds `git-crypt export-key` in base64) decrypts them.
+      - name: Check that the puzzle inputs are encrypted
+        run: scripts/check-encrypted-inputs.sh
+
+      - name: Unlock the puzzle inputs
+        env:
+          GIT_CRYPT_KEY: ${{ secrets.GIT_CRYPT_KEY }}
+        run: |
+          key="$RUNNER_TEMP/git-crypt.key"
+          printf '%s' "$GIT_CRYPT_KEY" | base64 --decode > "$key"
+          devenv shell -- git-crypt unlock "$key"
+          rm "$key"
+
       # Gradle's downloads (the wrapper and the Kotlin plugin) are kept between runs, so a run does not
       # fetch them from Maven Central again; uncached runs got refused there with 429 Too Many Requests.
       - name: Cache Gradle

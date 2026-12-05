@@ -1,0 +1,9 @@
+# Puzzle inputs are encrypted with git-crypt: the puzzle author asks that they are not shared.
+# The key is in 1Password; README.md says how a new clone unlocks. Examples, expected answers and
+# the synthetic inputs of the 2026 test fixtures stay plain. scripts/check-encrypted-inputs.sh
+# fails when a tracked input is not covered here.
+2022/day*/input.txt filter=git-crypt diff=git-crypt
+2023/advent-puzzles/src/*/day*/input.txt filter=git-crypt diff=git-crypt
+2024/days/day*/input.txt filter=git-crypt diff=git-crypt
+2025/src/days/*/input.txt filter=git-crypt diff=git-crypt
+2026/days/day*/input.txt filter=git-crypt diff=git-crypt
