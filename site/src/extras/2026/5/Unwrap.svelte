@@ -16,7 +16,7 @@
 	 * Beats (ms): anticipation 0 to 960 (the finger arcs in, jabs digit 7, times 8 and octal, the screen
 	 * steps 0, 7, 56, 70; the finger presses the door button, the screen flashes, the finger withdraws
 	 * and the door tugs in), `onreveal` at 960 when the latch's `animationend` fires, the swing 960 to
-	 * 2240 (toward the reader, 6 to 88 deg slowing toward edge on, then on past it with the back face
+	 * 2240 (toward the reader, 6 to 72 deg easing toward edge on, then on past it with the back face
 	 * showing and out of the frame on the left), magic smoke 2240 to 2960, `onopened` when the smoke's
 	 * `animationend` fires. Both come from animations, so the year page's faster playback rate speeds
 	 * them up and no timer outlives the motion.
@@ -62,12 +62,12 @@
 	const FINGER = ['.......ttttcc', 'tttttttttttcc', 'tttttttttttcc', '......tttttcc', '......tttttcc', '.......ttttcc'];
 	/** Magic smoke: where each puff starts (share of the panel), how far it curls and rises, and when. */
 	const PUFFS = [
-		{ x: 0.3, y: 0.34, dx: -0.06, rise: 0.24, at: 0, big: true, tone: '--violet-a' },
-		{ x: 0.56, y: 0.3, dx: 0.07, rise: 0.27, at: 50, big: false, tone: '--violet-b' },
-		{ x: 0.43, y: 0.4, dx: -0.03, rise: 0.25, at: 100, big: true, tone: '--violet-b' },
-		{ x: 0.7, y: 0.36, dx: 0.04, rise: 0.22, at: 150, big: false, tone: '--violet-a' },
-		{ x: 0.2, y: 0.42, dx: 0.05, rise: 0.2, at: 200, big: false, tone: '--violet-b' },
-		{ x: 0.5, y: 0.46, dx: -0.06, rise: 0.26, at: 250, big: true, tone: '--violet-a' }
+		{ x: 0.3, y: 0.46, dx: -0.06, rise: 0.24, at: 0, big: true, tone: '--violet-a' },
+		{ x: 0.56, y: 0.42, dx: 0.07, rise: 0.25, at: 50, big: false, tone: '--violet-b' },
+		{ x: 0.43, y: 0.52, dx: -0.03, rise: 0.25, at: 100, big: true, tone: '--violet-b' },
+		{ x: 0.7, y: 0.48, dx: 0.04, rise: 0.22, at: 150, big: false, tone: '--violet-a' },
+		{ x: 0.2, y: 0.54, dx: 0.05, rise: 0.2, at: 200, big: false, tone: '--violet-b' },
+		{ x: 0.5, y: 0.58, dx: -0.06, rise: 0.26, at: 250, big: true, tone: '--violet-a' }
 	];
 	const SMOKE_AT = 2240;
 	const SMOKE_END = 2960;
@@ -95,8 +95,9 @@
 		const innerH = h - clip.t - clip.b;
 		/** One art pixel in screen pixels, whole steps of the panel's size. */
 		const u = compact ? Math.max(1, Math.floor(Math.min(innerW, 1.6 * innerH) / 130)) : Math.max(2, Math.floor(Math.min(w, 1.6 * h) / 130));
-		const W = Math.ceil(w / u);
-		const H = Math.ceil(h / u);
+		// Whole art pixels inside the panel, so the right and bottom margins match the left and top.
+		const W = Math.floor(w / u);
+		const H = Math.floor(h / u);
 		/** The tag hangs below the door, so the full size keeps rows for it there. */
 		const tagRows = compact ? 0 : Math.ceil((2 * fs + 2 * u + 6) / u) + 4;
 		/**
@@ -178,6 +179,25 @@
 		return { u, W, H, ml, mt, DW, DH, kx, kw, s, L, wx0, wy0, wx1, wy1, mesh, screens, keys, bow, T, f, sleeve, finger };
 	});
 
+	/**
+	 * The camera: the swinging door's near edge grows as it comes toward the reader, by at most
+	 * `depth / (depth - door width)` at edge on. The vertical origin and the depth are chosen so that
+	 * growth keeps the door's top and bottom edges inside the panel (below the phone's bench), so the
+	 * keystone stays in the frame; never nearer than three panel widths.
+	 */
+	const camera = $derived.by(() => {
+		const { u, mt, DH, DW } = art;
+		const top = mt * u;
+		const bottom = (mt + DH) * u;
+		const lo = compact ? clip.t + u : 16 + u;
+		const hi = h - (compact ? clip.b + u : u);
+		const den = bottom + lo - hi - top;
+		const oy = den < 0 ? (lo * bottom - hi * top) / den : (top + bottom) / 2;
+		const grow = den < 0 && oy > top ? Math.min((oy - lo) / (oy - top), (hi - oy) / (bottom - oy)) : 1;
+		const near = grow > 1.01 ? (grow * DW * u) / (grow - 1) : Infinity;
+		return { oy, depth: Math.min(Math.max(3 * w, near), 40 * w) };
+	});
+
 	/** Screen positions (panel px) of a key's middle, where the finger's tip lands. */
 	const target = (x: number, y: number, cw: number, ch: number) => ({ x: (art.ml + x + cw / 2) * art.u, y: (art.mt + y + ch / 2) * art.u });
 	const aim = $derived.by(() => {
@@ -222,8 +242,8 @@
 	bind:clientWidth={w}
 	bind:clientHeight={h}
 	style:--u="{art.u}px"
-	style:--depth="{3 * w}px"
-	style:--origin="{(art.ml + art.DW * 0.4) * art.u}px {(art.mt + art.DH / 2) * art.u}px"
+	style:--depth="{camera.depth}px"
+	style:--origin="{(art.ml + art.DW * 0.4) * art.u}px {camera.oy}px"
 	style:--exit="{(art.ml + art.T + 2) * art.u}px"
 	style:--x-off="{w + 2 * art.u}px"
 	style:--y-off="{aim.k[0].y - 8 * art.u}px"
@@ -780,17 +800,20 @@
 				opacity: 0;
 			}
 		}
+		/* Starts lit: with `both`, the first frame also holds the 70 before the flash begins. */
 		@keyframes twice {
 			0% {
-				opacity: 0;
-			}
-			25% {
 				opacity: 1;
 			}
-			50% {
+			25% {
 				opacity: 0;
 			}
-			75%,
+			50% {
+				opacity: 1;
+			}
+			75% {
+				opacity: 0;
+			}
 			100% {
 				opacity: 1;
 			}
@@ -847,13 +870,15 @@
 				transform: translateX(0) rotateY(-7deg);
 				animation-timing-function: ease-in-out;
 			}
+			/* Heavy from rest, easing toward edge on but not stopping there: the speed it still has at
+			   72 deg is the speed the last part starts with, which gathers pace past edge on. */
 			46.875% {
 				transform: translateX(0) rotateY(-6deg);
-				animation-timing-function: cubic-bezier(0.42, 0.05, 0.4, 1);
+				animation-timing-function: cubic-bezier(0.45, 0.05, 0.6, 0.8);
 			}
-			91.964% {
-				transform: translateX(0) rotateY(-88deg);
-				animation-timing-function: var(--fall);
+			84.821% {
+				transform: translateX(0) rotateY(-72deg);
+				animation-timing-function: cubic-bezier(0.4, 0.094, 0.85, 0.6);
 			}
 			100% {
 				transform: translateX(calc(var(--exit) * -1)) rotateY(-128deg);
@@ -869,9 +894,9 @@
 			}
 			46.875% {
 				filter: brightness(1);
-				animation-timing-function: cubic-bezier(0.42, 0.05, 0.4, 1);
+				animation-timing-function: cubic-bezier(0.45, 0.05, 0.6, 0.8);
 			}
-			91.964%,
+			84.821%,
 			100% {
 				filter: brightness(0.5);
 			}
