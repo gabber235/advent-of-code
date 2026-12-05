@@ -2,51 +2,55 @@
 
 ## The days
 
-**Day 1, Dusty Shed.** Weeks of storms have grounded the North Pole's planes, and the workshop is
-running short of parts. An Elf leads you through the gale to a forgotten shed where an old Christmas
-train sleeps under dust and cobwebs. It can run a disused rail network to the facilities nearby, and
-you are chosen to ride it and return with supplies by the twelfth. Before it leaves, the Elves load
-its last six cargoes, picked out of hundreds of number coded containers: three plentiful kinds of
-part and three rare ones.
+**Day 1, Dusty Shed.** Storms have grounded the North Pole's planes and the workshop is short of
+parts. An Elf leads you through the gale to a forgotten shed where an old Christmas train sleeps
+under dust. It can run a disused rail network to the facilities nearby, and you ride it to bring
+supplies back by the twelfth. First the Elves load six cargoes picked from hundreds of number coded
+containers.
 
-**Day 2, Fulminating Farmland.** The first stop is a farm ringed by fields that harvests thunder from
-passing storms; crates of it, rumbling, are loaded onto the train. Walking away from the noise, you
-find Elves fussing over a field robot that tends crops along a long path of waypoints in a repeating
-rainbow of six colours. You work out how far its program sends it, then, since their broken keyboard
-lets them only rearrange it, reorder the program so every step goes as far as it can.
+**Day 2, Fulminating Farmland.** At a farm that harvests thunder from passing storms, rumbling crates
+go aboard. You help Elves with a field robot following a rainbow path of six colours, then reorder
+its program, which their broken keyboard only lets them rearrange.
 
-**Day 3, Foggy Forest.** The train stops in a misty forest where the Elves want the finest petrichor,
-which only a natural forest gives. To tell whether this one was planted, you search their tree map
-for the tidy squares a planted forest leaves behind, first lined up with the grid and then tilted at
-any angle.
+**Day 3, Foggy Forest.** In a misty forest the Elves want petrichor, which only a natural forest
+gives. You search their tree map for the tidy squares a planted forest leaves, straight and tilted.
 
-**Day 4, Perilous Pier.** The growing train reaches the North Pole's secret port, where the Elves want
-a shipment of parabolas. Storms have scattered the containers and scoured their six colour barcodes.
-A printer that charges per colour it learns and repeats that pattern must reprint them, so you find
-the shortest pattern that matches every readable stripe; then the Elves realise the whole list was
-one giant barcode.
+**Day 4, Perilous Pier.** At the secret port, storms have scattered the containers and scoured their
+six colour barcodes. A printer that charges per colour it learns must reprint them, so you find the
+shortest repeating pattern; then the whole list turns out to be one giant barcode.
+
+**Day 5, Rhythmic Factory.** Over a mountain pass the train reaches a factory turning out every kind
+of component, where tanks of magic smoke are loaded aboard. In the break room, hungry Elves cannot
+set the time on a fancy microwave whose buttons append, multiply, divide, swap digits, turn the
+number into octal or rub out its last digit. You list every number reachable in three presses, then
+in any number of presses on a screen that holds only four digits.
 
 ## Recurring characters and things
 
 - **You**: the traveller sent along on the train, solving each stop's riddle.
 - **The guide Elf**: brisk and certain, fighting the wind for her hat.
 - **The Christmas train**: huge, old and festive, freshly woken, its cars filling stop by stop.
-- **The Elves**: a busy crew that cleans, sorts, loads and collects.
-- **The cargo**: the six kinds of part from the shed, rumbling crates of thunder, jars of petrichor,
-  and soon parabolas from the port.
+- **The Elves**: a busy crew that cleans, sorts, loads and collects, often stuck with a stubborn
+  machine (the robot's keyboard, the printer, the microwave).
+- **The cargo**: the six kinds of part from the shed, crates of thunder, jars of petrichor,
+  parabolas from the port, tanks of magic smoke.
 - **Six colours**: the robot's rainbow path and the barcodes' stripes share red, orange, yellow,
   green, blue and violet.
 
 ## Places
 
 - **The dusty shed**: the train's home on the edge of the North Pole complex.
-- **The old rail network**: half forgotten lines reaching the facilities around the North Pole.
+- **The old rail network**: half forgotten lines reaching the facilities around the North Pole,
+  now climbing through a mountain pass.
 - **The thunder farm**: fields under passing storms, with a rainbow waypoint path for its robot.
 - **The foggy forest**: tall trunks in white mist, natural or planted, nobody is sure.
 - **The secret port**: storm battered container rows on a cold quay, with a pay per colour printer.
+- **The rhythmic factory**: loud, warm halls of machines beating in time, and a quiet break room
+  with a glowing microwave.
 
 ## The quest
 
 Bring back supplies by the twelfth so the presents get made. The storm keeps the planes down; the
-rails are the only way. So far the train is collecting weather as much as parts: thunder, then the
-smell of rain. At the coast the storm shows its other side, the damage it leaves behind.
+rails are the only way. The train is collecting weather and wonder as much as parts: thunder, the
+smell of rain, and now magic smoke. At the coast the storm showed the damage it leaves; inland, past
+the mountains, the factory runs on undisturbed, and the trouble is a gadget, not the weather.
