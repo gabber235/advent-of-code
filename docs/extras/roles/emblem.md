@@ -45,7 +45,10 @@ The emblem plan holds the object and why it stands for the day (step 1 below), t
 1. Name the object and why it stands for the day, in one sentence.
 2. Draw the silhouette in one colour; check it at 1x.
 3. Add the tones, each with a job (see the palette in `craft.md`); add frames only if the motion is real.
-4. Render it at 1x, 2x and as the seal on the comic page next to the earlier emblems, and look.
+4. Render it at 1x, 2x and as the seal on the comic page next to the earlier emblems, and look:
+   `extras frames frozen '/kit/emblem?year=<year>&day=<day>' --crop .emblem-<year>-<day> --at 0`
+   draws all of that from `emblem.json` alone, with no results or scene needed
+   ([the tools](../tools.md), "Emblems").
 
 ## Hand back
 

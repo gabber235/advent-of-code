@@ -87,6 +87,8 @@ export interface Day {
 	day: number;
 	run: { at: string; runtime: string };
 	solutions: Solution[];
+	/** A stand-in page for the extras preview: the day has no results yet (`standin.ts`). */
+	standin?: boolean;
 }
 
 const PARTS: PartNumber[] = [1, 2];
