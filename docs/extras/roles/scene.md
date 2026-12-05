@@ -87,7 +87,9 @@ size and title.
 4. Run `bunx vitest run src/extras/scene.test.ts` in `site/` (`SCENE_REPORT=1` prints every
    finding): it checks every scene against the craft guide's [Checked for every
    scene](../craft.md#checked-for-every-scene) list. Draw lights with `Canvas.light` (or `cellGlow`
-   and `set`) and lines with `Canvas.line`, not by hand. Then check frames as text with
+   and `set`) and lines with `Canvas.line`, not by hand, and take centring (`place`), drifting
+   scenery (`scroll`), curves, `shade` and `Beats` from `#lib/scene.js`; [the kit
+   guide](../kit.md) says what each replaces. Then check frames as text with
    `extras scene <year>/<day>` ([the tools](../tools.md)): every frame of both loops with its colour
    grid, and the seam and grid checks (no scratch scripts; a test that calls `frame` is fine too).
    Then check it in the browser

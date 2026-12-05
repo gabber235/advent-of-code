@@ -44,7 +44,7 @@
  * The main action is the read and the roll together (the robot reads a colour, then rolls to it):
  * 4150 of the idle loop's 9050 ms.
  */
-import { Canvas } from '#lib/scene.js';
+import { Canvas, place, quadInOut, scroll, wrap } from '#lib/scene.js';
 import { HALO_GLYPHS, type Tone } from '#lib/replay/surface/ascii.js';
 import { COLORS, LETTER, TONE, type Color } from './colors.js';
 
@@ -124,10 +124,6 @@ export const STILL = IDLE.hold + 850;
 export const HOVER = BEST.length;
 /** Under reduced motion, hovered: the hover hold after the flare, three rainbows lit and the marker at 7 behind. */
 export const HOVER_STILL = BEST.hold + 1050;
-
-const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const wrap = (i: number, n: number) => ((i % n) + n) % n;
 
 /** A halo around a glowing cell: none, `mid`, or the glowing thing's own tone. */
 type Halo = null | 'mid' | 'own';
@@ -244,7 +240,7 @@ function stateAt(loop: Loop, time: number, hover: boolean): State {
 		if (u < RECOIL) {
 			s.x = u < 40 ? base : base - 1;
 		} else if (u < RECOIL + roll) {
-			s.x = Math.round(base - 1 + (2 * stop.hops + 2) * ease((u - RECOIL) / roll));
+			s.x = Math.round(base - 1 + (2 * stop.hops + 2) * quadInOut((u - RECOIL) / roll));
 		} else if (u < RECOIL + roll + BRAKE) {
 			s.x = base + 2 * stop.hops + (u - RECOIL - roll < 75 ? 1 : 0);
 		} else {
@@ -279,7 +275,7 @@ function stateAt(loop: Loop, time: number, hover: boolean): State {
 
 	// Rewind: the robot rolls back to the start; the trail and odometer count down behind it.
 	const ms = time - loop.holdEnd;
-	s.x = Math.round(end * (1 - ease(clamp01(ms / loop.rewind))));
+	s.x = Math.round(end * (1 - quadInOut(ms / loop.rewind)));
 	s.reached = Math.max(0, Math.min(loop.reach, Math.floor(s.x / 2)));
 	// The face clears to the cursor it starts the next loop with.
 	s.face = ms < 150 ? { ch: letterOf(TAPE[last.tile]), tone: toneOf(TAPE[last.tile]) } : CURSOR;
@@ -369,9 +365,8 @@ function strikeGlow(level: number): { tone: Tone; rings: { glyph: string; tone: 
 
 export function frame(t: number, grid: { cols: number; rows: number }, hover: number | null) {
 	const canvas = new Canvas(grid.cols, grid.rows);
-	const ox = Math.floor((grid.cols - core.cols) / 2);
 	// A spare row goes to the sky first, so a phone's one extra row shows the storm.
-	const oy = Math.ceil((grid.rows - core.rows) / 2);
+	const { x: ox, y: oy } = place(grid, core, { spare: 'above' });
 	const loop = hover === null ? IDLE : BEST;
 	const time = wrap(hover ?? t, loop.length);
 	const s = stateAt(loop, time, hover !== null);
@@ -390,10 +385,10 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	for (let y = 0; y < cloudRows; y++) {
 		const band = cloudRows === 1 ? LOW : CLOUDS[wrap(y - (cloudRows - 1) + 2, 3)];
 		const lane = Math.floor((cloudRows - 1 - y) / 3);
-		const drift = Math.floor((t / PERIOD) * band.length);
+		const drift = scroll(t, band.length, { period: PERIOD });
 		// How far the band has drifted since the strike began, so the flash lights each cloud by where
 		// it stood then and a cloud drifting during the flash never dims and brightens again.
-		const since = s.strike === null ? 0 : drift - Math.floor(((t - s.strike) / PERIOD) * band.length);
+		const since = s.strike === null ? 0 : drift - scroll(t - s.strike, band.length, { period: PERIOD });
 		for (let x = 0; x < grid.cols; x++) {
 			const ch = band[wrap(x + drift + lane * 13, band.length)];
 			if (ch !== ' ') {

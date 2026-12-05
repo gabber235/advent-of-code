@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Canvas } from '#lib/scene.js';
 import { glowLevel } from '../motion/motion';
 import { TONES } from './ascii';
-import { cellGlow, flareFilter, glowColor, glowFilter, glowStep, haloCells, textGlow } from './glow';
+import { cellGlow, flareFilter, glowColor, glowFilter, glowStep, haloCells, lightAt, shade, textGlow } from './glow';
 
 describe('glowStep', () => {
 	it('climbs off, faint, lit, bright, and flares only past full', () => {
@@ -96,5 +96,19 @@ describe('CSS glows', () => {
 		expect(flareFilter(1)).toBeNull();
 		expect(flareFilter(0.4)).toBeNull();
 		expect(flareFilter(1.3)).toBe('brightness(1.3)');
+	});
+});
+
+describe('shade and lightAt', () => {
+	it('bring a tone up from the dark a step at a time: line, dim, mid, its own', () => {
+		expect([0, 0.25, 0.45, 0.65, 1].map((l) => shade('red', l))).toEqual(['line', 'dim', 'mid', 'red', 'red']);
+		expect(shade('dim', 0.25)).toBe('dim');
+		expect(shade('text', 0.45)).toBe('text');
+	});
+
+	it('read the light a moment back, wrapping over the seam', () => {
+		const light = (t: number) => t / 1000;
+		expect(lightAt(light, 500, 200, 1000)).toBeCloseTo(0.3);
+		expect(lightAt(light, 100, 200, 1000)).toBeCloseTo(0.9);
 	});
 });

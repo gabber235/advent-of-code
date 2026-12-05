@@ -5,6 +5,7 @@
  * shows the same map. Lines are the developer's code lines of each version and part.
  */
 import type { StageStep } from '#lib/replay/stage/index.js';
+import { smoothstep } from '#lib/replay/motion/curves.js';
 
 export interface Pos {
 	x: number;
@@ -346,7 +347,6 @@ export const SWEEP_CLOSED = 2.4;
 export const sweepTurns = (tries: number, closed: number) => tries + (SWEEP_CLOSED - 1) * closed;
 
 const side = (f: Frame) => f.main + f.cross;
-const smooth = (k: number) => k * k * (3 - 2 * k);
 
 /** The frame between two poses: its angle and side turn together, so it swings rather than morphs. */
 export function swing(a: Frame | null, b: Frame, k: number): Frame {
@@ -385,7 +385,7 @@ export function sweepPose(from: Frame | null, order: readonly Frame[], closed: R
 		const rest = Math.max(0, (q - travel) / (1 - travel));
 		return { poses: [{ frame: to, opacity: 1, key: j }], flash: isShut(to) ? Math.sin(Math.PI * Math.min(1, rest)) : 0, passed: j + 1 };
 	}
-	const k = smooth(q / travel);
+	const k = smoothstep(q / travel);
 	if (!prior || side(prior) === side(to) || (prior.cross === 0 && to.cross === 0)) {
 		return { poses: [{ frame: swing(prior, to, k), opacity: 0.45 + 0.55 * k ** 3, key: j }], flash: 0, passed: j };
 	}
@@ -402,7 +402,7 @@ export function sweepPose(from: Frame | null, order: readonly Frame[], closed: R
  * only between the two stops, which it returns as tilts (`rotation` at `size`, the size it grows to) for drawing.
  */
 export function blockSweep(version: number, part: number, pin: Pos, w: number, h: number, reach: number, u: number): { frame: Frame; stops: [number, number] | null; size: number } {
-	const grow = smooth(Math.min(1, u / 0.3));
+	const grow = smoothstep(Math.min(1, u / 0.3));
 	if (part === 1) {
 		const size = Math.max(1, Math.min(reach, w - 1 - pin.x, h - 1 - pin.y));
 		return { frame: { main: Math.max(0.2, size * grow), cross: 0 }, stops: null, size };

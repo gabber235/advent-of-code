@@ -4,6 +4,19 @@ import { cellGlow, haloCells, type GlowStep } from './replay/surface/glow.js';
 import { asciiLine, lineShare } from './replay/surface/line.js';
 import type { Point } from './replay/motion/motion.js';
 
+// The kit parts a scene reaches for, in one place, so a day finds them here instead of writing its own
+// (docs/extras/kit.md, Scenes, says what each replaces).
+export { cruise, quadIn, cubicIn, cubicOut, quadInOut, cubicInOut, smoothstep } from './replay/motion/curves.js';
+export { clamp01, within, lerp, wrap } from './replay/motion/maths.js';
+export { Beats } from './replay/motion/beats.js';
+export { cellArc, type CellArc, type CellArcOptions } from './replay/motion/cellArc.js';
+export { carryAt, carryAll, type Handoff } from './replay/motion/carry.js';
+export { cellGlow, glowStep, haloCells, shade, lightAt, type GlowStep } from './replay/surface/glow.js';
+export { asciiLine, lineShare } from './replay/surface/line.js';
+export { HALO_GLYPHS, TONES, type Tone } from './replay/surface/ascii.js';
+export type { AsciiFrame } from './replay/surface/beat.js';
+export type { Point } from './replay/motion/motion.js';
+
 /**
  * A day's panel scene on the year's comic page, in `src/extras/<year>/<day>/scene.ts`; the module's
  * exports form a `PanelScene`. See docs/extras/roles/scene.md for what makes a good one.
@@ -91,6 +104,30 @@ export function narrowHeight(scene: Pick<PanelScene, 'core' | 'cores'>, width: n
 	return core.rows * Math.max(NARROW.min, size);
 }
 
+/**
+ * Where a picture of `core` cells sits centred on `grid`: its top left cell. An odd spare column goes
+ * right of it; an odd spare row goes below it, or above it with `spare: 'above'`. `dy` moves it down
+ * that many rows (2026 day 3 keeps two rows clear above its trees).
+ */
+export function place(grid: Core, core: Core, { dy = 0, spare = 'below' }: { dy?: number; spare?: 'above' | 'below' } = {}): Point {
+	const round = spare === 'above' ? Math.ceil : Math.floor;
+	return { x: Math.floor((grid.cols - core.cols) / 2), y: round((grid.rows - core.rows) / 2) + dy };
+}
+
+/**
+ * How many cells scenery that repeats every `length` cells has drifted at idle time `t`, in whole
+ * cells. It always drifts a whole number of lengths per loop of `period` ms, so it meets itself at the
+ * seam: one length per loop, or with `ms` as near one cell per `ms` as that allows. Read the pattern at
+ * `wrap(x - scroll(...), length)`.
+ */
+export function scroll(t: number, length: number, { period, ms }: { period: number; ms?: number }): number {
+	const laps = ms === undefined ? 1 : Math.max(1, Math.round(period / (length * ms)));
+	return Math.floor((t / period) * length * laps);
+}
+
+/** A sprite's size in cells: its widest row by its row count, for `place`. */
+export const spriteSize = (rows: readonly (string | null)[]): Core => ({ cols: Math.max(0, ...rows.map((r) => r?.length ?? 0)), rows: rows.length });
+
 /** A blank grid of cells to draw a frame on, each with a character, a tone and, for a light, a glow step. */
 export class Canvas {
 	readonly lines: string[][];
@@ -131,10 +168,10 @@ export class Canvas {
 		this.set(x, y, core, tone, step);
 	}
 
-	/** Draws a sprite's rows with its top left at (x, y); a space leaves what is under it. */
-	sprite(x: number, y: number, rows: readonly string[], tone: Tone | ((ch: string) => Tone)) {
+	/** Draws a sprite's rows with its top left at (x, y); a space, or a null row, leaves what is under it. */
+	sprite(x: number, y: number, rows: readonly (string | null)[], tone: Tone | ((ch: string) => Tone)) {
 		rows.forEach((row, dy) =>
-			[...row].forEach((ch, dx) => {
+			[...(row ?? '')].forEach((ch, dx) => {
 				if (ch !== ' ') this.set(x + dx, y + dy, ch, typeof tone === 'function' ? tone(ch) : tone);
 			})
 		);

@@ -64,7 +64,7 @@
  * | hover | lift, join, ribbon 1 miss, 2 near miss, 3 miss, 4 holds,  | 10470 |
  * |       | reel off                                                  |       |
  */
-import { Canvas } from '#lib/scene.js';
+import { Beats, Canvas, cubicInOut, cubicOut, place, quadIn, scroll, wrap } from '#lib/scene.js';
 import type { Tone } from '#lib/replay/surface/ascii.js';
 
 type Ink = 'r' | 'y' | 'g' | 'b';
@@ -200,16 +200,21 @@ const HOVER_TIMING: Timing = {
 };
 
 /** Lays the beats of a loop end to end, keeping the state each beat starts from. */
-class Timeline {
-	beats: Beat[] = [];
+class Timeline extends Beats<BeatData & { st: State }> {
 	effects: Effect[] = [];
-	at = 0;
-	constructor(public st: State) {}
+	constructor(public st: State) {
+		super();
+	}
 
-	push(dur: number, data: BeatData) {
+	/** Adds a beat, stamped with a copy of the state it starts from. */
+	override push(dur: number, data: BeatData) {
 		const st = { ...this.st, slots: [...this.st.slots], inked: { ...this.st.inked } };
-		this.beats.push({ ...data, start: this.at, dur, st } as Beat);
-		this.at += dur;
+		return super.push(dur, { ...data, st } as BeatData & { st: State });
+	}
+
+	/** Adds a beat the loop rests in (its middle is the still); `push` stamps its state. */
+	override hold(dur: number, data: BeatData) {
+		return super.hold(dur, data as BeatData & { st: State });
 	}
 
 	/** Rides the printer to `to`; between tapes (`clear`) it forgets its pattern and goes back to `k1` slots. */
@@ -245,7 +250,7 @@ class Timeline {
 						const dur = T.clash(k, i);
 						const back = chunkX(0, k + 1);
 						const grow = Math.max(T.grow, T.glide(Math.abs(back - this.st.px)));
-						this.effects.push({ kind: 'x', start: this.at, end: this.at + dur + grow, x: tape.xs[i], y: tape.row + 1 });
+						this.effects.push({ kind: 'x', start: this.length, end: this.length + dur + grow, x: tape.xs[i], y: tape.row + 1 });
 						this.push(dur, { kind: 'clash', tape, i, slot: j });
 						this.push(grow, { kind: 'grow', to: back });
 						[this.st.px, this.st.k, this.st.slots, this.st.run] = [back, k + 1, new Array<Stripe>(k + 1).fill(null), null];
@@ -296,24 +301,22 @@ const fresh = (): State => ({ px: HOME, k: 1, slots: [null], inked: {}, run: nul
 function idleLoop() {
 	const tl = new Timeline(fresh());
 	let gust = 0;
-	let held = 0;
 	tl.push(60, { kind: 'rest' });
 	TAPES.forEach((tape, s) => {
 		const k = tl.measure(tape, IDLE_TIMING);
 		const x = BOX_X[s] + Math.floor((tape.inks.length + 2) / 2) - 1;
-		tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + TALLY_MS, x, y: LANE2, text: `+${k}`, rise: 1, step: 100 });
+		tl.effects.push({ kind: 'tally', start: tl.length, end: tl.length + TALLY_MS, x, y: LANE2, text: `+${k}`, rise: 1, step: 100 });
 		const rest = s < 2 ? HELD_MS : LAST_HELD_MS;
-		held = tl.at + rest / 2;
-		tl.push(rest, { kind: 'rest' });
+		tl.hold(rest, { kind: 'rest' });
 		if (s < 2) tl.glide(TAPES[s + 1].xs[0] - 1, FORGET_MS + 220, 1, true);
 		else {
 			// The gust sets off once the printer has forgotten, and its front reaches C after `+3` is gone.
-			gust = tl.at + GUST_DELAY;
+			gust = tl.length + GUST_DELAY;
 			tl.glide(HOME, HOME_MS, 1, true);
 			tl.push(GUST_DELAY + GUST_MS - HOME_MS, { kind: 'rest' });
 		}
 	});
-	return Object.assign(tl, { gust, held });
+	return Object.assign(tl, { gust });
 }
 
 const LIFT_MS = 480;
@@ -331,19 +334,18 @@ function hoverLoop() {
 	// `+4` floats up from the lane just past the ribbon's end to the printer's row, two rows clear of
 	// the gantry beam (one row up from the printer's row would sit against the beam).
 	const x = RIBBON.xs[RIBBON.xs.length - 1] + 2;
-	tl.effects.push({ kind: 'tally', start: tl.at, end: tl.at + 800, x, y: LANE, text: `+${k}`, rise: 1, step: 260 });
-	const held = tl.at + 400;
-	tl.push(800, { kind: 'rest' });
+	tl.effects.push({ kind: 'tally', start: tl.length, end: tl.length + 800, x, y: LANE, text: `+${k}`, rise: 1, step: 260 });
+	tl.hold(800, { kind: 'rest' });
 	tl.push(680, { kind: 'reel' });
-	return Object.assign(tl, { held });
+	return tl;
 }
 
 const IDLE = idleLoop();
 const HOVERING = hoverLoop();
 
 export const core = { cols: 21, rows: 14 };
-export const PERIOD = IDLE.at;
-export const HOVER = HOVERING.at;
+export const PERIOD = IDLE.length;
+export const HOVER = HOVERING.length;
 /**
  * At rest: the middle of the rest after C holds, so it moves with that beat when timings change: the
  * printer holds `[byr]`, all three barcodes are inked, `+3` has risen to the lane under the printer.
@@ -354,18 +356,6 @@ export const STILL = IDLE.held;
  * start after inking, the ribbon is inked, `+4` stands past its end.
  */
 export const HOVER_STILL = HOVERING.held;
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const easeOut = (x: number) => 1 - (1 - clamp01(x)) ** 3;
-const easeIn = (x: number) => clamp01(x) ** 2;
-const easeInOut = (x: number) => {
-	const u = clamp01(x);
-	return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
-};
-/** A repeating pattern, shifted, read at column `x`. */
-const at = (pattern: string, x: number) => pattern[((x % pattern.length) + pattern.length) % pattern.length];
-/** A whole number of pattern lengths per idle loop, so the scenery meets itself at the loop's end. */
-const drift = (t: number, length: number, ms: number) => Math.floor((t / PERIOD) * length * Math.max(1, Math.round(PERIOD / (length * ms))));
 
 /** What the printer and the stripes look like at one moment. */
 interface View {
@@ -397,11 +387,11 @@ function view(beat: Beat): (u: number) => View {
 		const p = u / beat.dur;
 		switch (beat.kind) {
 			case 'glide': {
-				v.px = st.px + (beat.to - st.px) * easeOut(p);
+				v.px = st.px + (beat.to - st.px) * cubicOut(p);
 				if (beat.clear || beat.k1 !== st.k) {
 					// Standing still, the ink drains and the brackets pull in a cell at a time; only then
 					// does it glide, so the right bracket never steps back against the move.
-					v.px = st.px + (beat.to - st.px) * easeOut((u - FORGET_MS) / (beat.dur - FORGET_MS));
+					v.px = st.px + (beat.to - st.px) * cubicOut((u - FORGET_MS) / (beat.dur - FORGET_MS));
 					v.slots = v.slots.map((s) => (s.ch === '_' ? s : u < 50 ? { ch: s.ch, tone: 'dim' } : { ch: '_', tone: 'line' }));
 					const k = u < 60 ? st.k : Math.max(beat.k1, st.k - 1 - Math.floor((u - 60) / 30));
 					v.k = k;
@@ -447,7 +437,7 @@ function view(beat: Beat): (u: number) => View {
 				v.read = u < 70 ? v.read.map((d) => ({ ...d, tone: 'dim' })) : [];
 				// It goes on from where the clash knocked it, one cell back; every clash comes after the
 				// first chunk, so the strip's start is always at least that far back.
-				v.px = st.px - 1 + (beat.to - st.px + 1) * easeOut(p);
+				v.px = st.px - 1 + (beat.to - st.px + 1) * cubicOut(p);
 				if (p >= 0.55) {
 					v.k = st.k + 1;
 					v.slots.push({ ch: '_', tone: 'line' });
@@ -477,12 +467,12 @@ function view(beat: Beat): (u: number) => View {
 				break;
 			}
 			case 'join':
-				v.px = st.px + (RIBBON.xs[0] - 1 - st.px) * easeInOut((u - JOIN_SLIDE) / (JOIN_MS - JOIN_SLIDE));
+				v.px = st.px + (RIBBON.xs[0] - 1 - st.px) * cubicInOut((u - JOIN_SLIDE) / (JOIN_MS - JOIN_SLIDE));
 				break;
 			case 'reel': {
-				v.px = st.px + (HOME - st.px) * easeOut(p);
+				v.px = st.px + (HOME - st.px) * cubicOut(p);
 				v.slots = v.slots.map((s) => (p < 0.15 ? { ch: s.ch, tone: 'dim' } : { ch: '_', tone: 'line' }));
-				const k = p < 0.25 ? st.k : Math.round(st.k + (1 - st.k) * easeOut((p - 0.25) / 0.6));
+				const k = p < 0.25 ? st.k : Math.round(st.k + (1 - st.k) * cubicOut((p - 0.25) / 0.6));
 				v.k = k;
 				v.slots = v.slots.slice(0, k);
 				break;
@@ -496,8 +486,7 @@ const CONTAINER_SKIN = (n: number) => ['.' + '-'.repeat(n) + '.', null, null, '[
 
 export function frame(t: number, grid: { cols: number; rows: number }, hover: number | null) {
 	const canvas = new Canvas(grid.cols, grid.rows);
-	const ox = Math.floor((grid.cols - core.cols) / 2);
-	const oy = Math.floor((grid.rows - core.rows) / 2);
+	const { x: ox, y: oy } = place(grid, core);
 	const set = (x: number, y: number, ch: string, tone: Tone) => canvas.set(ox + x, oy + y, ch, tone);
 	const left = -ox;
 	const right = grid.cols - ox;
@@ -505,9 +494,9 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	// Sky: spray drifting in from the sea, one cell a step, rows alternating.
 	const SPRAY = "  .     '      .   ,     ";
 	for (let y = -oy; y < BEAM; y++) {
-		const shift = drift(t, SPRAY.length, 380) * (y % 2 ? 1 : -1);
+		const shift = scroll(t, SPRAY.length, { period: PERIOD, ms: 380 }) * (y % 2 ? 1 : -1);
 		for (let x = left; x < right; x++) {
-			const ch = at(SPRAY, x - shift + y * 5);
+			const ch = SPRAY[wrap(x - shift + y * 5, SPRAY.length)];
 			if (ch !== ' ') set(x, y, ch, 'dim');
 		}
 	}
@@ -522,9 +511,9 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	// as a zigzag that reads as a letter at this size, so the ripples are dashes.)
 	const WAVES = ' --   -  ---    - .  ';
 	for (let y = WATER; y < grid.rows - oy; y++) {
-		const shift = drift(t, WAVES.length, 420) * (y % 2 ? 1 : -1);
+		const shift = scroll(t, WAVES.length, { period: PERIOD, ms: 420 }) * (y % 2 ? 1 : -1);
 		for (let x = left; x < right; x++) {
-			const ch = at(WAVES, x - shift + y * 7);
+			const ch = WAVES[wrap(x - shift + y * 7, WAVES.length)];
 			if (ch !== ' ') set(x, y, ch, ch === '.' ? 'dim' : y === WATER ? 'cool' : 'line');
 		}
 	}
@@ -551,8 +540,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	// Which beat is playing, and how far into it.
 	const tl = hover === null ? IDLE : HOVERING;
 	const time = hover === null ? t : hover;
-	const beat = tl.beats.find((b) => time < b.start + b.dur) ?? tl.beats[tl.beats.length - 1];
-	const u = time - beat.start;
+	const { beat, u } = tl.beatAt(time);
 	const v = view(beat)(u);
 	const inked = beat.st.inked;
 
@@ -603,7 +591,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 					return;
 				}
 				const y = rise < 0.7 ? LANE3 : LANE2;
-				const slide = beat.kind === 'join' ? easeInOut((u - JOIN_SLIDE) / (JOIN_MS - JOIN_SLIDE)) : 0;
+				const slide = beat.kind === 'join' ? cubicInOut((u - JOIN_SLIDE) / (JOIN_MS - JOIN_SLIDE)) : 0;
 				const dx = Math.round(slide * (RIBBON.xs[0] + TAPES.slice(0, s).reduce((n, t) => n + t.inks.length, 0) - tape.xs[0]));
 				tape.inks.forEach((ink, i) => copy(tape, i, tape.xs[i] + dx, y, ink));
 				// The line breaks ride up with the copies, then drop away before they join.
@@ -613,7 +601,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 				if (fall < 1) set(mark, y + (fall > 0.45 ? 1 : 0), '¦', fall > 0.45 ? 'dim' : 'line');
 			});
 		} else {
-			const off = beat.kind === 'reel' ? Math.round(easeIn(u / beat.dur) * (right - RIBBON_X + 1)) : 0;
+			const off = beat.kind === 'reel' ? Math.round(quadIn(u / beat.dur) * (right - RIBBON_X + 1)) : 0;
 			RIBBON.inks.forEach((_, i) => {
 				const ink = RIBBON.inks[i] ?? inked[`R:${i}`] ?? v.fill[`R:${i}`] ?? null;
 				copy(RIBBON, i, RIBBON.xs[i] + off, LANE2, ink, v.stripe[`R:${i}`]);

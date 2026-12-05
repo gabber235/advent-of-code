@@ -103,7 +103,23 @@ How things are drawn. Every space can render on any surface that fits its size.
     the panel to `narrowHeight`: the height the scene asks for at the panel's width, at up to 22 px
     and never under 16 px, which `PanelScene` reports as `need`.
   - A scene draws on `Canvas` (`site/src/lib/scene.ts`): `set` a glyph with a tone and, for a light,
-    a glow step; `sprite`; `line` (`asciiLine`); `light` (`cellGlow` with its halo on blank cells).
+    a glow step; `sprite` (a null row leaves what is under it); `line` (`asciiLine`); `light`
+    (`cellGlow` with its halo on blank cells). Use `line` instead of stepping a rope cell by cell, and
+    `light` instead of picking halo glyphs and tones by hand.
+  - `site/src/lib/scene.ts` also exports every kit part a scene reaches for (the easing curves, the
+    shared maths `clamp01`, `within`, `lerp` and `wrap`, `Beats`, `cellArc`, `carryAt`, `cellGlow`,
+    `shade`, `lightAt`, `asciiLine`, `TONES`), so a scene imports
+    them all from `#lib/scene.js`. Its own helpers:
+    - `place(grid, core, { dy, spare })`: where a core sits centred on the grid. Use this instead of
+      `Math.floor((grid.cols - core.cols) / 2)` and its row twin (`spare: 'above'` for `Math.ceil`).
+    - `scroll(t, length, { period, ms })`: how far repeating scenery (fog, clouds, spray) has drifted,
+      a whole number of lengths per loop so the seam never jumps. Use this instead of `floor(t / ms)`,
+      which jumps at the seam unless the loop is a whole number of steps; read the pattern at
+      `wrap(x - scroll(...), length)`.
+    - `spriteSize(rows)`: a sprite's cells, for `place`. Use this instead of measuring rows by hand.
+    - `Beats` (`motion/beats.ts`): a loop's beats end to end; `PERIOD = loop.length`, `STILL =
+      loop.held` (the middle of the beat passed to `hold`) and `beatAt(t)` for the beat playing. Use
+      this instead of a `PERIOD` and a `STILL` kept as numbers beside the beats (2026 day 4).
   - Scene checks (`site/src/lib/scene-check.ts`): pure checks of a scene's exports and frames, from
     what critics kept catching by hand: moments, seam, fit at 390 px and on a desktop, the caption on
     a phone, palette tones, a still mid move, and per cell over both loops a blink (`vanish`), a glow
@@ -126,7 +142,10 @@ How things are drawn. Every space can render on any surface that fits its size.
   `textGlow` (a `text-shadow`), `glowFilter` (a bloom and halo `filter`) and `flareFilter` (the
   brightness past full while `glowLevel` overshoots). They take a palette tone, never a raw colour, so
   a glow cannot take another hue. The stage's `Finish`, `Tag` and `shutOff` flare and glow through
-  them.
+  them. Below full, `shade(tone, level)` is the dark half of the same steps: a thing climbs `line`,
+  `dim`, `mid` to its own tone as its light comes up (use this instead of a tone ramp of your own),
+  and `lightAt(light, t, lagMs, period)` reads a light curve a moment back, wrapping over the seam,
+  for parts that answer the light late (use this instead of `wrap(t - lag, period)` by hand).
 - HTML over the others: chips, tags and titles are stage parts (`Tag`, `ActorTitle`, below), laid
   over a renderer's picture in plain HTML.
 
@@ -183,6 +202,14 @@ things), `stagger`, `glowLevel` (a light fading in too bright and settling; draw
 helpers in `surface/glow.ts`), `scan` (a beam drawing rows), `type` (typewriter), `squash`. Each
 respects reduced motion.
 
+- Easing curves (`curves.ts`), one name each; every curve takes 0 to 1, clamps, and runs 0 to 1. Use
+  these instead of a copy in the day:
+  - `quadIn`, `cubicIn`, `cubicOut`, `quadInOut`, `cubicInOut`, `smoothstep`: the polynomial curves
+    a character grid scene uses, named by shape. The CSS bezier `easeOut` and `easeIn` above stay for
+    the DOM and `easeInOut` is a half cosine, so a scene that wrote its own `easeIn` as `x * x * x`
+    wants `cubicIn`, not the kit `easeIn`.
+  - `cruise(u, ms, ramp)`: a motor's move, ramping up and down over `ramp` ms at an even top speed
+    between, the ramps the same length however long the move (a crane, a train).
 - `hoist` and `clearance`: a carried thing lifts straight up above the tallest thing between its two
   rests (plus a margin), travels, and lowers, in cells or pixels on any surface; `trip` gives one
   carrier one trip at a time. `Stacks` flies its crates with it.
@@ -202,7 +229,9 @@ respects reduced motion.
   round gradient, in the emitter's colour (`currentColor`: set `color` to `glowColor(emitter)`); never
   a CSS `drop-shadow` on a thin SVG shape.
 - `cellArc`: a throw on a character grid that raises its peak until it clears an obstacle mask, steps
-  at most one cell per axis per frame and changes column on at least two thirds of its frames.
+  at most one cell per axis per frame and changes column on at least two thirds of its frames. Use
+  this instead of a hand rolled flight path for anything thrown; a crane that lifts, travels and
+  lowers in straight legs is `hoist` with `cruise`.
 - `clamp01`, `within`, `lerp`, `wrap` (`motion/maths.ts`): the shared maths every renderer needs
   (`within(t, start, span)` is a part of a move's local time; `wrap` lives here and `space/ring.ts`
   re-exports it), and `along(points, f)` walks a path of straight legs by length. Use these instead

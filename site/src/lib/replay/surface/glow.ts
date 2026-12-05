@@ -9,6 +9,7 @@
 import type { Glow, Tone } from './ascii';
 import { HALO_GLYPHS } from './ascii';
 import { css } from '../mark/tone';
+import { wrap } from '../motion/maths';
 
 /**
  * The steps a light climbs, dark to bright: `off` (unlit, drawn quiet in `dim`), `faint` (its colour
@@ -98,3 +99,26 @@ export function glowFilter(emitter: Tone, level = 1): string {
 export function flareFilter(level: number): string | null {
 	return level > 1 ? `brightness(${level})` : null;
 }
+
+/** The tones a lit thing steps through below its own as its light goes, darkest first. */
+export const SHADE_STEPS: readonly Tone[] = ['line', 'dim', 'mid'];
+
+/**
+ * A tone as a light of `level` lets it show (0 dark, 1 full): the dark half of the glow rule's steps.
+ * As the light comes up a thing climbs `line`, `dim`, `mid` (under a fifth, two fifths, three fifths)
+ * and shows its own tone from three fifths on; a tone already that quiet stays itself. Past full, light
+ * it with `cellGlow` instead. So a room lit by an opening door brings every tone up together, a step
+ * at a time, and never pops a colour in from the dark.
+ */
+export function shade(tone: Tone, level: number): Tone {
+	const cap = Math.floor(level * 5);
+	const rank = SHADE_STEPS.includes(tone) ? SHADE_STEPS.indexOf(tone) : tone === 'text' ? 2 : 3;
+	return rank <= cap ? tone : SHADE_STEPS[Math.max(0, cap)];
+}
+
+/**
+ * The light `lagMs` before `t` on a loop of `period` ms, from a light curve `light(t)`: what a part
+ * that answers the light a moment late (a crate, a puddle, steam) sees. It wraps over the loop's seam,
+ * so a lag never reads a time outside the loop.
+ */
+export const lightAt = (light: (t: number) => number, t: number, lagMs: number, period: number) => light(wrap(t - lagMs, period));
