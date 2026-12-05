@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Redact, easeInOut, redactWidth } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, type ActorView } from '#lib/replay/stage/index.js';
 	import { INK, LETTER, listOf, type Color } from './colors';
 	import { along, cells, cellsIn, LABEL, lanePath, within } from './geometry';
 
@@ -53,7 +53,8 @@
 </script>
 
 <div class="chips" style:opacity={fade}>
-	<span class="label">program<span class="type kind" class:hide={!typed}>: List&lt;Color&gt;</span>{#if !list}<span class="type kind" class:hide={!counted}> · {n}</span>{/if}</span>
+	<!-- The type and the count fold away (and back) when the box grows too narrow for them, so the title never jumps. -->
+	<ActorTitle name="program" type="List<Color>" typeShown={typed} note={list ? undefined : n} noteShown={counted} bottom />
 	{#if list}
 		{#each list as c, i (i)}
 			{@const p = flight(i)}
@@ -84,32 +85,6 @@
 	.chips {
 		position: absolute;
 		inset: 0;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		bottom: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
-	.type {
-		color: var(--dim);
-	}
-	/* The type folds away (and back) when the box grows too narrow for it, so the title never jumps. */
-	.kind {
-		display: inline-block;
-		vertical-align: bottom;
-		overflow: hidden;
-		max-width: 20ch;
-		transition:
-			max-width 320ms var(--ease-out),
-			opacity 320ms var(--ease-out);
-	}
-	.kind.hide {
-		max-width: 0;
-		opacity: 0;
 	}
 	.chip {
 		position: absolute;
@@ -143,8 +118,7 @@
 		font-size: 26px;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.chip,
-		.kind {
+		.chip {
 			transition: none;
 		}
 	}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Ring, easeIn, easeOut } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, titled, type ActorView } from '#lib/replay/stage/index.js';
 	import { COLORS, LETTER, TONE, isColor, ordinal } from './colors';
 	import { LABEL, within } from './geometry';
 
@@ -34,16 +34,17 @@
 	 * The dial leaves room round it for the count's marks and numbers outside the boxes (they reach about
 	 * 0.6 of its side from the centre), so they stay clear of the title and the box edges.
 	 */
-	const side = $derived(Math.max(40, Math.min(view.size.w, view.size.h - LABEL) / 1.25));
+	const box = $derived(titled(view.size, LABEL));
+	const side = $derived(Math.max(40, Math.min(box.body.w, box.body.h) / 1.25));
 </script>
 
 <div class="ring">
-	<span class="label" style:opacity={shown}>Color.entries<span class="type"> · clockwise</span></span>
+	<ActorTitle name="Color.entries" note="clockwise" opacity={shown} />
 	<div
 		class="dial"
 		style:width="{side}px"
 		style:height="{side}px"
-		style:top="{LABEL + (view.size.h - LABEL - side) / 2}px"
+		style:top="{box.mid.y - side / 2}px"
 		style:mask-image={sweep >= 360 ? null : `conic-gradient(#000 ${sweep}deg, transparent ${sweep}deg)`}
 	>
 		<Ring size={6} items={COLORS} text={(c) => LETTER[c]} tone={(c) => TONE[c]} pointer={ordinal(current)} {turn} ticks={false} arc={count} label="colour ring" />
@@ -54,18 +55,6 @@
 	.ring {
 		position: absolute;
 		inset: 0;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
-	.type {
-		color: var(--dim);
 	}
 	.dial {
 		position: absolute;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Redact, easeIn, easeInOut, easeOut, flareFilter, glowLevel, redactWidth } from '#lib/replay/index.js';
-	import { wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { Transit } from '#lib/replay/space/transit.svelte.js';
 	import { inkOf, toneOf, type Bar } from './colors';
 	import {
@@ -479,7 +479,7 @@
 </script>
 
 <div class="printer">
-	<span class="label" style:opacity={titleO}>minPatternLength()</span>
+	<ActorTitle name="minPatternLength()" opacity={titleO} />
 	{#if !reel}
 		<span class="rail" style:top="{F.railY}px" style:left="12px" style:right="12px" style:opacity={titleO}></span>
 		{#if column}
@@ -611,15 +611,6 @@
 	.printer {
 		position: absolute;
 		inset: 0;
-	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
 	}
 	/* The track the cartridges hang from. */
 	.rail {

@@ -4,7 +4,7 @@
 	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
 	import { SizeTween } from '#lib/replay/motion/size.svelte.js';
 	import { cameraTransform, type Camera } from '#lib/replay/space/grid.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, Collapse, type ActorView } from '#lib/replay/stage/index.js';
 	import { BAND, FLIGHT, QUICK, canFly, lerp, mapBox, textBox, within } from './layout';
 	import { LIT, TREE } from './sprites';
 	import { LINES, blockSweep, corners, featured, mapOf, survey, sweepPose, swing, type Frame, type Peg, type Pos, type Survey } from './survey';
@@ -426,7 +426,7 @@
 
 <div class="forest" style:opacity={fade}>
 	<!-- The type folds away where the tries tally needs the room. -->
-	<span class="label">grid<span class="type" class:hide={view.size.w < 380}>: Grid&lt;Place&gt;</span></span>
+	<ActorTitle name="grid"><Collapse open={view.size.w >= 380} max="16ch"><span class="type">: Grid&lt;Place&gt;</span></Collapse></ActorTitle>
 	<span class="tries" style:opacity={tries > 0 ? 1 : 0}
 		><span class="name">tries</span><Counter value={tries} size={16} tone="ice" />{#if view.mine}<span class="pct">%</span>{/if}</span
 	>
@@ -657,28 +657,9 @@
 		position: absolute;
 		inset: 0;
 	}
-	.label {
-		position: absolute;
-		left: 8px;
-		top: 4px;
-		font-family: var(--mono);
-		font-size: 12px;
-		color: var(--cool-b);
-		white-space: nowrap;
-	}
+	/* The map's type in the mid tone, a step brighter than the usual dim, so it reads over the glow. */
 	.type {
-		display: inline-block;
-		vertical-align: bottom;
-		overflow: hidden;
-		max-width: 16ch;
 		color: var(--cool-mid);
-		transition:
-			max-width 320ms var(--ease-out),
-			opacity 320ms var(--ease-out);
-	}
-	.type.hide {
-		max-width: 0;
-		opacity: 0;
 	}
 	.tries {
 		position: absolute;
@@ -850,7 +831,6 @@
 		text-shadow: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.type,
 		.tries {
 			transition: none;
 		}

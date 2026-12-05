@@ -17,4 +17,5 @@ export { default as WatchValue } from './WatchValue.svelte';
 export { TITLE, titled } from './titled';
 export type { Titled } from './titled';
 export { default as ActorTitle } from './ActorTitle.svelte';
+export { default as Collapse } from './Collapse.svelte';
 export { default as TypedInput, TYPING } from './TypedInput.svelte';
