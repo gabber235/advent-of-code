@@ -2,7 +2,7 @@
 	import { Redact, arc, easeInOut, easeOut, glowLevel, shutOff, within } from '#lib/replay/index.js';
 	import { ActorTitle, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { eventOf } from './staging';
-	import { chipFont, chipGrid, homing, keysOf, maxSize, mid, numbers, ovenLayout, sizeOf, trayBody } from './model';
+	import { HIDDEN_FIT, MIN_NOISE, chipFont, glidingGrid, homing, keysOf, maxSize, mid, numbers, ovenLayout, sizeOf, trayBody } from './model';
 
 	/**
 	 * `foundValues`, the tray along the bottom: every number part 1 finds, as chips in ascending order.
@@ -25,7 +25,7 @@
 
 	const cap = $derived(maxSize(view.steps, 1, ['foundValues']));
 	const body = $derived(trayBody(view.size.w, view.size.h));
-	const grid = $derived(chipGrid(cap, body, 1.9, 24));
+	const grid = $derived(glidingGrid(view, cap, trayBody, 1.9, 24));
 
 	/** Where a chip was before this step, so the chips after a new one step aside instead of jumping. */
 	const wasAt = (v: number | null, j: number) => (v === null ? (j < before.length ? j : -1) : before.indexOf(v));
@@ -88,11 +88,11 @@
 				style:top="{p.y}px"
 				style:width="{grid.w}px"
 				style:height="{grid.h}px"
-				style:font-size="{chipFont(grid.w, grid.h, text?.length ?? 3)}px"
+				style:font-size="{chipFont(grid.w, text === null ? grid.h * HIDDEN_FIT : grid.h, text?.length ?? 3)}px"
 				style:filter={pulse(v) > 0 ? `brightness(${1 + 0.6 * pulse(v)})` : null}
 				style:transform="translate(-50%, -50%) scale({was < 0 && moving ? 0.75 + 0.25 * easeOut(a) : 1})"
 			>
-				{#if text === null}<Redact hidden width={grid.w > 26 ? 2 : 1} />{:else}{text}{/if}
+				{#if text === null}{#if grid.h >= MIN_NOISE}<Redact hidden width={grid.w > 26 ? 2 : 1} />{/if}{:else}{text}{/if}
 			</span>
 		{/if}
 	{/each}

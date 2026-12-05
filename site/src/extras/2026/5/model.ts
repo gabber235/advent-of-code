@@ -156,12 +156,15 @@ function fit(room: Box, a: number): Box {
 	return { x: room.x + (room.w - w) / 2, y: room.y + (room.h - h) / 2, w, h };
 }
 
+/** A key's height to its width: tall enough that its face reads at 10 px on a phone. */
+const KEY_ASPECT = 0.78;
+
 /** Keys in a grid of `cols`, filling `room`. */
 function keyGrid(room: Box, n: number, cols: number): Box[] {
 	const rows = Math.max(1, Math.ceil(n / cols));
 	const gap = Math.max(3, Math.min(8, room.w * 0.04));
 	const w = (room.w - gap * (cols - 1)) / cols;
-	const h = Math.max(4, Math.min(w * 0.62, (room.h - gap * (rows - 1)) / rows));
+	const h = Math.max(4, Math.min(w * KEY_ASPECT, (room.h - gap * (rows - 1)) / rows));
 	const top = room.y + (room.h - (h * rows + gap * (rows - 1))) / 2;
 	return Array.from({ length: n }, (_, i) => ({ x: room.x + (i % cols) * (w + gap), y: top + Math.floor(i / cols) * (h + gap), w, h }));
 }
@@ -194,7 +197,7 @@ export function ovenLayout(w: number, h: number, n: number, portrait = isPortrai
 	const screen = { x: inner.x, y: inner.y, w: inner.w, h: Math.min(inner.h * 0.15, inner.w * 0.36) };
 	const leds = { x: inner.x, y: screen.y + screen.h + 4, w: inner.w, h: Math.max(4, inner.h * 0.03) };
 	const keyW = (inner.w - 6 * (cols - 1)) / cols;
-	const keyH = Math.min(inner.h * 0.36, keyW * 0.62 * rows + 6 * (rows - 1));
+	const keyH = Math.min(inner.h * 0.42, keyW * KEY_ASPECT * rows + 6 * (rows - 1));
 	const keypad = { x: inner.x, y: leds.y + leds.h + 6, w: inner.w, h: keyH };
 	const top = keypad.y + keypad.h + pad;
 	const door = { x: inner.x, y: top, w: inner.w, h: Math.max(10, inner.y + inner.h - top) };
@@ -263,6 +266,30 @@ export function chipGrid(n: number, room: Box, aspect = 1.9, max = 26): Grid {
 	return { cols, rows, w, h, at: (i) => ({ x: x0 + (i % cols) * (w + gap), y: y0 + Math.floor(i / cols) * (h + gap) }) };
 }
 
+/**
+ * A chip grid in an actor that glides to a new size: the grid it had and the grid it is headed for,
+ * each chip and the chip size blended by how far the glide has come, so the chips slide to their new
+ * rows instead of reflowing in one frame when the box crosses a column count.
+ */
+export function glidingGrid(view: ActorView, n: number, room: (w: number, h: number) => Box, aspect?: number, max?: number): Grid {
+	const to = chipGrid(n, room(view.rect.w, view.rect.h), aspect, max);
+	const g = view.glide;
+	if (!g || g.k >= 1) return to;
+	const from = chipGrid(n, room(g.from.w, g.from.h), aspect, max);
+	const k = g.k;
+	const mix = (a: number, b: number) => a + (b - a) * k;
+	return {
+		...to,
+		w: mix(from.w, to.w),
+		h: mix(from.h, to.h),
+		at: (i) => {
+			const a = from.at(i);
+			const b = to.at(i);
+			return { x: mix(a.x, b.x), y: mix(a.y, b.y) };
+		}
+	};
+}
+
 /** The most any of the named sets ever holds in this part of the run, so its grid keeps one size throughout. */
 export function maxSize(steps: readonly StageStep[], part: number, names: readonly string[]): number {
 	let most = 1;
@@ -274,7 +301,8 @@ export function maxSize(steps: readonly StageStep[], part: number, names: readon
 export function setsLayout(w: number, h: number) {
 	const half = (h - 10) / 2;
 	const top = { x: 4, y: TITLE, w: Math.max(10, w - 8), h: Math.max(10, half - TITLE) };
-	const bottom = { x: 4, y: half + 10 + TITLE, w: Math.max(10, w - 8), h: Math.max(10, half - TITLE) };
+	// 4 px short of the box, so the frame drawn 2 px around the grid stays inside it.
+	const bottom = { x: 4, y: half + 10 + TITLE, w: Math.max(10, w - 8), h: Math.max(10, half - TITLE - 4) };
 	return { top, bottom, lower: half + 10 };
 }
 
@@ -282,7 +310,11 @@ export function setsLayout(w: number, h: number) {
 export const trayBody = (w: number, h: number): Box => ({ x: 6, y: TITLE, w: Math.max(10, w - 12), h: Math.max(10, h - TITLE - 4) });
 
 /** A chip's digits fit its box: the font for `len` characters in a chip `w` by `h`. */
-export const chipFont = (w: number, h: number, len: number) => Math.max(6, Math.min(h * 0.86, (w - 4) / (Math.max(1, len) * 0.5)));
+/** A hidden chip's glyphs stand taller than digits (the redaction's own line box), so they get this share of the height. */
+export const HIDDEN_FIT = 0.8;
+/** The smallest chip, in px tall, that still holds a hidden value's noise glyphs; a smaller one is a blank block. */
+export const MIN_NOISE = 10;
+export const chipFont =(w: number, h: number, len: number) => Math.max(6, Math.min(h * 0.98, (w - 4) / (Math.max(1, len) * 0.5)));
 
 // ---------------------------------------------------------------------------------------------------
 // The belt

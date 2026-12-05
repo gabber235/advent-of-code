@@ -29,7 +29,8 @@
 			return { value: list?.[j] ?? null, x: found.x + p.x - view.rect.x, y: found.y + p.y - view.rect.y };
 		});
 	});
-	const target = $derived({ x: box.mid.x - font * 1.6, y: box.mid.y });
+	/** The chips land on the sum's wheels, right of `part 1 =`, never on that label. */
+	const target = $derived({ x: box.mid.x + font * 1.4, y: box.mid.y });
 
 	const flights = $derived(
 		chips
@@ -37,11 +38,11 @@
 			.filter(({ f }) => f > 0 && f < 1)
 			.map(({ c, j, f }) => {
 				const k = easeInOut(f);
-				// Each chip rises out of the tray, then curves up into the sum.
-				const bend = { x: c.x, y: Math.min(c.y, target.y) - 20 };
+				// Each chip curves over to under the sum and rises into it from below, never across `part 1 =`.
+				const bend = { x: target.x, y: (c.y + target.y) / 2 + 30 };
 				const x = (1 - k) ** 2 * c.x + 2 * k * (1 - k) * bend.x + k * k * target.x;
 				const y = (1 - k) ** 2 * c.y + 2 * k * (1 - k) * bend.y + k * k * target.y;
-				return { key: j, x, y, value: c.value, o: 1 - within(f, 0.85, 0.15) };
+				return { key: j, x, y, value: c.value, o: 1 - within(f, 0.7, 0.3) };
 			})
 	);
 

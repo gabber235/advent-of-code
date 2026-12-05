@@ -14,6 +14,7 @@
 	 * its numbers found, in quarter steps, and the count is a share of the 10,000.
 	 */
 	let { view }: { view: ActorView } = $props();
+	const uid = $props.id();
 
 	const i = $derived(view.now.index);
 	const step = $derived(view.steps[i]);
@@ -45,6 +46,12 @@
 	const enter = $derived(view.entering ? easeOut(within(u, 0, 0.8)) : 1);
 	const off = $derived(view.leaving ? shutOff(view.t) : null);
 	const RAMP = ['--line', '--dim', '--cool-mid', '--cool-a', '--cool-b'] as const;
+	/**
+	 * The recipe stacks its grid over its meter and sizes the grid by width alone, so the cell size is
+	 * set here from the room left under the title once the meter (about 44 px with its gap) is in, and
+	 * the meter never runs out of the box onto the belt below.
+	 */
+	const cell = $derived(Math.max(1, Math.min(8, Math.floor(Math.min(view.size.w, view.size.h - 24 - 48) / 100))));
 </script>
 
 <div class="map" style:opacity={(off?.fade ?? 1) * enter} style:transform={off?.transform}>
@@ -52,13 +59,14 @@
 	<div class="board" style:clip-path={view.entering ? `inset(0 0 ${(1 - enter) * 100}% 0)` : null}>
 		{#if view.mine}
 			<div class="grid">
-				<Grid2D cols={10} rows={10} label="the screen's numbers by hundreds, shaded by the share found" maxCell={40}>
+				<Grid2D cols={10} rows={10} label="the screen's numbers by hundreds, shaded by the share found" maxCell={40} glow={false}>
 					<Heat cells={blocks} min={0} max={4} ramp={RAMP} />
 				</Grid2D>
 			</div>
 			<div class="meter"><span class="share">{typeof count === 'string' ? count : ''}</span><span class="what">found</span></div>
 		{:else}
-			<Recipe.Search cols={100} rows={100} {reached} {layer} {head} label="the screen's 10,000 numbers, found ones lit" countLabel="found" count={num(count) ?? reached.length} gridProps={{ maxCell: 8 }}>
+			<div class="search" style:width="{cell * 100}px">
+				<Recipe.Search cols={100} rows={100} {reached} {layer} {head} label="the screen's 10,000 numbers, found ones lit" countLabel="found" count={num(count) ?? reached.length} gridProps={{ maxCell: cell }}>
 				{#snippet marks({ head: h })}
 					{#if h}
 						<rect x="0" y={h.y + 0.35} width="100" height="0.3" class="hair" />
@@ -68,11 +76,19 @@
 					{#if known}<rect x={known.x - 1} y={known.y - 1} width="3" height="3" class="pulse" style:opacity={known.g} />{/if}
 					{#if row !== null && row < 100}
 						<rect x="0" y={row} width="100" height="1.2" class="beam" />
-						<rect x="0" y={Math.max(0, row - 6)} width="100" height={Math.min(6, row)} class="trail" />
+						<!-- The trail fades up from the beam to nothing, so its glow never stops at a straight edge. -->
+						<defs>
+							<linearGradient id="{uid}-trail" x1="0" y1="1" x2="0" y2="0">
+								<stop offset="0" stop-color="var(--warm-a)" stop-opacity="0.18" />
+								<stop offset="1" stop-color="var(--warm-a)" stop-opacity="0" />
+							</linearGradient>
+						</defs>
+						<rect x="0" y={Math.max(0, row - 6)} width="100" height={Math.min(6, row)} fill="url(#{uid}-trail)" />
 					{/if}
 				{/snippet}
 				{#snippet meters({ count: c })}<Counter label="found" value={c} digits={4} />{/snippet}
 			</Recipe.Search>
+			</div>
 		{/if}
 	</div>
 </div>
@@ -91,6 +107,10 @@
 		bottom: 0;
 		display: flex;
 		flex-direction: column;
+	}
+	.search {
+		align-self: center;
+		max-width: 100%;
 	}
 	.grid {
 		flex: 1;
@@ -121,8 +141,5 @@
 	}
 	.beam {
 		fill: var(--warm-a);
-	}
-	.trail {
-		fill: color-mix(in srgb, var(--warm-a) 14%, transparent);
 	}
 </style>

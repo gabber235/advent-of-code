@@ -88,7 +88,7 @@
 				} else {
 					const a = lay.at(j);
 					const end = lay.at(-1);
-					const k = easeInOut(within(u, 0.05 + 0.02 * Math.min(j, 10), 0.5));
+					const k = easeInOut(within(u, 0.05 + 0.015 * Math.min(j, 10), 0.4));
 					if (k < 1) out.push({ id, x: a.x + (end.x - a.x) * k, y: a.y, alpha: 1 - k, value: v, s: 1 });
 				}
 			}
@@ -109,7 +109,8 @@
 				const f = ev === 'fan' ? wave(within(u, 0.35, 0.6), n, fresh.length, { flight: 0.4 }) : within(u, 0.05, 0.75);
 				if (f > 0) out.push({ id, ...(f < 1 ? arc(screen, to, easeInOut(f), 30) : to), alpha: Math.min(1, f * 4), value: v, s: 0.8 + 0.2 * f });
 			} else {
-				const k = easeOut(within(u, 0.3 + 0.02 * Math.min(fresh.length - 1 - n, 10), 0.5));
+				// They roll in once the chips going into the door have left (by 0.6), so no two chips ever cross.
+				const k = easeOut(within(u, 0.6 + 0.015 * Math.min(fresh.length - 1 - n, 10), 0.25));
 				const from = lay.at(j + Math.min(shift, 4));
 				if (k > 0) out.push({ id, x: from.x + (to.x - from.x) * k, y: to.y, alpha: k, value: v, s: 1 });
 			}
@@ -123,9 +124,18 @@
 		return out;
 	});
 
-	/** The treads move with the belt: on by one place per value taken, a short whirl for a chunk. */
-	const travel = $derived((now.removed - (advancing ? (now.removed - before.removed) * (1 - easeInOut(within(u, 0.05, 0.6))) : 0)) % 1000);
-	const treads = $derived(Math.max(4, Math.round(lay.rail.w / 14)));
+	/**
+	 * The treads move with the belt: on by one place per step that rolls it, a chunk too, so they never
+	 * race across in a frame however many values a chunk takes.
+	 */
+	const ROLLS = new Set(['take', 'fan', 'chunk']);
+	const rolls = $derived(view.steps.slice(0, i + 1).filter((s) => s.part === 2 && ROLLS.has(eventOf(s))).length);
+	const rolling = $derived(u < 1 && ev !== null && ROLLS.has(ev));
+	const travel = $derived(rolls - (rolling ? 1 - easeInOut(within(u, 0.05, 0.6)) : 0));
+	/** Tread spacing divides the slot pitch, so a run of steps skipped at once lands every tread on a tread's place. */
+	const gap = $derived(lay.pitch / Math.max(1, Math.round(lay.pitch / 14)));
+	const treads = $derived(Math.max(4, Math.ceil(lay.rail.w / gap)));
+	const loop = $derived(treads * gap);
 	const off = $derived(view.leaving ? shutOff(view.t) : null);
 	const enter = $derived(view.entering ? easeOut(within(u, 0, 0.8)) : 1);
 	const typed = $derived(view.size.w > 320);
@@ -136,7 +146,8 @@
 	<!-- The belt rolls in from the microwave's side as it enters. -->
 	<div class="rail" style:left="{lay.rail.x}px" style:top="{lay.rail.y}px" style:width="{lay.rail.w}px" style:height="{lay.rail.h}px" style:clip-path="inset(0 0 0 {(1 - enter) * 100}%)">
 		{#each { length: treads } as _, k (k)}
-			<span class="tread" style:left="{(((k * 14 + ((travel * lay.pitch) % 14)) % (treads * 14)) / (treads * 14)) * 100}%"></span>
+			<!-- Each tread rides the whole loop and only it wraps from the far end to the near one, so the row never steps back as a whole. -->
+			<span class="tread" style:left="{(k * gap + ((travel * lay.pitch) % loop)) % loop}px"></span>
 		{/each}
 	</div>
 	{#each chips as c (c.id)}

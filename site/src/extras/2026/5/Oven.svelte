@@ -22,8 +22,12 @@
 	const ev = $derived(step ? eventOf(step) : null);
 	const u = $derived(view.t);
 
-	const lay = $derived(ovenLayout(view.size.w, view.size.h, n));
-	/** Moving between a wide slot and a column, the microwave turns upright: the two drawings cross over the glide. */
+	/**
+	 * Upright or wide is decided by the box it is headed for, never by the size shown mid glide, so the
+	 * drawing does not flip over in one frame when the gliding box crosses the threshold.
+	 */
+	const lay = $derived(ovenLayout(view.size.w, view.size.h, n, isPortrait(view.rect.w, view.rect.h)));
+	/** Moving between a wide box and a column, the microwave turns upright: the two drawings cross over the glide. */
 	const other = $derived.by(() => {
 		const g = view.glide;
 		if (!g || isPortrait(g.from.w, g.from.h) === lay.portrait) return null;
@@ -100,14 +104,16 @@
 		const start = view.entering ? 0.45 : 0;
 		const f = within(u, start, 0.85 - start);
 		const text = typeof input.value === 'string' ? input.value : null;
-		let from = { x: place.x + place.w / 2, y: place.y + place.h / 2 };
+		// On the developer's input the text is one hidden block: the key drops out from under it, not over it.
+		let from = { x: place.x + place.w / 2, y: place.y + place.h - 4 };
 		if (text) {
 			const il = inputLayout(text, place.w, place.h);
 			const g = il.groups[j];
 			if (g) {
 				const a = il.at(g.from);
 				const b = il.at(g.to);
-				from = { x: place.x + (a.x + b.x) / 2, y: place.y + a.y };
+				// It drops out just under its `[...]`, so it never covers the input text it came from.
+				from = { x: place.x + (a.x + b.x) / 2, y: place.y + a.y + il.size * 0.9 };
 			}
 		}
 		const k = l.keys[j];
@@ -122,22 +128,29 @@
 
 	/** The turntable turns a little with every trick; the oven light comes on while the screen works. */
 	const RUNS = new Set(['trick', 'sweep', 'fan', 'chunk']);
-	const turns = $derived(view.steps.slice(0, i).filter((s) => RUNS.has(eventOf(s))).length);
 	const running = $derived(ev !== null && RUNS.has(ev) && u < 1);
-	const angle = $derived((turns + (running ? easeInOut(u) : 0)) * 40);
+	/**
+	 * Half a turn per trick. The plate looks the same after every half turn (two spokes, a mark at each
+	 * end), so it rests at one angle and steps the run skips over never make it snap to another.
+	 */
+	const angle = $derived(running ? easeInOut(u) * 180 : 0);
 	const light = $derived(running ? Math.sin(Math.PI * u) : 0);
 
 	/** It draws itself in row by row, like a beam, as it enters. */
 	const drawn = $derived(view.entering ? Math.floor(Math.min(1, u / 0.45) * 14) / 14 : 1);
-	const typed = $derived(('operations: List<Operation>'.length + 4) * 7.3 + 16 <= view.size.w);
+	/** The type shows only when it fits both the box shown and the box it glides to, so a glide never cuts it. */
+	const typed = $derived(('operations: List<Operation>'.length + 4) * 8 + 16 <= Math.min(view.size.w, view.rect.w, view.glide?.from.w ?? Infinity));
 	const hidden = $derived(view.mine);
-	const keyFont = (k: { w: number; h: number }, label: string) => Math.max(7, Math.min(k.h * 0.62, (k.w - 4) / (Math.max(2, label.length) * 0.5)));
+	/** A key's face fits it: a label, or on the developer's input a block of hidden glyphs as wide as the key allows. */
+	const keyFont = (k: { w: number; h: number }, label: string) => Math.max(7, Math.min(k.h * 0.66, (k.w - 4) / (Math.max(2, label.length) * 0.5)));
+	const blanks = (k: { w: number }) => Math.max(1, Math.min(3, Math.floor(k.w / 12)));
 </script>
 
 <div class="oven" style:clip-path={drawn < 1 ? `inset(0 0 ${(1 - drawn) * 100}% 0)` : null}>
 	<ActorTitle name="operations" type="List<Operation>" typeShown={typed} note={count} />
-	{@render machine(lay, other ? 1 - other.k : 1)}
-	{#if other}{@render machine(other.lay, other.k)}{/if}
+	<!-- The old drawing fades out over the glide's first half and the new one in over its second, so two microwaves never stand on top of each other. -->
+	{#if other}{@render machine(other.lay, 1 - within(other.k, 0, 0.5))}{/if}
+	{@render machine(lay, other ? within(other.k, 0.5, 0.5) : 1)}
 </div>
 
 {#snippet machine(l: Oven, opacity: number)}
@@ -149,6 +162,7 @@
 				<line x1="-34" y1="0" x2="34" y2="0" class="spoke" />
 				<line x1="0" y1="-34" x2="0" y2="34" class="spoke" />
 				<rect x="24" y="-6" width="12" height="12" class="mark" />
+				<rect x="-36" y="-6" width="12" height="12" class="mark" />
 			</g>
 		</svg>
 	</div>
@@ -187,15 +201,16 @@
 			style:top="{k.y}px"
 			style:width="{k.w}px"
 			style:height="{k.h}px"
+			style:font-size="{keyFont(k, key?.label && !hidden ? key.label : 'x'.repeat(blanks(k)))}px"
 			style:opacity
 			style:transform={fly ? `translate(${fly.x}px, ${fly.y}px) scale(${fly.s})` : lit.dip ? `translateY(${lit.dip * Math.max(1.5, k.h * 0.1)}px)` : null}
 			style:--beep={lit.glow}
 			style:box-shadow={lit.glow > 0 ? `0 0 ${6 + 10 * lit.glow}px ${glowColor('warm', Math.min(1, lit.glow) * 0.55)}` : null}
 		>
 			{#if hidden || !key?.label}
-				<Redact hidden width={Math.max(1, Math.min(3, Math.floor(k.w / 12)))} />
+				<Redact hidden width={blanks(k)} />
 			{:else}
-				<span style:font-size="{keyFont(k, key.label)}px">{key.label}</span>
+				<span>{key.label}</span>
 			{/if}
 		</div>
 	{/each}

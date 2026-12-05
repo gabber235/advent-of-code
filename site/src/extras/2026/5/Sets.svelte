@@ -2,7 +2,7 @@
 	import { Redact, arc, easeInOut, easeOut, glowLevel, shutOff, within } from '#lib/replay/index.js';
 	import { ActorTitle, wave as stagger, type ActorView } from '#lib/replay/stage/index.js';
 	import { eventOf } from './staging';
-	import { chipFont, chipGrid, keysOf, lastWhere, maxSize, mid, numbers, ovenLayout, partStart, setsLayout, sizeOf, type Box } from './model';
+	import { HIDDEN_FIT, MIN_NOISE, chipFont, glidingGrid, keysOf, lastWhere, maxSize, mid, numbers, ovenLayout, partStart, setsLayout, sizeOf, type Box } from './model';
 
 	/**
 	 * Part 1's two sets as the code holds them: `values` on top, `newValues` below, each a grid of number
@@ -23,8 +23,8 @@
 
 	const lay = $derived(setsLayout(view.size.w, view.size.h));
 	const cap = $derived(maxSize(view.steps, 1, ['values', 'newValues']));
-	const topGrid = $derived(chipGrid(cap, lay.top));
-	const lowGrid = $derived(chipGrid(cap, lay.bottom));
+	const topGrid = $derived(glidingGrid(view, cap, (w, h) => setsLayout(w, h).top));
+	const lowGrid = $derived(glidingGrid(view, cap, (w, h) => setsLayout(w, h).bottom));
 
 	/** A set's chips: the numbers on an example, a count of hidden chips on the developer's input. */
 	const chips = (v: unknown): (number | null)[] => numbers(v) ?? Array.from({ length: sizeOf(v) }, () => null);
@@ -74,7 +74,7 @@
 		const at = added ? list.length - 1 : v === null ? -1 : list.indexOf(v);
 		if (at < 0) return null;
 		const f = within(u, 0, 0.7);
-		const q = arc(screen, lowGrid.at(at), easeInOut(f), 30);
+		const q = arc(screen, lowGrid.at(at), easeInOut(f), 8);
 		return { ...q, at, added, value: v, landed: f >= 1, s: 0.75 + 0.25 * f };
 	});
 
@@ -115,18 +115,19 @@
 	</div>
 	<span class="frame" style:left="{lay.top.x - 2}px" style:top="{lay.top.y - 2}px" style:width="{lay.top.w + 4}px" style:height="{lay.top.h + 4}px"></span>
 	<div class="row" style:transform={off?.transform} style:filter={off?.filter} style:opacity={off?.fade ?? 1}>
-		{#each values as v, j (j)}
+		<!-- Keyed by lift, so the switched off row goes and the lifted one takes its place as new chips, never the old chips snapping back from their switched off pose. -->
+		{#each values as v, j (`${lifting ? 'old' : 'now'}${lastLift}:${j}`)}
 			{@const p = topGrid.at(j)}
 			{@render chip(p.x, p.y - (j === 0 ? zeroDrop * 24 : 0), topGrid, v, j === reading || j === sweepRead, false, 0, j === 0 ? 1 - zeroDrop : 1)}
 		{/each}
 	</div>
 
-	<div class="half" style:top="{lay.lower}px" style:height="{lay.lower - 6}px" style:opacity={lowShown}>
+	<div class="half" style:top="{lay.lower}px" style:height="{Math.max(0, view.size.h - lay.lower)}px" style:opacity={lowShown}>
 		<ActorTitle name="newValues" type="MutableSet<Long>" typeShown={view.size.w > 230} note={fresh.length} noteShown={view.size.w > 140} />
 	</div>
 	<span class="frame" style:left="{lay.bottom.x - 2}px" style:top="{lay.bottom.y - 2}px" style:width="{lay.bottom.w + 4}px" style:height="{lay.bottom.h + 4}px" style:opacity={lowShown} style:transform="scaleX({lowShown})"></span>
 	<div class="row" style:transform="translateY({lift}px)">
-		{#each fresh as v, j (j)}
+		{#each fresh as v, j (`${lastLift}:${j}`)}
 			{@const p = lowGrid.at(j)}
 			{@const l = landing(j)}
 			{#if l > 0}
@@ -157,10 +158,11 @@
 		style:height="{g.h}px"
 		style:opacity={alpha}
 		style:transform="translate(-50%, -50%) scale({s})"
-		style:font-size="{chipFont(g.w, g.h, text?.length ?? 3)}px"
+		style:font-size="{chipFont(g.w, text === null ? g.h * HIDDEN_FIT : g.h, text?.length ?? 3)}px"
 		style:filter={glow > 0 ? `brightness(${1 + 0.6 * glow})` : null}
 	>
-		{#if text === null}<Redact hidden width={g.w > 26 ? 2 : 1} />{:else}{text}{/if}
+		<!-- A hidden chip too small for its noise glyphs (under 10 px, a phone holding 98 of them) stays a blank block: they would only be cut. -->
+		{#if text === null}{#if g.h >= MIN_NOISE}<Redact hidden width={g.w > 26 ? 2 : 1} />{/if}{:else}{text}{/if}
 	</span>
 {/snippet}
 
