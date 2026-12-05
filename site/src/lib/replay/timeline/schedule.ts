@@ -9,7 +9,8 @@
  * ramps: a stretch eases in, flies in the middle and eases out. The budget picks how fast the ramps
  * fly, so a run lands on it by construction; a run that already fits keeps its own pace. No step ever
  * plays under `SEEN`: when ramps at that speed still do not fit, whole skimmed rounds from the middle
- * of a ramp are cut (they take no time and the stage snaps past them), never the last one. Speeding
+ * of a ramp are cut, never the last one. A cut is never a snap: each run of cut steps folds into its
+ * last step, which takes `FOLD` ms while the stage crossfades from before the cut to after it. Speeding
  * up is always gradual; slowing down may be at once, so anything new gets its time.
  */
 
@@ -81,7 +82,7 @@ export interface Round {
 
 /** What the player needs of a schedule. */
 export interface Timing {
-	/** How long each step shows at 1x, in ms; 0 for a step in a cut round. */
+	/** How long each step shows at 1x, in ms; 0 for a step in a cut round, `FOLD` for the last of a cut run. */
 	durations: number[];
 	/** When each step starts at 1x, in ms from the start. */
 	starts: number[];
@@ -94,6 +95,11 @@ export interface Schedule extends Timing {
 	held: boolean[];
 	/** Which steps are in a cut round. */
 	cut: boolean[];
+	/**
+	 * For the last step of each run of cut steps (the fold), how many rounds the run folds; else 0. The
+	 * fold takes `FOLD` ms, and the stage crossfades over it from the last step before the cut.
+	 */
+	fold: number[];
 	/** The rounds found, and which of them play in full. */
 	rounds: Round[];
 	shown: number[];
@@ -102,6 +108,8 @@ export interface Schedule extends Timing {
 export const PACE = { base: 420, min: 24, rush: 0.6, budget: 55_000, learn: 3, first: 1.4, fade: 0.8, fast: 0.2 } as const;
 /** No step plays shorter than this, in ms (three frames): every item stays visible. */
 export const SEEN = 50;
+/** How long a run of cut rounds takes, in ms: the crossfade from before the cut to after it. */
+export const FOLD = 700;
 /** No run plays longer than this, in ms. */
 export const LIMIT = 60_000;
 /** A run shorter than this, in ms, is short: the check notes it, but a short example may stay short. */
@@ -254,9 +262,9 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		return { inShown, cutOrder };
 	};
 
-	const plan = ({ inShown, cutOrder }: ReturnType<typeof layout>, floor: number, cuts: number) => {
+	const plan = ({ inShown }: ReturnType<typeof layout>, floor: number, cuts: readonly number[]) => {
 		const cut = new Array<boolean>(n).fill(false);
-		for (const r of cutOrder.slice(0, cuts)) for (let s = rounds[r].from; s < rounds[r].to; s++) cut[s] = true;
+		for (const r of cuts) for (let s = rounds[r].from; s < rounds[r].to; s++) cut[s] = true;
 		const d = own.slice();
 		const ramped = new Array<boolean>(n).fill(false);
 		if (floor < Infinity) {
@@ -293,7 +301,8 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		let last: number | null = null;
 		for (let i = 0; i < n; i++) {
 			if (cut[i]) {
-				d[i] = 0;
+				// The last step of a run of cut steps is its fold, which takes visible time.
+				d[i] = i + 1 < n && cut[i + 1] ? 0 : FOLD;
 				continue;
 			}
 			if (held[i]) continue;
@@ -303,35 +312,44 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		return { d, cut, total: d.reduce((a, b) => a + b, 0) };
 	};
 
+	/**
+	 * The rounds to cut so that ramps at `SEEN` fit: the shortest run among the prefixes of the cut
+	 * order, up to the first that fits. A cut only counts once it makes the run shorter, so a lone short
+	 * round (which costs more as a fold than it takes to play) is cut only with its neighbours.
+	 */
+	const chooseCuts = (lay: ReturnType<typeof layout>) => {
+		let best = { cuts: [] as number[], total: plan(lay, 0, []).total };
+		const tried: number[] = [];
+		for (const r of lay.cutOrder) {
+			if (best.total <= budget) break;
+			tried.push(r);
+			const total = plan(lay, 0, tried).total;
+			if (total < best.total) best = { cuts: tried.slice(), total };
+		}
+		return best;
+	};
+
 	// Shown rounds that alone leave no room for the budget (a first round of a hundred steps) skim
 	// too, the longest first, but are never cut: a run never breaks the budget to show a round in full.
 	let shown = picked;
 	let lay = layout(shown);
-	while (shown.length && plan(lay, 0, lay.cutOrder.length).total > budget) {
+	let chosen = chooseCuts(lay);
+	let best = { shown, lay, chosen };
+	while (shown.length && chosen.total > budget) {
 		const time = (r: number) => own.slice(rounds[r].from, rounds[r].to).reduce((a, b) => a + b, 0);
 		const drop = shown.reduce((a, b) => (time(b) > time(a) ? b : a));
 		shown = shown.filter((r) => r !== drop);
 		lay = layout(shown, picked);
+		chosen = chooseCuts(lay);
+		if (chosen.total < best.chosen.total) best = { shown, lay, chosen };
 	}
-	// When even that does not fit, the run is too long for any pace: it keeps its picks and fails the check.
-	if (plan(lay, 0, lay.cutOrder.length).total > budget) lay = layout((shown = picked));
+	// When even that does not fit, the shortest of them plays (the check says when it passes `LIMIT`).
+	({ shown, lay, chosen } = best);
 
-	let result = plan(lay, Infinity, 0);
+	let result = plan(lay, Infinity, []);
 	if (result.total > budget) {
-		// The fewest cuts with which ramps at `SEEN` fit, then the slowest ramps that fit.
-		const { cutOrder } = lay;
-		let cuts = 0;
-		if (plan(lay, 0, 0).total > budget) {
-			let lo = 1;
-			let hi = cutOrder.length;
-			if (plan(lay, 0, hi).total > budget) lo = hi;
-			while (lo < hi) {
-				const mid = (lo + hi) >> 1;
-				if (plan(lay, 0, mid).total <= budget) hi = mid;
-				else lo = mid + 1;
-			}
-			cuts = lo;
-		}
+		// The slowest ramps that fit with the cuts chosen.
+		const { cuts } = chosen;
 		let lo = 0;
 		let hi = Math.max(...own);
 		for (let k = 0; k < 40; k++) {
@@ -348,7 +366,14 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		starts.push(total);
 		total += d;
 	}
-	return { durations: result.d, starts, total, held, cut: result.cut, rounds, shown };
+	const fold = new Array<number>(n).fill(0);
+	for (const r of rounds) {
+		if (!result.cut[r.from]) continue;
+		let end = r.to - 1;
+		while (end + 1 < n && result.cut[end + 1]) end++;
+		fold[end]++;
+	}
+	return { durations: result.d, starts, total, held, cut: result.cut, fold, rounds, shown };
 }
 
 export interface PaceProblem {
@@ -365,6 +390,16 @@ export function paceProblems(s: Schedule): PaceProblem[] {
 		out.push({ level: 'fail', message: `runs ${sec(s.total)}, past ${sec(LIMIT)}: mark its repeats with \`round\` so rounds can be cut, or record fewer steps` });
 	const blur = s.durations.findIndex((d, i) => !s.cut[i] && d < SEEN - 1e-6);
 	if (blur >= 0) out.push({ level: 'fail', message: `step ${blur} plays ${Math.round(s.durations[blur])} ms, under ${SEEN} ms` });
+	// A cut is never a snap: each run of cut steps ends on a fold that takes `FOLD`.
+	for (let i = 0; i < s.durations.length; i++) {
+		if (!s.cut[i] || s.cut[i + 1]) continue;
+		let from = i;
+		while (from > 0 && s.cut[from - 1]) from--;
+		if (!s.fold?.[i] || s.durations[i] < FOLD - 1e-6) {
+			out.push({ level: 'fail', message: `snaps past steps ${from} to ${i}: a cut needs a fold of ${FOLD} ms` });
+			break;
+		}
+	}
 	let last = -1;
 	for (let i = 0; i < s.durations.length; i++) {
 		if (s.cut[i] || s.held[i]) continue;
@@ -378,7 +413,7 @@ export function paceProblems(s: Schedule): PaceProblem[] {
 	return out;
 }
 
-/** The step showing `ms` after the start, clamped to the run. A cut step takes no time, so it is never the one showing. */
+/** The step showing `ms` after the start, clamped to the run. A cut step before its fold takes no time, so it is never the one showing. */
 export function indexAt(s: Pick<Schedule, 'starts'>, ms: number): number {
 	let lo = 0;
 	let hi = s.starts.length - 1;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indexAt, LIMIT, paceProblems, pickRounds, schedule, SEEN, SPEEDUP, type Round } from './schedule';
+import { FOLD, indexAt, LIMIT, paceProblems, pickRounds, schedule, SEEN, SPEEDUP, type Round } from './schedule';
 
 type S = { line: number; data: { v: number; key?: boolean; round?: number } };
 const steps = (values: number[], key: number[] = []): S[] => values.map((v, i) => ({ line: 1, data: { v, key: key.includes(i) } }));
@@ -119,9 +119,26 @@ describe('schedule', () => {
 		expect(s.cut[1999]).toBe(false);
 		expect(s.cut[10]).toBe(false);
 		gradual(s.durations, (i) => s.cut[i]);
-		// The player never shows a cut step: its start is the next shown step's.
+		// The player never shows a cut step before its fold: its start is the fold's.
 		const firstCut = s.cut.indexOf(true);
+		expect(s.durations[firstCut]).toBe(0);
 		expect(indexAt(s, s.starts[firstCut])).not.toBe(firstCut);
+	});
+
+	it('never snaps past a cut: each run of cut steps ends on a fold that takes FOLD ms', () => {
+		const s = schedule(loop(200, 10), { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
+		let runs = 0;
+		s.cut.forEach((c, i) => {
+			if (!c || s.cut[i + 1]) return;
+			runs++;
+			expect(s.durations[i]).toBe(FOLD);
+			expect(s.fold[i]).toBeGreaterThan(0);
+		});
+		expect(runs).toBeGreaterThan(0);
+		// The folds count every cut round, and only the last step of a run is one.
+		expect(s.fold.reduce((a, b) => a + b, 0)).toBe(s.rounds.filter((r) => s.cut[r.from]).length);
+		expect(s.fold.filter((f, i) => f > 0 && s.cut[i + 1]).length).toBe(0);
+		expect(paceProblems(s).filter((p) => p.level === 'fail')).toEqual([]);
 	});
 
 	it('skims a shown round too long for the budget, and never cuts it', () => {
@@ -139,6 +156,9 @@ describe('schedule', () => {
 		const long = schedule(steps(range(2000)), { base: 400 });
 		expect(long.total).toBeGreaterThan(LIMIT);
 		expect(paceProblems(long).map((p) => p.message)).toEqual([expect.stringContaining('past 60.0 s')]);
+		const cut = schedule(loop(200, 10), { base: 400, budget: 30_000, round: (st) => st.data.round });
+		const snap = { ...cut, durations: cut.durations.map((d, i) => (cut.fold[i] ? 0 : d)) };
+		expect(paceProblems(snap).some((p) => p.message.startsWith('snaps past'))).toBe(true);
 		const jump = { ...ok, durations: ok.durations.map((d, i) => (i === 5 ? d / 4 : d)) };
 		expect(paceProblems(jump).some((p) => p.message.includes('jumps'))).toBe(true);
 		expect(paceProblems(schedule(steps(range(3)), {}))).toEqual([{ level: 'note', message: expect.stringContaining('under 30.0 s') }]);

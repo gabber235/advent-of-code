@@ -52,8 +52,8 @@ geometry, and grid with Dijkstra.
   `pickRounds`: the first, and the most telling from the middle and from near the end), the rest
   skim in speed ramps whose speed the budget picks, so a run lands at about 55 s by construction.
   No step plays under `SEEN` (50 ms): when even that does not fit, whole skimmed rounds from the
-  middle of a ramp are cut. `paceProblems` says when a run breaks the rules (past 60 s, a step under
-  50 ms, a jump to fast); `site/src/extras/pace.test.ts` checks it for every day and input.
+  middle of a ramp are cut, and the stage crossfades over each cut in 700 ms. `paceProblems` says
+  when a run breaks the rules (past 60 s, a step under 50 ms, a jump to fast, a cut that snaps); `site/src/extras/pace.test.ts` checks it for every day and input.
 - `codeLink`: the current step lights its line in the code panel; a click on a line seeks to its
   first step. Several lines (a call and its body) can light at once.
 - `inputSwitch`: example, example 2, the developer's input.
@@ -209,7 +209,7 @@ by default, one stretch per chapter (a day's `ramp` keys its own): when a run is
 budget, its skimmed steps ease down from their own pace, fly at the speed the budget solves for and
 ease back up at the stretch's end, and a line running for the first time inside a ramp keeps its own
 slower pace. A held step or a shown round splits a ramp, so a run slows into it. A shown round too
-long for the budget skims too, but is never cut. A cut round takes no time; the stage snaps past it.
+long for the budget skims too, but is never cut. A cut is never a snap: each run of cut rounds folds into its last step (`FOLD`, 700 ms), over which the stage crossfades from the last step before the cut to the step after it, tagged with how many rounds it skips.
 A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
 
 Aurora tones gained `deep` (`--cool-c`), `violet` (`--violet-a`), `orchid` (`--violet-b`) and the
