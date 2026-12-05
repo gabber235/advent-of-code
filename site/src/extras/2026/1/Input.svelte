@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { easeIn, easeOut } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { NARROW, type ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
 	import { toneOf } from './tone';
 	import { codesOf, inputCells, LABEL, reads, within } from './world';
@@ -113,7 +113,7 @@
 		<svg class="lazy" width={view.size.w} height={view.size.h} aria-hidden="true">
 			<rect x={box.x + 0.5} y={box.y + 0.5} width={box.w} height={box.h} stroke-dasharray="4 3" style:clip-path="inset(0 {100 - Math.min(1, frame * per / Math.max(1, box.w)) * 100}% {100 - Math.min(1, Math.max(0, frame * per - box.w) / Math.max(1, box.h)) * 100}% 0)" />
 		</svg>
-		<span class="lazyname" style:right="{view.size.w - box.x - box.w}px" style:opacity={within(frame, 0.5, 0.5)}>numbers{#if view.size.w >= 520}<span class="type">: Sequence&lt;Int&gt;</span>{/if}</span>
+		<span class="lazyname" style:right="{view.size.w - box.x - box.w}px" style:opacity={within(frame, 0.5, 0.5)}>numbers{#if view.size.w >= NARROW}<span class="type">: Sequence&lt;Int&gt;</span>{/if}</span>
 	{/if}
 </div>
 

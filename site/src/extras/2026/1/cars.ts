@@ -11,6 +11,7 @@
  * car, a plate or a name. The row names stand right of the strip; where they would leave the cars too
  * little room (a phone) they stand once in a legend under the train instead.
  */
+import { NARROW } from '#lib/replay/stage/index.js';
 import { binGrid } from './bins';
 import { type Point } from './world';
 
@@ -21,9 +22,9 @@ const ROW = 10;
 export const ENGINE_X = 2;
 
 /** The engine's width on a track `w` wide: its plate holds a six digit product. */
-export const engineWidth = (w: number) => (w < 520 ? 92 : Math.max(124, Math.min(150, w * 0.24)));
+export const engineWidth = (w: number) => (w < NARROW ? 92 : Math.max(124, Math.min(150, w * 0.24)));
 /** The width of a load the return's crane carries into the engine's plate. */
-export const loadWidth = (w: number) => (w < 520 ? 20 : 30);
+export const loadWidth = (w: number) => (w < NARROW ? 20 : 30);
 
 /** The strip over the engine's plate (its centre, `Engine`'s plate centre) that the return lowers loads in. */
 export function strip(w: number) {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { easeInOut, easeOut, easeIn, glowLevel, hoist } from '#lib/replay/index.js';
-	import type { ActorView } from '#lib/replay/stage/index.js';
+	import { NARROW, type ActorView } from '#lib/replay/stage/index.js';
 	import Box from './Box.svelte';
 	import Engine from './Engine.svelte';
 	import Hook from './Hook.svelte';
@@ -33,7 +33,7 @@
 	const less = $derived(m.part === 2);
 
 	/** Too narrow for the row names beside the train: a legend under it says which plate is which. */
-	const legend = $derived(w < 520);
+	const legend = $derived(w < NARROW);
 	const GUTTER = $derived(legend ? 0 : 92);
 	/** The train's own height: the legend takes a strip under it. */
 	const th = $derived(h - (legend ? 16 : 0));

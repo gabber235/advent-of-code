@@ -50,7 +50,11 @@ export const DEFAULT_SLOTS: readonly SlotDef[] = [
 
 export const PAD = 14;
 export const GAP = 14;
-/** Below this width a slot with a `narrow` band takes that one instead. */
+/**
+ * The phone breakpoint, in px of stage width: below it a slot with a `narrow` band takes that one
+ * instead, and a renderer switches to its phone layout. The kit's CSS media queries use the same
+ * number (a test keeps them in step); a day compares `view.size.w < NARROW`, never its own number.
+ */
 export const NARROW = 560;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
