@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Counter, arc, easeIn, easeInOut, easeOut } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
-	import { LABEL, QUICK, chipBox, mapBox, within } from './layout';
+	import { FLIGHT, LABEL, QUICK, canFly, chipBox, mapBox, within } from './layout';
 	import { countsAt, key, mapOf, type Pos } from './survey';
 
 	/**
@@ -47,13 +47,19 @@
 		return m && rect && m.rows ? { rect, board: mapBox(m.w, m.h, rect) } : null;
 	});
 
+	/** A flight's own time: most of the move, so a chip crosses the stage at a pace the eye follows. */
+	const fly = $derived(within(t, 0, FLIGHT));
+
+	/** The newest chip flies off its tree when the move is long enough for its way; else it lights up in place. */
 	function pose(i: number, p: Pos) {
 		const to = box.at(i);
-		if (!finding || i !== length - 1 || !grid || quick >= 1) return { ...to, k: 1 };
-		const from = grid.board.at(p);
-		const start = { x: grid.rect.x - view.rect.x + from.x, y: grid.rect.y - view.rect.y + from.y };
-		const k = easeInOut(within(quick, 0.05, 0.9));
-		return { ...arc(start, to, k, 40), k };
+		if (!finding || i !== length - 1) return { ...to, k: 1, o: 1 };
+		const from = grid ? grid.board.at(p) : null;
+		const start = grid && from ? { x: grid.rect.x - view.rect.x + from.x, y: grid.rect.y - view.rect.y + from.y } : null;
+		if (!start || !canFly(view.ms, FLIGHT * 0.9, Math.hypot(to.x - start.x, to.y - start.y))) return { ...to, k: 1, o: quick < 1 ? easeOut(quick) : 1 };
+		if (fly >= 1) return { ...to, k: 1, o: 1 };
+		const k = easeInOut(within(fly, 0.05, 0.9));
+		return { ...arc(start, to, k, 40), k, o: 1 };
 	}
 
 	const off = $derived(view.leaving ? view.t : 0);
@@ -81,6 +87,7 @@
 				style:width="{box.w}px"
 				style:height="{box.h}px"
 				style:font-size="{Math.max(10, box.h * 0.62)}px"
+				style:opacity={q.o < 1 ? q.o : null}
 			>
 				<span class="xy">{p.x},{p.y}</span>
 				{#if n !== undefined && box.w > 46}
@@ -148,7 +155,7 @@
 	}
 	.count {
 		font-weight: normal;
-		color: var(--warm-a);
+		color: var(--violet-a);
 	}
 	.count.zero {
 		color: var(--dim);

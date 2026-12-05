@@ -14,6 +14,17 @@ export const LABEL = 24;
 export const BAND = 1;
 /** The share of a move a quick step (a letter read, a chip lifted) plays in, so it ends before a step as short as the pace floor does. */
 export const QUICK = 0.6;
+/** A flight (a letter into its cell, a chip into the list) takes this share of the move. */
+export const FLIGHT = 0.85;
+/**
+ * The slowest pace of a flight a viewer can follow, in ms per px of its way (a thrown thing peaks near
+ * three times its average speed on its eased arc). A letter or chip whose move is too short for its
+ * way (a fast stretch of a ramp) does not fly; it lands in place, so nothing crosses the stage in a
+ * frame or two.
+ */
+export const FLIGHT_MS_PER_PX = 1;
+/** Whether a flight of `px` fits in `share` of a move of `ms`. */
+export const canFly = (ms: number, share: number, px: number) => ms * share >= px * FLIGHT_MS_PER_PX;
 
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 /** The local time of a part of a move that runs from `start` to `start + span` of the whole. */

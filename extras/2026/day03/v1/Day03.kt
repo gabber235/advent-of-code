@@ -18,8 +18,11 @@ fun Char.toPlace(): Place = when (this) {
 
 fun Grid<Place>.isTree(point: Point) = getOrNull(point) == Place.Tree
 // Examples (a few cells) are traced statement by statement, tree after tree, until the input's run (both // trace
-// parts) has taken CAP steps; every tree begun after that takes three steps (pin, sweep, count). A sweep // trace
-// lists every square it tries, in the code's order, and the ones that closed. // trace
+// parts) has taken CAP steps and the part has closed a square statement by statement (so every line of // trace
+// the part lights); the tree at work then sweeps the squares it has left in one step and counts, and // trace
+// every tree begun after that takes three steps (pin, sweep, count), but for the first tree that closes // trace
+// a square while the part has not closed one yet. A sweep lists every square it tries, in the code's // trace
+// order, and the ones that closed. // trace
 // The developer's map is far bigger: its trace keeps five trees, spread evenly over the list, at block // trace
 // scale (8 by 8 cells) in three steps, with no cell, row or column of a tree, no running sum and no // trace
 // answer. Squares tried show there as a whole percent of the part's total, counted block by block (the // trace
@@ -27,7 +30,8 @@ fun Grid<Place>.isTree(point: Point) = getOrNull(point) == Place.Tree
 // on where in its block a tree stands. // trace
 // A step that is not one statement of the code (a tree's pin, a sweep, a count) sets the watched values // trace
 // it leaves behind to null, so the watch clears them instead of showing a value the stage has moved past. // trace
-const val CAP = 800 // trace
+const val CAP = 200 // trace
+var hitSeen = false // trace
 var quiet = false // trace
 var taken = 0 // trace
 var seen: String? = null // trace
@@ -48,11 +52,16 @@ fun Grid<Place>.sampled(p: Point) = trees().let { all -> val k = maxOf(1, all.si
 fun Grid<Place>.share(p: Point, tries: (Point) -> Int) = (100L * trees().filter { compareValuesBy(blockOf(it), blockOf(p), Point::y, Point::x) <= 0 }.sumOf { tries(blockMid(it)).toLong() } / maxOf(1L, trees().sumOf { tries(blockMid(it)).toLong() })).toInt() // trace
 fun Grid<Place>.maxSquare(p: Point) = minOf(width - p.x, height - p.y) // trace
 fun Grid<Place>.maxTilted(p: Point) = maxOf(width - p.x, height - p.y) // trace
-fun Grid<Place>.begin(p: Point) { if (!quiet) mode = when { mine() -> if (sampled(p)) "mine" else ""; taken < CAP -> "full"; else -> "compact" } } // trace
+fun Grid<Place>.begin(p: Point, closes: () -> Boolean) { if (!quiet) mode = when { mine() -> if (sampled(p)) "mine" else ""; taken < CAP || (!hitSeen && closes()) -> "full"; else -> "compact" } } // trace
 fun detail() = !quiet && mode == "full" // trace
+/** Whether the tree at work stops its statements here and sweeps the rest ("rest" from then on). */ // trace
+fun cut() = detail() && taken >= CAP && hitSeen // trace
+/** Whether the tree at work counts and returns as traced: statement by statement, or after its sweep. */ // trace
+fun working() = !quiet && (mode == "full" || mode == "rest") // trace
 fun Grid<Place>.finish(p: Point, line: Int, sum: () -> Int) { if (!quiet && p == trees().last()) step(line) { mapOf("sumOf { ... }" to if (small()) silent(sum) else null) } } // trace
 fun Grid<Place>.parsed(input: String, parse: Int, find: Int) { // trace
     if (input != seen) { seen = input; taken = 0 } // trace
+    hitSeen = false // trace
     if (small()) points.forEachIndexed { i, p -> step(parse) { mapOf("input" to input, "ch" to input.lines()[p.y][p.x], "ch.toPlace()" to this[p], "grid" to mapOf("w" to width, "h" to height, "rows" to input.lines(), "n" to i + 1)) } } // trace
     else for (rows in (20 until height step 20) + height) step(parse) { mapOf("grid" to mapOf("w" to width, "h" to height, "block" to 8, "blocks" to blocks(), "rows" to rows)) } // trace
     val trees = trees() // trace
@@ -63,6 +72,7 @@ fun Grid<Place>.triedBefore(p: Point) = treesUpTo(p).sumOf { maxSquare(it) } - m
 fun Grid<Place>.closedSizes(p: Point, from: Int) = silent { (from..maxSquare(p)).filter { treeSquare(p, it) } } // trace
 
 fun Grid<Place>.treeSquare(startPoint: Point, size: Int): Boolean {
+    if (cut()) { step(33) { gone(SQUARE) + mapOf("sweep" to closedSizes(startPoint, size), "order" to (size..maxSquare(startPoint)).toList(), "tries" to triedBefore(startPoint) + maxSquare(startPoint)) }; mode = "rest" } // trace
     if (detail()) step(33) { mapOf("it" to size, "tries" to triedBefore(startPoint) + size) } // trace
     val places = buildList {
         if (detail()) step(22) { mapOf("size" to size, "places" to toList()) } // trace
@@ -75,14 +85,14 @@ fun Grid<Place>.treeSquare(startPoint: Point, size: Int): Boolean {
         add(startPoint + Point(size, size))
         if (detail()) step(26) { mapOf("places" to toList()) } // trace
     }
-    if (detail()) for ((i, it) in places.withIndex()) { step(28) { mapOf("it" to it, "isTree(it)" to isTree(it), "driven" to i, "hit" to (i == places.size - 1 && isTree(it))) }; if (!isTree(it)) break } // trace
-    if (detail() && size == maxSquare(startPoint)) step(33) { gone(SQUARE) + mapOf("startPoint" to startPoint, "count" to closedSizes(startPoint, 1).size) } // trace
-    if (detail() && size == maxSquare(startPoint)) finish(startPoint, 38) { trees().sumOf { treeSquares(it) } } // trace
+    if (detail()) for ((i, it) in places.withIndex()) { step(28) { mapOf("it" to it, "isTree(it)" to isTree(it), "driven" to i, "hit" to (i == places.size - 1 && isTree(it))) }; if (i == places.size - 1 && isTree(it)) hitSeen = true; if (!isTree(it)) break } // trace
+    if (working() && size == maxSquare(startPoint)) step(33) { gone(SQUARE) + mapOf("startPoint" to startPoint, "count" to closedSizes(startPoint, 1).size) } // trace
+    if (working() && size == maxSquare(startPoint)) finish(startPoint, 38) { trees().sumOf { treeSquares(it) } } // trace
     return places.all { this.isTree(it) }
 }
 
 fun Grid<Place>.treeSquares(startPoint: Point): Int {
-    begin(startPoint) // trace
+    begin(startPoint) { closedSizes(startPoint, 1).isNotEmpty() } // trace
     if (!quiet && mode == "compact") step(31) { gone(SQUARE) + mapOf("startPoint" to startPoint, "tries" to triedBefore(startPoint)) } // trace
     if (!quiet && mode == "compact") step(33) { gone(SQUARE) + mapOf("sweep" to closedSizes(startPoint, 1), "order" to (1..maxSquare(startPoint)).toList(), "tries" to triedBefore(startPoint) + maxSquare(startPoint)) } // trace
     if (!quiet && mode == "compact") step(33) { gone(SQUARE) + mapOf("startPoint" to startPoint, "count" to closedSizes(startPoint, 1).size) } // trace
@@ -126,7 +136,7 @@ fun Grid<Place>.treeSquare(startPoint: Point, main: Int, cross: Int): Boolean {
         add(point4)
         if (detail()) step(54) { mapOf("places" to toList()) } // trace
     }
-    if (detail()) for ((i, it) in places.withIndex()) { step(56) { mapOf("it" to it, "isTree(it)" to isTree(it), "driven" to i, "hit" to (i == places.size - 1 && isTree(it))) }; if (!isTree(it)) break } // trace
+    if (detail()) for ((i, it) in places.withIndex()) { step(56) { mapOf("it" to it, "isTree(it)" to isTree(it), "driven" to i, "hit" to (i == places.size - 1 && isTree(it))) }; if (i == places.size - 1 && isTree(it)) hitSeen = true; if (!isTree(it)) break } // trace
     return places.all { this.isTree(it) }
 }
 
@@ -137,7 +147,7 @@ fun Grid<Place>.tiltsFrom(p: Point, size: Int, main: Int) = (size..maxTilted(p))
 fun Grid<Place>.closedTilts(p: Point, size: Int, main: Int) = silent { tiltsFrom(p, size, main).filter { (s, m) -> treeSquare(p, m, s - m) } } // trace
 
 fun Grid<Place>.treeRotatedSquares(startPoint: Point): Int {
-    begin(startPoint) // trace
+    begin(startPoint) { closedTilts(startPoint, 1, 1).isNotEmpty() } // trace
     if (!quiet && mode == "compact") step(60) { gone(TILTED) + mapOf("startPoint" to startPoint, "tries" to tiltsBefore(startPoint)) } // trace
     if (!quiet && mode == "compact") step(63) { gone(TILTED) + mapOf("sweep" to closedTilts(startPoint, 1, 1), "order" to tiltsFrom(startPoint, 1, 1), "tries" to tiltsBefore(startPoint) + tilts(startPoint)) } // trace
     if (!quiet && mode == "compact") step(70) { gone(TILTED, "count") + mapOf("startPoint" to startPoint, "count" to closedTilts(startPoint, 1, 1).size) } // trace
@@ -153,6 +163,7 @@ fun Grid<Place>.treeRotatedSquares(startPoint: Point): Int {
     for (size in 1..maxSize) {
         if (detail()) step(63) { mapOf("size" to size) } // trace
         for (main in 1..size) {
+            if (cut()) { step(63) { gone(TILTED, "count") + mapOf("sweep" to closedTilts(startPoint, size, main), "order" to tiltsFrom(startPoint, size, main), "tries" to tiltsBefore(startPoint) + tilts(startPoint)) }; mode = "rest" } // trace
             if (detail()) step(64) { mapOf("main" to main, "tries" to tiltsBefore(startPoint) + size * (size - 1) / 2 + main) } // trace
             if (detail()) step(65) { mapOf("size - main" to size - main) } // trace
             if (treeSquare(startPoint, main, size - main)) {
@@ -161,8 +172,8 @@ fun Grid<Place>.treeRotatedSquares(startPoint: Point): Int {
             }
         }
     }
-    if (detail()) step(70) { gone(TILTED, "count") + mapOf("startPoint" to startPoint, "count" to count) } // trace
-    if (detail()) finish(startPoint, 43) { trees().sumOf { treeRotatedSquares(it) } } // trace
+    if (working()) step(70) { gone(TILTED, "count") + mapOf("startPoint" to startPoint, "count" to count) } // trace
+    if (working()) finish(startPoint, 43) { trees().sumOf { treeRotatedSquares(it) } } // trace
     return count
 }
 

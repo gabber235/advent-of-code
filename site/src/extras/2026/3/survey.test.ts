@@ -171,7 +171,7 @@ describe('countsAt and mapOf', () => {
 
 	it('reads an example’s rows or the developer’s block tones', () => {
 		expect(mapOf({ w: 2, h: 1, rows: ['#.'], n: 1 })).toEqual({ w: 2, h: 1, rows: ['#.'], n: 1, block: undefined, blocks: undefined, parsedRows: undefined });
-		expect(mapOf({ w: 141, h: 141, block: 8, blocks: [[0, 3]], rows: 20 })).toMatchObject({ block: 8, blocks: [[0, 3]], parsedRows: 20, rows: undefined });
+		expect(mapOf({ w: 100, h: 90, block: 8, blocks: [[0, 3]], rows: 20 })).toMatchObject({ block: 8, blocks: [[0, 3]], parsedRows: 20, rows: undefined });
 		expect(mapOf(null)).toBeNull();
 		expect(mapOf({ w: 'x' })).toBeNull();
 	});

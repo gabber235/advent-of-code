@@ -18,7 +18,8 @@ export class SizeTween {
 	#frame = 0;
 
 	/** `read` may give `null` while the size is not known yet (not measured); the first known size is taken as is. */
-	constructor(read: () => number | null, duration: () => number = () => DURATION.small * 2) {
+	/** `min`: a change smaller than this jumps (default half a px; a value in other units passes its own). */
+	constructor(read: () => number | null, duration: () => number = () => DURATION.small * 2, { min }: { min?: number } = {}) {
 		let started = false;
 		$effect(() => {
 			const next = read();
@@ -31,7 +32,8 @@ export class SizeTween {
 				}
 				const now = performance.now();
 				this.#move = retargetSize(this.#move, next, now, duration(), {
-					reduced: prefersReducedMotion.current
+					reduced: prefersReducedMotion.current,
+					min
 				});
 				this.#now = now;
 				cancelAnimationFrame(this.#frame);

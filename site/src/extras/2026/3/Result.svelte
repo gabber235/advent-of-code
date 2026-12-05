@@ -123,8 +123,8 @@
 		font-family: var(--pixel);
 		font-size: 20px;
 		line-height: 1;
-		color: var(--warm-a);
-		text-shadow: 0 0 8px rgba(255, 226, 122, 0.6);
+		color: var(--violet-a);
+		text-shadow: 0 0 8px color-mix(in srgb, var(--violet-a) 60%, transparent);
 		pointer-events: none;
 	}
 </style>

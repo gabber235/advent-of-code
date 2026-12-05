@@ -253,6 +253,40 @@ export function survey(steps: readonly StageStep[], index: number, version: numb
 	return s;
 }
 
+/** The most turns a featured sweep may take: at its slowest turn it plays in under `FEATURE_MS`. */
+export const FEATURE_TURNS = 22;
+/** How many sweeps per part play in full; the rest skim past. */
+export const FEATURES = 2;
+
+/**
+ * The sweeps that play in full, square by square, by step index: per part the two that show the
+ * mechanism best, the ones closing the most squares (more tries breaks a tie, so misses show too),
+ * among those short enough to follow (`FEATURE_TURNS`); with none short enough, the shortest that
+ * closes any. On the developer's input, the two closing the most. Every other sweep skims: the
+ * frame swings straight to its last square and the squares it closed light at once.
+ */
+export function featured(steps: readonly StageStep[]): Set<number> {
+	const out = new Set<number>();
+	for (const part of new Set(steps.map((s) => s.part))) {
+		const sweeps = steps
+			.map((s, i) => ({ s, i }))
+			.filter(({ s }) => s.part === part && 'sweep' in s.data)
+			.map(({ s, i }) => {
+				const order = Array.isArray(s.data.order) ? s.data.order.length : 0;
+				const closed = Array.isArray(s.data.sweep) ? s.data.sweep.length : (num(s.data.sweep) ?? 0);
+				return { i, order, closed, turns: sweepTurns(order, closed) };
+			});
+		if (!sweeps.length) continue;
+		const best = (a: (typeof sweeps)[number], b: (typeof sweeps)[number]) => b.closed - a.closed || b.order - a.order || a.i - b.i;
+		const examples = sweeps.some((w) => w.order > 0);
+		let pick = examples ? sweeps.filter((w) => w.closed > 0 && w.turns <= FEATURE_TURNS).sort(best) : [...sweeps].sort(best);
+		if (!pick.length) pick = [...sweeps].filter((w) => w.closed > 0).sort((a, b) => a.turns - b.turns || a.i - b.i);
+		if (!pick.length) pick = [...sweeps].filter((w) => w.turns <= FEATURE_TURNS).sort(best);
+		for (const w of pick.slice(0, FEATURES)) out.add(w.i);
+	}
+	return out;
+}
+
 /** Each tree's returned count in the part of step `index`, by `x,y`, as far as the run has come. */
 export function countsAt(steps: readonly StageStep[], index: number): Map<string, number> {
 	const counts = new Map<string, number>();
@@ -292,14 +326,24 @@ export function mapOf(v: unknown): MapData | null {
 	};
 }
 
-/** One pose of a sweep as drawn: the frame and how strongly it shows (dimmed while it travels). */
+/**
+ * One pose of a sweep as drawn: the frame and how strongly it shows (dimmed while it travels), and the
+ * square it belongs to (`key`, its place in the order, -1 for the pose before the sweep), so a frame
+ * fading out and the next fading in stay two frames and never trade shapes.
+ */
 export interface SweepPose {
 	frame: Frame;
 	opacity: number;
+	key: number;
 }
 
-/** The share of each square's turn a sweep spends travelling to it; the rest it rests there. */
+/** The share of an open square's turn a sweep spends travelling to it; the rest it rests there. */
 export const SWEEP_TRAVEL = 0.35;
+/** How many turns a square that closed takes: it travels as fast as any, then rests and glows longer, so it never strobes. */
+export const SWEEP_CLOSED = 2.4;
+
+/** A sweep's length in turns: one per square it tries, a closed one `SWEEP_CLOSED`. */
+export const sweepTurns = (tries: number, closed: number) => tries + (SWEEP_CLOSED - 1) * closed;
 
 const side = (f: Frame) => f.main + f.cross;
 const smooth = (k: number) => k * k * (3 - 2 * k);
@@ -326,23 +370,28 @@ export function swing(a: Frame | null, b: Frame, k: number): Frame {
 export function sweepPose(from: Frame | null, order: readonly Frame[], closed: ReadonlySet<string>, u: number): { poses: SweepPose[]; flash: number; passed: number } {
 	const n = order.length;
 	if (!n) return { poses: [], flash: 0, passed: 0 };
-	const pos = Math.max(0, Math.min(1, u)) * n;
-	const j = Math.min(n - 1, Math.floor(pos));
-	const q = pos - j;
+	// Each square takes its turns (a closed one more), so a closed square rests and glows longer.
+	const isShut = (f: Frame) => closed.has(`${f.main},${f.cross}`);
+	const turns = order.map((f) => (isShut(f) ? SWEEP_CLOSED : 1));
+	let pos = Math.max(0, Math.min(1, u)) * turns.reduce((a, b) => a + b, 0);
+	let j = 0;
+	while (j < n - 1 && pos >= turns[j]) pos -= turns[j++];
+	const q = Math.min(1, pos / turns[j]);
+	/** The share of this square's turn spent travelling to it: the same time for every square. */
+	const travel = SWEEP_TRAVEL / turns[j];
 	const to = order[j];
 	const prior = j === 0 ? from : order[j - 1];
-	if (q >= SWEEP_TRAVEL || (prior && prior.main === to.main && prior.cross === to.cross)) {
-		const rest = Math.max(0, (q - SWEEP_TRAVEL) / (1 - SWEEP_TRAVEL));
-		const shut = closed.has(`${to.main},${to.cross}`);
-		return { poses: [{ frame: to, opacity: 1 }], flash: shut ? Math.sin(Math.PI * Math.min(1, rest)) : 0, passed: j + 1 };
+	if (q >= travel || (prior && prior.main === to.main && prior.cross === to.cross)) {
+		const rest = Math.max(0, (q - travel) / (1 - travel));
+		return { poses: [{ frame: to, opacity: 1, key: j }], flash: isShut(to) ? Math.sin(Math.PI * Math.min(1, rest)) : 0, passed: j + 1 };
 	}
-	const k = smooth(q / SWEEP_TRAVEL);
+	const k = smooth(q / travel);
 	if (!prior || side(prior) === side(to) || (prior.cross === 0 && to.cross === 0)) {
-		return { poses: [{ frame: swing(prior, to, k), opacity: 0.45 + 0.55 * k ** 3 }], flash: 0, passed: j };
+		return { poses: [{ frame: swing(prior, to, k), opacity: 0.45 + 0.55 * k ** 3, key: j }], flash: 0, passed: j };
 	}
 	const out = 1 - Math.min(1, 2 * k);
 	const inn = Math.max(0, 2 * k - 1);
-	return { poses: [...(out > 0 ? [{ frame: prior, opacity: out }] : []), ...(inn > 0 ? [{ frame: to, opacity: inn }] : [])], flash: 0, passed: j };
+	return { poses: [...(out > 0 ? [{ frame: prior, opacity: out, key: j - 1 }] : []), ...(inn > 0 ? [{ frame: to, opacity: inn, key: j }] : [])], flash: 0, passed: j };
 }
 
 /**

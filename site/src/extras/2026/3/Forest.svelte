@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { Counter, Ghost, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, glowLevel, type CellPainter } from '#lib/replay/index.js';
-	import { cameraTransform, clampCamera, type Camera } from '#lib/replay/space/grid.js';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { Counter, Ghost, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, ghostLevel, glowLevel, type CellPainter } from '#lib/replay/index.js';
+	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
+	import { cameraTransform, type Camera } from '#lib/replay/space/grid.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
-	import { BAND, QUICK, lerp, mapBox, textBox, within } from './layout';
+	import { BAND, FLIGHT, QUICK, canFly, lerp, mapBox, textBox, within } from './layout';
 	import { LIT, TREE } from './sprites';
-	import { LINES, blockSweep, corners, mapOf, survey, sweepPose, swing, type Frame, type Peg, type Pos, type Survey } from './survey';
+	import { LINES, blockSweep, corners, featured, mapOf, survey, sweepPose, swing, type Frame, type Peg, type Pos, type Survey } from './survey';
 
 	/**
 	 * `grid`, the tree map in fog, and the surveyor working on it. The map is born from the input
@@ -54,9 +56,9 @@
 		}
 		return out;
 	});
-	/** The newest cell lands while its letter arrives, inside the quick share of the move. */
-	const landed = $derived(within(quick, 0.6, 0.4));
 	const newest = $derived(parsing && cells.length ? cells.length - 1 : -1);
+	/** A flight's own time: most of the move, so a letter crosses the stage at a pace the eye follows. */
+	const fly = $derived(within(t, 0, FLIGHT));
 
 	/** Trees found so far: the newest one glows as its chip lifts off. */
 	const found = $derived.by(() => {
@@ -66,6 +68,8 @@
 
 	// The surveyor: on this step and the one before (any tree), and the one before when it was the same tree.
 	const cur = $derived(survey(view.steps, index, version));
+	/** The few sweeps per part that play square by square; the rest skim past (see `featured`). */
+	const full = $derived(featured(view.steps));
 	const before = $derived(survey(view.steps, index - 1, version));
 	const was = $derived(before.tree === cur.tree && cur.tree >= 0 ? before : null);
 	/** The pin before this tree's: it hops from there. */
@@ -82,18 +86,21 @@
 
 	/**
 	 * On the developer's map the view closes in on the pinned tree's block while the surveyor works,
-	 * pans from tree to tree with the pin, and opens out again for the sum.
+	 * pans from tree to tree with the pin, and opens out again for the sum. The kit's camera glides to
+	 * each new view from the one on screen, so a step shorter than the glide bends it, never restarts it.
 	 */
 	const ZOOM = 2.4;
-	const camOf = (phase: number, pin: Pos | null): Camera =>
-		clampCamera(blocks && phase % 4 === 2 && pin ? { x: pin.x + BAND + 0.5, y: pin.y + 0.5, zoom: ZOOM } : { x: cols / 2, y: rows / 2, zoom: 1 }, cols, rows);
-	const camera = $derived.by((): Camera | undefined => {
-		if (!blocks) return undefined;
-		const to = camOf(view.leaving ? view.prev.phase : view.now.phase, cur.pin);
-		const from = camOf(view.prev.phase, before.pin);
-		const k = easeInOut(t);
-		return { x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), zoom: lerp(from.zoom, to.zoom, k) };
+	const aim = $derived.by((): Camera => {
+		const phase = view.leaving ? view.prev.phase : view.now.phase;
+		return blocks && phase % 4 === 2 && cur.pin ? { x: cur.pin.x + BAND + 0.5, y: cur.pin.y + 0.5, zoom: ZOOM } : { x: cols / 2, y: rows / 2, zoom: 1 };
 	});
+	const glide = new CameraTween(
+		() => aim,
+		() => cols,
+		() => rows,
+		() => 800
+	);
+	const camera = $derived(blocks ? glide.value : undefined);
 	/** Where a board point (local cells) stands in the actor's box, through the camera. */
 	function screen(p: { x: number; y: number }) {
 		const v = cameraTransform(camera ?? { x: cols / 2, y: rows / 2, zoom: 1 }, cols, rows);
@@ -132,6 +139,8 @@
 		return swing(was?.frame ?? null, cur.frame, easeInOut(t));
 	});
 	const solid = $derived(cur.hit ? glowLevel(t) : 0);
+	/** A closed square's trees flare and fade like phosphor; still under reduced motion, as the kit's Ghost. */
+	const flare = $derived(cur.hit ? ghostLevel(t, prefersReducedMotion.current) : 0);
 
 	/**
 	 * A sweep in one step. On an example the frame takes every square the code tries, in its order,
@@ -144,14 +153,24 @@
 	const sweepAt = $derived.by(() => {
 		if (cur.sweep === null || !cur.pin) return null;
 		const u = within(t, 0.06, 0.88);
+		if (Array.isArray(cur.sweep) && cur.order?.length && !full.has(index)) {
+			// A skimmed sweep: the run flies past it, so the frame does not visit each square. The pose on
+			// screen dissolves into the last square it tries (never turning through a tilt the code skips)
+			// and the squares it closed light together as it arrives.
+			const k = easeInOut(u);
+			const prior = was && !was.done ? was.frame : null;
+			const last = cur.order[cur.order.length - 1];
+			const poses = [...(prior && !same(prior, last) && k < 1 ? [{ frame: prior, opacity: 1 - k, key: -1 }] : []), { frame: prior ? last : swing(null, last, k), opacity: prior && !same(prior, last) ? k : 1, key: cur.order.length - 1 }];
+			return { poses, flash: 0, passed: cur.sweep, passedK: k, own: cur.sweep.length, spark: 0, stops: null, size: 0, skim: true };
+		}
 		if (Array.isArray(cur.sweep) && cur.order?.length) {
 			const closed = new Set(cur.sweep.map(fkey));
 			const at = sweepPose(was && !was.done ? was.frame : null, cur.order, closed, u);
-			return { poses: at.poses, flash: at.flash, passed: cur.order.slice(0, at.passed).filter((f) => closed.has(fkey(f))), own: cur.sweep.length, spark: 0, stops: null, size: 0 };
+			return { poses: at.poses, flash: at.flash, passed: cur.order.slice(0, at.passed).filter((f) => closed.has(fkey(f))), passedK: 1, own: cur.sweep.length, spark: 0, stops: null, size: 0, skim: false };
 		}
 		const n = Array.isArray(cur.sweep) ? cur.sweep.length : cur.sweep;
 		const at = blockSweep(version, part, cur.pin, w, h, reach, easeInOut(u));
-		const shown = Math.min(n, 12);
+		const shown = Math.min(n, full.has(index) ? 12 : 1);
 		const beat = (i: number) => 0.2 + (0.65 * (i + 0.5)) / Math.max(1, shown);
 		let spark = 0;
 		// Each spark swells and settles softly, so its peak never turns back at speed.
@@ -159,14 +178,22 @@
 			const k = 1 - Math.min(1, Math.abs(t - beat(i)) / Math.min(0.12, 0.3 / Math.max(1, shown)));
 			spark = Math.max(spark, k * k * (3 - 2 * k));
 		}
-		return { poses: [{ frame: at.frame, opacity: 1 }], flash: 0, passed: [] as Frame[], own: 0, spark, stops: at.stops, size: at.size };
+		return { poses: [{ frame: at.frame, opacity: 1, key: 0 }], flash: 0, passed: [] as Frame[], passedK: 1, own: 0, spark, stops: at.stops, size: at.size, skim: false };
 	});
 	/** Squares closed on this tree before this step: a sweep's own appear as the frame reaches them. */
 	const closedBefore = $derived(sweepAt ? cur.closed.slice(0, cur.closed.length - sweepAt.own) : cur.closed);
 
+	/**
+	 * Whether a peg's drop, sink or lift has time to be seen: in the fast middle of a ramp the step is
+	 * over in a frame or two, so a peg only fades and changes colour there instead of jumping in place.
+	 */
+	const PEG_MOVE_MS = 250;
+	const pegMoves = $derived(view.ms >= PEG_MOVE_MS);
+
 	/** How each peg shows now: it stands where it is, and a changed state plays its move on this step. */
 	function pegPose(peg: Peg, i: number): { x: number; y: number; opacity: number; puff: number; tone: string; ring: boolean } {
 		const prior = was?.pegs[i];
+		const m = pegMoves ? 1 : 0;
 		const fresh = !prior || prior.at.x !== peg.at.x || prior.at.y !== peg.at.y;
 		const changed = fresh || prior.state !== peg.state;
 		const k = changed ? t : 1;
@@ -175,11 +202,11 @@
 		const base = { x: Math.max(0.35, Math.min(cols - 0.35, at.x)), y: Math.min(rows - 0.35, at.y) };
 		if (peg.state === 'hollow') {
 			// A hollow peg drops in from just above, hard, no squash.
-			const y = fresh ? base.y - 0.7 * (1 - easeIn(within(k, 0, 0.7))) : base.y;
+			const y = fresh ? base.y - m * 0.7 * (1 - easeIn(within(k, 0, 0.7))) : base.y;
 			return { ...base, y, opacity: fresh ? within(k, 0, 0.3) : 1, puff: 0, tone: 'var(--cool-b)', ring: true };
 		}
 		if (peg.state === 'held') {
-			const y = fresh ? base.y - 0.7 * (1 - easeIn(within(k, 0, 0.5))) : base.y;
+			const y = fresh ? base.y - m * 0.7 * (1 - easeIn(within(k, 0, 0.5))) : base.y;
 			return { ...base, y, opacity: 1, puff: 0, tone: 'var(--warm-b)', ring: false };
 		}
 		if (peg.state === 'dropped') {
@@ -188,12 +215,12 @@
 			const enter = fresh ? within(k, 0, 0.3) : 1;
 			const sink = easeIn(within(k, fresh ? 0.3 : 0, 0.55));
 			const depth = off ? 1.2 : 0.75;
-			const y = base.y - (fresh ? 0.7 * (1 - easeOut(enter)) : 0) + depth * sink;
-			return { ...base, y, opacity: (1 - sink) * enter, puff: off || !changed ? 0 : within(k, 0.5, 0.5), tone: 'var(--cool-mid)', ring: false };
+			const y = base.y - (fresh ? m * 0.7 * (1 - easeOut(enter)) : 0) + m * depth * sink;
+			return { ...base, y, opacity: (1 - sink) * enter, puff: off || !changed ? 0 : within(k, 0.5, 0.5), tone: 'var(--red-b)', ring: false };
 		}
 		// Pulled out unchecked: it lifts a little and greys.
 		const lift = easeOut(within(k, 0, 0.8));
-		return { ...base, y: base.y - 0.3 * lift, opacity: 1 - 0.65 * lift, puff: 0, tone: 'var(--dim)', ring: true };
+		return { ...base, y: base.y - m * 0.3 * lift, opacity: 1 - 0.65 * lift, puff: 0, tone: 'var(--dim)', ring: true };
 	}
 
 	/** Tapes measured, the newest drawn by the beam over this step. */
@@ -206,7 +233,13 @@
 		return from + (1 - from) * easeOut(t);
 	}
 
-	/** The squares closed in this part so far, for the finish: they light once more, one after another. */
+	/**
+	 * The squares closed in this part so far, for the finish: they light once more, one after another,
+	 * each fading out again as the next comes, so at most a few glow at once and the sum is left alone.
+	 * A part that closed many (a map of trees only) lights an even sample of `FINISH_MAX` of them, in
+	 * order, so the finish stays a few squares passing, never a mesh.
+	 */
+	const FINISH_MAX = 12;
 	const allClosed = $derived.by(() => {
 		if (!summing || blocks) return [];
 		const out: { pin: Pos; frame: Frame }[] = [];
@@ -220,7 +253,8 @@
 				else if (Array.isArray(at.sweep)) for (const f of at.sweep) out.push({ pin: at.pin, frame: f });
 			}
 		}
-		return out;
+		if (out.length <= FINISH_MAX) return out;
+		return Array.from({ length: FINISH_MAX }, (_, j) => out[Math.round((j * (out.length - 1)) / (FINISH_MAX - 1))]);
 	});
 
 	/** Where the input text stands, to fly the letter being read into its cell. */
@@ -232,15 +266,23 @@
 		const cols = Math.max(...map.rows.map((r) => r.length));
 		return { rect, box: textBox(cols, map.rows.length, rect) };
 	});
-	const flight = $derived.by(() => {
-		if (newest < 0 || !source || quick >= 1 || !map?.rows) return null;
+	/** The letter's way from the input to its cell; it flies only when the move is long enough for it. */
+	const route = $derived.by(() => {
+		if (newest < 0 || !source || !map?.rows) return null;
 		const cell = cells[newest];
 		const from = source.box.at(cell.x, cell.y);
 		const start = { x: source.rect.x - view.rect.x + from.x, y: source.rect.y - view.rect.y + from.y };
 		const end = board.at(cell);
-		const k = easeInOut(within(quick, 0, 0.7));
+		return { cell, start, end, flies: canFly(view.ms, FLIGHT * 0.7, Math.hypot(end.x - start.x, end.y - start.y)) };
+	});
+	/** The newest cell lands while its letter arrives; in place over the quick share when no letter flies. */
+	const landed = $derived(route?.flies ? within(fly, 0.6, 0.4) : quick);
+	const flight = $derived.by(() => {
+		if (!route?.flies || fly >= 1 || !map?.rows) return null;
+		const { cell, start, end } = route;
+		const k = easeInOut(within(fly, 0, 0.7));
 		const p = arc(start, end, k, Math.min(60, board.cell * 1.5));
-		return { ...p, i: newest, ch: map.rows[cell.y][cell.x], opacity: 1 - within(quick, 0.62, 0.38), size: lerp(source.box.size, board.cell * 0.8, k) };
+		return { ...p, i: newest, ch: map.rows[cell.y][cell.x], opacity: 1 - within(fly, 0.62, 0.38), size: lerp(source!.box.size, board.cell * 0.8, k) };
 	});
 
 	/** On the developer's map: rows parsed so far, as block rows, the newest drawn by the beam. */
@@ -259,6 +301,23 @@
 		const m = prior && prior.line === lines.find && prior.part === part ? Number(prior.data['grid.findAll(Place.Tree)'] ?? 0) : 0;
 		const total = Number(view.steps.filter((s) => s.part === part && s.line === lines.find && typeof s.data['grid.findAll(Place.Tree)'] === 'number').at(-1)?.data['grid.findAll(Place.Tree)'] ?? 1);
 		return lerp(m / total, n / total, easeOut(t));
+	});
+
+	/**
+	 * On the developer's map, the blocks of the trees the trace sampled in this part so far: each gets
+	 * a deep blue outline as the pin reaches it, so the blocks the surveyor worked in stand apart from
+	 * the green of how many trees a block holds.
+	 */
+	const sampled = $derived.by(() => {
+		if (!blocks || !(working || summing)) return [];
+		const out: { at: Pos; i: number }[] = [];
+		for (let i = 0; i <= index; i++) {
+			const s = view.steps[i];
+			if (s.part !== part || !('startPoint' in s.data)) continue;
+			const at = survey(view.steps, i, version).pin;
+			if (at && !out.some((o) => o.at.x === at.x && o.at.y === at.y)) out.push({ at, i });
+		}
+		return out;
 	});
 
 	const TONES = [0.07, 0.18, 0.32, 0.5];
@@ -338,7 +397,7 @@
 	<!-- The type folds away where the tries tally needs the room. -->
 	<span class="label">grid<span class="type" class:hide={view.size.w < 380}>: Grid&lt;Place&gt;</span></span>
 	<span class="tries" style:opacity={tries > 0 ? 1 : 0}
-		><span class="name">tries</span><Counter value={tries} size={16} />{#if view.mine}<span class="pct">%</span>{/if}</span
+		><span class="name">tries</span><Counter value={tries} size={16} tone="ice" />{#if view.mine}<span class="pct">%</span>{/if}</span
 	>
 	<div
 		class="board"
@@ -350,12 +409,20 @@
 		style:transform-origin="{view.rect.w / 2 - board.x0}px {view.rect.h / 2 - board.y0}px"
 		style:opacity={enter}
 	>
-		<Grid2D bounds={{ minX: -BAND, minY: 0, maxX: w - 1 + BAND, maxY: h - 1 + BAND }} maxCell={96} glow label="The tree map" {camera} {paint}>
+		<Grid2D bounds={{ minX: -BAND, minY: 0, maxX: w - 1 + BAND, maxY: h - 1 + BAND }} maxCell={96} glow fade="cells" label="The tree map" {camera} {paint}>
 			<defs>
 				<pattern id="{maskId}-hatch" width="0.5" height="0.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
 					<line x1="0" y1="0" x2="0" y2="0.5" stroke="var(--line)" stroke-width="0.08" />
 				</pattern>
 				<filter id="{maskId}-soft" x="-0.2" y="-0.2" width="1.4" height="1.4"><feGaussianBlur stdDeviation="0.25" /></filter>
+				<!-- A tree's flare: warm light that fades out all round, so trees side by side never make a hard-edged slab. -->
+				<!-- Its core is the one white point: the light is hottest on the tree itself. -->
+				<radialGradient id="{maskId}-flare">
+					<stop offset="0" stop-color="var(--spark)" stop-opacity="0.9" />
+					<stop offset="0.1" stop-color="var(--warm-a)" stop-opacity="0.75" />
+					<stop offset="0.45" stop-color="var(--warm-a)" stop-opacity="0.35" />
+					<stop offset="1" stop-color="var(--warm-a)" stop-opacity="0" />
+				</radialGradient>
 				<mask id={maskId} maskUnits="userSpaceOnUse" x="-20" y="-20" width={cols + 40} height={rows + 40}>
 					<rect x="0.1" y="-20" width={cols - 0.2} height={rows + 19.9} fill="white" filter="url(#{maskId}-soft)" />
 				</mask>
@@ -364,7 +431,12 @@
 			<rect class="void" x="0" y="0" width={BAND} height={rows} fill="url(#{maskId}-hatch)" />
 			<rect class="void" x={BAND + w} y="0" width={BAND} height={rows} fill="url(#{maskId}-hatch)" />
 			<rect class="void" x={BAND} y={h} width={w} height={BAND} fill="url(#{maskId}-hatch)" />
-			<Path points={border} progress={view.entering && !view.leaving ? easeOut(within(t, 0, 0.8)) : 1} tone="line" width={0.06} />
+			{#each sampled as b (`${b.at.x},${b.at.y}`)}
+				{@const k = b.i === index && cur.tree === index ? easeOut(within(t, 0.4, 0.6)) : 1}
+				<rect class="sampled" class:now={cur.pin?.x === b.at.x && cur.pin?.y === b.at.y && !summing} x={b.at.x + BAND + 0.04} y={b.at.y + 0.04} width="0.92" height="0.92" opacity={k} />
+			{/each}
+			<!-- The map's edge draws in as quiet scenery: no bright beam head, which would flash white in its corner. -->
+			<Path points={border} progress={view.entering && !view.leaving ? easeOut(within(t, 0, 0.8)) : 1} tone="line" width={0.06} head={false} />
 
 			{#if !blocks}
 				{#each cells as cell, i (i)}
@@ -393,8 +465,11 @@
 
 			<g mask="url(#{maskId})">
 				{#each allClosed as sq, i (i)}
-					{@const k = within(t, (0.6 * i) / Math.max(1, allClosed.length), 0.35)}
-					<polygon class="closed" points={poly(pts(sq.pin, sq.frame))} opacity={0.15 + 0.6 * k * (1 - 0.6 * within(t, 0.75, 0.25))} />
+					{@const n = Math.max(1, allClosed.length)}
+					{@const k = within(t, (0.6 * i) / n, Math.min(0.35, 1.8 / n))}
+					{#if k > 0 && k < 1}
+						<polygon class="closed" points={poly(pts(sq.pin, sq.frame))} opacity={0.6 * Math.sin(Math.PI * k)} />
+					{/if}
 				{/each}
 
 				{#if cur.pin && !summing}
@@ -432,9 +507,14 @@
 						{/if}
 					{/each}
 
-					{#if cur.crossMark && frame && cur.tapes.length === 0}
+					<!-- The cross step's mark: it fades in on its line, and fades out as the first tape draws over its path. -->
+					{#if cur.crossMark && frame && (cur.tapes.length === 0 || (cur.tapes.length === 1 && !!was?.crossMark && was.tapes.length === 0))}
 						{@const p = c(cur.pin)}
-						<polyline class="cross" points="{p.x},{p.y} {p.x + frame.main},{p.y} {p.x + frame.main},{p.y + frame.cross}" opacity={easeOut(t)} />
+						<polyline
+							class="cross"
+							points="{p.x},{p.y} {p.x + frame.main},{p.y} {p.x + frame.main},{p.y + frame.cross}"
+							opacity={cur.tapes.length ? 1 - easeOut(t) : was?.crossMark ? 1 : easeOut(t)}
+						/>
 					{/if}
 
 					{#if frame}
@@ -443,10 +523,10 @@
 					{#if sweepAt}
 						{@const s = sweepAt}
 						{#each s.passed as f, i (i)}
-							<polygon class="closed" points={poly(pts(cur.pin, f))} opacity="0.5" />
+							<polygon class="closed" points={poly(pts(cur.pin, f))} opacity={0.5 * s.passedK} />
 						{/each}
-						{#each s.poses as pose, i (i)}
-							<polygon class="frame" class:solid={s.flash > 0} class:wide={!!blocks} points={poly(pts(cur.pin, pose.frame))} opacity={pose.opacity} style:--glow-k={s.flash} />
+						{#each s.poses as pose (pose.key)}
+							<polygon class="frame" class:solid={s.flash > 0} class:wide={!!blocks} class:skim={s.skim} points={poly(pts(cur.pin, pose.frame))} opacity={pose.opacity} style:--glow-k={s.flash} />
 						{/each}
 						{#if s.stops}
 							<!-- v2's two stops, at block scale: the fan is clamped at both ends before the loop, and the frame swings between them. -->
@@ -466,11 +546,16 @@
 					{/if}
 
 					{#each cur.tapes as tape, i (i)}
-						<Path points={tape} progress={tapeProgress(i, tape)} tone="ice" width={0.07} />
+						<!-- The beam's head only where the tape draws slowly enough to follow it, not in a ramp's fast middle. -->
+						<Path points={tape} progress={tapeProgress(i, tape)} tone="ice" width={0.07} head={view.ms >= 400} />
 					{/each}
 
-					{#if cur.hit}
-						<Ghost cells={corners(cur.pin, cur.frame ?? { main: 0, cross: 0 })} {t} tone="warm" strength={0.85} />
+					{#if cur.hit && flare > 0}
+						<!-- The four trees flare together and the light dies out like phosphor. -->
+						{#each corners(cur.pin, cur.frame ?? { main: 0, cross: 0 }) as q, i (i)}
+							{@const p = c(q)}
+							<circle cx={p.x} cy={p.y} r="0.8" fill="url(#{maskId}-flare)" opacity={flare} />
+						{/each}
 					{/if}
 
 					{#if cur.tray && cur.pegs.length < 4 && !cur.done}
@@ -580,6 +665,16 @@
 	.void {
 		opacity: 0.55;
 	}
+	.sampled {
+		fill: none;
+		stroke: var(--cool-c);
+		stroke-width: 0.04;
+		stroke-opacity: 0.7;
+		shape-rendering: crispEdges;
+	}
+	.sampled.now {
+		stroke-width: 0.07;
+	}
 	.fog {
 		fill: var(--dim);
 		shape-rendering: crispEdges;
@@ -620,12 +715,12 @@
 	}
 	.spark {
 		fill: none;
-		stroke: var(--warm-b);
+		stroke: var(--violet-a);
 		stroke-width: 0.12;
 	}
 	.closed {
 		fill: none;
-		stroke: var(--warm-a);
+		stroke: var(--violet-a);
 		stroke-width: 0.06;
 	}
 	.cross {
@@ -643,6 +738,12 @@
 	}
 	.frame.wide {
 		stroke-width: 0.13;
+	}
+	/* A skimmed sweep: the run flies past it, so its frame is teal and thin, apart from a sweep shown square by square. */
+	.frame.skim {
+		stroke: var(--cool-mid);
+		stroke-width: 0.06;
+		stroke-dasharray: 0.1 0.14;
 	}
 	/* A closed square: the cord pulls taut and warm, brighter while it flares. */
 	.frame.solid {
@@ -699,8 +800,8 @@
 		font-family: var(--pixel);
 		font-size: 20px;
 		line-height: 1;
-		color: var(--warm-a);
-		text-shadow: 0 0 8px rgba(255, 226, 122, 0.5);
+		color: var(--violet-a);
+		text-shadow: 0 0 8px color-mix(in srgb, var(--violet-a) 50%, transparent);
 		white-space: nowrap;
 	}
 	.badge.none {

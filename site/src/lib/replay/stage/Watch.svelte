@@ -5,39 +5,127 @@
 		value: unknown;
 		mine: boolean;
 	}
+
+	/** The longest a name stays at each fit level; longer names keep their start and an ellipsis. */
+	const NAME_MAX = [Infinity, 7, Infinity, 7, 5];
+	/** The first fit level that folds away the entries marked `fold`. */
+	export const FOLD_LEVEL = 2;
+
+	/** A name shortened to at most `max` letters plus an ellipsis, so the watch keeps the code's words as far as they fit. */
+	export function shorten(name: string, max: number): string {
+		return name.length > max + 1 ? `${name.slice(0, max).trimEnd()}…` : name;
+	}
+
+	/**
+	 * The first fit level at or after `from` whose row fits `room` px: 0 shows every name in full, 1
+	 * shortens long names, 2 folds the entries marked `fold` and shows the rest in full, 3 shortens
+	 * those, 4 shortens them further. `need` gives a level's row width.
+	 */
+	export function fitLevel(room: number, need: (level: number) => number, from = 0): number {
+		for (let level = from; level < NAME_MAX.length; level++) if (need(level) <= room) return level;
+		return NAME_MAX.length - 1;
+	}
 </script>
 
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { slide } from 'svelte/transition';
 	import WatchValue from './WatchValue.svelte';
 
 	/**
 	 * The watch: the code's important variables, under their names in the code, always in view, like a
 	 * debugger's watch pane on a terminal. Numbers roll on odometer wheels; a day can draw values its own
 	 * way (`value`, which may use `WatchValue` for the ones it leaves alone). On the developer's input a
-	 * value the trace recorded as null was withheld there (an answer), and shows as hidden. A variable
-	 * that comes or goes with a chapter slides open or shut, its spacing with it, so the others glide aside.
-	 * On a phone the names stand above their values so the watch stays one row.
+	 * value the trace recorded as null was withheld there (an answer), and shows as hidden.
+	 *
+	 * It is always one row, so the stage above keeps its height. When the row does not fit, long names
+	 * shorten (the full name stays in a tooltip), then entries the staging script marks `fold` fold
+	 * away, then names shorten further; text is never cut by the edge. A variable that comes or goes
+	 * fades first and then folds its room shut, and one that arrives waits for that, opens its room and
+	 * then fades in, so leaving and arriving names never overlap. On a phone the names stand above their
+	 * values.
 	 */
 	let {
 		entries,
 		value,
 		mine = false
-	}: { entries: readonly { name: string; value: unknown }[]; value?: Snippet<[WatchEntry]>; mine?: boolean } = $props();
+	}: { entries: readonly { name: string; value: unknown; fold?: boolean }[]; value?: Snippet<[WatchEntry]>; mine?: boolean } = $props();
 
-	/** Slides a variable open or shut and fades it with the slide, so a half shut name never reads as a fragment. */
-	function fold(node: Element, params: { duration: number }) {
-		const s = slide(node, { ...params, axis: 'x' });
-		return { ...s, css: (t: number, u: number) => `${s.css?.(t, u) ?? ''};opacity:${t * t}` };
+	let row = $state<HTMLDListElement>();
+	let ruler = $state<HTMLSpanElement>();
+	let room = $state(0);
+	/** Every entry's value as drawn in the hidden measuring row, so a name is fitted before it shows. */
+	const values: Record<string, HTMLElement> = {};
+
+	/** The fit level; it only rises while the same names stay, so the row never flickers between two fits. */
+	let level = $state(0);
+	/**
+	 * The entries on screen. They change only once the fit for the new names is known, so an entry the
+	 * fit folds away never shows for a moment (and never overflows the row) on its way out.
+	 */
+	let shown = $state<typeof entries>([]);
+	/** Until the first fit has shown its entries: a watch that just mounted (a new run) shows them at once. */
+	let first = true;
+	let fitted = { names: '', room: 0 };
+	$effect(() => {
+		const names = entries.map((e) => e.name).join('\n');
+		void entries.map((e) => e.value);
+		if (!row || !ruler || room <= 0) return;
+		if (first) requestAnimationFrame(() => (first = false));
+		const restart = names !== fitted.names || room > fitted.room;
+		fitted = { names, room };
+		const stacked = getComputedStyle(row).getPropertyValue('--stacked').trim() === '1';
+		const letter = ruler.getBoundingClientRect().width / 10;
+		const gap = stacked ? 18 : 22;
+		const need = (l: number) => {
+			const shown = l >= FOLD_LEVEL ? entries.filter((e) => !e.fold) : entries;
+			return shown.reduce((sum, e, i) => {
+				const name = shorten(e.name, NAME_MAX[l]).length * letter;
+				const val = values[e.name]?.scrollWidth ?? 0;
+				return sum + (stacked ? Math.max(name, val) : name + 2 * letter + 8 + val) + (i ? gap : 0);
+			}, 0);
+		};
+		const next = fitLevel(room, need, restart ? 0 : untrack(() => level));
+		level = next;
+		shown = next >= FOLD_LEVEL ? entries.filter((e) => !e.fold) : entries;
+	});
+
+	/**
+	 * Comes in or goes out in two beats: going, it fades and then folds its room shut; coming, it waits
+	 * for that, opens its room and then fades in.
+	 */
+	function fold(node: HTMLElement, { delay = 0 }: { delay?: number } = {}) {
+		const width = node.offsetWidth;
+		const margin = parseFloat(getComputedStyle(node).marginRight) || 0;
+		const still = prefersReducedMotion.current || first;
+		return {
+			delay: still ? 0 : delay,
+			duration: still ? 0 : 340,
+			css: (t: number) => {
+				const open = Math.min(1, t * 2);
+				const seen = Math.max(0, t * 2 - 1);
+				return `overflow: hidden; max-width: ${open * width}px; margin-right: ${open * margin}px; opacity: ${seen}`;
+			}
+		};
 	}
 </script>
 
-<dl class="watch" aria-label="Variables">
-	{#each entries as entry (entry.name)}
-		<div class="var" transition:fold={{ duration: prefersReducedMotion.current ? 0 : 320 }}>
-			<dt>{entry.name}</dt>
+<dl class="watch" aria-label="Variables" bind:this={row} bind:clientWidth={room}>
+	<span class="ruler" aria-hidden="true" bind:this={ruler}>0000000000</span>
+	<div class="measure" aria-hidden="true">
+		{#each entries as entry (entry.name)}
+			<dd bind:this={values[entry.name]}>
+				{#if value}
+					{@render value({ ...entry, mine })}
+				{:else}
+					<WatchValue value={entry.value} {mine} />
+				{/if}
+			</dd>
+		{/each}
+	</div>
+	{#each shown as entry (entry.name)}
+		<div class="var" in:fold={{ delay: 170 }} out:fold>
+			<dt title={entry.name}>{shorten(entry.name, NAME_MAX[level])}</dt>
 			<dd>
 				{#if value}
 					{@render value({ ...entry, mine })}
@@ -51,29 +139,49 @@
 
 <style>
 	.watch {
+		--stacked: 0;
+		position: relative;
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
 		align-items: center;
-		row-gap: 6px;
 		margin: 0;
-		min-height: 34px;
+		height: 34px;
+		min-width: 0;
+		overflow: hidden;
+	}
+	/* Measures one letter of a name, so the fit is worked out without moving anything on screen. */
+	.ruler {
+		position: absolute;
+		visibility: hidden;
+		pointer-events: none;
+		font-family: var(--mono);
+		font-size: 12px;
+		white-space: pre;
+	}
+	/* The values drawn once more out of sight, one after another, each at its own width. */
+	.measure {
+		position: absolute;
+		left: 0;
+		top: 0;
+		display: flex;
+		align-items: flex-start;
+		width: max-content;
+		visibility: hidden;
+		pointer-events: none;
 	}
 	.var {
 		display: inline-flex;
+		flex: none;
 		white-space: nowrap;
 		margin-right: 22px;
 		align-items: center;
 		gap: 8px;
-		/* While a variable slides shut its box narrows; its value folds away inside it instead of
-		   spilling over the variable that slides open beside it. */
-		overflow: hidden;
 	}
 	dt {
 		font-family: var(--mono);
 		font-size: 12px;
 		color: var(--cool-b);
 		white-space: nowrap;
-		overflow: hidden;
 	}
 	dt::after {
 		content: ' =';
@@ -88,19 +196,23 @@
 		color: var(--text);
 		min-width: 1ch;
 	}
-	/* On a phone each name stands above its value, so a chapter's watch stays one row: entries never
-	   wrap to another row as others come or go, and the stage above keeps its height. */
+	/* On a phone each name stands above its value. */
 	@media (max-width: 560px) {
 		.watch {
-			flex-wrap: nowrap;
-			overflow: hidden;
-			min-height: 46px;
+			--stacked: 1;
+			height: 46px;
+		}
+		.ruler {
+			font-size: 11px;
 		}
 		.var {
 			flex-direction: column;
 			align-items: flex-start;
 			gap: 3px;
 			margin-right: 18px;
+		}
+		dt {
+			font-size: 11px;
 		}
 		dt::after {
 			content: none;

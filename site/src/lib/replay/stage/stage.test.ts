@@ -176,6 +176,12 @@ describe('sequencing', () => {
 		expect(wave(0.2, 0, 5)).toBeGreaterThan(wave(0.2, 1, 5));
 		expect(wave(0.5, 0, 1, { flight: 0.5 })).toBe(1);
 	});
+
+	it('lands every item of a wave at the end of the beat, however many, never a rounding error short', () => {
+		// (1 - 0.55) / 0.45 is 0.9999999999999999 in floating point: the last of many items stayed in flight.
+		for (const n of [1, 2, 5, 25, 49, 100])
+			for (const opts of [{}, { flight: 0.45, gap: 0.12 }, { flight: 0.3, gap: 0.05 }]) for (let i = 0; i < n; i++) expect(wave(1, i, n, opts), `${i} of ${n}`).toBe(1);
+	});
 });
 
 describe('staging', () => {

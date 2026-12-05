@@ -177,37 +177,84 @@ As part 1.
 
 Same finish beat.
 
+## Colour
+
+Each tone has one job, so things that happen side by side never blur (fix round 5):
+
+| Tone | Job |
+| --- | --- |
+| `ice` | the frame at work and the `tries` tally that counts its poses; hollow pegs not yet driven |
+| `mid` (teal) | a skimmed sweep's frame, thinner, apart from a sweep played square by square in `ice` |
+| `warm`, `hot` | the light of the moment: a peg that holds, a closing frame, a lit chip, the result |
+| `rose` | a peg that drops (a miss), apart from the orange of one that holds |
+| `violet` | closed squares once they have flashed, and every count of them: a chip's count, the `×n` badge, the counts flying into the sum, the developer's per square spark |
+| `deep` | on the developer's map, the blocks the sampled trees sit in, apart from the green tint of how many trees a block holds |
+| `spark` | the white core of a tree's flare, a few pixels |
+
 ## Pace
 
-Full storyboard on every example, except one cap: **once a run reaches 800 steps, each further tree
-gets the three steps used on `mine`** (pin, sweep, count; see below). It touches v1 on
-`example-4`, `example-14` to `example-17` and v2 on `example-17`.
+Every run, `example-16` included, lands at about 30 to 60 s (fix round 5). It still shows how the code
+works, just not for every tree:
 
-| Input | v1 steps | v2 steps |
-| --- | --- | --- |
-| part 1 examples (1 to 10, except 4) | 108 to 640 | 60 to 310 |
-| part 2 examples 11 to 16 | 530 to 1,050 | 110 to 360 |
-| `example-4` (both parts) | 850 | 630 |
-| `example-17` (7×7, all trees) | 980 | 930 |
-| `mine` | 430 | 430 |
+- **Statements as traced.** The traces are unchanged: once a run has taken 200 steps and its part has
+  closed a square statement by statement, the tree at work sweeps the squares it has left in one step,
+  and every later tree takes three steps (pin, sweep, count). Every storyboard line still lights at
+  least once on every example run (`traces.test.ts`).
+- **Speed ramps.** Each long repetitive stretch is a speed ramp (the kit's opt in `ramp`): the parse
+  letter by letter, the trees lifting out of the map, the statements of a part's first trees, and the
+  run of trees from the part's first sweep on. A ramp starts at its first step's pace, eases down over
+  five steps to its floor, flies its middle and eases back up over its last five steps. A line that
+  runs for the first time inside a ramp still plays slowly. A short run has few steps to fly through,
+  so its floor is higher (`rampFloor`: 18 s over its step count, between 55 and 300 ms) and it still
+  lasts about 30 s.
+- **A few sweeps in full.** Per part at most two sweeps play square by square (`featured`): the ones
+  closing the most squares among those of at most 22 turns, more tries breaking a tie, so misses
+  show too. Each square gets a turn of 120 to 200 ms, a closed one 2.4 turns, and the sweep ends
+  within about 4 s. A featured sweep holds, so it ends the ramp around it: the run slows into it and
+  speeds up after. Every other sweep skims inside its ramp: the frame dissolves into its last square
+  and the squares it closed light together.
+- Chapter starts still hold 2.4 s. Ordinary steps start at 520 ms (a line's first run 1.3 times
+  that). A budget of 56 s squeezes ordinary steps on the longest runs, never under 40 ms.
 
-The schedule's budget is 60 s per run; chapter starts hold 3.4 s. On `mine` (8 chapters) the 422
-other steps get about 78 ms each, well above the 24 ms floor, so both versions play inside the
-budget. Extra holds on examples only: the first peg of the first tree, every closed square (0.9 s),
-every return. Runs of misses on one line speed up. Under reduced motion it does not autoplay and
-every step shows its end pose.
+`pace.test.ts` checks every run and prints this table with `PACE_REPORT=1` (fastest: the fastest
+ordinary step, the middle of a ramp):
+
+| Run | Steps | Total | Fastest | Featured sweeps |
+| --- | --- | --- | --- | --- |
+| `example-1` v1 / v2 (both parts) | 280 / 169 | 56.8 / 55.6 s | 40 / 107 ms | 2 (6.8 s) / none |
+| `example-2` v1 / v2 | 108 / 60 | 35.2 / 31.1 s | 167 / 300 ms | none |
+| `example-3` v1 / v2 | 125 / 65 | 35.8 / 31.4 s | 144 / 277 ms | none |
+| `example-4` v1 / v2 (both parts) | 403 / 299 | 58.6 / 56.3 s | 40 / 40 ms | 4 (7.7 s) / 2 (4.3 s) |
+| `example-5` v1 / v2 | 182 / 86 | 37.8 / 33.6 s | 99 / 209 ms | none |
+| `example-6` v1 / v2 | 162 / 84 | 37.3 / 33.4 s | 111 / 214 ms | none |
+| `example-7` v1 / v2 | 214 / 134 | 40.5 / 35.4 s | 84 / 134 ms | 2 (1.4 s) / none |
+| `example-8` v1 / v2 | 220 / 122 | 39.3 / 35.1 s | 82 / 148 ms | 2 (0.7 s) / none |
+| `example-9` v1 / v2 | 208 / 110 | 38.7 / 34.9 s | 87 / 164 ms | 2 (0.5 s) / none |
+| `example-10` v1 / v2 | 266 / 243 | 43.5 / 39.0 s | 68 / 74 ms | 2 (3.7 s) / 2 (2.1 s) |
+| `example-11` v1 / v2 | 220 / 115 | 50.5 / 37.1 s | 82 / 157 ms | 2 (5.7 s) / none |
+| `example-12` v1 / v2 | 220 / 117 | 49.5 / 37.1 s | 82 / 154 ms | 2 (4.8 s) / none |
+| `example-13` v1 / v2 | 281 / 169 | 51.0 / 38.4 s | 64 / 107 ms | 2 (5.9 s) / none |
+| `example-14` v1 / v2 | 228 / 223 | 54.0 / 46.1 s | 79 / 81 ms | 2 (6.4 s) / 2 (3.8 s) |
+| `example-15` v1 / v2 | 230 / 224 | 53.9 / 44.6 s | 78 / 80 ms | 2 (6.4 s) / 1 (2.6 s) |
+| `example-16` v1 / v2 (7×7, every cell a tree) | 351 / 344 | 54.7 / 50.3 s | 55 / 55 ms | 2 (7.6 s) / 2 (7.6 s) |
+| `mine` v1 / v2 | 58 / 58 | 56.0 / 56.0 s | 282 ms | 2 per part at 3.2 s, the rest 1.1 s |
+
+On the developer's input the five sampled trees per part keep their three steps; the two sweeps per
+part that close the most squares play at block scale for 3.2 s, the others for 1.1 s with one spark.
+
+Under reduced motion it does not autoplay and every step shows its end pose.
 
 ## On the developer's input
 
-The map **is** the input (141 by 141, 1,258 trees), so it never shows cell by cell. Both versions
+The map **is** the input, far bigger than any example, so it never shows cell by cell. Both versions
 take the same steps.
 
 - **Map:** fog over 8 by 8 blocks, each tinted by its share of trees in four coarse tones. No tree
   at its own cell.
-- **parse:** progress every 10 rows (15 steps); `input` is the redaction glyph block.
-- **find trees:** progress in tenths (10 steps); `trees` shows its length, no chips.
-- **squares and tilted squares:** every 20th tree (63 trees; `every = 20` on each once per tree
-  line, so all lines keep the same trees). Per sampled tree, 3 steps:
+- **parse:** progress every 20 rows; `input` is the redaction glyph block.
+- **find trees:** progress in a few steps; `trees` shows its length, no chips.
+- **squares and tilted squares:** five trees per part, spread evenly over the tree list (the same
+  trees on every line). Per sampled tree, 3 steps:
   1. the signature line (31, 28, 60, 50): the pin lands on the tree's **block**;
   2. one sweep on the size loop line (33, 30, 63, 53): the frame grows and swings at block scale,
      flashing once per closed square. v1's sweep spills into the void; v2's fan shows its two stops
@@ -218,9 +265,9 @@ take the same steps.
   `startPoint` (block only), `maxSize`, `it`, `size`, `main`, `size - main`, `point2` to `point4`,
   `places`, `startRotation`, `endRotation`, `rotation`, closed square positions, the running sum and
   both returns.
-- **Shown:** a sampled tree's own count, and the `tries` tally of all squares tried so far, rounded
-  to two figures (v1 part 2 ends near 6.0 M, v2 near 2.2 M). Neither adds up to an answer, since
-  only every 20th count is seen.
+- **Shown:** a sampled tree's own count, and `tries` as a whole percent of the part's squares tried
+  so far, counted block by block (the same for every cell of a block). Neither adds up to an answer,
+  since only five counts are seen.
 
 ## Kit
 
@@ -235,6 +282,12 @@ take the same steps.
   different lines, so one script cannot serve both. Test in `stage.test.ts`, a line in `kit.md`.
 - Day only: the frame pivot (corners from angle and side), the void band, the clamped fan, the
   block fog for `mine`.
+- **Kit changes in fix round 6:** `Path` takes `head={false}` (the map's edge draws in without the
+  beam's white head); the stage passes each renderer its move's length (`view.ms`), so a letter or
+  chip whose flight would last a frame or two lands in place; `Grid2D` takes `fade="cells"` (zoomed
+  in on the developer's block map, the window's edge dims whole blocks, each flat); a `Counter` wheel
+  gained above its digits fades in as it turns past zero. The finish lights at most an even sample of
+  twelve closed squares, one after another.
 
 ## Step 1
 

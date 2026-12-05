@@ -41,6 +41,30 @@ describe('jump', () => {
 		expect(findings[0].detail).not.toMatch(/inside or beside/);
 	});
 
+	it('measures a mark inside an SVG group from past the group, whose box turns with its other children', () => {
+		// A still line in a group beside a frame that swings: the group's box moves, the line does not.
+		const t = xs(10, 11, 12, 13, 14, 15, 16, 17);
+		t.samples.forEach((s, i) => {
+			s.nodes['g'] = node([[300, 300, 300, 316.7, 280, 250, 221.2, 221.2][i], 100, 200, 200], { d: undefined });
+			s.nodes['line.stop'] = node([400, 150, 20, 4]);
+		});
+		t.parents['g'] = '.root';
+		t.parents['line.stop'] = 'g';
+		expect(motionFindings(t).filter((f) => f.element === 'line.stop')).toEqual([]);
+	});
+
+	it('reports no place of an SVG group, only of what it holds: its box is its children', () => {
+		// A group whose union glides, then snaps when a child appears far off; the still child says nothing.
+		const t = xs(10, 11, 12, 13, 14, 15, 16, 17);
+		t.samples.forEach((s, i) => {
+			s.nodes['g'] = node([[300, 301, 302, 303, 303, 250, 250, 250][i], 100, 200, 200], { d: undefined });
+			s.nodes['rect.mark'] = node([400, 150, 20, 20]);
+		});
+		t.parents['g'] = '.root';
+		t.parents['rect.mark'] = 'g';
+		expect(motionFindings(t).filter((f) => f.element === 'g' || f.element === 'rect.mark')).toEqual([]);
+	});
+
 	it('lets something that only ever moves in jumps pass, as a text cursor hopping cell to cell', () => {
 		expect(motionFindings(xs(0, 0, 0, 20, 20, 20, 40, 40, 40, 0, 0, 0))).toEqual([]);
 	});

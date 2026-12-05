@@ -3,7 +3,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import PixelCanvas from '../surface/PixelCanvas.svelte';
 	import { fitCells, type Painter } from '../surface/canvas';
-	import { cameraTransform, shortestDelta, sizeOf, toLocal, wrapCopies, type Bounds, type Camera } from './grid';
+	import { cameraTransform, shortestDelta, sizeOf, toLocal, viewWindow, wrapCopies, type Bounds, type Camera } from './grid';
 	import { setSpace, type CellPainter, type Pos, type Space } from './space';
 
 	/**
@@ -22,6 +22,7 @@
 		paint,
 		maxCell = 28,
 		glow = true,
+		fade = 'smooth',
 		reduced = prefersReducedMotion.current,
 		label,
 		children,
@@ -39,6 +40,12 @@
 		paint?: (p: CellPainter) => void;
 		maxCell?: number;
 		glow?: boolean;
+		/**
+		 * How the window's edges fade while zoomed in: `smooth`, a soft mask; `cells`, whole cells dimmed
+		 * by how near the edge they stand, each flat. A board of big flat tiles (blocks) takes `cells`: a
+		 * soft mask across tiles of different tones ends in a hard column where it meets the next tile.
+		 */
+		fade?: 'smooth' | 'cells';
 		reduced?: boolean;
 		label: string;
 		/** SVG marks, in cell units. */
@@ -89,34 +96,67 @@
 	setSpace(space);
 
 	/**
-	 * The cells in view. Zoomed in, the canvas draws only these, at the zoomed cell size (rounded to a
-	 * whole pixel, the small rest made up by a CSS scale), so cells stay crisp and the scanlines stay
-	 * fine; the SVG marks look through the same window.
+	 * The cells drawn. Zoomed in, the canvas draws at the zoomed cell size (rounded to a whole pixel, the
+	 * small rest made up by a CSS scale), so cells stay crisp and the scanlines stay fine; a board too big
+	 * to draw whole at that size draws only the cells in view (`viewWindow`). The SVG marks look through
+	 * the same window.
 	 */
-	const win = $derived.by(() => {
-		const s = view.scale;
-		const x0 = Math.max(0, Math.floor(view.x));
-		const y0 = Math.max(0, Math.floor(view.y));
-		const cols = Math.max(1, Math.min(size.w - x0, Math.ceil(view.x + size.w / s - 1e-9) - x0));
-		const rows = Math.max(1, Math.min(size.h - y0, Math.ceil(view.y + size.h / s - 1e-9) - y0));
-		const exact = fit.cell * s;
-		const cell = Math.max(1, Math.round(exact));
-		return { x0, y0, cols, rows, cell, exact, dx: (view.x - x0) * exact, dy: (view.y - y0) * exact };
-	});
+	const win = $derived(viewWindow(view, size.w, size.h, fit.cell));
 
 	let crop: Uint16Array | null = null;
+
+	/** Stepped fade: how far in from the window's edge, in cells, a cell reaches full strength. */
+	const CELL_FADE = 2;
+	const stepped = $derived(fade === 'cells' && view.scale > 1);
 
 	function draw(p: Painter) {
 		const { x0, y0, cols, rows } = win;
 		const full = cols === size.w && rows === size.h;
+		const vw = size.w / view.scale;
+		const vh = size.h / view.scale;
+		const zoomK = Math.min(1, view.scale - 1);
+		let alpha = 1;
+		/**
+		 * How far the board runs on past each side of the view, up to a cell: only a side that cuts the
+		 * board fades; where the board ends inside the view (the camera at its edge) nothing is cut.
+		 */
+		const past = [view.x, size.w - view.x - vw, view.y, size.h - view.y - vh].map((b) => Math.max(0, Math.min(1, b)));
+		/** A cell's strength by how far its centre stands inside the view, flat across the cell. */
+		const edgeK = (lx: number, ly: number) => {
+			const d = [lx + 0.5 - view.x, view.x + vw - lx - 0.5, ly + 0.5 - view.y, view.y + vh - ly - 0.5];
+			// Linear, so neighbouring cells differ by at most half: no tile jumps from faint to full.
+			const k = Math.min(...d.map((di, i) => 1 - past[i] * (1 - Math.max(0, Math.min(1, (di - 0.5) / CELL_FADE)))));
+			return 1 - zoomK * (1 - k);
+		};
 		const cells: CellPainter = {
 			cell(x, y, color) {
 				const l = local({ x, y });
 				const cx = l.x - x0;
 				const cy = l.y - y0;
-				if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) p.cell(cx, cy, color);
+				if (!(cx >= 0 && cy >= 0 && cx < cols && cy < rows)) return;
+				if (stepped) {
+					const k = edgeK(l.x, l.y);
+					if (k <= 0) return;
+					p.alpha(alpha * k);
+					p.cell(cx, cy, color);
+					p.alpha(alpha);
+				} else p.cell(cx, cy, color);
 			},
 			grid(values, palette) {
+				if (stepped) {
+					// Cell by cell, so each takes its own strength.
+					for (let y = 0; y < rows; y++)
+						for (let x = 0; x < cols; x++) {
+							const c = palette[values[(y + y0) * size.w + x + x0]];
+							if (!c) continue;
+							const k = edgeK(x + x0, y + y0);
+							if (k <= 0) continue;
+							p.alpha(alpha * k);
+							p.cell(x, y, c);
+						}
+					p.alpha(alpha);
+					return;
+				}
 				if (full) return p.grid(values, palette);
 				if (!crop || crop.length !== cols * rows) crop = new Uint16Array(cols * rows);
 				for (let y = 0; y < rows; y++) {
@@ -125,11 +165,14 @@
 				}
 				p.grid(crop, palette);
 			},
-			alpha: (v) => p.alpha(v)
+			alpha: (v) => {
+				alpha = v;
+				p.alpha(v);
+			}
 		};
 		paint?.(cells);
 		for (const fn of painters) {
-			p.alpha(1);
+			cells.alpha(1);
 			fn(cells);
 		}
 	}
@@ -142,7 +185,17 @@
 </script>
 
 <div class="grid2d" bind:clientWidth={boxWidth} bind:clientHeight={boxHeight} style:aspect-ratio="{size.w} / {size.h}">
-	<div class="viewport" class:zoomed={view.scale > 1} class:wrapped={wrap} role="img" aria-label={label} style:width="{fit.width}px" style:height="{fit.height}px">
+	<div
+		class="viewport"
+		class:zoomed={view.scale > 1}
+		class:stepped
+		class:wrapped={wrap}
+		role="img"
+		aria-label={label}
+		style:width="{fit.width}px"
+		style:height="{fit.height}px"
+		style:--edge="{Math.min(1, view.scale - 1) * Math.min(18, fit.cell * 0.8)}px"
+	>
 		<div
 			class="world"
 			style:width="{win.cols * win.cell}px"
@@ -177,6 +230,16 @@
 	.zoomed,
 	.wrapped {
 		overflow: hidden;
+	}
+	/*
+	 * Zoomed in, the view is a window onto a bigger board: its edges fade into the background, so the
+	 * cells' glow never stops at a hard straight line. The fade grows with the zoom (`--edge`), so it
+	 * comes in smoothly as the camera closes in. A board of big flat tiles takes `fade="cells"` instead.
+	 */
+	.zoomed:not(.stepped) {
+		--fade: linear-gradient(to right, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent);
+		mask-image: var(--fade), linear-gradient(to bottom, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent);
+		mask-composite: intersect;
 	}
 	.world {
 		position: absolute;

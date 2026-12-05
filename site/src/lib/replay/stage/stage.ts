@@ -44,7 +44,7 @@ export interface PhaseDef {
 	/** What happens on stage when the phase begins, in order. */
 	cues: readonly Cue[];
 	/** The code's variables always shown during the phase, by their names in the code. */
-	watch: readonly string[];
+	watch: readonly Watched[];
 }
 
 export interface Staging {
@@ -71,7 +71,13 @@ export const enter = (id: string, kind: string, slot: string, options: EnterOpti
 export const leave = (id: string): Cue => ({ op: 'leave', id });
 export const move = (id: string, slot: string): Cue => ({ op: 'move', id, slot });
 
-export function phase(title: string, at: { part: number; lines: readonly number[] }, cues: readonly Cue[] = [], options: { watch?: readonly string[] } = {}): PhaseDef {
+/**
+ * A watched variable: its name in the code, or the name with `fold: true` for one the watch may fold
+ * away when its row has no room for it (a phone), after shortening the long names.
+ */
+export type Watched = string | { name: string; fold?: boolean };
+
+export function phase(title: string, at: { part: number; lines: readonly number[] }, cues: readonly Cue[] = [], options: { watch?: readonly Watched[] } = {}): PhaseDef {
 	return { title, part: at.part, lines: at.lines, cues, watch: options.watch ?? [] };
 }
 
@@ -293,17 +299,24 @@ export function phaseStarts(script: Staging, steps: readonly StageStep<unknown>[
 }
 
 /** The watch for a state: each watched variable of its phase with its value in this part (undefined while this part has not traced it). */
-export function watchOf(script: Staging, state: StageState): { name: string; value: unknown }[] {
+export function watchOf(script: Staging, state: StageState): { name: string; value: unknown; fold?: boolean }[] {
 	const p = script.phases[state.phase];
-	return p ? p.watch.map((name) => ({ name, value: state.partVars[name] })) : [];
+	if (!p) return [];
+	return p.watch.map((w) => {
+		const { name, fold } = typeof w === 'string' ? { name: w, fold: false } : w;
+		return { name, value: state.partVars[name], ...(fold ? { fold } : {}) };
+	});
 }
 
 /**
  * The local time of item `i` of `n` in a group that sets off one after another inside an actor's own
  * beat (chips lifting out one by one): each takes `flight` of the beat, the starts spread over the
- * rest, at most `gap` apart.
+ * rest, at most `gap` apart. At the end of the beat every item has landed: the last one's time is
+ * exactly 1, never a rounding error short of it (which left a flying digit standing over a result).
  */
 export function wave(t: number, i: number, n: number, { flight = 0.4, gap = 0.12 }: { flight?: number; gap?: number } = {}): number {
+	if (t >= 1) return 1;
 	const step = n > 1 ? Math.min(gap, (1 - flight) / (n - 1)) : 0;
-	return Math.max(0, Math.min(1, (t - i * step) / flight));
+	const k = (t - i * step) / flight;
+	return k >= 1 - 1e-9 ? 1 : Math.max(0, k);
 }

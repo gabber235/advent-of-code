@@ -4,7 +4,7 @@
 	import InputText from './InputText.svelte';
 	import Result from './Result.svelte';
 	import Trees from './Trees.svelte';
-	import scripts from './staging';
+	import scripts, { pace } from './staging';
 
 	/** Day 3: the staging script of the version shown plays on the stage; this file only says how each actor looks. */
 	let { link }: { link: CodeLink } = $props();
@@ -40,7 +40,7 @@
 	{/if}
 {/snippet}
 
-<stage.StageReplay {link} year={2026} day={3} script={scripts} renderers={{ input, map1, map2, trees, result }} {value} />
+<stage.StageReplay {link} year={2026} day={3} script={scripts} {pace} renderers={{ input, map1, map2, trees, result }} {value} />
 
 <style>
 	/* Every value keeps a steady width, so the watch never rewraps as values change, and the height of
