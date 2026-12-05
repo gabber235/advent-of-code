@@ -37,13 +37,13 @@ const storyBranch = storyArg ?? `${base}-story`
 const dayDir = `site/src/extras/${year}/${day}`
 const ROUNDS = 2
 
-const common = `Day: ${year} day ${day}. Read docs/extras/README.md (above all "Working fast"), docs/extras/house-rules.md, docs/extras/craft.md and docs/extras/tools.md first; they hold the rules every agent follows. The root devenv shell sets your worktree up on entry (links results/ and .cache/, installs packages), and it never needs copying by hand. Watch and record with \`extras\` only (\`extras help\` lists every command: frames, scene, pace, image, serve); never write your own capture, dump or pace script. Edit with the edit tool, never Python or sed patches; wait on background jobs with the harness wait tool, never sleep loops. Keep scratch in your worktree or a folder named for your task; never glob or clean a shared temp folder. Before you hand back, stop every background job you started and run \`extras stop\`. No agent attribution in commits.`
+const common = `Day: ${year} day ${day}. Read docs/extras/README.md (above all "Working fast"), docs/extras/house-rules.md, docs/extras/craft.md and docs/extras/tools.md first; they hold the rules every agent follows. Your shell does not load the devenv by itself: run every repo tool through it from your worktree root, as \`devenv shell -- <command>\` (for example \`devenv shell -- extras help\`, \`devenv shell -- site-test\`). Run \`devenv shell -- true\` first: entering the shell sets your worktree up (links results/ and .cache/, installs packages); never copy those by hand. Watch and record with \`extras\` only (\`extras help\` lists every command: frames, scene, pace, image, serve); never write your own capture, dump or pace script. Edit with the edit tool, never Python or sed patches; wait on background jobs with the harness wait tool, never sleep loops. Keep scratch in your worktree or a folder named for your task; never glob or clean a shared temp folder. Before you hand back, stop every background job you started and run \`extras stop\`. No agent attribution in commits.`
 
 // A piece's branch is never left checked out, so every round's fresh worktree can pick it up: each agent
 // works on a detached HEAD from the commit it is given and, when done, points the branch at its commit.
-// update-ref, not `git branch -f`: branch -f refuses when another worktree still has the branch checked out.
+// branch -f, since no branch is ever checked out; the worktree isolation guard refused update-ref.
 const onBranch = (branch, from) =>
-  `Run \`git checkout --detach ${from}\` in your worktree and work there. When done, commit, run \`git update-ref refs/heads/${branch} HEAD\`, and hand back that branch and the commit's full SHA.`
+  `Run \`git checkout --detach ${from}\` in your worktree and work there. When done, commit, run \`git branch -f ${branch} HEAD\` (if the harness or git refuses, leave the branch alone and say so in problems; the commit SHA is enough, the orchestrator moves the branch), and hand back that branch and the commit's full SHA.`
 
 const ALL = [
   { key: 'replay', brief: 'docs/extras/roles/replay.md', also: 'docs/extras/kit.md, site/src/lib/replay/README.md and the worked example in site/src/extras/2026/2/ (staging.ts, Replay.svelte, extras/2026/day02/v1/Day02.kt)' },
@@ -235,6 +235,8 @@ Push ${shipBranch} and open a pull request against origin's default branch title
 What to say about each piece: ${JSON.stringify(body)}`,
     {
       label: 'ship',
+      // Its own worktree: it creates and checks out the ship branch, which the shared main checkout must never do.
+      isolation: 'worktree',
       phase: 'Ship',
       schema: {
         type: 'object',

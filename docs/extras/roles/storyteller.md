@@ -40,8 +40,9 @@ How this day ties to earlier days and to the year's larger story.
 
 ## Update `site/src/extras/<year>/story-so-far.md`
 
-A short running summary of the year's larger story, one paragraph per day, plus a list of recurring
-characters and places. Keep it under 600 words; condense older days as it grows.
+A running summary of the year's larger story: add one or two lines for this day, and keep the lists
+of recurring characters, places and the quest up to date. Never rewrite or condense earlier days;
+the file only grows, and a whole year stays short enough to read in full.
 
 ## Hand back
 
