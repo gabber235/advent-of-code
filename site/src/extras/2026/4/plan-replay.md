@@ -125,6 +125,35 @@ No bar colour, input line or answer appears; each is the raw input or gives an a
    rules allow showing which branch ran; colours stay hidden). Stricter: hide gaps too, so a sampled
    barcode shows only the carriage, fills and jams on uniform bars.
 
+## Departures from the plan
+
+- **No `Tape` `wrap` in the kit.** The fold stack, the refold glide and the cartridges are drawn by
+  hand in the day folder (`Printer.svelte`, `deck.ts`) instead. The developer accepted the folds drawn
+  this way at review; the kit's `Tape` is unchanged.
+- **Part 2's return opens on `return size` (41)**, not on 53: the join runs on line 53 too, and a
+  phase opens on the first step of its line. The chapter holds through `.minPatternLength()`.
+- **Pace.** The replay runs on the kit's round pacing: `staging.ts` exports `pace` with familiarity
+  keyed by line and event, each move's length (`move`), and a `round` per size try (in part 1 within
+  its barcode; on the developer's part 2 per attempt's jam). Every input plays in 60 s or less with
+  no round cut.
+- **Detail by familiarity, in the trace.** A one line example (examples 1 to 6) plays every new size
+  bar by bar, up to five. Every other input plays only its first try bar by bar (the first barcode's
+  size 1); every later try records one sweep step per fold on line 28 (the carriage returns and walks
+  the fold, the cartridges it passes fill, a clash on its last bar leads into the jam), and only for a
+  fold that fills a cartridge or jams, plus the try's last fold before the snip. So the trace is coarse
+  enough that the kit cuts nothing on any input, and every try still moves something. On the
+  developer's input three barcodes play in detail (one per third, of 4, 5 and 6 bars, each with a gap
+  and two inks or more, so each one refolds), not every 400th, and part 1's reading shows as one share
+  at the end instead of a step per 100 lines.
+- **Pace hints.** Only the bar by bar try plays at its own pace (`show`); the swept tries skim in one
+  ramp per chapter. A run aims at 58 s (`budget`, inside the kit's 60 s limit).
+- **Colours.** Violet ink is `--violet-a`; the hidden ink on the developer's input is ice (`--cool-b`,
+  as this plan says). Each part 1 container has its own tone (deep, orchid, mid in turn) on its roof
+  and its size tag, so equal tags flying into the sum are told apart. The jam's hottest point is a
+  few pixels of `--spark`; its rays stay warm.
+- **Refold.** The old folds lift taut and flatten row by row, then the new folds drop open row by
+  row, instead of every bar gliding to its new cell (the glides crossed and covered each other).
+
 ## The two sentences
 
 The replay shows the printer learning each barcode: the strip folds into rows the pattern's width,
