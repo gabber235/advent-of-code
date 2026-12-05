@@ -5,7 +5,7 @@ export { schedule, indexAt, paceProblems, pickRounds, PACE, SEEN, FOLD, LIMIT, S
 export type { Schedule, Timing, PaceHints, PaceProblem, Round, Fit } from './timeline/schedule';
 export { Player, keyAction, SPEEDS } from './timeline/player.svelte';
 export type { PlayerOptions, Frames, KeyAction } from './timeline/player.svelte';
-export { readDeepLink, pageDeepLink } from './timeline/deepLink';
+export { readDeepLink, pageDeepLink, linksReplay } from './timeline/deepLink';
 export type { DeepLink } from './timeline/deepLink';
 export { keyframes } from './timeline/keyframes';
 export type { Keyframes, KeyframeOptions } from './timeline/keyframes';

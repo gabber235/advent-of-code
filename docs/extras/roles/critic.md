@@ -8,8 +8,8 @@ and `story.md`. You did not make the piece; judge it as a stranger.
 
 ## How
 
-1. Build the site and serve it, then use `extras-frames` ([the tools](../tools.md)) at 1440 by 900
-   and 390 by 844. Do not write your own capture script; if the tool lacks something, say so in your
+1. Use `extras frames` ([the tools](../tools.md)) at 1440 by 900 and 390 by 844; it builds and
+   serves the site by itself (and `extras scene` for a panel scene's frames as text). Do not write your own capture script; if the tool lacks something, say so in your
    verdict.
 2. Make frame strips: a dozen frozen points across the piece, and for every kind of move (each phase
    a replay has, each beat of an unwrap) a dozen points inside the move, not only its ends. For a

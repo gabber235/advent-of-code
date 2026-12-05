@@ -104,18 +104,23 @@ in
       exec = ''cd "$DEVENV_ROOT/site" && bunx vitest run && bunx svelte-check --tsconfig ./tsconfig.json'';
     };
 
-    # Frame strips and motion reports of a page on the running preview (docs/extras/tools.md).
-    # Playwright's Chromium lives in the main checkout's devenv state folder, installed on the
-    # first run and shared by every worktree.
-    extras-frames = {
-      description = "Frame strips and motion reports of a site page (docs/extras/tools.md)";
+    # The extras tooling in one command: frames, scene, pace, image, serve, stop, status
+    # (`extras help`, docs/extras/tools.md). Playwright's Chromium lives in the main checkout's
+    # devenv state folder, installed on the first run and shared by every worktree.
+    extras = {
+      description = "The extras tooling: frames, scene, pace, image, serve (extras help)";
       exec = ''
         export PLAYWRIGHT_BROWSERS_PATH=${mainCheckout}/.devenv/state/playwright
         if ! compgen -G "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-*" > /dev/null; then
           (cd "$DEVENV_ROOT/site" && bunx playwright install --only-shell chromium)
         fi
-        exec node "$DEVENV_ROOT/site/tools/frames/cli.ts" "$@"
+        exec node "$DEVENV_ROOT/site/tools/extras/cli.ts" "$@"
       '';
+    };
+    # The older name, kept for a while so commands written with it keep working.
+    extras-frames = {
+      description = "Alias of extras (extras-frames real ... is extras frames real ...)";
+      exec = ''exec extras "$@"'';
     };
   };
 

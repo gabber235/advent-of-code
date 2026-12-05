@@ -1,23 +1,26 @@
 /**
- * Several runs in one call: every path, once per `--inputs` input, one after another, each into its own
- * folder, and a `summary.txt` that says how each went. A long batch then needs no polling: start it in
- * the background, wait for it to exit, read the summary.
+ * Several runs in one call: every path, once per `--inputs` input and `--versions` version, one after
+ * another, each into its own folder, and a `summary.txt` that says how each went. A long batch then
+ * needs no polling: start it in the background, wait for it to exit, read the summary.
  */
 import { join } from 'node:path';
 import { slug, type Options } from './args.ts';
 import type { Judged } from './judge.ts';
 import { grouped, SEVERITIES } from './report.ts';
 
-/** A page path with its replay `input` set. */
-export function withInput(path: string, input: string): string {
+/** A page path with one query parameter set (`input`, `version`). */
+export function withParam(path: string, name: string, value: string): string {
 	const url = new URL(path, 'http://x');
-	url.searchParams.set('input', input);
+	url.searchParams.set(name, value);
 	return `${url.pathname}${url.search.replace(/=(&|$)/g, '$1')}${url.hash}`;
 }
 
-/** Every page of the call, in order: each path, once per input when `inputs` is given. */
-export function targets(paths: readonly string[], inputs: readonly string[] | null): string[] {
-	return paths.flatMap((path) => (inputs ? inputs.map((input) => withInput(path, input)) : [path]));
+export const withInput = (path: string, input: string) => withParam(path, 'input', input);
+
+/** Every page of the call, in order: each path, once per input, each of those once per version. */
+export function targets(paths: readonly string[], inputs: readonly string[] | null, versions: readonly number[] | null = null): string[] {
+	const byInput = paths.flatMap((path) => (inputs ? inputs.map((input) => withInput(path, input)) : [path]));
+	return byInput.flatMap((path) => (versions ? versions.map((v) => withParam(path, 'version', String(v))) : [path]));
 }
 
 /** The folder of one run: the call's own for a single run, else one per page inside it. */
@@ -48,7 +51,7 @@ function passSummary(j: Judged): string {
 export function summaryLines(mode: string, results: readonly RunResult[]): string[] {
 	const failed = results.filter((r) => r.error);
 	const total = results.reduce((s, r) => s + r.ms, 0);
-	const lines = [`extras-frames ${mode}: ${results.length} run${results.length === 1 ? '' : 's'}, ${results.length - failed.length} done, ${failed.length} failed, ${duration(total)}`, ''];
+	const lines = [`extras frames ${mode}: ${results.length} run${results.length === 1 ? '' : 's'}, ${results.length - failed.length} done, ${failed.length} failed, ${duration(total)}`, ''];
 	for (const r of results) {
 		lines.push(`${r.error ? 'FAILED' : 'done  '}  ${r.target}  (${duration(r.ms)})`);
 		if (r.error) lines.push(`        ${r.error.split('\n')[0]}`);

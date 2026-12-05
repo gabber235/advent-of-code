@@ -1,5 +1,5 @@
 /**
- * `extras-frames image`: the picture checks agents otherwise reach for an image library to do, on any
+ * `extras image`: the picture checks agents otherwise reach for an image library to do, on any
  * PNG (a frame from `frames/<viewport>/`, a sheet, a screenshot): what changed between two pictures,
  * a crop (scaled up to read), and which colours a picture or a pixel holds, named by the site's
  * palette tokens from `src/lib/aurora.css`.
@@ -10,12 +10,12 @@ import { basename, dirname, join } from 'node:path';
 import { cropPicture, decode, diffPicture, encode, type Picture, type Rect } from './pixels.ts';
 import { SITE } from './serve.ts';
 
-export const IMAGE_USAGE = `extras-frames image diff <a.png> <b.png> [--tolerance <n>] [--out <png>]
+export const IMAGE_USAGE = `extras image diff <a.png> <b.png> [--tolerance <n>] [--out <png>]
   the share of pixels that differ (any channel by more than the tolerance, default 24), the box
   around them, and a picture of b in grey with every changed pixel in magenta
-extras-frames image crop <in.png> <x,y,w,h> [--scale <n>] [--out <png>]
+extras image crop <in.png> <x,y,w,h> [--scale <n>] [--out <png>]
   a part of a picture, scaled up n times (nearest pixel, default 1)
-extras-frames image colours <in.png> [--box x,y,w,h] [--at x,y] [--top <n>]
+extras image colours <in.png> [--box x,y,w,h] [--at x,y] [--top <n>]
   the most used colours (default 12) with their share and nearest palette token; --at prints one pixel`;
 
 /** The site's colour tokens: every `--name: <hex or rgb>` in aurora.css. */

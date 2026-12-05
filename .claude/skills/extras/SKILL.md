@@ -43,8 +43,8 @@ Call the Workflow tool with `name: "day-extras"` and `args`:
 Each stage reads only branches, so any stage can run in a later turn or session. The workflow runs in
 the background; wait for its notification, then continue here.
 
-After every stage, follow "Working fast" in `docs/extras/README.md`: check for leftover servers and
-browsers (`pgrep -fl "vite preview|chrom"`) and stop the ones finished agents left, and collect every
+After every stage, follow "Working fast" in `docs/extras/README.md`: run `extras stop --all` to stop
+the previews and capture browsers finished agents left, and collect every
 piece's `later` list for the developer instead of acting on it. A piece handed back `blocked` goes to
 the developer right away, with what the agent needs; do not review it or work around the blocker.
 

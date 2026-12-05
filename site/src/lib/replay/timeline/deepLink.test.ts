@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readDeepLink } from './deepLink';
+import { linksReplay, readDeepLink } from './deepLink';
 import { Player } from './player.svelte';
 import type { Timing } from './schedule';
 
@@ -9,14 +9,20 @@ const run = (n: number): Timing => {
 };
 
 describe('readDeepLink', () => {
-	it('reads a step and an input', () => {
-		expect(readDeepLink('?step=12&input=mine')).toEqual({ step: 12, input: 'mine' });
+	it('reads a step, an input and a version', () => {
+		expect(readDeepLink('?step=12&input=mine')).toEqual({ step: 12, input: 'mine', version: null });
+		expect(readDeepLink('?input=example-2&version=2')).toEqual({ step: null, input: 'example-2', version: 2 });
 	});
 
-	it('ignores what is not a step or a known input', () => {
-		expect(readDeepLink('?step=-3&input=yours')).toEqual({ step: null, input: null });
-		expect(readDeepLink('?step=two')).toEqual({ step: null, input: null });
-		expect(readDeepLink('')).toEqual({ step: null, input: null });
+	it('ignores what is not a step, a known input or a version number', () => {
+		expect(readDeepLink('?step=-3&input=yours&version=v2')).toEqual({ step: null, input: null, version: null });
+		expect(readDeepLink('?step=two')).toEqual({ step: null, input: null, version: null });
+		expect(readDeepLink('')).toEqual({ step: null, input: null, version: null });
+	});
+
+	it('says whether a link names the replay', () => {
+		expect(linksReplay(readDeepLink('?version=1'))).toBe(true);
+		expect(linksReplay(readDeepLink('?frames'))).toBe(false);
 	});
 });
 

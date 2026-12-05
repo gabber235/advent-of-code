@@ -10,27 +10,34 @@ There is nothing to set up by hand. The root devenv shell prepares a worktree wh
 Call every script one way, from the worktree root:
 
 ```sh
-devenv shell -- extras-frames <command> [flags]
+devenv shell -- extras <command> [flags]
 ```
 
 Inside a devenv shell (`DEVENV_ROOT` is set) drop the `devenv shell --` prefix. The same goes for
 `site-build`, `site-test` and `aoc`. The scripts work from any folder in the repository.
 
-## extras-frames
+## extras
 
-One command to see motion on the site and to judge it without a person: frame sheets at frozen times
-or at real speed, at both screen sizes, a lint of every element and every picture at rest and during
-motion, diff strips, motion charts and a video. Makers use it while polishing; critics use it for their
-frame strips. It also reads a frame as text with its colours, prints a replay's run length and pacing,
-and compares and crops pictures. It lives in `site/tools/frames/`:
+One command for every extras tool; `extras help` lists them, one line each, and `extras help <command>`
+gives a command's flags. It sees motion on the site and judges it without a person: frame sheets at
+frozen times or at real speed, at both screen sizes, a lint of every element and every picture at rest
+and during motion, diff strips, motion charts and a video. Makers use it while polishing; critics use
+it for their frame strips. It also reads a frame or a whole panel scene as text with its colours,
+prints a replay's run length and pacing, and compares and crops pictures. It lives in
+`site/tools/extras/`:
 
 ```sh
-extras-frames <frozen|real> <path> [<path> ...] [flags]   capture and judge pages
-extras-frames kit [flags]                                 every kit demo
-extras-frames pace <year>/<day>                           a replay's run lengths and pacing
-extras-frames image <diff|crop|colours> ...               pictures, without an image library
-extras-frames serve | stop | status                       this worktree's preview
+extras frames <frozen|real> <path> [<path> ...] [flags]   capture and judge pages
+extras frames kit [flags]                                 every kit demo
+extras scene <year>/<day>                                 a panel scene as text, without a browser
+extras pace <year>/<day>                                  a replay's run lengths and pacing
+extras image <diff|crop|colours> ...                      pictures, without an image library
+extras serve | stop | status                              this worktree's preview
+extras help [<command>]                                   every command, or one command's flags
 ```
+
+`extras-frames` is the older name and still works for now (`extras-frames real ...` is
+`extras frames real ...`); write `extras` in anything new.
 
 A capture opens `<path>` on this worktree's preview, runs the `--do` actions, then probes the page at
 every frame and takes a picture at every capture time. Time 0 is the moment the last action ran. The
@@ -47,28 +54,34 @@ at), and starts the preview when none runs. The preview is a small static server
 the folder the site deploys, on a port picked from the worktree's path (4200 to 4899), so worktrees
 never share one. It sees a new build without a restart.
 
-- `extras-frames serve` starts or reuses it and prints its URL, for looking at a page yourself;
+- `extras serve` starts or reuses it and prints its URL, for looking at a page yourself;
   `serve --rebuild` builds first in any case.
-- `extras-frames status` says whether it runs and whether the build is current.
-- `extras-frames stop` stops it. Run it before you hand back. A preview nobody asks for stops by
-  itself after 30 minutes.
+- `extras status` says whether it runs and whether the build is current.
+- `extras stop` stops it, and closes any capture browser a capture that died left behind (a running
+  capture's browser is never touched). Run it before you hand back. `extras stop --all` stops the
+  preview of every worktree of the repository, for the session that runs the skill. A preview nobody
+  asks for stops by itself after 30 minutes.
 
 Never start `vite preview` for a capture: Vite allows one preview per project, and the extras tools
 do not need it. `--base <url>` still points a capture at another server, such as `site-dev`.
 
 ### One call, many runs
 
-Give several paths, or `--inputs`, and the runs go one after another in one call (one browser capture
-at a time), each into its own folder under the call's folder, and the call ends with `summary.txt`
-there: one block per run with its findings by severity, when the picture last changed, and the path
-of its report, or why it failed. A run that fails does not stop the others; the call then exits 1.
+Give several paths, `--inputs` or `--versions`, and the runs go one after another in one call (one
+browser capture at a time), each into its own folder under the call's folder, and the call ends with
+`summary.txt` there: one block per run with its findings by severity, when the picture last changed,
+and the path of its report, or why it failed. A run that fails does not stop the others; the call then
+exits 1.
 
 ```sh
-extras-frames real /2026/3 --inputs all --for run --crop .replay
+extras frames real /2026/3 --inputs all --for run --crop .replay
 ```
 
 That plays every traced input of day 3 from the start, each for its whole run (`--for run` takes the
-length from `extras-frames pace`, plus a second), at both viewports. Start a long call in the
+length from `extras pace`, plus a second), at both viewports. Each input traces the parts it was
+written for (day 2's `example-1` is part 1, `example-5` part 2, `mine` both), and a run plays every
+part its input traced, so `--inputs all` covers part 1 and part 2. Add `--versions all` to play each
+input once per code version as well. Start a long call in the
 background with your harness, wait for it to exit with the harness's wait tool, then read
 `/tmp/extras-frames/2026-3-real/summary.txt`. Never poll its folder.
 
@@ -108,9 +121,10 @@ Tests and a short report are not a verdict. Before you call motion done:
 | --- | --- |
 | `--base <url>` | A site already running. Default: this worktree's preview (above). |
 | `--inputs <a,b,...>` | Run each path once per replay input (`example-1,mine`); `all` runs every traced input of the day. |
+| `--versions <1,2,...>` | Run each of those once per code version (`?version=N`, below); `all` runs every version the day traced. |
 | `--do <action>` | Run before capturing; repeat for several, in order. `click:<sel>`, `hover:<sel>`, `waitfor:<sel>`, `wait:<ms>`, `press:<key>`, `seek:<step>` (moves a replay's scrub bar). |
 | `--at <ms,...>` | Take pictures at these times. |
-| `--every <ms>` `--for <ms>` | A picture every so many ms through `--for`. Defaults: every 80 for 1600 (frozen), every 100 for 2000 (real). `--for run` is the replay's whole run for that page's input (first version), plus a second. |
+| `--every <ms>` `--for <ms>` | A picture every so many ms through `--for`. Defaults: every 80 for 1600 (frozen), every 100 for 2000 (real). `--for run` is the replay's whole run for that page's input and version (the one marked `opens` in `extras pace` unless the path has `?version=`), plus a second. |
 | `--probe-every <ms>` | Frozen: the probe step between pictures. Default 16. |
 | `--viewports <WxH,...>` | Default `1440x900,390x844`; both every run. |
 | `--reduced` | Also capture each viewport under `prefers-reduced-motion`, with the same actions, on the real clock. The report says whether the picture still changed. |
@@ -187,21 +201,45 @@ shape colours:
 - `text colours` names the colour of every other element with text of its own; `shape colours` counts
   the drawn elements (SVG shapes, filled boxes) by kind and colour.
 
-A single frame is a frozen run at one time: `extras-frames frozen /kit/scene --crop .scene --text
-.scene --at 1000`. This is the way to check a frame as text; do not write a dump script.
+A single frame is a frozen run at one time: `extras frames frozen /kit/scene --crop .scene --text
+.scene --at 1000`. This is the way to check a frame of a page as text; do not write a dump script.
+
+### Read a panel scene as text
+
+A comic panel scene is a pure `frame(t, grid, hover)` (`site/src/lib/scene.ts`), so it needs no
+browser: `extras scene <year>/<day>` calls it straight and writes every distinct frame of its idle loop
+and its hover loop, at each core of the scene, in the text block above. Each block's header says when
+that picture shows and for how long (`21x13 idle 450 to 510 ms (60 ms)`); a letter in the colour grid
+stands for a scene tone (`h` for `hot`), and the colour list gives the tone, its palette token and its
+hex, as the panel paints it (`AsciiGrid.svelte`, `aurora.css`). The still frames (`STILL`,
+`HOVER_STILL`) come first in every file and in the report.
+
+```sh
+extras scene 2026/3                       every frame of both loops at each core
+extras scene 2026/1 --grid 60x20          also on a bigger panel (the core it would pick, with scenery around)
+extras scene 2026/3 --at 0,4200           only these idle times; --hover-at for hover times
+```
+
+The report (`report.txt`, also printed) names each loop's pictures and its shortest hold, then two
+checks: `SEAM` when `frame(PERIOD)` differs from `frame(0)` (the hover seam is read at one idle time,
+so drifting scenery does not count) and `PAST THE GRID` when a frame draws more rows or columns than
+its grid (the panel cuts them). Files go to `/tmp/extras-scene/<year>-<day>/` unless `--out` says
+otherwise; `--every <ms>` sets the step the loops are read at (default 10). Use it for the scene
+maker's and the critic's text check; use `extras frames` on `/kit/scene` for how the panel looks.
 
 ### Pace
 
-`extras-frames pace <year>/<day>` prints every replay run of the day, one per traced input and
-version, as the kit schedules it at 1x: its length, its steps, how many were cut, and whether it keeps
-the pace rules (at most 60 s, every step shown at least 50 ms, no jump to fast), then each chapter's
-first step, start, length, steps cut and held, and its fastest, median and slowest step. These are the
-numbers `pace.test.ts` checks; `--input mine` keeps one input and `--json` prints them as JSON. It
-exits 1 when a run breaks a rule. Use it for `--for` and `--at` times, and for the plan's pace table.
+`extras pace <year>/<day>` prints every replay run of the day, one per traced input and version, as
+the kit schedules it at 1x: its length, its steps, how many were cut, and whether it keeps the pace
+rules (at most 60 s, every step shown at least 50 ms, no jump to fast), then each chapter's first
+step, start, length, steps cut and held, and its fastest, median and slowest step. `(opens)` marks
+the version the page plays without `?version=`. These are the numbers `pace.test.ts` checks;
+`--input mine` keeps one input and `--json` prints them as JSON. It exits 1 when a run breaks a rule.
+Use it for `--for` and `--at` times, and for the plan's pace table.
 
 ### Pictures
 
-`extras-frames image` does the checks a picture needs, on any PNG (a frame from `frames/<viewport>/`,
+`extras image` does the checks a picture needs, on any PNG (a frame from `frames/<viewport>/`,
 a sheet, a screenshot), writing what it makes to `/tmp/extras-frames/image/` unless `--out` says
 otherwise:
 
@@ -280,7 +318,7 @@ Mark the regions a piece must stay inside so `escape` can check them:
 
 ### The kit sweep
 
-`extras-frames kit` runs every demo on `/kit` (each panel has the class `demo-<Name>`; the picture rules
+`extras frames kit` runs every demo on `/kit` (each panel has the class `demo-<Name>`; the picture rules
 judge its `.stage`) at both viewports for 6 seconds on the real clock, with the lint and the seek check,
 and writes:
 
@@ -315,8 +353,10 @@ frozen time, so it holds too.
 ### Replay deep links
 
 A replay opens on an exact moment with `?step=N` (counted from 0, paused, until the reader plays or
-steps) and `?input=example-N|mine` (every example `aoc trace` wrote). With `?frames&t=<ms>` it is frozen `t` ms into the move
-onto that step.
+steps), `?input=example-N|mine` (every example `aoc trace` wrote) and `?version=N` (the code panel
+opens on version N, and the replay plays that version's runs; a version the day did not trace plays
+the newest traced one, as a click on the switch does). With `?frames&t=<ms>` it is frozen `t` ms into
+the move onto that step.
 
 ### Examples
 
@@ -325,21 +365,21 @@ Each line runs as is inside a devenv shell; from outside one, put `devenv shell 
 An unwrap on day 1, frozen, both sizes, cropped to the code panel:
 
 ```sh
-extras-frames frozen /2026/1 --do hover:.present --do click:.present --crop .code --every 80 --for 1800
+extras frames frozen /2026/1 --do hover:.present --do click:.present --crop .code --every 80 --for 1800
 ```
 
 The same at real speed, with the reduced motion check, the seek check and a video:
 
 ```sh
-extras-frames real /2026/1 --do hover:.present --do click:.present --crop .code --reduced --seek --video
+extras frames real /2026/1 --do hover:.present --do click:.present --crop .code --reduced --seek --video
 ```
 
 A replay step: step 40 on the second example, frozen through the move into it, then the same move at
 real speed after stepping forward once:
 
 ```sh
-extras-frames frozen '/2026/1?step=40&input=example-2' --crop .replay --every 40 --for 800
-extras-frames real '/2026/1?step=39&input=example-2' --do click:'button[aria-label="Step forward"]' --crop .replay --every 40 --for 1200
+extras frames frozen '/2026/1?step=40&input=example-2' --crop .replay --every 40 --for 800
+extras frames real '/2026/1?step=39&input=example-2' --do click:'button[aria-label="Step forward"]' --crop .replay --every 40 --for 1200
 ```
 
 ### Full playthrough
@@ -348,24 +388,28 @@ A replay is judged on whole runs, because its jumps live in the joins between st
 from the start at real speed, at both viewports, for the whole run, in one call:
 
 ```sh
-extras-frames pace 2026/2
-extras-frames real /2026/2 --inputs all --for run --crop .replay
+extras pace 2026/2
+extras frames real /2026/2 --inputs all --for run --crop .replay
 ```
 
-A link with only `input` opens the replay and plays. One with `step` opens paused, so click play, and
-`--for run` still plays the whole run from the start:
+A link with only `input` (and `version`) opens the replay and plays. One with `step` opens paused, so
+click play, and `--for run` still plays the whole run from the start:
 
 ```sh
-extras-frames real '/2026/2?input=mine&step=0' --do 'click:button[aria-label=Play]' --crop .replay --for run
+extras frames real '/2026/2?input=mine&step=0' --do 'click:button[aria-label=Play]' --crop .replay --for run
 ```
 
-The deep link has no version: a run plays the version the replay opens on. For another version,
-click its switch with `--do` and set `--for` from that version's line in `extras-frames pace`.
+Without `?version=` a run plays the version the page opens on (`(opens)` in `extras pace`). Every
+version of every input, each for its own whole run:
+
+```sh
+extras frames real /2026/1 --inputs all --versions all --for run --crop .replay
+```
 
 One kit demo, with its text for an ASCII part, and every demo:
 
 ```sh
-extras-frames real /kit --crop .demo-Counter --stage '.demo-Counter .stage' --for 6000 --seek
-extras-frames frozen /kit --crop .demo-Tape --text .demo-Tape --at 0,500,1000
-extras-frames kit
+extras frames real /kit --crop .demo-Counter --stage '.demo-Counter .stage' --for 6000 --seek
+extras frames frozen /kit --crop .demo-Tape --text .demo-Tape --at 0,500,1000
+extras frames kit
 ```

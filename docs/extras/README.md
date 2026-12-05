@@ -52,7 +52,7 @@ review, analyse, ship), landing only the pieces that pass review.
 
 - [house-rules.md](house-rules.md): the rules nobody breaks.
 - [craft.md](craft.md): how motion and pixel art should feel on this site.
-- [tools.md](tools.md): `extras-frames`, the one way makers and critics watch a piece.
+- [tools.md](tools.md): `extras`, the one way makers and critics watch a piece (`extras help` lists every command).
 - [Working fast](#working-fast) below.
 - Its own brief in [roles/](roles/).
 
@@ -98,12 +98,14 @@ developer at once instead of starting a review.
 
 **Cleanup**
 
-- Before you hand back, stop every server, browser and background job you started, delete your
-  scratch files, and check: `pgrep -fl "vite preview|chrom"` lists nothing that is yours.
-- The session that runs the skill checks the same after every stage and stops leftovers from
-  finished agents.
-- Run captures in one batched `extras-frames` call (several paths or inputs at once) rather than
-  many calls in parallel; long real clock runs belong in one call, not a loop.
+- Before you hand back, stop every background job you started, run `extras stop` (it stops your
+  preview and closes any capture browser a dead capture left), and delete your scratch files.
+- Keep scratch inside your worktree or in a folder named for your task. Never glob or clean a
+  shared temp folder (`/tmp/*`, `$TMPDIR/*`): other sessions keep their files there.
+- The session that runs the skill runs `extras stop --all` after every stage, which stops the
+  preview finished agents left in any worktree.
+- Run captures in one batched `extras frames` call (several paths, inputs or versions at once)
+  rather than many calls in parallel; long real clock runs belong in one call, not a loop.
 
 **Working in a worktree**
 
@@ -113,8 +115,9 @@ developer at once instead of starting a review.
   chains it cannot verify.
 - Edit files with the edit tool. Never patch files with Python or sed scripts.
 - Wait on a background job with the harness's wait tool. Never poll with `sleep` or `until` loops.
-- Read a frame as text, a run's length and its pacing with `extras-frames` (tools); never write
-  your own dump or pace script. If the tool lacks something, say so in the hand back.
+- Read a frame as text (`extras frames --text`), a panel scene as text (`extras scene`), a run's
+  length and its pacing (`extras pace`) with the tools; never write your own dump or pace script.
+  If the tool lacks something, say so in the hand back.
 - Every lint finding gets a verdict (fixed, intended and why, or the lint is wrong); warnings are not
   noise to accept.
 

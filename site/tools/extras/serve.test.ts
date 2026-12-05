@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { resolveFile } from './serve.ts';
+import { orphanBrowsers, resolveFile } from './serve.ts';
 
 describe('resolveFile', () => {
 	const root = mkdtempSync(join(tmpdir(), 'extras-serve-test-'));
@@ -24,5 +24,19 @@ describe('resolveFile', () => {
 		expect(resolveFile(root, '/nope')).toBeNull();
 		expect(resolveFile(root, '/../../etc/passwd')).toBeNull();
 		expect(resolveFile(root, '/%E0%A4%A')).toBeNull();
+	});
+});
+
+describe('orphanBrowsers', () => {
+	it('finds only capture browsers from the browser folder whose capture is gone', () => {
+		const folder = '/repo/.devenv/state/playwright';
+		const ps = [
+			`  101     1 ${folder}/chromium_headless_shell-1200/chrome-mac/headless_shell --headless`,
+			`  102   101 ${folder}/chromium_headless_shell-1200/chrome-mac/headless_shell --type=renderer`,
+			`  103   555 ${folder}/chromium_headless_shell-1200/chrome-mac/headless_shell --headless`,
+			`  104     1 /Applications/Chromium.app/Contents/MacOS/Chromium`,
+			`  105     1 /usr/sbin/somed`
+		].join('\n');
+		expect(orphanBrowsers(ps, folder)).toEqual([101]);
 	});
 });

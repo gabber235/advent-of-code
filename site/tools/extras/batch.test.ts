@@ -30,6 +30,11 @@ describe('batch', () => {
 		expect(targets(['/2026/1', '/2026/1?step=0'], ['example-1', 'mine'])).toEqual(['/2026/1?input=example-1', '/2026/1?input=mine', '/2026/1?step=0&input=example-1', '/2026/1?step=0&input=mine']);
 	});
 
+	it('runs each of those once per version', () => {
+		expect(targets(['/2026/1'], ['mine'], [1, 2])).toEqual(['/2026/1?input=mine&version=1', '/2026/1?input=mine&version=2']);
+		expect(targets(['/2026/1?version=1'], null, [2])).toEqual(['/2026/1?version=2']);
+	});
+
 	it('gives each run of several its own folder', () => {
 		const options = { out: '/tmp/extras-frames/2026-1-real', mode: 'real' as const };
 		expect(runOut(options, '/2026/1', 1)).toBe('/tmp/extras-frames/2026-1-real');
@@ -41,7 +46,7 @@ describe('batch', () => {
 			{ target: '/2026/1?input=example-1', out: '/o/a', ms: 65_000, judged: [judged({ findings: [{ rule: 'jump', severity: 'error', element: 'rect', times: [1], detail: 'x' }] })], error: null },
 			{ target: '/2026/1?input=mine', out: '/o/b', ms: 2000, judged: [], error: 'the page answered 404\nmore' }
 		]);
-		expect(lines[0]).toBe('extras-frames real: 2 runs, 1 done, 1 failed, 1 min 7 s');
+		expect(lines[0]).toBe('extras frames real: 2 runs, 1 done, 1 failed, 1 min 7 s');
 		expect(lines).toContain('        1440x900: 1 error, last change 4200 ms');
 		expect(lines).toContain('FAILED  /2026/1?input=mine  (2 s)');
 		expect(lines).toContain('        the page answered 404');

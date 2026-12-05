@@ -180,7 +180,7 @@ The craft guide's **Continuity** rules cover them; in a replay they mean:
 
 ## 5. Polish
 
-Do the polish pass in the craft guide with `extras-frames`, then the replay's own check:
+Do the polish pass in the craft guide with `extras frames`, then the replay's own check:
 
 - **Full playthroughs**, not single steps: every input played from the start at real speed, at both
   viewports (tools, "Full playthrough"). Deep links open paused, so the capture clicks play. Single

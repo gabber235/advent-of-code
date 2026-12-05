@@ -1,30 +1,18 @@
 /**
- * `extras-frames pace <year>/<day>`: how long each replay run lasts and how it is paced, per input and
+ * `extras pace <year>/<day>`: how long each replay run lasts and how it is paced, per input and
  * version, chapter by chapter, with the kit's pace rules checked (the numbers `pace.test.ts` prints with
- * `PACE_REPORT=1`, for one day). Also the run length behind `--for run`.
+ * `PACE_REPORT=1`, for one day). Also the run length behind `extras frames --for run`.
  */
-import { join } from 'node:path';
 import type { PacedRun } from './pace-runs.ts';
 import { SITE } from './serve.ts';
+import { withSiteModule } from './vite.ts';
 
-/**
- * A day's runs, from pace-runs.ts loaded through a short lived Vite server, which resolves `#lib` and
- * `import.meta.glob` as the site's build does. Cached per day for the life of the process.
- */
+/** A day's runs, from pace-runs.ts loaded through Vite; cached per day for the life of the process. */
 const cache = new Map<string, Promise<PacedRun[]>>();
 export function runsOf(day: string): Promise<PacedRun[]> {
 	let runs = cache.get(day);
 	if (!runs) {
-		runs = (async () => {
-			const { createServer } = await import('vite');
-			const server = await createServer({ root: SITE, configFile: join(SITE, 'vite.config.ts'), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
-			try {
-				const mod = (await server.ssrLoadModule(join(SITE, 'tools/frames/pace-runs.ts'))) as typeof import('./pace-runs.ts');
-				return await mod.pacedRuns(day);
-			} finally {
-				await server.close();
-			}
-		})();
+		runs = withSiteModule<typeof import('./pace-runs.ts'), PacedRun[]>('tools/extras/pace-runs.ts', (mod) => mod.pacedRuns(day, SITE));
 		cache.set(day, runs);
 	}
 	return runs;
@@ -41,27 +29,48 @@ export async function inputsOf(day: string): Promise<string[]> {
 	return [...new Set((await runsOf(day)).map((r) => r.input))];
 }
 
-/** How long a page's replay plays at 1x, in ms: its `input` (default the first one), first version. */
-export async function runLength(path: string): Promise<number> {
+/** The versions a day has traces for, in order. */
+export async function versionsOf(day: string): Promise<number[]> {
+	return [...new Set((await runsOf(day)).map((r) => r.version))].sort((a, b) => a - b);
+}
+
+/**
+ * The run a day page plays: its `input` (default the first traced one) at its `version`, or without
+ * `version` the one the page opens on (the code panel's fastest version, or the newest traced one when
+ * that was not traced), as the page picks it.
+ */
+export async function runOf(path: string): Promise<PacedRun> {
 	const day = dayOf(path);
 	if (!day) throw new Error(`--for run needs a day page such as /2026/3, got ${path}`);
-	const input = new URL(path, 'http://x').searchParams.get('input');
+	const params = new URL(path, 'http://x').searchParams;
+	const input = params.get('input');
+	const version = params.get('version');
 	const runs = await runsOf(day);
-	const run = runs.find((r) => input === null || r.input === input);
-	if (!run) throw new Error(`no trace for input ${input} on ${day}; there are ${[...new Set(runs.map((r) => r.input))].join(', ')}`);
-	return run.total;
+	const ofInput = runs.filter((r) => input === null || r.input === input);
+	if (!ofInput.length) throw new Error(`no trace for input ${input} on ${day}; there are ${[...new Set(runs.map((r) => r.input))].join(', ')}`);
+	const first = ofInput.filter((r) => r.input === ofInput[0].input);
+	const run = version === null ? (first.find((r) => r.opens) ?? first.at(-1)) : first.find((r) => r.version === Number(version));
+	if (!run) throw new Error(`no traced version ${version} for ${first[0].input} on ${day}; there are ${first.map((r) => `v${r.version}`).join(', ')}`);
+	return run;
 }
+
+/** How long a page's replay plays at 1x, in ms (see `runOf`). */
+export const runLength = async (path: string): Promise<number> => (await runOf(path)).total;
 
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const ms = (v: number | null) => (v === null ? '-' : String(Math.round(v)));
 
 export function paceLines(day: string, runs: readonly PacedRun[]): string[] {
-	const lines = [`${day}: ${runs.length} runs, 1x speed; the rules: at most 60 s, every step shown at least 50 ms, no jump to fast`, ''];
+	const lines = [
+		`${day}: ${runs.length} runs, 1x speed; the rules: at most 60 s, every step shown at least 50 ms, no jump to fast`,
+		'(opens) marks the version the page plays without ?version=; open another with ?version=N',
+		''
+	];
 	for (const run of runs) {
 		const fails = run.problems.filter((p) => p.level === 'fail');
 		const notes = run.problems.filter((p) => p.level === 'note');
 		const verdict = fails.length ? `FAILS: ${fails.map((p) => p.message).join('; ')}` : 'ok';
-		lines.push(`${run.input} v${run.version}  ${sec(run.total)}  ${run.steps} steps, ${run.cut} cut  ${verdict}${notes.length ? `  (note: ${notes.map((p) => p.message).join('; ')})` : ''}`);
+		lines.push(`${run.input} v${run.version}${run.opens ? ' (opens)' : ''}  ${sec(run.total)}  ${run.steps} steps, ${run.cut} cut  ${verdict}${notes.length ? `  (note: ${notes.map((p) => p.message).join('; ')})` : ''}`);
 		const width = Math.max(7, ...run.chapters.map((c) => c.title.length));
 		lines.push(`  ${'chapter'.padEnd(width)}  ${'step'.padStart(5)}  ${'starts'.padStart(7)}  ${'lasts'.padStart(7)}  ${'steps'.padStart(5)}  ${'cut'.padStart(4)}  ${'held'.padStart(4)}  ms per step (fastest, median, slowest)`);
 		for (const c of run.chapters) {
@@ -72,7 +81,7 @@ export function paceLines(day: string, runs: readonly PacedRun[]): string[] {
 	return lines;
 }
 
-export const PACE_USAGE = `extras-frames pace <year>/<day> [--input <name>] [--json]
+export const PACE_USAGE = `extras pace <year>/<day> [--input <name>] [--json]
   every replay run of the day (each traced input and version): its length, steps, cuts and the
   pace rules, then each chapter's start, length and step times`;
 

@@ -87,9 +87,11 @@ size and title.
 4. Run `bunx vitest run src/extras/scene.test.ts` in `site/` (`SCENE_REPORT=1` prints every
    finding): it checks every scene against the craft guide's [Checked for every
    scene](../craft.md#checked-for-every-scene) list. Draw lights with `Canvas.light` (or `cellGlow`
-   and `set`) and lines with `Canvas.line`, not by hand. Then check frames as text (call `frame` from
-   a test, or read it with `extras-frames` as text; no scratch scripts), then in the browser
-   with `extras-frames` at 1440 by 900 and 390 by 844 on `/kit/scene?year=<year>&day=<day>`, which
+   and `set`) and lines with `Canvas.line`, not by hand. Then check frames as text with
+   `extras scene <year>/<day>` ([the tools](../tools.md)): every frame of both loops with its colour
+   grid, and the seam and grid checks (no scratch scripts; a test that calls `frame` is fine too).
+   Then check it in the browser
+   with `extras frames` at 1440 by 900 and 390 by 844 on `/kit/scene?year=<year>&day=<day>`, which
    shows the scene idle and hovered in a desktop and a phone sized box (`--crop` one of
    `[data-box=desktop][data-hovered=true]` and the like), and on the comic page `/<year>` with
    `--do hover:<the day's panel>`. Report the font size the scene lands at on both.
@@ -97,4 +99,4 @@ size and title.
 ## Hand back
 
 The scene and `panel.json`, the two sentences from step 1, the tries of each loop as built, the font
-sizes, and the strips and report from `extras-frames`.
+sizes, the report from `extras scene`, and the strips and report from `extras frames`.
