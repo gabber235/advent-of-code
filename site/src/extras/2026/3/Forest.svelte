@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Counter, Ghost, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, ghostLevel, glowLevel, type CellPainter } from '#lib/replay/index.js';
+	import { Counter, Grid2D, Highlight, Path, Sprite, arc, easeIn, easeInOut, easeOut, ghostLevel, glowLevel, type CellPainter } from '#lib/replay/index.js';
 	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
+	import { SizeTween } from '#lib/replay/motion/size.svelte.js';
 	import { cameraTransform, type Camera } from '#lib/replay/space/grid.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import { BAND, FLIGHT, QUICK, canFly, lerp, mapBox, textBox, within } from './layout';
@@ -107,14 +108,40 @@
 		return { x: board.x0 + (p.x - v.x) * v.scale * board.cell, y: board.y0 + (p.y - v.y) * v.scale * board.cell, cell: board.cell * v.scale };
 	}
 
+	/**
+	 * A drop under gravity: it speeds up evenly and hits the ground at a speed it had a frame before.
+	 * (`easeIn` ends with an upright tangent, so its last frame would snap the rest of the way.)
+	 */
+	const fall = (u: number) => u * u;
+
+	/**
+	 * How long a pin needs to travel to the next tree at a pace the eye follows: at least 200 ms, and
+	 * 2 ms per px of its way on screen (a hop across the map takes longer than one to the next cell).
+	 * A move shorter than that (the middle of a fast ramp) would cross the map in a frame or two, so the
+	 * pin glides there instead over that time, carrying on from where it stands when the next tree comes
+	 * before it lands.
+	 */
+	const HOP_MS = 200;
+	const HOP_MS_PER_PX = 2;
+	const pinTarget = $derived(cur.pin ? c(cur.pin) : null);
+	const hopMs = $derived.by(() => {
+		if (!lastPin || !cur.pin) return HOP_MS;
+		const [a, b] = [screen(c(lastPin)), screen(c(cur.pin))];
+		return Math.max(HOP_MS, HOP_MS_PER_PX * Math.hypot(b.x - a.x, b.y - a.y));
+	});
+	const pinX = new SizeTween(() => pinTarget?.x ?? null, () => hopMs, { min: 0.01 });
+	const pinY = new SizeTween(() => pinTarget?.y ?? null, () => hopMs, { min: 0.01 });
+
 	const pin = $derived.by(() => {
 		if (!cur.pin) return null;
-		if (lastPin && cur.tree === index && t < 1) return arc(c(lastPin), c(cur.pin), easeInOut(t), 1.4);
+		const hop = lastPin && cur.tree === index;
+		if (hop && view.ms >= hopMs && t < 1) return arc(c(lastPin), c(cur.pin), easeInOut(t), 1.4);
 		if (!lastPin && cur.tree === index && t < 1) {
 			const to = c(cur.pin);
-			return { x: to.x, y: to.y - 1.2 * (1 - easeIn(t)) };
+			return { x: to.x, y: to.y - 1.2 * (1 - fall(within(t, 0, 0.6))) };
 		}
-		return c(cur.pin);
+		// Landed, or gliding after a short hop (the glide has caught up with the pin once it lands).
+		return { x: pinX.value, y: pinY.value };
 	});
 
 	/** How many blocks a sweep on the developer's map grows to. */
@@ -202,11 +229,11 @@
 		const base = { x: Math.max(0.35, Math.min(cols - 0.35, at.x)), y: Math.min(rows - 0.35, at.y) };
 		if (peg.state === 'hollow') {
 			// A hollow peg drops in from just above, hard, no squash.
-			const y = fresh ? base.y - m * 0.7 * (1 - easeIn(within(k, 0, 0.7))) : base.y;
+			const y = fresh ? base.y - m * 0.7 * (1 - fall(within(k, 0, 0.7))) : base.y;
 			return { ...base, y, opacity: fresh ? within(k, 0, 0.3) : 1, puff: 0, tone: 'var(--cool-b)', ring: true };
 		}
 		if (peg.state === 'held') {
-			const y = fresh ? base.y - m * 0.7 * (1 - easeIn(within(k, 0, 0.5))) : base.y;
+			const y = fresh ? base.y - m * 0.7 * (1 - fall(within(k, 0, 0.5))) : base.y;
 			return { ...base, y, opacity: 1, puff: 0, tone: 'var(--warm-b)', ring: false };
 		}
 		if (peg.state === 'dropped') {
@@ -277,6 +304,13 @@
 	});
 	/** The newest cell lands while its letter arrives; in place over the quick share when no letter flies. */
 	const landed = $derived(route?.flies ? within(fly, 0.6, 0.4) : quick);
+	/**
+	 * A planted tree's height as it lands (0 to 1). With room for it, it springs up past its size and
+	 * settles; in a fast stretch the overshoot would turn back within a frame or two (a stutter), so it
+	 * only grows in.
+	 */
+	const PLANT_BOUNCE_MS = 300;
+	const plant = (k: number) => 0.4 + 0.6 * easeOut(k) + (view.ms >= PLANT_BOUNCE_MS ? 0.25 * Math.sin(Math.PI * k) : 0);
 	const flight = $derived.by(() => {
 		if (!route?.flies || fly >= 1 || !map?.rows) return null;
 		const { cell, start, end } = route;
@@ -423,6 +457,12 @@
 					<stop offset="0.45" stop-color="var(--warm-a)" stop-opacity="0.35" />
 					<stop offset="1" stop-color="var(--warm-a)" stop-opacity="0" />
 				</radialGradient>
+				<!-- A found tree's glow as its chip lifts off: warm light fading out all round, no white core. -->
+				<radialGradient id="{maskId}-found">
+					<stop offset="0" stop-color="var(--warm-a)" stop-opacity="0.55" />
+					<stop offset="0.5" stop-color="var(--warm-a)" stop-opacity="0.25" />
+					<stop offset="1" stop-color="var(--warm-a)" stop-opacity="0" />
+				</radialGradient>
 				<mask id={maskId} maskUnits="userSpaceOnUse" x="-20" y="-20" width={cols + 40} height={rows + 40}>
 					<rect x="0.1" y="-20" width={cols - 0.2} height={rows + 19.9} fill="white" filter="url(#{maskId}-soft)" />
 				</mask>
@@ -438,13 +478,21 @@
 			<!-- The map's edge draws in as quiet scenery: no bright beam head, which would flash white in its corner. -->
 			<Path points={border} progress={view.entering && !view.leaving ? easeOut(within(t, 0, 0.8)) : 1} tone="line" width={0.06} head={false} />
 
+			{#if finding && !blocks && found.length}
+				{@const p = found[found.length - 1]}
+				<!-- One glow per tree, keyed by it: the next tree's light is a new light, not this one blinking back. -->
+				{#key `${p.x},${p.y}`}
+					<!-- Round light behind the tree, not a flat cell: a glow that stops at a square's edge reads as a slab. It swells in, never pops on. -->
+					<circle cx={p.x + BAND + 0.5} cy={p.y + 0.5} r="0.85" fill="url(#{maskId}-found)" opacity={Math.min(within(quick, 0, 0.12), 1.4 * ghostLevel(quick, prefersReducedMotion.current))} />
+				{/key}
+			{/if}
 			{#if !blocks}
 				{#each cells as cell, i (i)}
 					{@const k = i === newest ? landed : 1}
 					{#if k > 0}
 						{#if cell.tree}
 							{@const lit = litAt.has(`${cell.x},${cell.y}`)}
-							<Sprite sprite={lit ? LIT : TREE} at={cell} size={0.86} squash={i === newest && k < 1 ? 0.4 + 0.75 * easeOut(k) - 0.15 * Math.sin(Math.PI * k) : 1} />
+							<Sprite sprite={lit ? LIT : TREE} at={cell} size={0.86} squash={i === newest && k < 1 ? plant(k) : 1} />
 						{:else}
 							<rect class="fog" x={cell.x + BAND + 0.44} y={cell.y + 0.44} width="0.12" height="0.12" opacity={k} />
 						{/if}
@@ -457,10 +505,6 @@
 			{/if}
 			{#if findShare !== null}
 				<rect class="beam warm" x={BAND} y={findShare * h - 0.05} width={w} height="0.1" />
-			{/if}
-			{#if finding && !blocks && found.length}
-				{@const p = found[found.length - 1]}
-				<Ghost cells={[p]} t={quick} tone="warm" strength={0.9} />
 			{/if}
 
 			<g mask="url(#{maskId})">

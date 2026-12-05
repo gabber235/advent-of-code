@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Counter, arc, easeIn, easeInOut, easeOut } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
-	import { FLIGHT, LABEL, QUICK, canFly, chipBox, mapBox, within } from './layout';
+	import { FLIGHT, LABEL, QUICK, canFly, chipBox, lerp, mapBox, within, type ChipBox } from './layout';
 	import { countsAt, key, mapOf, type Pos } from './survey';
 
 	/**
@@ -30,7 +30,24 @@
 		}
 		return length;
 	});
-	const box = $derived(chipBox(total, view.size));
+	/**
+	 * The chips' layout. While the column glides to a new shape (the result band opening above it) each
+	 * chip glides from its place in the old layout to its place in the new one: laid out afresh for the
+	 * box shown, the chips would switch to another column count in one frame.
+	 */
+	const box = $derived.by((): ChipBox => {
+		const to = chipBox(total, view.rect);
+		if (!view.glide) return to;
+		const from = chipBox(total, view.glide.from);
+		const k = view.glide.k;
+		const at = (i: number) => {
+			const [a, b] = [from.at(i), to.at(i)];
+			return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) };
+		};
+		return { cols: to.cols, w: lerp(from.w, to.w, k), h: lerp(from.h, to.h, k), at };
+	});
+	/** Whether "trees · N" fits the column (12 px mono, about 7.3 px a letter, 8 px in from each side). */
+	const roomy = $derived(16 + (8 + String(total).length) * 7.3 <= view.size.w);
 	const finding = $derived(view.steps[index]?.part === part && 'grid.findAll(Place.Tree)' in (view.steps[index]?.data ?? {}));
 	/** Squares phases are the third chapter of each part in both scripts. */
 	const working = $derived(!view.leaving && view.now.phase % 4 === 2);
@@ -70,7 +87,7 @@
 
 <div class="trees" style:transform="scale({sx}, {sy})" style:opacity={fade}>
 	<!-- Without chips the counter below shows the length, so the label does not repeat it (on a phone it would not fit). -->
-	<span class="label">trees{#if list}<span class="type"> · {length}</span>{/if}</span>
+	<span class="label">trees{#if list}<span class="type" class:hide={!roomy}> · {length}</span>{/if}</span>
 	{#if list}
 		{#each list as p, i (i)}
 			{@const q = pose(i, p)}
@@ -118,8 +135,21 @@
 		color: var(--cool-b);
 		white-space: nowrap;
 	}
+	/* The length folds away where the column is too narrow for it (a phone), never spilling out. */
 	.type {
+		display: inline-block;
+		vertical-align: bottom;
+		overflow: hidden;
+		max-width: 8ch;
+		white-space: pre;
 		color: var(--dim);
+		transition:
+			max-width 320ms var(--ease-out),
+			opacity 320ms var(--ease-out);
+	}
+	.type.hide {
+		max-width: 0;
+		opacity: 0;
 	}
 	.chip {
 		position: absolute;
@@ -174,6 +204,7 @@
 		color: var(--dim);
 	}
 	@media (prefers-reduced-motion: reduce) {
+		.type,
 		.chip {
 			transition: none;
 		}

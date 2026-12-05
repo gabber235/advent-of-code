@@ -307,9 +307,10 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 			findings.push({ rule: 'vanishes', severity: 'warn', element: label, times: samples.slice(from, to + 1).map((s) => s.t), detail: most });
 		}
 
-		// Fast moves of the box centre, over two frames or more (one step is a jump or a teleport).
+		// Fast moves of the box centre, over two frames or more (one step is a jump or a teleport). Not
+		// for an SVG group: its centre runs off as children join its box; its children report their own.
 		const speeds = nodes.map((_, i) => {
-			if (!moves(i) || found.some((s) => s.i === i)) return 0;
+			if (group || !moves(i) || found.some((s) => s.i === i)) return 0;
 			const dt = samples[i].t - samples[i - 1].t;
 			if (dt <= 0) return 0;
 			const [a, b] = [nodes[i - 1]!.b, nodes[i]!.b];
@@ -476,7 +477,12 @@ export function layoutFindings(track: Track): Finding[] {
 			// Measured at its fullest: text fading in or out is dim on its way.
 			if (t.ratio < 3 && n.o >= 0.95 * (fullest.get(label) ?? 1)) hit('contrast', 'warn', label, i, `"${t.s}" is ${t.ratio.toFixed(1)}:1`).min = 2;
 		}
-		// overlap: two texts, neither inside the other, covering a fifth of the smaller.
+		// overlap: two texts, neither inside the other, covering a fifth of the smaller. Not while one
+		// fades in as the other fades out (a crossfade from one picture to the next, such as a replay
+		// folding over cut rounds): one of them is on its way out. A text new in this picture counts as
+		// fading in from nothing.
+		const before = details[i - 1]?.nodes;
+		const fadeOf = (label: string) => (before ? d.nodes[label].o - (visible(before[label]) ? before[label].o : 0) : 0);
 		for (let a = 0; a < texts.length; a++)
 			for (let b = a + 1; b < texts.length; b++) {
 				const both = meet(texts[a].r, texts[b].r);
@@ -484,6 +490,8 @@ export function layoutFindings(track: Track): Finding[] {
 				const la = texts[a].label;
 				const lb = texts[b].label;
 				if (ancestors(la, track.parents).includes(lb) || ancestors(lb, track.parents).includes(la)) continue;
+				const [fa, fb] = [fadeOf(la), fadeOf(lb)];
+				if (Math.min(Math.abs(fa), Math.abs(fb)) > 0.02 && Math.sign(fa) !== Math.sign(fb)) continue;
 				hit('overlap', 'error', la, i, `covers ${lb}`);
 			}
 	});

@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** Scanlines, a vignette, and a little falling snow over the whole page. Purely decoration. */
+	/** `snow={false}` drops the flakes; the layout does that only under the capture tool's `?frames`. */
+	let { snow = true }: { snow?: boolean } = $props();
 	const flakes = Array.from({ length: 18 }, (_, i) => ({
 		left: (i * 37) % 100,
 		duration: 9 + ((i * 7) % 9),
@@ -9,7 +11,7 @@
 </script>
 
 <div class="crt" aria-hidden="true">
-	{#each flakes as flake, i (i)}
+	{#each snow ? flakes : [] as flake, i (i)}
 		<span class="flake" style:left="{flake.left}%" style:animation-duration="{flake.duration}s" style:animation-delay="{flake.delay}s">{flake.char}</span>
 	{/each}
 </div>

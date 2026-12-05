@@ -237,6 +237,18 @@ describe('vanishes and fast', () => {
 		expect(motionFindings(xs(0, 1, 2, 120, 121, 122)).filter((f) => f.rule === 'fast')).toEqual([]);
 	});
 
+	it('calls no SVG group fast: its centre runs off as children join its box, while each child stands still', () => {
+		// A map's rows drawing in: the group's union grows by a row a frame, its centre racing down.
+		const t = xs(10, 10, 10, 10, 10, 10);
+		t.samples.forEach((s, i) => {
+			s.nodes['g'] = node([200, 100, 290, [40, 40, 200, 360, 520, 520][i]], { d: undefined });
+			s.nodes['rect.cell'] = node([200, 100, 20, 20]);
+		});
+		t.parents['g'] = '.root';
+		t.parents['rect.cell'] = 'g';
+		expect(motionFindings(t).filter((f) => f.rule === 'fast')).toEqual([]);
+	});
+
 	it('folds a finding into an ancestor with the same rule at the same time', () => {
 		const out = foldIntoAncestors(
 			[
@@ -293,6 +305,14 @@ describe('layout rules', () => {
 		expect(layoutFindings(layout(crossing)).filter((f) => f.rule === 'overlap')).toEqual([]);
 		const stays = [0, 1].map(() => ({ '.a': at(10, 10), '.b': at(20, 14) }));
 		expect(layoutFindings(layout(stays))).toContainEqual(expect.objectContaining({ rule: 'overlap', element: '.a' }));
+	});
+
+	it('lets a text fading out under one fading in pass (a crossfade), but not two that fade together', () => {
+		const at = (o: number) => ({ b: [10, 10, 60, 20] as Rect4, o, full: { clip: [10, 10, 60, 20] as Rect4, text: text([10, 10, 60, 20]) } });
+		const crossfade = [0.2, 0.4, 0.6, 0.8].map((k) => ({ '.a': at(1 - k), '.b': at(k) }));
+		expect(layoutFindings(layout(crossfade)).filter((f) => f.rule === 'overlap')).toEqual([]);
+		const together = [0.2, 0.4, 0.6, 0.8].map((k) => ({ '.a': at(k), '.b': at(k) }));
+		expect(layoutFindings(layout(together))).toContainEqual(expect.objectContaining({ rule: 'overlap', element: '.a' }));
 	});
 
 	it('finds text cut while it holds still, not while it rolls through a window', () => {

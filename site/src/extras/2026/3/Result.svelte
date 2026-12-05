@@ -40,6 +40,8 @@
 	const shown = $derived(t >= 1 || !flights.length ? (value ?? 0) : landed);
 	/** Until the first count lands the sum is not there yet: a cursor waits where it will print. */
 	const waiting = $derived(t < 1 && flights.length > 0 && legs.every((k) => k < 1));
+	/** The cursor makes way for the first count as it drops in, so the two never sit on each other. */
+	const cursor = $derived(flights.length ? 1 - easeOut(within(legs[0], 0.55, 0.35)) : 1);
 	const land = $derived(view.entering ? easeOut(within(view.t, 0, 0.3)) : 1);
 	const flare = $derived(view.entering ? glowLevel(within(view.t, 0.75, 0.25)) : 1);
 	const fade = $derived(view.leaving ? 1 - within(view.t, 0, 0.6) : 1);
@@ -50,7 +52,8 @@
 	<div class="answer" style:top="{target.y}px" style:font-size="{font}px" style:opacity={land} style:filter={flare > 1 ? `brightness(${flare})` : null}>
 		<span class="arrow">part {part} =</span>
 		{#if value !== null && !view.mine && waiting}
-			<span class="cursor" style:font-size="{font * 0.9}px">_</span>
+			<!-- The fade sits on a wrapper: the blink animates the cursor's own opacity. -->
+			<span style:opacity={cursor < 1 ? cursor : null}><span class="cursor" style:font-size="{font * 0.9}px">_</span></span>
 		{:else if value !== null && !view.mine}
 			<Counter value={shown} size={font * 0.9} tone="warm" />
 		{:else}
@@ -61,7 +64,8 @@
 		{@const k = legs[i]}
 		{#if k > 0 && k < 1}
 			{@const p = arc(f, target, easeInOut(k), 50)}
-			<span class="count" style:left="{p.x}px" style:top="{p.y}px">{f.n}</span>
+			<!-- It sinks into the sum as it lands, so it never sits on the digits it adds to. -->
+			<span class="count" style:left="{p.x}px" style:top="{p.y}px" style:opacity={1 - within(k, 0.6, 0.25)}>{f.n}</span>
 		{/if}
 	{/each}
 </div>
