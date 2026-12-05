@@ -2,12 +2,13 @@
 	import { easeIn, easeInOut, easeOut, glowLevel, hoist } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Bins from './Bins.svelte';
+	import { heatOf, HEAT_TOKENS, SEALED_TOKEN } from './heat';
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
 	import Name from './Name.svelte';
 	import { cars, field } from './cars';
 	import { pickLight, toneOf } from './tone';
-	import { behind, codesOf, drift, finalOf, inputCells, mix, moment, num, spread, swing, varsAt, within, type Point } from './world';
+	import { behind, codesOf, drift, inputCells, mix, moment, num, spread, swing, varsAt, within, type Point } from './world';
 
 	/**
 	 * v3's `targets` and `targetCounts`, two arrays as long as the input, as one long train folded onto
@@ -17,8 +18,9 @@
 	 * a count of 1 (21, 22); the car holding it counts up (26), and then the deep blue `j` mark walks back (27)
 	 * comparing neighbours (28 to 30) while the crane's spreader lifts both plates of a pair and turns
 	 * them a half turn, so they pass in two lanes, the back one dimmed (31, 32). On the developer's input
-	 * the arrays are two pixel fields, `targets` lit where a car holds a code, `targetCounts` bright by
-	 * count; a warm frame marks the car `i` reads, a deep blue one the car `j` compares; codes are hidden. From the
+	 * the arrays are two pixel fields, `targets` sealed where a car holds a code, `targetCounts` coloured
+	 * by count from cool to hot (`heat.ts`); a warm frame marks the car `i` reads, a deep blue one the
+	 * car `j` compares; nothing is written on anything. From the
 	 * first product step of a return the engine draws the crane, so it can reach down into its plate.
 	 */
 	let { view }: { view: ActorView } = $props();
@@ -142,6 +144,13 @@
 	const scanning = (ln: number, r: boolean, part: number) => (!r ? ln - (part === 2 ? 36 : 0) >= 18 && ln - (part === 2 ? 36 : 0) <= 32 : part === 1 ? ln >= 40 && ln <= 41 : ln >= 76 && ln <= 77);
 	const scanNow = $derived(scanning(m.line, ret, m.part));
 	const fl = $derived(mine ? field(w, h, n) : null);
+	/** On the developer's input a car holding a code is sealed, its count a colour from cool to hot (`heat.ts`); an empty car has none. */
+	const heat = $derived(heatOf(view.steps));
+	const paintCount = (v: number) => {
+		const k = heat(v);
+		return k === null ? null : HEAT_TOKENS[k];
+	};
+	const paintCode = (v: number) => (v > 0 ? SEALED_TOKEN : null);
 	const markAt = (c: number) => (fl ? fl.at(c, 'targets') : { x: at(c).x, y: g.row(g.rowOf(c)).deck });
 	const lamp = $derived.by(() => {
 		if (i === null) return null;
@@ -227,7 +236,6 @@
 		const k = fresh ? easeInOut(t) : 1;
 		return { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), on: fresh ? 1 - within(t, 0.85, 0.15) : 0 };
 	});
-	const most = $derived(Math.max(1, ...spread(finalOf(view.steps, m.part, 'targetCounts'))));
 
 	const dress = $derived(view.entering ? within(view.t, 0, 0.5) : 1);
 	const sy = $derived(view.leaving ? 1 - 0.97 * easeIn(within(view.t, 0, 0.5)) : 1);
@@ -241,11 +249,11 @@
 		{#if mine && fl}
 			<span class="label" style:left="{fl.x}px" style:top="{fl.label1 + 6}px">targets<span class="type"> · a code in the car</span></span>
 			<div class="field" style:left="{fl.x}px" style:top="{fl.y1}px">
-				<Bins values={counts.length ? counts.map((v) => (v ? 1 : 0)) : Array.from({ length: n }, () => 0)} most={1} w={fl.w} h={fl.h} max={8} label="targets: one cell per car, lit when it holds a code" />
+				<Bins values={counts.length ? counts.map((v) => (v ? 1 : 0)) : Array.from({ length: n }, () => 0)} paint={paintCode} w={fl.w} h={fl.h} max={8} label="targets: one cell per car, sealed when it holds a code" />
 			</div>
-			<span class="label" style:left="{fl.x}px" style:top="{fl.label2 + 6}px">targetCounts<span class="type"> · bright by count</span></span>
+			<span class="label" style:left="{fl.x}px" style:top="{fl.label2 + 6}px">targetCounts<span class="type"> · cool to hot by count</span></span>
 			<div class="field" style:left="{fl.x}px" style:top="{fl.y2}px">
-				<Bins values={counts.length ? counts.map((v) => v ?? 0) : Array.from({ length: n }, () => 0)} {most} w={fl.w} h={fl.h} max={8} label="targetCounts: one cell per car, bright by its count" />
+				<Bins values={counts.length ? counts.map((v) => v ?? 0) : Array.from({ length: n }, () => 0)} paint={paintCount} w={fl.w} h={fl.h} max={8} label="targetCounts: one cell per car, coloured by its count from cool (low) to hot (high)" />
 			</div>
 			{#if glide && glide.on > 0}
 				<span class="frame jframe" style:left="{glide.x}px" style:top="{glide.y}px" style:width="{cell + 4}px" style:height="{cell + 4}px" style:opacity={glide.on}></span>

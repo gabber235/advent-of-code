@@ -6,6 +6,7 @@
 	import Hook from './Hook.svelte';
 	import { floor } from './floor';
 	import { toneOf } from './tone';
+	import { heatOf, HEAT_TOKENS } from './heat';
 	import { scripts } from './staging';
 	import { slotRects } from '#lib/replay/stage/index.js';
 	import { PAD } from '#lib/replay/stage/layout.js';
@@ -19,7 +20,8 @@
 	 * to its park beside the cradle before the next slip comes down (17). The cradle stands in the middle,
 	 * so no carry crosses more than half the floor. While
 	 * the top 3 loop reads the map, the entry it is on lights. On the developer's input the floor is a
-	 * pixel field, one cell per code, bright by its count, and the crates are hidden.
+	 * pixel field, one cell per code, coloured by its count from cool to hot (`heat.ts`), and the crates
+	 * are sealed: one colour, nothing written on them.
 	 */
 	let { view }: { view: ActorView } = $props();
 
@@ -109,6 +111,11 @@
 		}
 		return null;
 	});
+	const heat = $derived(heatOf(view.steps));
+	const paint = (v: number) => {
+		const k = heat(v);
+		return k === null ? null : HEAT_TOKENS[k];
+	};
 	const landed = $derived(m.line !== 17 || within(t, REACH, CARRY - REACH) >= 1);
 	const shown = (kk: string, c: number) => (kk === key && !landed && (was.find(([x]) => x === kk)?.[1] ?? 0) < c ? c - 1 : c);
 
@@ -149,7 +156,7 @@
 	<span class="label" style:left="8px" style:top="{h - 14}px">counts<span class="type">: MutableMap&lt;Int, Int&gt;</span></span>
 	{#if mine}
 		<div class="field" style:left="8px" style:top="{top}px">
-			<Bins values={numbers(counts)} {most} w={w - 16} h={Math.max(10, h - top - 18)} max={10} label="counts: one cell per code, bright by its count" />
+			<Bins values={numbers(counts)} {paint} w={w - 16} h={Math.max(10, h - top - 18)} max={10} label="counts: one cell per code, coloured by its count from cool (low) to hot (high)" />
 		</div>
 	{:else}
 		{#each keys as kk, c (kk)}

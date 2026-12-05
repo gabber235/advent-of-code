@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { Counter, Redact } from '#lib/replay/index.js';
+	import { Counter } from '#lib/replay/index.js';
 
 	/**
 	 * The old engine, facing left, with its plate on the side: the running product (`name` says which
 	 * variable it is). Its head lamp warms on the return line, the finish of a part (`lamp`, 0 to about
-	 * 1.6, glowing past full and settling), and stays lit. On the developer's input the plate is hidden.
+	 * 1.6, glowing past full and settling), and stays lit. On the developer's input the plate is sealed:
+	 * one colour, nothing written on it (see `heat.ts`).
 	 */
 	let {
 		x,
@@ -38,7 +39,7 @@
 	<span class="glow" style:left="0px" style:top="{h - 14 - body * 0.72 - 6}px" style:filter={lamp > 1 ? `brightness(${lamp})` : null}></span>
 	<span class="plate" style:left="14px" style:width="{w - 44}px" style:top="{h - 14 - body * 0.72 / 2 - plateH / 2}px" style:height="{plateH}px" style:font-size="{font}px">
 		{#if hidden}
-			<Redact hidden width={4} />
+			<span class="sealed"></span>
 		{:else if value !== null}
 			<Counter {value} size={font} tone="warm" />
 		{:else}
@@ -99,6 +100,12 @@
 		background: var(--bg);
 		font-family: var(--pixel);
 		color: var(--warm-a);
+	}
+	/* The product on the developer's input: sealed, one colour, its size never shown. */
+	.sealed {
+		position: absolute;
+		inset: 3px;
+		background: color-mix(in srgb, var(--cool-b) 50%, var(--bg));
 	}
 	.name {
 		color: var(--dim);

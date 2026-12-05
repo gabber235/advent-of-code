@@ -7,6 +7,7 @@
 	import { counted, GUTTER, hookOver, parkOf, RAIL, rows } from './chain';
 	import { enginePlate, train } from './train';
 	import { pickLight, toneOf } from './tone';
+	import { heatColour, heatOf } from './heat';
 	import { finalOf, isList, mix, moment, num, partId, route, swing, within, type Point } from './world';
 
 	/**
@@ -17,7 +18,7 @@
 	 * ever passes the slot it empties); `map { it.key }` knocks the `=count` half off each card, leaving the key on a crate (14);
 	 * each fold of `reduce` has the crane lift the next car's key over the cab and set it into the
 	 * engine's plate, which turns over to the product (15). The last fold lights the head lamp and the
-	 * product holds: the part is done. On the developer's input keys and products are hidden.
+	 * product holds: the part is done. On the developer's input keys and products are sealed, counts are colours (`heat.ts`).
 	 */
 	let { view }: { view: ActorView } = $props();
 
@@ -39,6 +40,10 @@
 	/** Car `c`'s code's colour (none on the developer's input), and the light on a pick: warm in part 1, violet in part 2. */
 	const toneAt = (c: number) => (mine ? null : toneOf(view.steps, keyText(c)));
 	const pick = $derived(pickLight(m.part));
+	/** On the developer's input an entry card is its count's colour, cool to hot, with its key sealed on its left (`heat.ts`). */
+	const heat = $derived(heatOf(view.steps));
+	const fillOf = (e: unknown) => (mine ? heatColour(heat, countOf(e)) : null);
+	const cardText = (c: number, e: unknown) => (mine ? '' : `${keyText(c)}=${countOf(e)}`);
 
 	// ---- Where the chain stands, in this box ----
 	const me = $derived(view.place(view.actor.id) ?? view.rect);
@@ -83,8 +88,12 @@
 
 	/** Line 15: the trips of this fold (the first fold sets two keys into the plate, the second one), one at a time. */
 	const trips = $derived(off === 8 ? (folds === 1 ? [0, 1] : [2]) : []);
-	/** Each trip's share of the step: the first fold's two one after another, the last fold's early, so its product holds. */
-	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.32]);
+	/**
+	 * Each trip's share of the step: the first fold's two one after another; the last fold's one as long
+	 * as each of those (its step holds as long as the first, see pace.ts), then its product rolls in and
+	 * the lamp warms.
+	 */
+	const tripSlot = (k: number): [number, number] => (trips.length === 2 ? ([[0, 0.46], [0.5, 0.96]] as [number, number][])[k] : [0, 0.46]);
 	/** Where a key is set into the plate: its middle, or on a phone a little right of it, so the cable stays 6 px clear of the gutter that names the sorted row. */
 	const plateIn = $derived({ x: Math.min(ep.x + ep.w / 2 - crateW / 2, Math.max(ep.x, GUTTER + 6)), y: ep.y });
 	const tripOf = (c: number) => {
@@ -107,7 +116,7 @@
 	const plate = $derived(off !== 8 ? null : folds === 1 ? (landedBy(1) ? product : landedBy(0) ? acc : null) : landedBy(2) ? product : acc);
 	const finished = $derived(off === 8 && folds === 2);
 	/** The finish beat: the product rolls in, then the head lamp warms and the result holds to the end of the part. */
-	const lamp = $derived(finished ? glowLevel(fresh ? within(t, 0.42, 0.16) : 1) : 0);
+	const lamp = $derived(finished ? glowLevel(fresh ? within(t, 0.52, 0.2) : 1) : 0);
 
 	/** The crane, in this box, from line 13 on. */
 	const crane = $derived.by((): { x: number; y: number; busy: number } | null => {
@@ -161,11 +170,11 @@
 				{@const knock = off === 7 && c === mapped - 1 && fresh ? t : 1}
 				<Box x={p.x} y={p.y} w={mix(cardW, crateW, within(knock, 0.45, 0.4))} h={cardH} kind="crate" text={mine ? '' : keyText(c)} tone={toneAt(c)} hidden={mine} lit={knock < 1 ? glowLevel(within(knock, 0.45, 0.55)) - 1 : 0} light={pick} />
 			{:else}
-				<Box x={p.x} y={p.y} w={cardW} h={cardH} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(c)}=${countOf(e)}`} tone={toneAt(c)} hidden={mine} />
+				<Box x={p.x} y={p.y} w={cardW} h={cardH} kind="card" text={cardText(c, e)} tone={toneAt(c)} hidden={mine} fill={fillOf(e)} keyed={mine} />
 			{/if}
 			{#if c === mapped - 1 && off === 7 && fresh && t < 1}
 				<!-- The `=count` half drops off the card's end, tipping as it falls. -->
-				<span class="half" style:left="{p.x + cardW * 0.2}px" style:top="{p.y + easeIn(within(t, 0.1, 0.8)) * (h - p.y)}px" style:opacity={1 - within(t, 0.55, 0.4)} style:transform="translate(-50%, -50%) rotate({easeIn(within(t, 0.1, 0.8)) * 40}deg)">={countOf(e)}</span>
+				<span class="half" style:left="{p.x + cardW * 0.2}px" style:top="{p.y + easeIn(within(t, 0.1, 0.8)) * (h - p.y)}px" style:opacity={1 - within(t, 0.55, 0.4)} style:transform="translate(-50%, -50%) rotate({easeIn(within(t, 0.1, 0.8)) * 40}deg)">{#if mine}<span class="chip" style:--fill={fillOf(e)}></span>{:else}={countOf(e)}{/if}</span>
 			{/if}
 		{/if}
 	{/each}
@@ -179,11 +188,11 @@
 		</div>
 		{#if taking && taking.f > 0 && taking.f < 1}
 			{@const e = top[taking.c]}
-			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} tone={toneAt(taking.c)} hidden={mine} lit={1} light={pick} />
+			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={cardText(taking.c, e)} tone={toneAt(taking.c)} hidden={mine} fill={fillOf(e)} keyed={mine} lit={1} light={pick} />
 		{:else if taking && taking.f <= 0 && fresh}
 			{@const e = top[taking.c]}
 			<!-- Still in its slot while the hook comes over. -->
-			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={mine ? `=${countOf(e)}` : `${keyText(taking.c)}=${countOf(e)}`} tone={toneAt(taking.c)} hidden={mine} />
+			<Box x={taking.p.x} y={taking.p.y} w={taking.w} h={taking.h} kind="card" text={cardText(taking.c, e)} tone={toneAt(taking.c)} hidden={mine} fill={fillOf(e)} keyed={mine} />
 		{/if}
 		{#each trips as c (c)}
 			{@const trip = tripOf(c)!}
@@ -253,5 +262,13 @@
 		font-size: 16px;
 		color: var(--dim);
 		pointer-events: none;
+	}
+	/* The count half on the developer's input: its colour, nothing written on it. */
+	.half .chip {
+		display: block;
+		width: 14px;
+		height: 10px;
+		background: color-mix(in srgb, var(--fill) 58%, var(--bg));
+		border: 1px solid color-mix(in srgb, var(--fill) 70%, var(--line));
 	}
 </style>

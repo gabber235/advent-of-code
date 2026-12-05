@@ -2,6 +2,7 @@
 	import { easeIn, easeInOut, easeOut, glowLevel, hoist } from '#lib/replay/index.js';
 	import type { ActorView } from '#lib/replay/stage/index.js';
 	import Bins from './Bins.svelte';
+	import { heatOf, HEAT_TOKENS } from './heat';
 	import Box from './Box.svelte';
 	import Hook from './Hook.svelte';
 	import { toneOf } from './tone';
@@ -55,6 +56,12 @@
 	const crateText = $derived(String(m.vars['it.toInt()'] ?? ''));
 	const key = $derived(String(m.vars['groupingBy { it }'] ?? m.vars['it.toInt()'] ?? ''));
 	const counts = $derived(m.vars['eachCount()']);
+	/** On the developer's input a count is a colour, cool to hot (`heat.ts`); an empty slot has none. */
+	const heat = $derived(heatOf(view.steps));
+	const paint = (v: number) => {
+		const k = heat(v);
+		return k === null ? null : HEAT_TOKENS[k];
+	};
 	const pairs = $derived(entriesOf(counts));
 	const was = $derived(entriesOf(m.prev['eachCount()']));
 
@@ -262,7 +269,7 @@
 			{#if mine && !ordering}
 				{@const g = { w: w - 16, h: Math.max(10, h - st.floorTop - 18) }}
 				<div class="field" style:left="8px" style:top="{st.floorTop}px">
-					<Bins values={numbers(counts)} {most} w={g.w} h={g.h} max={10} label="eachCount(): one cell per code, bright by its count" />
+					<Bins values={numbers(counts)} {paint} w={g.w} h={g.h} max={10} label="eachCount(): one cell per code, coloured by its count from cool (low) to hot (high)" />
 				</div>
 			{/if}
 			{#if item}
@@ -277,7 +284,7 @@
 					{#if tagged}
 						<!-- The key tag hangs off the crate's corner on a string, swinging on and settling. -->
 						<span class="key" style:--tone={mine ? null : toneOf(view.steps, key)} style:left="{item.x - item.w / 2}px" style:top="{item.y - item.h / 2}px" style:opacity={Math.min(1, item.tag * 2)} style:transform="translateX(-100%) rotate({(1 - easeOut(item.tag)) * 50 - Math.sin(item.tag * Math.PI * 3) * 8 * (1 - item.tag)}deg)">
-							{#if mine}·{:else}{key}{/if}
+							{#if mine}<span class="sealed"></span>{:else}{key}{/if}
 						</span>
 					{/if}
 				</div>
@@ -338,10 +345,10 @@
 			{@const sv = numbers(sorted)}
 			<span class="label gutter" style:top="{rw.entriesY}px" style:opacity={fold}>entries</span>
 			<div class="field" style:left="{eb.x}px" style:top="{eb.y}px" style:opacity={fold}>
-				<Bins values={entries.length ? numbers(entries) : numbers(counts)} {most} w={eb.w} h={eb.h} max={8} label="entries: one cell per entry, bright by its count" />
+				<Bins values={entries.length ? numbers(entries) : numbers(counts)} {paint} w={eb.w} h={eb.h} max={8} label="entries: one cell per entry, coloured by its count from cool to hot" />
 			</div>
 			<div class="field" style:left="{sb.x}px" style:top="{sb.y}px" style:opacity={fold}>
-				<Bins values={Array.from({ length: cols }, (_, i) => (i < takingNow ? 0 : (sv[i] ?? 0)))} {most} w={sb.w} h={sb.h} max={8} label="the sorted entries, filled in result order" />
+				<Bins values={Array.from({ length: cols }, (_, i) => (i < takingNow ? 0 : (sv[i] ?? 0)))} {paint} w={sb.w} h={sb.h} max={8} label="the sorted entries, filled in result order, coloured by count" />
 			</div>
 		{:else}
 			{#each sorted as e, s (keyOf(e))}
@@ -423,6 +430,13 @@
 		color: var(--tone, var(--cool-b));
 		border: 1px solid var(--tone, var(--cool-b));
 		background: var(--bg);
+	}
+	/* A key on the developer's input: sealed, one colour, nothing written on it. */
+	.key .sealed {
+		display: block;
+		width: 9px;
+		height: 9px;
+		background: color-mix(in srgb, var(--cool-b) 58%, var(--bg));
 	}
 	.ghost {
 		position: absolute;

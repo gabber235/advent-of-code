@@ -15,7 +15,7 @@
 	 * into the plate) lift the code off car `i`'s `targets` plate, carry it along the lane over the
 	 * train and set it into the engine's plate, which turns over to the new product (41). The return
 	 * lights the head lamp and holds (43). Part 2 does the same from the last three cars before the first
-	 * empty one (78, 79, 83). On the developer's input codes and products are hidden.
+	 * empty one (78, 79, 83). On the developer's input codes and products are sealed: one colour, nothing written.
 	 */
 	let { view }: { view: ActorView } = $props();
 
