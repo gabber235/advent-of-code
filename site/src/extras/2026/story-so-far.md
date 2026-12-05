@@ -20,13 +20,22 @@ which only a natural forest gives. To tell whether this one was planted, you sea
 for the tidy squares a planted forest leaves behind, first lined up with the grid and then tilted at
 any angle.
 
+**Day 4, Perilous Pier.** The growing train reaches the North Pole's secret port, where the Elves want
+a shipment of parabolas. Storms have scattered the containers and scoured their six colour barcodes.
+A printer that charges per colour it learns and repeats that pattern must reprint them, so you find
+the shortest pattern that matches every readable stripe; then the Elves realise the whole list was
+one giant barcode.
+
 ## Recurring characters and things
 
 - **You**: the traveller sent along on the train, solving each stop's riddle.
 - **The guide Elf**: brisk and certain, fighting the wind for her hat.
 - **The Christmas train**: huge, old and festive, freshly woken, its cars filling stop by stop.
 - **The Elves**: a busy crew that cleans, sorts, loads and collects.
-- **The cargo**: the six kinds of part from the shed, rumbling crates of thunder, jars of petrichor.
+- **The cargo**: the six kinds of part from the shed, rumbling crates of thunder, jars of petrichor,
+  and soon parabolas from the port.
+- **Six colours**: the robot's rainbow path and the barcodes' stripes share red, orange, yellow,
+  green, blue and violet.
 
 ## Places
 
@@ -34,9 +43,10 @@ any angle.
 - **The old rail network**: half forgotten lines reaching the facilities around the North Pole.
 - **The thunder farm**: fields under passing storms, with a rainbow waypoint path for its robot.
 - **The foggy forest**: tall trunks in white mist, natural or planted, nobody is sure.
+- **The secret port**: storm battered container rows on a cold quay, with a pay per colour printer.
 
 ## The quest
 
 Bring back supplies by the twelfth so the presents get made. The storm keeps the planes down; the
 rails are the only way. So far the train is collecting weather as much as parts: thunder, then the
-smell of rain.
+smell of rain. At the coast the storm shows its other side, the damage it leaves behind.
