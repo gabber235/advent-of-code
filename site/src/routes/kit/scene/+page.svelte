@@ -2,7 +2,9 @@
 	import Panel from '#lib/components/Panel.svelte';
 	import PanelScene from '#lib/components/PanelScene.svelte';
 	import { extras } from '#lib/extras.js';
+	import type { PanelSize } from '#lib/comic.js';
 	import type { PanelScene as Scene } from '#lib/scene.js';
+	import { DESKTOP_BOX, PHONE_WIDTH } from '#lib/scene-check.js';
 
 	// Every day's comic panel scene on its own, idle and hovered, in a box the size of a tall panel's
 	// scene on a desktop and of its own panel's scene on a 390 px phone (half the width for a small or
@@ -14,12 +16,12 @@
 		.map(([path, scene]) => {
 			const [, , , year, day] = path.split('/');
 			const size = extras(Number(year), Number(day)).panel?.size ?? 'small';
-			return { year: Number(year), day: Number(day), scene, full: size === 'wide' || size === 'splash' };
+			return { year: Number(year), day: Number(day), scene, size };
 		})
 		.sort((a, b) => a.year - b.year || a.day - b.day);
-	const boxes = (full: boolean) => [
-		{ name: 'desktop', width: 460, height: 320 },
-		{ name: 'phone', width: full ? 332 : 145, height: null }
+	const boxes = (size: PanelSize) => [
+		{ name: 'desktop', ...DESKTOP_BOX },
+		{ name: 'phone', width: PHONE_WIDTH[size], height: null }
 	];
 	/** The height each phone box's scene asks for, as the comic page measures it. */
 	let needs: Record<string, number | undefined> = $state({});
@@ -39,10 +41,10 @@
 {#if shown.length === 0}
 	<p class="dim">No panel scene matches.</p>
 {/if}
-{#each shown as { year, day, scene, full } (`${year}/${day}`)}
+{#each shown as { year, day, scene, size } (`${year}/${day}`)}
 	<Panel title="{year} day {day}">
 		<div class="boxes">
-			{#each boxes(full) as box (box.name)}
+			{#each boxes(size) as box (box.name)}
 				{#each [false, true] as hovered (hovered)}
 					{@const key = `${year}/${day}/${box.name}/${hovered}`}
 					<figure>
