@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Fails when a tracked puzzle input would be committed in plain text: every tracked file named
-# like an input (input.txt, input_2.txt, input2.txt) must be covered by the git-crypt filter in
-# .gitattributes, and its staged blob must be encrypted. Works locked or unlocked, and prints
-# only file names, never contents.
+# Fails when a tracked puzzle input or answer file would be committed in plain text: every
+# tracked file named like an input (input.txt, input_2.txt, input2.txt) or an answer file
+# (answer_part1.txt) must be covered by the git-crypt filter in .gitattributes, and its staged
+# blob must be encrypted. Works locked or unlocked, and prints only file names, never contents.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -28,9 +28,9 @@ while IFS= read -r -d '' file; do
     echo "staged in plain text (re-add it with git-crypt set up): $file" >&2
     failed=1
   fi
-done < <(git ls-files -z | grep -zE '(^|/)input(_?[0-9]+)?\.txt$')
+done < <(git ls-files -z | grep -zE '(^|/)(input(_?[0-9]+)?|answer_part[0-9]+)\.txt$')
 
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "All $checked tracked puzzle inputs are encrypted"
+echo "All $checked tracked puzzle inputs and answer files are encrypted"

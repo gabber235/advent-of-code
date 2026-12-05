@@ -100,10 +100,10 @@ fun main() = solve(3, part = 1, input = Input.Example(2))
 
 ## Encrypted inputs
 
-The puzzle author asks that inputs are not shared, so every year's `input.txt` is committed encrypted with git-crypt (the patterns are in `.gitattributes` at the repository root). Examples and expected answers stay plain. A fresh clone shows the inputs as binary until it is unlocked:
+The puzzle author asks that inputs are not shared, so every year's `input.txt` is committed encrypted with git-crypt, and so are the 2024 answer files (the patterns are in `.gitattributes` at the repository root). Examples and the other years' expected answers stay plain. A fresh clone shows these files as binary until it is unlocked:
 
 1. Sign in to 1Password (`op`); the key is the document **Advent of Code git-crypt key** in vault **HomeLabbing**.
 2. Run `inputs-unlock` in the devenv shell. It puts the key in the shared git folder and decrypts the inputs; the main checkout and every worktree use that one key, so it runs once per clone. Do not run `git-crypt unlock` in a worktree: it keeps the key in that worktree only and resets the shared filter settings.
-3. Git runs `git-crypt` on every checkout and commit of an input, so it must be on the `PATH` wherever git runs, not only inside the devenv shell.
+3. Git runs `git-crypt` on every checkout and commit of an encrypted file, so it must be on the `PATH` wherever git runs, including a plain terminal and new worktrees: install it with the machine's packages. The devenv shell has its own copy for CI and `inputs-unlock`.
 
-`scripts/check-encrypted-inputs.sh` fails when a tracked input is not encrypted; CI runs it, then unlocks with the `GIT_CRYPT_KEY` secret (the key in base64) before benchmarking.
+`scripts/check-encrypted-inputs.sh` fails when a tracked input or answer file is not encrypted; CI runs it, then unlocks with the `GIT_CRYPT_KEY` secret (the key in base64) before benchmarking.
