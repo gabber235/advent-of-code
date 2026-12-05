@@ -1,0 +1,952 @@
+<script lang="ts">
+	import type { UnwrapProps } from '#lib/extras.js';
+	import { clipInsets, NO_INSETS, type Insets } from '#lib/unwrap/clip.js';
+
+	/**
+	 * Day 5, Rhythmic Factory: an Elf's finger jabs three odd keys on the fancy microwave (the screen
+	 * goes 0, 7, 56, then flicks to 70 in octal), hits the door button, the latch pops and the door
+	 * swings out toward the reader on its left hinge while the oven light comes on inside (the code
+	 * powering on), and a puff of magic smoke escapes.
+	 *
+	 * Everything is drawn in whole art pixels sized from the panel. The door sits in the panel with a
+	 * margin on every side, so its top and bottom edges stay in the frame and its keystone shows as it
+	 * turns; the margin is the counter, and the code powering on behind the door shows round its edges
+	 * from the latch pop. The keypad sits on the door's right quarter, so the door takes it away.
+	 *
+	 * Beats (ms): anticipation 0 to 960 (the finger arcs in, jabs digit 7, times 8 and octal, the screen
+	 * steps 0, 7, 56, 70; the finger presses the door button, the screen flashes, the finger withdraws
+	 * and the door tugs in), `onreveal` at 960 when the latch's `animationend` fires, the swing 960 to
+	 * 2240 (toward the reader, 6 to 88 deg slowing toward edge on, then on past it with the back face
+	 * showing and out of the frame on the left), magic smoke 2240 to 2960, `onopened` when the smoke's
+	 * `animationend` fires. Both come from animations, so the year page's faster playback rate speeds
+	 * them up and no timer outlives the motion.
+	 */
+	let { opening, onopened, onreveal, compact = false }: UnwrapProps = $props();
+
+	let w = $state(0);
+	let h = $state(0);
+	let tagW = $state(0);
+	let root: HTMLElement | undefined = $state();
+
+	/** In a comic panel the slanted frame cuts into the box: the door and keypad keep inside it. */
+	let clip: Insets = $state(NO_INSETS);
+	$effect(() => {
+		if (!compact || !root || !w || !h) return;
+		clip = clipInsets(root);
+	});
+
+	/** Pixel type for the screen, three by five. */
+	const DIGITS: Record<string, string[]> = {
+		'0': ['###', '#.#', '#.#', '#.#', '###'],
+		'5': ['###', '#..', '###', '..#', '###'],
+		'6': ['###', '#..', '###', '#.#', '###'],
+		'7': ['###', '..#', '..#', '..#', '..#']
+	};
+	/** What the screen shows: blank, then after each press. The last is octal 56. */
+	const SCREENS = ['0', '7', '56', '70'];
+	/** The keys' tricks, two columns of three: digit, times, divide, swap, octal, backspace. */
+	const ICONS = [
+		['..#..', '.##..', '..#..', '..#..', '.###.'],
+		['#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+		['..#..', '.....', '#####', '.....', '..#..'],
+		['..#..', '...#.', '#####', '...#.', '..#..'],
+		['.###.', '#...#', '.###.', '#...#', '.###.'],
+		['..#..', '.#...', '#####', '.#...', '..#..']
+	];
+	/** The keys pressed, in order (digit, times, octal), and when the finger lands on each. */
+	const PRESSED = [0, 1, 4];
+	const CONTACT = [180, 340, 500];
+	/** The gold bow: `a` gold, `b` its darker folds. */
+	const BOW = ['aa.....aa', 'abaa.aaba', '.abbbbba.', 'abaa.aaba', 'aa.a.a.aa'];
+	/** The Elf's finger, tip at the left: `t` finger and hand, `c` the mitten cuff, `d` the sleeve. */
+	const FINGER = ['.......ttttcc', 'tttttttttttcc', 'tttttttttttcc', '......tttttcc', '......tttttcc', '.......ttttcc'];
+	/** Magic smoke: where each puff starts (share of the panel), how far it curls and rises, and when. */
+	const PUFFS = [
+		{ x: 0.3, y: 0.34, dx: -0.06, rise: 0.24, at: 0, big: true, tone: '--violet-a' },
+		{ x: 0.56, y: 0.3, dx: 0.07, rise: 0.27, at: 50, big: false, tone: '--violet-b' },
+		{ x: 0.43, y: 0.4, dx: -0.03, rise: 0.25, at: 100, big: true, tone: '--violet-b' },
+		{ x: 0.7, y: 0.36, dx: 0.04, rise: 0.22, at: 150, big: false, tone: '--violet-a' },
+		{ x: 0.2, y: 0.42, dx: 0.05, rise: 0.2, at: 200, big: false, tone: '--violet-b' },
+		{ x: 0.5, y: 0.46, dx: -0.06, rise: 0.26, at: 250, big: true, tone: '--violet-a' }
+	];
+	const SMOKE_AT = 2240;
+	const SMOKE_END = 2960;
+	const PUFF_A = ['.##.', '####', '####', '.##.'];
+	const PUFF_B = ['..##..', '.#####', '######', '######', '.####.', '..##..'];
+
+	const cell = (x: number, y: number, cw = 1, ch = 1) => `M${x} ${y}h${cw}v${ch}h${-cw}z`;
+	/** One path per key of a picture at (x, y), each of its pixels `s` art pixels square. */
+	function sprite(rows: string[], x: number, y: number, s: number): Record<string, string> {
+		const paths: Record<string, string> = {};
+		rows.forEach((row, j) =>
+			[...row].forEach((key, i) => {
+				if (key === '.') return;
+				const k = key === '#' ? 'a' : key;
+				paths[k] = (paths[k] ?? '') + cell(x + i * s, y + j * s, s, s);
+			})
+		);
+		return paths;
+	}
+
+	const fs = $derived(Math.min(21.6, Math.max(15, 0.052 * Math.min(w, h))));
+
+	const art = $derived.by(() => {
+		const innerW = w - clip.l - clip.r;
+		const innerH = h - clip.t - clip.b;
+		/** One art pixel in screen pixels, whole steps of the panel's size. */
+		const u = compact ? Math.max(1, Math.floor(Math.min(innerW, 1.6 * innerH) / 130)) : Math.max(2, Math.floor(Math.min(w, 1.6 * h) / 130));
+		const W = Math.ceil(w / u);
+		const H = Math.ceil(h / u);
+		/** The tag hangs below the door, so the full size keeps rows for it there. */
+		const tagRows = compact ? 0 : Math.ceil((2 * fs + 2 * u + 6) / u) + 4;
+		/**
+		 * The margins round the door, in art pixels. On a phone the pinned bench overlaps the top 16 px
+		 * of the code panel, so the full size keeps that much more above the door.
+		 */
+		const ml = 3 + Math.ceil(clip.l / u);
+		const mr = 3 + Math.ceil(clip.r / u);
+		const mt = compact ? 3 + Math.ceil(clip.t / u) : Math.max(3, Math.ceil(16 / u) + 1);
+		const mb = 3 + Math.ceil(clip.b / u) + tagRows;
+		const DW = Math.max(40, W - ml - mr);
+		const DH = Math.max(30, H - mt - mb);
+
+		// The keypad strip on the door's right quarter, and its sprite scale `s`.
+		const kw = Math.max(19, Math.round(DW * 0.25));
+		const kx = DW - 3 - kw;
+		let s = Math.max(1, Math.floor((kw - 4) / 15));
+		const layout = (s: number) => {
+			const bowY = 2;
+			const sy = bowY + 5 * s + 2;
+			const sh = 5 * s + 4;
+			const kcw = Math.floor((kw - 1) / 2);
+			const kch = 5 * s + 4;
+			const bth = 3 * s + 3;
+			const btnY = DH - 4 - bth;
+			const block = 3 * kch + 4;
+			return { bowY, sy, sh, kcw, kch, bth, btnY, block, spare: btnY - (sy + sh) - block };
+		};
+		while (s > 1 && layout(s).spare < 4) s--;
+		const L = layout(s);
+		const ky = L.sy + L.sh + Math.max(1, Math.floor(L.spare / 2));
+		const kox = kx + (kw - (2 * L.kcw + 1) > 0 ? Math.floor((kw - (2 * L.kcw + 1)) / 2) : 0);
+
+		// The window: the left three quarters, dark glass and a dot mesh.
+		const wx0 = 3;
+		const wy0 = 3;
+		const wx1 = kx - 3;
+		const wy1 = DH - 4;
+		let mesh = '';
+		for (let y = wy0 + 1; y < wy1; y += 3) for (let x = wx0 + 1; x < wx1; x += 3) mesh += cell(x, y);
+
+		const sw = 15 * s;
+		const dx0 = kx + Math.floor((kw - sw) / 2);
+		const screens = SCREENS.map((text, i) => {
+			let d = '';
+			const start = 4 - text.length;
+			[...text].forEach((ch, j) => {
+				d += sprite(DIGITS[ch], dx0 + (start + j) * 4 * s, L.sy + 2, s).a ?? '';
+			});
+			return { i, d };
+		});
+
+		const keys = ICONS.map((icon, i) => {
+			const col = i % 2;
+			const row = Math.floor(i / 2);
+			const x = kox + col * (L.kcw + 1);
+			const y = ky + row * (L.kch + 2);
+			const ix = x + Math.floor((L.kcw - 5 * s) / 2);
+			const iy = y + Math.floor((L.kch - 5 * s) / 2);
+			const press = PRESSED.indexOf(i);
+			return { i, x, y, icon: sprite(icon, ix, iy, s).a ?? '', press, at: press >= 0 ? CONTACT[press] - 10 : 0 };
+		});
+
+		const bow = sprite(BOW, kx + Math.floor((kw - 9 * s) / 2), L.bowY, s);
+
+		// The back of the door: dark steel, the gasket rim, the window's back.
+		const T = Math.max(2, Math.round(DW / 45));
+
+		/** The finger: a bit bigger than the key icons, so the jab reads. */
+		const f = compact ? s : s + 1;
+		const sleeve = Math.ceil(W / f) + 4;
+		const finger = sprite(
+			FINGER.map((row) => row + 'd'.repeat(sleeve)),
+			0,
+			0,
+			f
+		);
+
+		return { u, W, H, ml, mt, DW, DH, kx, kw, s, L, wx0, wy0, wx1, wy1, mesh, screens, keys, bow, T, f, sleeve, finger };
+	});
+
+	/** Screen positions (panel px) of a key's middle, where the finger's tip lands. */
+	const target = (x: number, y: number, cw: number, ch: number) => ({ x: (art.ml + x + cw / 2) * art.u, y: (art.mt + y + ch / 2) * art.u });
+	const aim = $derived.by(() => {
+		const k = art.keys.filter((key) => key.press >= 0).map((key) => target(key.x, key.y, art.L.kcw, art.L.kch));
+		const b = target(art.kx, art.L.btnY, art.kw / 2, art.L.bth);
+		return { k, b };
+	});
+
+	/** The tag hangs under the keypad, kept inside the panel. */
+	const eyelet = $derived.by(() => {
+		const want = (art.ml + art.kx + art.kw / 2) * art.u;
+		const lo = tagW / 2 + 4 * art.u;
+		const hi = w - tagW / 2 - 4 * art.u;
+		return Math.round(Math.max(lo, Math.min(want, hi)) / art.u) - art.ml;
+	});
+
+	let revealed = false;
+	function reveal(event: AnimationEvent) {
+		if (event.target !== event.currentTarget || revealed) return;
+		revealed = true;
+		onreveal?.();
+	}
+	/** The last puff of smoke is the last motion: when it ends the code is bare, and nothing moves after. */
+	let done = false;
+	function finish(event: AnimationEvent) {
+		if (event.target !== event.currentTarget || done) return;
+		done = true;
+		onopened();
+	}
+	$effect(() => {
+		if (opening && !done && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			done = true;
+			onopened();
+		}
+	});
+</script>
+
+<div
+	bind:this={root}
+	class="unwrap"
+	class:opening
+	bind:clientWidth={w}
+	bind:clientHeight={h}
+	style:--u="{art.u}px"
+	style:--depth="{3 * w}px"
+	style:--origin="{(art.ml + art.DW * 0.4) * art.u}px {(art.mt + art.DH / 2) * art.u}px"
+	style:--exit="{(art.ml + art.T + 2) * art.u}px"
+	style:--x-off="{w + 2 * art.u}px"
+	style:--y-off="{aim.k[0].y - 8 * art.u}px"
+	style:--hx="{2 * art.u}px"
+	style:--hy="{-2 * art.u}px"
+	style:--lift="{-4 * art.u}px"
+	style:--k0x="{aim.k[0].x}px"
+	style:--k0y="{aim.k[0].y}px"
+	style:--k1x="{aim.k[1].x}px"
+	style:--k1y="{aim.k[1].y}px"
+	style:--k2x="{aim.k[2].x}px"
+	style:--k2y="{aim.k[2].y}px"
+	style:--bx="{aim.b.x}px"
+	style:--by="{aim.b.y}px"
+	aria-hidden="true"
+>
+	{#if w && h}
+		<div class="door" style:left="{art.ml * art.u}px" style:top="{art.mt * art.u}px" style:width="{art.DW * art.u}px" style:height="{art.DH * art.u}px">
+			<!-- The front: window, keypad, screen, bow. It darkens as it turns from the light at the upper left. -->
+			<svg class="front" width={art.DW * art.u} height={art.DH * art.u} viewBox="0 0 {art.DW} {art.DH}">
+				<rect class="body" x="0" y="0" width={art.DW} height={art.DH} />
+				<path class="rim" d="M0 0h{art.DW}v{art.DH}h{-art.DW}z M1 1v{art.DH - 2}h{art.DW - 2}v{-(art.DH - 2)}z" fill-rule="evenodd" />
+				<rect class="lit-edge" x="1" y="1" width={art.DW - 2} height="1" />
+				<rect class="lit-edge" x="1" y="1" width="1" height={art.DH - 2} />
+				<rect class="frame" x={art.wx0 - 1} y={art.wy0 - 1} width={art.wx1 - art.wx0 + 2} height={art.wy1 - art.wy0 + 2} />
+				<rect class="glass" x={art.wx0} y={art.wy0} width={art.wx1 - art.wx0} height={art.wy1 - art.wy0} />
+				<path class="mesh" d={art.mesh} />
+
+				<!-- The screen: a lone 0 blinking, then each press's number. -->
+				<rect class="frame" x={art.kx} y={art.L.sy} width={art.kw} height={art.L.sh} />
+				<rect class="screen" x={art.kx + 1} y={art.L.sy + 1} width={art.kw - 2} height={art.L.sh - 2} />
+				<rect class="screen-glow" x={art.kx + 1} y={art.L.sy + 1} width={art.kw - 2} height={art.L.sh - 2} />
+				{#each art.screens as screen (screen.i)}
+					<g class="flash-{screen.i}">
+						<path class="digits digits-{screen.i}" d={screen.d} />
+					</g>
+				{/each}
+
+				{#each art.keys as key (key.i)}
+					<g class="key" class:hovered={key.i === 0} class:pressed={key.press >= 0} style:--at="{key.at}ms">
+						<rect class="cap" x={key.x} y={key.y} width={art.L.kcw} height={art.L.kch} />
+						<rect class="cap-lit" x={key.x} y={key.y} width={art.L.kcw} height={art.L.kch} />
+						{#if !compact}
+							<path class="icon" d={key.icon} />
+						{/if}
+					</g>
+				{/each}
+				<g class="key button">
+					<rect class="cap" x={art.kx} y={art.L.btnY} width={art.kw} height={art.L.bth} />
+					<rect class="cap-lit" x={art.kx} y={art.L.btnY} width={art.kw} height={art.L.bth} />
+					<rect class="icon" x={art.kx + Math.floor(art.kw / 2) - 3 * art.s} y={art.L.btnY + Math.floor(art.L.bth / 2)} width={6 * art.s} height="1" />
+				</g>
+
+				<path class="bow-a" d={art.bow.a} />
+				<path class="bow-b" d={art.bow.b} />
+
+				<!-- The latch on the free edge: it slips back as the door button is let go, and the door pops. -->
+				<rect class="latch" x={art.DW - 2} y={Math.floor(art.DH / 2) - 2} width="1" height="4" onanimationend={reveal} />
+			</svg>
+
+			<!-- The free edge: the door's thickness, standing back from the face, seen as it turns. -->
+			<svg class="edge" style:left="{art.DW * art.u}px" width={art.T * art.u} height={art.DH * art.u} viewBox="0 0 {art.T} {art.DH}">
+				<rect class="edge-face" x="0" y="0" width={art.T} height={art.DH} />
+				<rect class="edge-line" x="0" y="0" width="1" height={art.DH} />
+			</svg>
+
+			<!-- The back, seen once the door has swung past edge on: dark steel and the gasket rim. -->
+			<svg class="back" width={art.DW * art.u} height={art.DH * art.u} viewBox="0 0 {art.DW} {art.DH}">
+				<rect class="back-face" x="0" y="0" width={art.DW} height={art.DH} />
+				<path class="gasket" d="M2 2h{art.DW - 4}v{art.DH - 4}h{-(art.DW - 4)}z M3 3v{art.DH - 6}h{art.DW - 6}v{-(art.DH - 6)}z" fill-rule="evenodd" />
+				<rect class="back-glass" x={art.DW - art.wx1} y={art.wy0} width={art.wx1 - art.wx0} height={art.wy1 - art.wy0} />
+			</svg>
+
+			{#if !compact}
+				<!-- The tag on its string, hung from the door's lower edge; it lags as the door swings. -->
+				<div class="tag" style:left="{eyelet * art.u}px" style:top="{art.DH * art.u}px">
+					<div class="sway">
+						<span class="string"></span>
+						<span class="card" bind:offsetWidth={tagW} style:font-size="{fs}px">
+							<span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span>
+						</span>
+					</div>
+				</div>
+			{/if}
+		</div>
+
+		<!-- The Elf's finger, off frame at the right until the unwrap starts. -->
+		<div class="fx">
+			<div class="fy">
+				<svg
+					class="finger"
+					style:top="{-2 * art.f * art.u}px"
+					width={(13 + art.sleeve) * art.f * art.u}
+					height={6 * art.f * art.u}
+					viewBox="0 0 {(13 + art.sleeve) * art.f} {6 * art.f}"
+				>
+					<path class="sleeve" d={art.finger.d} />
+					<path class="cuff" d={art.finger.c} />
+					<path class="skin" d={art.finger.t} />
+				</svg>
+			</div>
+		</div>
+
+		<!-- Magic smoke, curling up out of the code as it powers on. -->
+		{#each PUFFS as puff, i (i)}
+			{@const s = Math.max(2, art.s + 1)}
+			{@const rows = puff.big ? PUFF_B : PUFF_A}
+			<div
+				class="puff-x"
+				style:left="{puff.x * w}px"
+				style:top="{puff.y * h}px"
+				style:--dx="{puff.dx * w}px"
+				style:--at="{SMOKE_AT + puff.at}ms"
+				style:--for="{SMOKE_END - SMOKE_AT - puff.at}ms"
+			>
+				<svg
+					class="puff"
+					style:--rise="{-puff.rise * h}px"
+					style:color="var({puff.tone})"
+					width={rows[0].length * s * art.u}
+					height={rows.length * s * art.u}
+					viewBox="0 0 {rows[0].length * s} {rows.length * s}"
+					onanimationend={i === 0 ? finish : undefined}
+				>
+					<path d={sprite(rows, 0, 0, s).a} />
+				</svg>
+			</div>
+		{/each}
+	{/if}
+</div>
+
+<style>
+	.unwrap {
+		--fall: cubic-bezier(0.55, 0, 1, 0.45);
+		--body: color-mix(in srgb, var(--line) 52%, var(--bg));
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		container-type: size;
+		perspective: var(--depth);
+		perspective-origin: var(--origin);
+	}
+	svg {
+		display: block;
+		shape-rendering: crispEdges;
+	}
+
+	/* The door: one 3D space for its face, its free edge, its back and the tag. No opacity or filter
+	   on the door itself, which would flatten it. */
+	.door {
+		position: absolute;
+		transform-origin: 0 50%;
+		transform-style: preserve-3d;
+	}
+	.front,
+	.back {
+		position: absolute;
+		inset: 0;
+		backface-visibility: hidden;
+	}
+	.back {
+		transform: rotateY(180deg);
+	}
+	.edge {
+		position: absolute;
+		top: 0;
+		transform-origin: 0 50%;
+		transform: rotateY(90deg);
+	}
+
+	.body {
+		fill: var(--body);
+	}
+	.rim {
+		fill: var(--dim);
+	}
+	/* Light from the upper left catches the top and left of the face. */
+	.lit-edge {
+		fill: color-mix(in srgb, var(--cool-mid) 40%, var(--body));
+	}
+	.frame {
+		fill: var(--line);
+	}
+	/* Dark glass, so the replay's line glows through it. */
+	.glass {
+		fill: color-mix(in srgb, var(--line) 26%, var(--bg));
+	}
+	.mesh {
+		fill: var(--line);
+	}
+	.screen {
+		fill: var(--bg);
+	}
+	.screen-glow {
+		fill: var(--cool-a);
+		opacity: 0;
+	}
+	.digits {
+		fill: var(--cool-a);
+		filter: drop-shadow(0 0 1.5px var(--cool-a));
+	}
+	.digits-1,
+	.digits-2,
+	.digits-3 {
+		opacity: 0;
+	}
+	.cap {
+		fill: var(--line);
+	}
+	.cap-lit {
+		fill: var(--cool-mid);
+		opacity: 0;
+	}
+	.icon {
+		fill: var(--dim);
+	}
+	.bow-a {
+		fill: var(--warm-a);
+	}
+	.bow-b {
+		fill: var(--warm-b);
+	}
+	.latch {
+		fill: var(--cool-mid);
+	}
+	.edge-face {
+		fill: color-mix(in srgb, var(--dim) 45%, var(--bg));
+	}
+	.edge-line {
+		fill: var(--dim);
+	}
+	.back-face {
+		fill: color-mix(in srgb, var(--line) 38%, var(--bg));
+	}
+	.gasket {
+		fill: var(--line);
+	}
+	.back-glass {
+		fill: color-mix(in srgb, var(--line) 18%, var(--bg));
+	}
+
+	.tag {
+		position: absolute;
+		backface-visibility: hidden;
+	}
+	.sway {
+		position: absolute;
+		left: 0;
+		top: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		translate: -50% 0;
+		transform-origin: 50% 0;
+	}
+	.string {
+		display: block;
+		width: var(--u);
+		height: calc(var(--u) * 3);
+		background: var(--warm-b);
+	}
+	.card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1px;
+		padding: var(--u) calc(var(--u) * 2.5);
+		font-family: var(--pixel);
+		line-height: 1;
+		white-space: nowrap;
+		background: var(--bg);
+		border: 1px solid var(--warm-b);
+		box-shadow: 0 0 calc(var(--u) * 2) rgba(255, 159, 90, 0.25);
+	}
+	.card .dim {
+		font-size: 0.8em;
+	}
+
+	.fx,
+	.fy {
+		position: absolute;
+		left: 0;
+		top: 0;
+	}
+	.fx {
+		translate: var(--x-off) 0;
+	}
+	.fy {
+		translate: 0 var(--y-off);
+	}
+	.finger {
+		position: absolute;
+		left: 0;
+	}
+	.skin {
+		fill: var(--text);
+	}
+	.cuff {
+		fill: var(--cool-b);
+	}
+	.sleeve {
+		fill: var(--dim);
+	}
+
+	.puff-x {
+		position: absolute;
+	}
+	.puff {
+		translate: -50% -50%;
+		fill: currentColor;
+		filter: drop-shadow(0 0 calc(var(--u) * 2) currentColor);
+		opacity: 0;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		/* Idle: the lone 0 blinks, like a microwave clock nobody set. */
+		.digits-0 {
+			animation: blink 1200ms step-end infinite;
+		}
+		@keyframes blink {
+			0% {
+				opacity: 1;
+			}
+			50% {
+				opacity: 0;
+			}
+		}
+
+		/* Hover: the digit key dips a pixel and lights faint; the screen flares once. */
+		.key .cap,
+		.key .cap-lit,
+		.key .icon {
+			transition:
+				translate 150ms var(--ease-out),
+				opacity 150ms var(--ease-out);
+		}
+		:global(.present:hover) .unwrap:not(.opening) .hovered > *,
+		:global(.present:focus-visible) .unwrap:not(.opening) .hovered > * {
+			translate: 0 1px;
+		}
+		:global(.present:hover) .unwrap:not(.opening) .hovered .cap-lit,
+		:global(.present:focus-visible) .unwrap:not(.opening) .hovered .cap-lit {
+			opacity: 0.35;
+		}
+		:global(.present:hover) .unwrap:not(.opening) .screen-glow,
+		:global(.present:focus-visible) .unwrap:not(.opening) .screen-glow {
+			animation: flare 200ms var(--ease-out);
+		}
+		@keyframes flare {
+			0%,
+			100% {
+				opacity: 0;
+			}
+			30% {
+				opacity: 0.3;
+			}
+		}
+
+		/*
+		 * The unwrap, 2960 ms.
+		 *   0 to 160      the finger arcs in from the right to the digit key
+		 *   160 to 640    three presses: digit 7, times 8, octal; the screen steps 0, 7, 56, 70
+		 *   640 to 960    the door button (the screen flashes 70 twice), the finger withdraws, the door
+		 *                 tugs in; the latch slips at 960 (`onreveal`) and the door pops out
+		 *   960 to 2240   the swing toward the reader, out of the frame on the left; the tag lags
+		 *   2240 to 2960  magic smoke curls up and fades (`onopened`)
+		 */
+		.opening .fx {
+			animation: finger-x 960ms both;
+		}
+		.opening .fy {
+			animation: finger-y 960ms both;
+		}
+		@keyframes finger-x {
+			0% {
+				translate: var(--x-off) 0;
+				animation-timing-function: var(--ease-out);
+			}
+			15.625% {
+				translate: calc(var(--k0x) + var(--hx)) 0;
+				animation-timing-function: var(--fall);
+			}
+			18.75%,
+			23.958% {
+				translate: var(--k0x) 0;
+				animation-timing-function: ease-in-out;
+			}
+			34.375% {
+				translate: calc(var(--k1x) + var(--hx)) 0;
+				animation-timing-function: var(--fall);
+			}
+			35.417%,
+			40.625% {
+				translate: var(--k1x) 0;
+				animation-timing-function: ease-in-out;
+			}
+			51.042% {
+				translate: calc(var(--k2x) + var(--hx)) 0;
+				animation-timing-function: var(--fall);
+			}
+			52.083%,
+			57.292% {
+				translate: var(--k2x) 0;
+				animation-timing-function: ease-in-out;
+			}
+			71.875% {
+				translate: calc(var(--bx) + var(--hx)) 0;
+				animation-timing-function: var(--fall);
+			}
+			75%,
+			81.25% {
+				translate: var(--bx) 0;
+				animation-timing-function: var(--fall);
+			}
+			100% {
+				translate: var(--x-off) 0;
+			}
+		}
+		/* Up and over between keys, down onto each: x and y on their own elements make the arcs. */
+		@keyframes finger-y {
+			0% {
+				translate: 0 var(--y-off);
+				animation-timing-function: var(--fall);
+			}
+			15.625% {
+				translate: 0 calc(var(--k0y) + var(--hy));
+				animation-timing-function: var(--fall);
+			}
+			18.75%,
+			23.958% {
+				translate: 0 var(--k0y);
+				animation-timing-function: var(--ease-out);
+			}
+			29.167% {
+				translate: 0 calc(min(var(--k0y), var(--k1y)) + var(--lift));
+				animation-timing-function: var(--fall);
+			}
+			34.375% {
+				translate: 0 calc(var(--k1y) + var(--hy));
+				animation-timing-function: var(--fall);
+			}
+			35.417%,
+			40.625% {
+				translate: 0 var(--k1y);
+				animation-timing-function: var(--ease-out);
+			}
+			45.833% {
+				translate: 0 calc(min(var(--k1y), var(--k2y)) + var(--lift));
+				animation-timing-function: var(--fall);
+			}
+			51.042% {
+				translate: 0 calc(var(--k2y) + var(--hy));
+				animation-timing-function: var(--fall);
+			}
+			52.083%,
+			57.292% {
+				translate: 0 var(--k2y);
+				animation-timing-function: var(--ease-out);
+			}
+			64.583% {
+				translate: 0 calc(min(var(--k2y), var(--by)) + var(--lift));
+				animation-timing-function: var(--fall);
+			}
+			71.875% {
+				translate: 0 calc(var(--by) + var(--hy));
+				animation-timing-function: var(--fall);
+			}
+			75%,
+			81.25% {
+				translate: 0 var(--by);
+				animation-timing-function: var(--ease-out);
+			}
+			100% {
+				translate: 0 calc(var(--by) + var(--lift));
+			}
+		}
+
+		/* Each press: the key dips a pixel and lights as the finger lands, then springs back. */
+		.opening .pressed > * {
+			animation: dip 170ms var(--ease-out) var(--at) both;
+		}
+		.opening .pressed .cap-lit {
+			animation:
+				dip 170ms var(--ease-out) var(--at) both,
+				press-lit 170ms var(--ease-out) var(--at) both;
+		}
+		@keyframes dip {
+			0% {
+				translate: 0 0;
+			}
+			15%,
+			55% {
+				translate: 0 1px;
+			}
+			100% {
+				translate: 0 0;
+			}
+		}
+		@keyframes press-lit {
+			0% {
+				opacity: 0;
+			}
+			15%,
+			55% {
+				opacity: 1;
+			}
+			100% {
+				opacity: 0;
+			}
+		}
+		.opening .button > * {
+			animation: dip 120ms var(--ease-out) 710ms both;
+		}
+		.opening .button .cap-lit {
+			animation:
+				dip 120ms var(--ease-out) 710ms both,
+				press-lit 120ms var(--ease-out) 710ms both;
+		}
+
+		/* The screen: each number replaces the last in one step, as a real display does; the button
+		   makes 70 flash twice. Each change flares the screen a little. */
+		.opening .digits-0 {
+			animation: off 1ms step-end 190ms both;
+		}
+		.opening .digits-1 {
+			animation:
+				on 1ms step-end 190ms both,
+				off 1ms step-end 350ms forwards;
+		}
+		.opening .digits-2 {
+			animation:
+				on 1ms step-end 350ms both,
+				off 1ms step-end 510ms forwards;
+		}
+		.opening .digits-3 {
+			animation: on 1ms step-end 510ms both;
+		}
+		.opening .flash-3 {
+			animation: twice 160ms step-end 730ms both;
+		}
+		@keyframes on {
+			from {
+				opacity: 0;
+			}
+			to {
+				opacity: 1;
+			}
+		}
+		@keyframes off {
+			from {
+				opacity: 1;
+			}
+			to {
+				opacity: 0;
+			}
+		}
+		@keyframes twice {
+			0% {
+				opacity: 0;
+			}
+			25% {
+				opacity: 1;
+			}
+			50% {
+				opacity: 0;
+			}
+			75%,
+			100% {
+				opacity: 1;
+			}
+		}
+		.opening .screen-glow {
+			animation: steps-glow 440ms var(--ease-out) 190ms both;
+		}
+		@keyframes steps-glow {
+			0%,
+			36.364%,
+			72.727% {
+				opacity: 0.22;
+			}
+			20%,
+			56%,
+			100% {
+				opacity: 0;
+			}
+		}
+
+		/* The latch slips back as the button is let go; its end is the pop, and the code powers on. */
+		.opening .latch {
+			animation: latch 130ms ease-in 830ms both;
+		}
+		@keyframes latch {
+			to {
+				translate: -1px 0;
+			}
+		}
+
+		/*
+		 * The door: rests through the presses, tugs in a pixel as the latch takes the strain, springs
+		 * out 6 deg as it pops, then swings toward the reader, slow from rest (it is heavy), slowing
+		 * toward edge on, and on past it, gathering speed and leaving on the left.
+		 */
+		.opening .door {
+			animation: swing 2240ms both;
+		}
+		@keyframes swing {
+			0%,
+			35.714% {
+				transform: translateX(0) rotateY(0deg);
+				animation-timing-function: var(--ease-out);
+			}
+			37.5% {
+				transform: translateX(0) rotateY(2deg);
+				animation-timing-function: ease-in-out;
+			}
+			41.518% {
+				transform: translateX(0) rotateY(2deg);
+				animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+			}
+			43.973% {
+				transform: translateX(0) rotateY(-7deg);
+				animation-timing-function: ease-in-out;
+			}
+			46.875% {
+				transform: translateX(0) rotateY(-6deg);
+				animation-timing-function: cubic-bezier(0.42, 0.05, 0.4, 1);
+			}
+			91.964% {
+				transform: translateX(0) rotateY(-88deg);
+				animation-timing-function: var(--fall);
+			}
+			100% {
+				transform: translateX(calc(var(--exit) * -1)) rotateY(-128deg);
+			}
+		}
+		.opening .front {
+			animation: shade 2240ms both;
+		}
+		@keyframes shade {
+			0%,
+			43.973% {
+				filter: brightness(1);
+			}
+			46.875% {
+				filter: brightness(1);
+				animation-timing-function: cubic-bezier(0.42, 0.05, 0.4, 1);
+			}
+			91.964%,
+			100% {
+				filter: brightness(0.5);
+			}
+		}
+		/* The tag hangs from the door and lags it: it swings back as the door springs, then settles. */
+		.opening .sway {
+			animation: lag 2240ms both;
+		}
+		@keyframes lag {
+			0%,
+			41.518% {
+				rotate: 0deg;
+				animation-timing-function: ease-in-out;
+			}
+			48% {
+				rotate: -12deg;
+				animation-timing-function: ease-in-out;
+			}
+			63% {
+				rotate: 8deg;
+				animation-timing-function: ease-in-out;
+			}
+			78% {
+				rotate: -4deg;
+				animation-timing-function: ease-in-out;
+			}
+			100% {
+				rotate: 2deg;
+			}
+		}
+
+		/* Magic smoke: puffs curl up out of the code, swelling as they rise, and fade in steps. */
+		.opening .puff-x {
+			animation: curl var(--for) ease-in-out var(--at) both;
+		}
+		@keyframes curl {
+			from {
+				translate: 0 0;
+			}
+			to {
+				translate: var(--dx) 0;
+			}
+		}
+		.opening .puff {
+			animation:
+				rise var(--for) var(--ease-out) var(--at) both,
+				fade var(--for) step-end var(--at) both;
+		}
+		@keyframes rise {
+			from {
+				translate: -50% -50%;
+				scale: 0.6;
+			}
+			to {
+				translate: -50% calc(-50% + var(--rise));
+				scale: 1.5;
+			}
+		}
+		@keyframes fade {
+			0% {
+				opacity: 0;
+			}
+			8% {
+				opacity: 0.5;
+			}
+			18% {
+				opacity: 1;
+			}
+			60% {
+				opacity: 0.5;
+			}
+			84%,
+			100% {
+				opacity: 0;
+			}
+		}
+	}
+</style>
