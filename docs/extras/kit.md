@@ -106,8 +106,9 @@ How things are drawn. Every space can render on any surface that fits its size.
     a glow step; `sprite` (a null row leaves what is under it); `line` (`asciiLine`); `light`
     (`cellGlow` with its halo on blank cells). Use `line` instead of stepping a rope cell by cell, and
     `light` instead of picking halo glyphs and tones by hand.
-  - `site/src/lib/scene.ts` also exports every kit part a scene reaches for (the easing curves,
-    `wrap`, `Beats`, `cellArc`, `carryAt`, `cellGlow`, `shade`, `lightAt`, `asciiLine`, `TONES`), so a scene imports
+  - `site/src/lib/scene.ts` also exports every kit part a scene reaches for (the easing curves, the
+    shared maths `clamp01`, `within`, `lerp` and `wrap`, `Beats`, `cellArc`, `carryAt`, `cellGlow`,
+    `shade`, `lightAt`, `asciiLine`, `TONES`), so a scene imports
     them all from `#lib/scene.js`. Its own helpers:
     - `place(grid, core, { dy, spare })`: where a core sits centred on the grid. Use this instead of
       `Math.floor((grid.cols - core.cols) / 2)` and its row twin (`spare: 'above'` for `Math.ceil`).

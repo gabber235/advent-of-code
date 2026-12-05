@@ -7,7 +7,7 @@ import type { Point } from './replay/motion/motion.js';
 // The kit parts a scene reaches for, in one place, so a day finds them here instead of writing its own
 // (docs/extras/kit.md, Scenes, says what each replaces).
 export { cruise, quadIn, cubicIn, cubicOut, quadInOut, cubicInOut, smoothstep } from './replay/motion/curves.js';
-export { wrap } from './replay/space/ring.js';
+export { clamp01, within, lerp, wrap } from './replay/motion/maths.js';
 export { Beats } from './replay/motion/beats.js';
 export { cellArc, type CellArc, type CellArcOptions } from './replay/motion/cellArc.js';
 export { carryAt, carryAll, type Handoff } from './replay/motion/carry.js';

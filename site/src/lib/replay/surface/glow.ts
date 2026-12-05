@@ -9,7 +9,7 @@
 import type { Glow, Tone } from './ascii';
 import { HALO_GLYPHS } from './ascii';
 import { css } from '../mark/tone';
-import { wrap } from '../space/ring';
+import { wrap } from '../motion/maths';
 
 /**
  * The steps a light climbs, dark to bright: `off` (unlit, drawn quiet in `dim`), `faint` (its colour

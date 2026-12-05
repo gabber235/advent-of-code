@@ -8,34 +8,32 @@
  * (`clamp01`, `within`, `lerp`, `wrap`) is the replay kit's, in `maths.ts`.
  */
 
-// The curves clamp their input with this until the replay kit's shared `clamp01` (motion/maths.ts)
-// reaches main; then this goes and they import that one.
-const unit = (t: number) => Math.min(1, Math.max(0, t));
+import { clamp01 } from './maths';
 
 /** Speeds up from rest: `t` squared. */
-export const quadIn = (t: number) => unit(t) ** 2;
+export const quadIn = (t: number) => clamp01(t) ** 2;
 
 /** Speeds up from rest, harder than `quadIn`: `t` cubed. */
-export const cubicIn = (t: number) => unit(t) ** 3;
+export const cubicIn = (t: number) => clamp01(t) ** 3;
 
 /** Slows into rest: the mirror of `cubicIn`. */
-export const cubicOut = (t: number) => 1 - (1 - unit(t)) ** 3;
+export const cubicOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 
 /** Leaves and arrives at rest, two quadratic halves meeting at the middle. */
 export const quadInOut = (t: number) => {
-	const u = unit(t);
+	const u = clamp01(t);
 	return u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
 };
 
 /** Leaves and arrives at rest, two cubic halves: a longer hold at each end than `quadInOut`. */
 export const cubicInOut = (t: number) => {
-	const u = unit(t);
+	const u = clamp01(t);
 	return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
 };
 
 /** Leaves and arrives at rest, one smooth cubic (smoothstep): a frame swinging, a light coming up. */
 export const smoothstep = (t: number) => {
-	const u = unit(t);
+	const u = clamp01(t);
 	return u * u * (3 - 2 * u);
 };
 

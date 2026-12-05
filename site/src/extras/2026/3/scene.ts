@@ -31,7 +31,7 @@
  * | hover | upright 2 at (1,0) misses; swings to a diamond, holds; swings | 8860 |
  * |       | to a 2-1 tilt, holds                                          |      |
  */
-import { Canvas, place, quadInOut, scroll } from '#lib/scene.js';
+import { Canvas, clamp01, place, quadInOut, scroll } from '#lib/scene.js';
 import type { Tone } from '#lib/replay/surface/ascii.js';
 
 export const core = { cols: 21, rows: 13 };
@@ -119,9 +119,6 @@ function schedule(tries: Try[]): Step[] {
 }
 const IDLE_STEPS = schedule(IDLE);
 const HOVER_STEPS = schedule(SWINGS);
-
-// Until the replay kit's shared maths (motion/maths.ts) reach main; then import them from #lib/scene.js.
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /** A side partway through its move: stretched out from nothing, or turned and grown from `from`. */
 function sideAt(step: Step, u: number): Vec {

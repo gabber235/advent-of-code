@@ -86,7 +86,7 @@
  * | the shutter drops, the light follows it out; dark, the reset        | 440            |
  * | the shutter rattles up on the full piles, the light behind it       | 40, 440        |
  */
-import { Canvas, cruise, cubicIn, cubicOut, lightAt, place, shade, smoothstep, type Core, type Grid } from '#lib/scene.js';
+import { Canvas, clamp01, cruise, cubicIn, cubicOut, lightAt, place, shade, smoothstep, within, type Core, type Grid } from '#lib/scene.js';
 import type { Tone } from '#lib/replay/surface/ascii.js';
 
 export const PERIOD = 10_000;
@@ -212,10 +212,6 @@ const STACKED: Layout = {
 
 export const core = WIDE.core;
 export const cores = [STACKED.core];
-
-// Until the replay kit's shared maths (motion/maths.ts) reach main; then import them from #lib/scene.js.
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const within = (t: number, start: number, span: number) => clamp01((t - start) / span);
 
 /** How fast the hook goes: cells per ms across and rows per ms up or down, and its ramp. */
 interface Speed {
