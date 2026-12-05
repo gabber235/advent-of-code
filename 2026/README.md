@@ -93,7 +93,7 @@ fun main() = solve(3, part = 1, input = Input.Example(2))
 
 ## Setup
 
-- `devenv shell` gives the JDK and the `aoc` command. `aoc` builds with Gradle, then runs the program directly so it can redraw progress in the terminal; `NO_COLOR=1` turns colors off.
+- `devenv shell` at the repository root gives the JDK and the `aoc` command, which works from any folder in the repository (see the root `devenv.nix`). `aoc` builds with Gradle, then runs the program directly so it can redraw progress in the terminal; `NO_COLOR=1` turns colors off.
 - The harness lives in `src/main/kotlin/aoc/harness`; `src/main/kotlin/aoc` holds what a day uses (`solve`, `section`, `memo`, `@Slow`, and the helpers).
-- Input downloads need the adventofcode.com `session` cookie: in 1Password, vault **HomeLabbing**, item **Advent of Code**, field **session** (see `secretspec.toml`). Without it, paste the input into `input.txt`.
+- Input downloads need the adventofcode.com `session` cookie: in 1Password, vault **HomeLabbing**, item **Advent of Code**, field **session** (see `secretspec.toml` at the repository root). Without it, paste the input into `input.txt`.
 - In IntelliJ, open this `2026` folder as the project.

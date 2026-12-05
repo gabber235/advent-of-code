@@ -2,9 +2,11 @@
 
 The Advent of Code solutions and their benchmarks, for aoc.gabber235.dev. SvelteKit, prerendered into plain files.
 
+The commands come from the devenv shell at the repository root (`devenv shell` there) and work from any folder in the repository. Entering the shell installs the site's packages when they are missing or older than `bun.lock`.
+
 | Step | Command |
 |---|---|
-| Write the results | `aoc export` in `2026/` (each year writes `results/<year>/dayNN.json` at the repository root) |
+| Write the results | `aoc export` (each year writes `results/<year>/dayNN.json` at the repository root) |
 | Work on the site | `site-dev` |
 | Check | `site-test` (unit tests and type check) |
 | Build | `site-build`, output in `build/` |

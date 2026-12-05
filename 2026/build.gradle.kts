@@ -74,7 +74,7 @@ val traced by sourceSets.creating {
     runtimeClasspath += output + compileClasspath + sourceSets.main.get().runtimeClasspath
 }
 
-// Compiles the traced copies and writes the classpath that `aoc trace` (devenv.nix) runs the harness
+// Compiles the traced copies and writes the classpath that `aoc trace` (the root devenv.nix) runs the harness
 // with, tracing on. Like `aoc` itself, it then runs directly, talking to the real terminal.
 tasks.register("installTraced") {
     val classpath = traced.runtimeClasspath

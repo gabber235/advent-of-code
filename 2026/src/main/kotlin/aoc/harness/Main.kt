@@ -3,7 +3,7 @@ package aoc.harness
 import aoc.Input
 import kotlin.system.exitProcess
 
-/** The `aoc` command. `aoc test` is not here: devenv.nix runs it as the Gradle tests. */
+/** The `aoc` command. `aoc test` is not here: the root devenv.nix runs it as the Gradle tests. */
 fun main(args: Array<String>) {
     try {
         when (val command = Command.parse(args.toList(), Puzzle.today())) {
