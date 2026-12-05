@@ -184,7 +184,7 @@
 		const left = at(-2);
 		const right = bladeX + Math.floor((bw - hw) / 2);
 
-		/** The spark at the cut: a plus of light, and chips thrown off in arcs. */
+		/** The spark at the cut: a plus of gold light round a white hot core, and chips thrown off in arcs. */
 		const arm = Math.max(2, Math.round(v * 0.5));
 		const thick = Math.max(1, Math.round(v / 4));
 		const chip = Math.max(2, Math.round(v / 3));
@@ -352,6 +352,8 @@
 				<svg class="flash" width={flash * art.u} height={flash * art.u} viewBox="0 0 {flash} {flash}">
 					<rect x={art.arm} y="0" width={art.thick} height={flash} />
 					<rect x="0" y={art.arm} width={flash} height={art.thick} />
+					<!-- Where the arms cross, the hottest point: the one true white. -->
+					<rect class="core" x={art.arm} y={art.arm} width={art.thick} height={art.thick} />
 				</svg>
 				{#each CHIPS as [dx, dy], i (i)}
 					<span class="chip-x" style:--dx={dx}>
@@ -513,6 +515,11 @@
 		fill: var(--warm-a);
 		filter: drop-shadow(0 0 calc(var(--u) * 3) var(--warm-a));
 		opacity: 0;
+		/* Above the chips, which start at its centre and would hide the white core; both are gold. */
+		z-index: 1;
+	}
+	.core {
+		fill: var(--spark);
 	}
 	.chip-x {
 		position: absolute;
