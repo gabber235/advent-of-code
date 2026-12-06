@@ -15,8 +15,10 @@ and `story.md`. You did not make the piece; judge it as a stranger.
    a replay has, each beat of an unwrap) a dozen points inside the move, not only its ends. For a
    replay, also a dozen steps on each input.
 3. Watch it at full speed, with one real clock strip (mode `real`), and read the tool's report. For a
-   replay, that is a full playthrough of every input from the start at both viewports (tools, "Full
-   playthrough"), because jumps live in the joins between steps.
+   replay, watch it playing in short windows at both viewports (tools, "Playing windows"), because
+   jumps live in the joins between steps: on a first round one window per chapter of each input, on
+   a re-check one window per earlier note plus one per phase the fix touched. Never capture whole
+   runs of every input in one call; it takes longer than you have.
 4. Under reduced motion, hover, focus and click everything; nothing may animate.
 5. Check, in this order:
    - **House rules:** no raw input or answers on the developer's input; solution files untouched; the
@@ -26,7 +28,7 @@ and `story.md`. You did not make the piece; judge it as a stranger.
    - **The code running** (a replay): against the approved storyboard, does the lit line walk every
      traced line, does the watch row show the code's variables by name, does every transformation
      show item by item, does every pass move something, does each part end on a finish beat?
-   - **Length and pace** (a replay): time the full playthrough of every input. Send it back if any
+   - **Length and pace** (a replay): time every run with `extras pace`. Send it back if any
      run lasts past 60 seconds, or if the speed jumps from slow to instant anywhere (rules in the
      replay brief, "Length and pace").
    - **Craft:** the twelve principles, the Continuity rules and the polish checklist, frame by frame.

@@ -82,16 +82,15 @@ and the path of its report, or why it failed. A run that fails does not stop the
 exits 1.
 
 ```sh
-extras frames real /2026/3 --inputs all --for run --crop .replay
+extras frames frozen /2026/3 --inputs all --crop .replay --at 0,2000,4000
 ```
 
-That plays every traced input of day 3 from the start, each for its whole run (`--for run` takes the
-length from `extras pace`, plus a second), at both viewports. Each input traces the parts it was
-written for (day 2's `example-1` is part 1, `example-5` part 2, `mine` both), and a run plays every
-part its input traced, so `--inputs all` covers part 1 and part 2. Add `--versions all` to play each
-input once per code version as well. Start a long call in the
-background with your harness, wait for it to exit with the harness's wait tool, then read
-`/tmp/extras-frames/2026-3-real/summary.txt`. Never poll its folder.
+That takes the same three pictures of every traced input of day 3 at both viewports. Each input
+traces the parts it was written for (day 2's `example-1` is part 1, `example-5` part 2, `mine` both).
+Add `--versions all` to run each input once per code version as well. Keep each run short: a long
+call goes in the background with your harness, and you wait for it with the harness's wait tool,
+then read `/tmp/extras-frames/2026-3-frozen/summary.txt`. Never poll its folder. Watch a replay
+playing in windows (below, "Playing windows"), not whole runs of every input.
 
 A real run of a full replay (60 s, both viewports) records in one call; there is no length limit to
 split around. A real run takes about the run's length per viewport to record, then about as long
@@ -403,29 +402,33 @@ extras frames frozen '/2026/1?step=40&input=example-2' --crop .replay --every 40
 extras frames real '/2026/1?step=39&input=example-2' --do click:'button[aria-label="Step forward"]' --crop .replay --every 40 --for 1200
 ```
 
-### Full playthrough
+### Playing windows
 
-A replay is judged on whole runs, because its jumps live in the joins between steps. Play every input
-from the start at real speed, at both viewports, for the whole run, in one call:
+A replay's jumps live in the joins between steps, so it is watched playing, not only one step at a
+time. Watch it in short windows: open a few steps before the moment you need, click play, and
+capture about 6 to 10 s at real speed. Every join inside the window is on film, and one call finishes
+in a few minutes.
 
 ```sh
 extras pace 2026/2
-extras frames real /2026/2 --inputs all --for run --crop .replay
+extras frames real '/2026/2?input=mine&step=38' --do 'click:button[aria-label=Play]' --crop .replay --for 8000
 ```
 
-A link with only `input` (and `version`) opens the replay and plays. One with `step` opens paused, so
-click play, and `--for run` still plays the whole run from the start:
+`extras pace` gives each chapter's first step and start; use it to pick the step to open on. Without
+`?version=` a window plays the version the page opens on (`(opens)` in `extras pace`).
 
-```sh
-extras frames real '/2026/2?input=mine&step=0' --do 'click:button[aria-label=Play]' --crop .replay --for run
-```
-
-Without `?version=` a run plays the version the page opens on (`(opens)` in `extras pace`). Every
-version of every input, each for its own whole run:
-
-```sh
-extras frames real /2026/1 --inputs all --versions all --for run --crop .replay
-```
+- **Length and pace** come from `extras pace`, never from a capture: it is exact and instant.
+- **A fix round or a re-check:** one window per note, opening a step or two before the note's moment
+  so the joins into and out of it are seen, at both viewports. Add one window for each other phase
+  the change touched, to catch regressions.
+- **A first look at a whole piece** (the maker's polish pass, the critic's first round): one window
+  per chapter of each input, so every phase is seen playing. Run windows one call at a time, the
+  developer's input first, and hand back what is covered when time runs short instead of starting
+  more.
+- **Never** capture whole runs of every input in one call (`--inputs all --for run`). It takes longer
+  than an agent has, and agents cut off mid capture handed back fixes nobody had seen. `--for run` on
+  one input is fine when a single run must be seen end to end, started in the background with the
+  harness and waited for with its wait tool.
 
 One kit demo, with its text for an ASCII part, and every demo:
 

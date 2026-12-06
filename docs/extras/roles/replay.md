@@ -152,7 +152,7 @@ instantly, one example ran six minutes, one squeezed over a thousand steps into 
 everything blurred. The rules:
 
 - **Length:** each run plays in roughly 30 to 60 seconds, on every input, examples and the
-  developer's input alike. Measure it on the full playthrough.
+  developer's input alike. Measure it with `extras pace`.
 - **Show the method, not every repeat:** play a few representative rounds in detail (the ones that
   show the method best, not necessarily the first), then play the rest shorter.
 - **Never fade or skip:** never plan a fade, a dimmed fast forward or a skip over steps. Every step's
@@ -194,18 +194,21 @@ The craft guide's **Continuity** rules cover them; in a replay they mean:
 
 Do the polish pass in the craft guide with `extras frames`, then the replay's own check:
 
-- **Full playthroughs**, not single steps: every input played from the start at real speed, at both
-  viewports (tools, "Full playthrough"). Deep links open paused, so the capture clicks play. Single
-  step captures hid every jump on day 2.
-- Read the report for each run. Errors are fixed; each warning gets a verdict (fixed, intended and
-  why, or the lint is wrong).
-- Check the storyboard against the playthrough: every traced line lights, every transformation shows
+- **Playing windows**, not single steps: one short window at real speed per chapter of each input,
+  at both viewports, the developer's input first (tools, "Playing windows"). Deep links open paused,
+  so the capture clicks play. Single step captures hid every jump on day 2. In a fix round, one
+  window per note and per phase the change touched; never whole runs of every input in one call.
+- Read the report for each window. Errors are fixed; each warning gets a verdict (fixed, intended
+  and why, or the lint is wrong).
+- Check the storyboard against the windows: every traced line lights, every transformation shows
   item by item, every pass moves something, each part ends on its finish beat.
+- Leave time to look: a fix nobody saw on screen is not done. If time runs short, hand back with the
+  windows you did watch and name the notes still unseen.
 - Expect two or three rounds of fixes.
 
 ## Hand back
 
 The staging script, the component, the traced copies, the `aoc trace` output (both checks), kit
-changes, the playthrough reports and sheets for every input at a wide and a phone size, and the two
+changes, the window reports and sheets at a wide and a phone size, and the two
 sentences from step 1. List the recipes and kit parts used, and every motion or layout written by
 hand instead of a kit part, with why the kit part did not fit.
