@@ -324,7 +324,7 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 	 * The groups the kit may merge: neighbouring steps with one `group` key (by default one round each),
 	 * never across a round, a held step or a chapter's first step. Each belongs to the repeat of its
 	 * round, or to its ramp stretch outside any round. A group of one step has nothing to merge on its
-	 * own, but can join its neighbours (see `coarser`).
+	 * own, but can join its neighbours (see `joined`).
 	 */
 	interface Group {
 		from: number;
@@ -495,31 +495,31 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 	};
 
 	/**
-	 * Joins neighbouring skimmed groups of one repeat in pairs, so each beat carries more rounds (never
-	 * a round picked to show or a closing round, only groups that touch, and never past `JOIN` rounds a
-	 * beat): for a run that does not fit even with one beat per round, such as rounds whose motion has a
-	 * least time of its own.
+	 * The groups with neighbouring skimmed ones of one repeat joined, `size` rounds a beat (never a
+	 * round picked to show or a closing round, and only groups that touch): for a run that does not fit
+	 * even with one beat per round, such as rounds whose motion has a least time of its own.
 	 */
-	const coarser = (gs: readonly Group[]): Group[] | null => {
+	const single = groups;
+	const joined = (size: number): Group[] => {
 		const free = (g: Group) => g.rounds.length > 0 && !g.rounds.some((r) => closing.has(r) || picked.includes(r));
 		const out: Group[] = [];
-		let joined = false;
-		for (let k = 0; k < gs.length; k++) {
-			const a = gs[k];
-			const b = gs[k + 1];
-			if (b && free(a) && free(b) && a.to === b.from && a.repeat === b.repeat && new Set([...a.rounds, ...b.rounds]).size <= JOIN) {
-				out.push({ from: a.from, to: b.to, rounds: [...new Set([...a.rounds, ...b.rounds])], repeat: a.repeat });
-				joined = true;
-				k++;
-			} else out.push(a);
+		for (let k = 0; k < single.length; ) {
+			let run = single[k];
+			let j = k + 1;
+			while (free(run) && j < single.length && free(single[j]) && run.to === single[j].from && run.repeat === single[j].repeat && new Set([...run.rounds, ...single[j].rounds]).size <= size) {
+				run = { from: run.from, to: single[j].to, rounds: [...new Set([...run.rounds, ...single[j].rounds])], repeat: run.repeat };
+				j++;
+			}
+			out.push(run);
+			k = j;
 		}
-		return joined ? out : null;
+		return out;
 	};
 
-	// One beat per group first; while that still runs past the budget, beats carry more rounds each.
+	// One beat per group first; while that still runs past the budget, beats carry more rounds each, up to `JOIN`.
 	let best = { groups, ...fitGroups() };
-	for (let next = coarser(groups); next && best.chosen.total > budget; next = coarser(groups)) {
-		groups = next;
+	for (let size = 2; size <= JOIN && best.chosen.total > budget; size++) {
+		groups = joined(size);
 		const tried = fitGroups();
 		if (tried.chosen.total < best.chosen.total) best = { groups, ...tried };
 	}
