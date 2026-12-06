@@ -2,7 +2,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import PixelCanvas from '../surface/PixelCanvas.svelte';
-	import { fitCells, type Painter } from '../surface/canvas';
+	import { fitCells, pixelLine, type Painter } from '../surface/canvas';
 	import { cameraTransform, shortestDelta, sizeOf, toLocal, viewWindow, wrapCopies, type Bounds, type Camera } from './grid';
 	import { setSpace, type CellPainter, type Pos, type Space } from './space';
 
@@ -141,6 +141,10 @@
 					p.cell(cx, cy, color);
 					p.alpha(alpha);
 				} else p.cell(cx, cy, color);
+			},
+			// Cell by cell through `cell`, so a line is cropped to the window and fades at its edges like any cell.
+			line(x0, y0, x1, y1, color) {
+				for (const c of pixelLine(x0, y0, x1, y1)) cells.cell(c.x, c.y, color);
 			},
 			grid(values, palette) {
 				if (stepped) {
