@@ -26,7 +26,7 @@ const played = Object.values(traces).flatMap((t) =>
 		const plan = stageSchedule(forVersion(scripts, version), steps, pace, { version });
 		const hints = pace(steps, { version });
 		const shown = featured(steps);
-		const ordinary = plan.durations.filter((_, i) => !hints.hold?.(steps[i], i) && !plan.cut[i] && plan.durations[i] < 2400);
+		const ordinary = plan.durations.filter((_, i) => !hints.hold?.(steps[i], i) && !plan.merged[i] && plan.durations[i] < 2400);
 		return [{ name: `${t.input} v${version}`, input: t.input, steps, plan, ordinary, shown }];
 	})
 );

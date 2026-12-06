@@ -70,11 +70,11 @@ export function paceLines(day: string, runs: readonly PacedRun[]): string[] {
 		const fails = run.problems.filter((p) => p.level === 'fail');
 		const notes = run.problems.filter((p) => p.level === 'note');
 		const verdict = fails.length ? `FAILS: ${fails.map((p) => p.message).join('; ')}` : 'ok';
-		lines.push(`${run.input} v${run.version}${run.opens ? ' (opens)' : ''}  ${sec(run.total)}  ${run.steps} steps, ${run.cut} cut  ${verdict}${notes.length ? `  (note: ${notes.map((p) => p.message).join('; ')})` : ''}`);
+		lines.push(`${run.input} v${run.version}${run.opens ? ' (opens)' : ''}  ${sec(run.total)}  ${run.steps} steps, ${run.merged} merged  ${verdict}${notes.length ? `  (note: ${notes.map((p) => p.message).join('; ')})` : ''}`);
 		const width = Math.max(7, ...run.chapters.map((c) => c.title.length));
-		lines.push(`  ${'chapter'.padEnd(width)}  ${'step'.padStart(5)}  ${'starts'.padStart(7)}  ${'lasts'.padStart(7)}  ${'steps'.padStart(5)}  ${'cut'.padStart(4)}  ${'held'.padStart(4)}  ms per step (fastest, median, slowest)`);
+		lines.push(`  ${'chapter'.padEnd(width)}  ${'step'.padStart(5)}  ${'starts'.padStart(7)}  ${'lasts'.padStart(7)}  ${'steps'.padStart(5)}  ${'merged'.padStart(6)}  ${'held'.padStart(4)}  ms per step (fastest, median, slowest)`);
 		for (const c of run.chapters) {
-			lines.push(`  ${c.title.padEnd(width)}  ${String(c.step).padStart(5)}  ${sec(c.at).padStart(7)}  ${sec(c.length).padStart(7)}  ${String(c.steps).padStart(5)}  ${String(c.cut).padStart(4)}  ${String(c.held).padStart(4)}  ${ms(c.fastest)}, ${ms(c.median)}, ${ms(c.slowest)}`);
+			lines.push(`  ${c.title.padEnd(width)}  ${String(c.step).padStart(5)}  ${sec(c.at).padStart(7)}  ${sec(c.length).padStart(7)}  ${String(c.steps).padStart(5)}  ${String(c.merged).padStart(6)}  ${String(c.held).padStart(4)}  ${ms(c.fastest)}, ${ms(c.median)}, ${ms(c.slowest)}`);
 		}
 		lines.push('');
 	}
@@ -82,7 +82,7 @@ export function paceLines(day: string, runs: readonly PacedRun[]): string[] {
 }
 
 export const PACE_USAGE = `extras pace <year>/<day> [--input <name>] [--json]
-  every replay run of the day (each traced input and version): its length, steps, cuts and the
+  every replay run of the day (each traced input and version): its length, steps, merged steps and the
   pace rules, then each chapter's start, length and step times`;
 
 export async function paceMain(argv: string[]): Promise<void> {

@@ -163,8 +163,13 @@ result) for longer, and speed through stretches where nothing new happens. The v
 know what changed since the last moment.
 
 - A replay run lasts roughly 30 to 60 seconds on every input.
-- Show a few representative repeats in detail, then skim or skip the rest; trim repeats in the
+- Show a few representative repeats in detail, then play the rest shorter; trim repeats in the
   trace (coarser steps) rather than playing every step faster.
+- Never fade, dim or skip steps to save time: a viewer who sees a stretch fade out has no clue what
+  happened in it. Every step's result lands on screen. To save time, play a step shorter, or group
+  a few neighbouring steps into one beat that shows their combined change (the frame moving once
+  instead of three pin checks, as 2026 day 3 does); a beat may drop part of an animation, never the
+  result. The kit merges groups this way by itself when a run would not fit otherwise.
 - Speed ramps up smoothly and back down at the end of a stretch; it never jumps from slow to
   instant, and every item stays visible.
 - The replay brief has the full rules ([Length and pace](roles/replay.md#length-and-pace)).
@@ -212,6 +217,10 @@ does. `SCENE_REPORT=1` prints every finding.
 - Nothing pops in or out; everything enters and leaves with a motion that fits.
 - Nothing clips on an edge it should not leave.
 - One focus at a time; competing motion is staggered or dimmed.
+- The focus sits near the middle: when a camera or a scrolling view follows something, it holds
+  still while the thing stays in the middle 60% of the view, and once it would enter the outer fifth
+  on any side, it moves until the thing is roughly centred, not just back on screen. The kit's
+  `follow` (grid camera) and the tape's `follow` do this; a day that moves its own view does the same.
 - Every resting state is aligned to the grid and evenly spaced.
 - Sizes suit the frame: nothing tiny in a big stage, nothing crammed in a small one.
 - The reduced motion version is a good still, not a broken frame, and hovering, focusing or clicking

@@ -145,6 +145,8 @@
 				<span class:unlit={i >= summary.stars}><Icon name="star" size={20} tone="warm" /></span>
 			{/each}
 		</p>
+		<!-- Only the extras preview builds a page for a day without results (src/lib/server/standin.ts). -->
+		{#if day.standin}<span class="chip standin" title="The extras preview builds this page from the solution files; the site has no results for this day yet">stand-in, no results yet</span>{/if}
 		<span class="grow"></span>
 		{#if day.solutions.length > 1}
 			<Picker
@@ -280,6 +282,10 @@
 		gap: 6px;
 		border: 1px solid var(--line);
 		padding: 0 8px;
+	}
+	.standin {
+		border-color: var(--warm-a);
+		color: var(--warm-a);
 	}
 	/* A phone: the swap area pins to the top while the code scrolls under it. */
 	@media (max-width: 899px) {

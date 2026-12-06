@@ -235,6 +235,8 @@ Push ${shipBranch} and open a pull request against origin's default branch title
 What to say about each piece: ${JSON.stringify(body)}`,
     {
       label: 'ship',
+      // Its own worktree: it creates and checks out the ship branch, which the shared main checkout must never do.
+      isolation: 'worktree',
       phase: 'Ship',
       schema: {
         type: 'object',

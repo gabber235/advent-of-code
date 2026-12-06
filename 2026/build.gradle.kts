@@ -74,6 +74,9 @@ val traced by sourceSets.creating {
     runtimeClasspath += output + compileClasspath + sourceSets.main.get().runtimeClasspath
 }
 
+// Traced copies keep their original's imports, internal harness ones included, so they see main's internals.
+kotlin.target.compilations["traced"].associateWith(kotlin.target.compilations["main"])
+
 // Compiles the traced copies and writes the classpath that `aoc trace` (the root devenv.nix) runs the harness
 // with, tracing on. Like `aoc` itself, it then runs directly, talking to the real terminal.
 tasks.register("installTraced") {
