@@ -1,0 +1,8 @@
+# Answers to check runs and tests against. Blank answers are skipped.
+[example]
+part1 = "6"
+part2 = "12,22"
+
+[real]
+part1 = "827"
+part2 = ""
