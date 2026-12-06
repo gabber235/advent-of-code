@@ -51,8 +51,8 @@ A first version of an animation is always rough. Before handing in:
    for the eye?
 3. **Watch it at full speed** at least three times, and once at a quarter speed; record one real clock
    strip (`extras frames real`) so the timing is the one a viewer gets, not a fake clock's. For
-   anything that plays a sequence (a replay), that strip is a full playthrough from the start, so the
-   joins between steps are seen too.
+   anything that plays a sequence (a replay), record it playing in short windows across each phase
+   (tools, "Playing windows"), so the joins between steps are seen too.
 4. **Fix and repeat.** Expect two or three rounds. Hand in the final frame strip with the work.
 
 A rough version handed in as finished is the worst outcome: the developer would rather wait.
@@ -226,7 +226,8 @@ does. `SCENE_REPORT=1` prints every finding.
 - The reduced motion version is a good still, not a broken frame, and hovering, focusing or clicking
   under reduced motion starts no animation.
 - No moving thing crosses a resting thing it does not belong to, at any moment of any move.
-- No frame jumps: checked on a full playthrough at real speed, not only on frozen single steps.
+- No frame jumps: checked playing at real speed in windows across every phase, not only on frozen
+  single steps.
 - No text touches a line, and nothing is cut by an edge at any width.
 
 ## Clarity
