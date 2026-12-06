@@ -2,7 +2,7 @@
 	import { prefersReducedMotion as reducedMotion } from 'svelte/motion';
 	import { Grid2D, SizeTween, SoftGlow, arc, cameraTransform, clamp01, rectCamera, viewRect, easeIn, easeInOut, easeOut, glowLevel, orient, pixelLine, within, type CellPainter } from '#lib/replay/index.js';
 	import { ActorTitle, NARROW, TITLE, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
-	import { BAND, GRID, HEAP, NONE, PAD_ROOM, bandTone, layout, model, poseBox, restAt, seat, type Box, type FieldState } from './field';
+	import { BAND, GRID, HEAP, NONE, PAD_ROOM, bandTone, hull, layout, model, pad, poseBox, restAt, seat, type Box, type FieldState } from './field';
 
 	/**
 	 * The airfield in the fog: one plane in the code's own coordinates. Beside the lattice square lies
@@ -19,23 +19,49 @@
 	const narrow = $derived(view.rect.w < NARROW);
 	const box = $derived(titled(view.size));
 	/**
-	 * The board takes the shape of the box it is headed for (rounded, so a box gliding by a pixel keeps
-	 * it), so it fills the body: a board of another shape would stand taller than its box and be cut.
+	 * The body the board is fitted to, in steps of 10 px: the smaller of the box the glide starts from
+	 * and the box it is headed for. It holds still for the whole glide (a tray coming or going), so the
+	 * board's bounds and its whole px cell never change while the box moves: the board was refitted at
+	 * every 10 px of a growing box, and each refit jumped the picture.
 	 */
-	const aspect = $derived(Math.round((view.rect.w / Math.max(40, view.rect.h - TITLE)) * 10) / 10);
+	const from = $derived(view.glide?.from ?? view.size);
+	const fitBox = $derived({ w: Math.min(view.rect.w, from.w), h: Math.min(view.rect.h, from.h) });
 	/**
-	 * The body the board is fitted to, in steps of 10 px: the smaller of the box now and the box it is
-	 * headed for, so a box gliding smaller never leaves the board too big for it (whole px cells would
-	 * drop to half their size until the glide ends).
+	 * The board takes the shape of the box it is fitted to (rounded, so a box gliding by a pixel keeps
+	 * it), so it fills the body: a board of another shape would stand taller than its box and be cut.
+	 * It changes with the fit, once a glide is done, never at its start.
 	 */
+	const aspect = $derived(Math.round((fitBox.w / Math.max(40, fitBox.h - TITLE)) * 10) / 10);
 	const bodyAt = $derived({
-		w: Math.floor(Math.min(view.rect.w, view.size.w) / 10) * 10,
-		h: Math.floor(Math.max(40, Math.min(view.rect.h, view.size.h) - TITLE) / 10) * 10
+		w: Math.floor(fitBox.w / 10) * 10,
+		h: Math.floor(Math.max(40, fitBox.h - TITLE) / 10) * 10
 	});
-	const lay = $derived(layout(m, mine, narrow, Math.max(0.4, aspect), bodyAt));
+	/**
+	 * The smallest whole px cell this run's board has had. The board never takes a bigger one again: at
+	 * zoom 1 (a frame wider than the board) a bigger cell would jump the whole picture by a whole px a
+	 * cell, while a smaller cell is made up by the camera's zoom. A bigger box gets more cells instead.
+	 */
+	let least = { m: null as unknown, cell: Infinity };
+	const lay = $derived.by(() => {
+		if (least.m !== m) least = { m, cell: Infinity };
+		const l = layout(m, mine, narrow, Math.max(0.4, aspect), bodyAt, least.cell);
+		const bw = l.bounds.maxX - l.bounds.minX + 1;
+		const bh = l.bounds.maxY - l.bounds.minY + 1;
+		least.cell = Math.min(least.cell, Math.max(1, Math.min(40, Math.floor(Math.min(bodyAt.w / bw, bodyAt.h / bh)))));
+		return l;
+	});
 	const b = $derived(lay.bounds);
 	const W = $derived(b.maxX - b.minX + 1);
 	const H = $derived(b.maxY - b.minY + 1);
+	/**
+	 * The board's whole px cell, given to `Grid2D` as its largest: the box is never smaller than
+	 * `bodyAt`, so `Grid2D` fits exactly this cell through a glide (a box gliding bigger fitted the next
+	 * whole px a frame at a time, and the picture jumped by a fifth). The board is centred in the box.
+	 */
+	const cell = $derived(Math.max(1, Math.min(40, least.cell, Math.floor(Math.min(bodyAt.w / W, bodyAt.h / H)))));
+	/** The board's size on screen, px. */
+	const vpW = $derived(cell * W);
+	const vpH = $derived(cell * H);
 
 	const index = $derived(view.now.index);
 	const step = $derived(view.steps[index]);
@@ -53,19 +79,25 @@
 	const frameOf = (i: number): Box => {
 		const s = view.steps[i];
 		const f = bareFrame(i);
-		return s && s.part === 2 && (s.line === 83 || s.line === 84 || s.line >= 91) ? roomy(f) : f;
+		if (!s || s.part !== 2) return f;
+		// The example's tries hold one close frame (every pose with the pads), its finish the grid and its rulers.
+		if (!mine && (s.line === 91 || s.line === 93 || s.line === 94)) return roomy(lay.frame.orient, TAG_ROOM_PX);
+		if (!mine && (s.line === 103 || s.line === 104)) return roomy(f, TAG_ROOM_PX);
+		return s.line === 83 || s.line === 84 || s.line >= 91 ? roomy(f) : f;
 	};
+	/** The room past a pad's edge for its own tag alone: 4 px of air, a 12 px line and a little more. */
+	const TAG_ROOM_PX = 18;
+	/** How many px a world cell takes when the camera frames `f` (never less than the whole board shows). */
+	const sOf = (f: Box) => Math.max(cell, Math.min(vpW / Math.max(1e-3, f.w), vpH / Math.max(1e-3, f.h)));
 	/**
 	 * A frame widened round the pads by the room their tags take in px (`PAD_ROOM`), at the cell size
 	 * that frame shows them at, so no pad tag is cut at any stage size.
 	 */
-	function roomy(f: Box): Box {
-		const base = Math.max(1, Math.min(40, Math.floor(Math.min(bodyAt.w / W, bodyAt.h / H))));
+	function roomy(f: Box, room = PAD_ROOM): Box {
 		const pb = lay.padBox;
 		let out = f;
 		for (let k = 0; k < 3; k++) {
-			const px = base * Math.max(1, Math.min(W / Math.max(1, out.w), H / Math.max(1, out.h)));
-			const r = lay.padR + PAD_ROOM / px;
+			const r = lay.padR + room / sOf(out);
 			const x0 = Math.min(f.x, pb.x - r);
 			const y0 = Math.min(f.y, pb.y - r);
 			out = { x: x0, y: y0, w: Math.max(f.x + f.w, pb.x + pb.w + r) - x0, h: Math.max(f.y + f.h, pb.y + pb.h + r) - y0 };
@@ -82,8 +114,9 @@
 		const st = m.states[i] ?? m.states[index];
 		if (s.line === 103 || s.line === 104) {
 			// The finish keeps room for the ruler tags past the grid's edge.
-			const sheet = lay.sheet(st.pose);
 			const r = mine ? null : rulerPlan(st);
+			// The example's finish sits close round the grid and the pads it lies on, like its tries.
+			const sheet = r ? pad(hull(poseBox(st.pose, m.size, lay.gap), lay.padBox), lay.gap * 0.36) : lay.sheet(st.pose);
 			if (!r) return sheet;
 			const g = lay.gap;
 			const xs = [sheet.x, sheet.x + sheet.w, r.xTag.x - g, r.xTag.x + g, r.yTag.x + r.dx * g * 1.6];
@@ -132,16 +165,21 @@
 	 */
 	const target = $derived.by(() => {
 		const f = frameOf(index);
-		const zoom = Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h)));
-		return { cx: f.x + f.w / 2, cy: f.y + f.h / 2, vw: W / zoom };
+		return { cx: f.x + f.w / 2, cy: f.y + f.h / 2, s: sOf(f) };
 	});
-	const glide = () => 1100;
+	/**
+	 * The size glides in screen px per world cell (`s`), not in the board's zoom: when the board is
+	 * refitted (its box done gliding to a new size), the zoom that keeps a cell its size changes with it,
+	 * and a zoom held still would jump the picture. Line 91 hands over to the tween as it ends, so there
+	 * the tween is done within the step.
+	 */
+	const glide = () => (line === 91 ? Math.max(200, Math.min(1100, view.ms * 0.85)) : 1100);
 	const cx = new SizeTween(() => target.cx, glide, { min: 0.01 });
 	const cy = new SizeTween(() => target.cy, glide, { min: 0.01 });
-	const vw = new SizeTween(() => target.vw, glide, { min: 0.01 });
+	const sv = new SizeTween(() => target.s, glide, { min: 0.01 });
 	const camera = {
 		get value() {
-			return { x: cx.value - b.minX + 0.5, y: cy.value - b.minY + 0.5, zoom: Math.max(1, W / Math.max(1e-3, vw.value)) };
+			return { x: cx.value - b.minX + 0.5, y: cy.value - b.minY + 0.5, zoom: Math.max(1, sv.value / cell) };
 		}
 	};
 	/**
@@ -176,8 +214,14 @@
 	 * frame passing over the field) the numbers fade away and the bulbs stay as marks, never as
 	 * shrunken text.
 	 */
-	const cellPx = $derived(Math.max(1, Math.min(40, Math.floor(Math.min(box.body.w / W, box.body.h / H)))) * cam.zoom);
-	const numbers = $derived(clamp01((cellPx * lay.gap * 0.6 - 13) / 5));
+	const cellPx = $derived(cell * cam.zoom);
+	/**
+	 * A lamp's number grows with its bulb, from 12 px on a phone's close up to 20 px on a wide stage, so
+	 * it reads at both; a 12 px digit fits a 15 px bulb, and on a smaller bulb it fades away.
+	 */
+	const bulbPx = $derived(cellPx * lay.gap * 0.6);
+	const numberPx = $derived(Math.max(12, Math.min(20, bulbPx * 0.5)));
+	const numbers = $derived(clamp01((bulbPx - 11) / 4));
 
 	// ---- Where each lamp is: at rest, or moving from where it rested a step before.
 	type P = { x: number; y: number };
@@ -241,6 +285,12 @@
 		if (mv.to && mv.from && sheetMoves && now.kind[i] === GRID && was?.kind[i] === GRID) {
 			const q = orient.orientAt(was.pose, now.pose, pivot, { x: now.a[i], y: now.b[i] }, easeInOut(local));
 			return { x: q.x * lay.gap, y: q.y * lay.gap, alpha: 1 };
+		}
+		if (line === 91 && mv.from && mv.to) {
+			// The sheet slides to the pads as one piece, on the same ease as the camera tracking it, so it
+			// holds the middle of the view (lamps set off one by one ran ahead of the camera to the edge).
+			const k = easeInOut(local);
+			return { x: mv.from.x + (mv.to.x - mv.from.x) * k, y: mv.from.y + (mv.to.y - mv.from.y) * k, alpha: 1 };
 		}
 		const n = movers.count;
 		const k = wave(local, mv.order, n, { flight: n > 1 ? Math.max(0.25, 1 - gapOf(n) * (n - 1)) : 1, gap: gapOf(n) });
@@ -534,7 +584,7 @@
 	 */
 	const stride = $derived.by(() => {
 		const f = lay.frame.part1;
-		const rest = Math.max(1, Math.min(40, Math.floor(Math.min(box.body.w / W, box.body.h / H)))) * Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h)));
+		const rest = sOf(f);
 		return Math.max(1, Math.ceil((font + 3) / Math.max(1, rest * lay.gap)));
 	});
 	/**
@@ -546,8 +596,7 @@
 		const f = lay.frame.part1;
 		const zoom = Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h)));
 		const v = cameraTransform({ x: f.x + f.w / 2 - b.minX + 0.5, y: f.y + f.h / 2 - b.minY + 0.5, zoom }, W, H);
-		const base = Math.max(1, Math.min(40, Math.floor(Math.min(bodyAt.w / W, bodyAt.h / H))));
-		const room = (v.x + W / v.scale - lx(lay.rulerX)) * base * v.scale;
+		const room = (v.x + W / v.scale - lx(lay.rulerX)) * cell * v.scale;
 		const widest = `depth ${m.deepest}`.length * font * 0.4 + 4;
 		return room >= widest;
 	});
@@ -675,53 +724,44 @@
 		});
 	});
 	const pxCells = (px: number) => px / Math.max(0.5, cellPx);
-	/** The socket world cells a grid lamp rests on now, to keep a tag off a lamp's number and its wires. */
-	const takenIn = (st: FieldState | null) => {
-		const out = new Set<string>();
-		if (mine || !st) return out;
-		for (let i = 0; i < m.n; i++) {
-			if (st.kind[i] !== GRID) continue;
-			const q = orient.place(st.pose, { x: st.a[i], y: st.b[i] });
-			out.add(`${q.x},${q.y}`);
-		}
-		return out;
-	};
-	const taken = $derived(takenIn(now));
-	const takenBefore = $derived(was === now ? taken : takenIn(was));
 	/**
-	 * How far a tag shows (1 to 0) while a lamp comes to rest where it stands (the cells `k` steps of `d`
-	 * out from pad `a`): it fades out as the grid swings in, and back in once the grid has moved off.
+	 * How far a pad tag is covered (0 to 1) by the lamps where they stand this frame: it fades out as a
+	 * bulb comes over its spot and back in as the bulb moves on, so it shows whenever its spot is clear
+	 * (a test on resting places hid it for a whole merged beat while the grid swung elsewhere). The
+	 * developer's input draws its lamps as pixels under a tag's size, so nothing covers a tag there.
 	 */
-	const covered = (a: { x: number; y: number }, d: P, ks: number[]) => {
-		const on = (s: Set<string>) => ks.some((k) => s.has(`${a.x + d.x * k},${a.y + d.y * k}`));
-		const after = on(taken);
-		const before = on(takenBefore);
-		if (after === before) return after ? 1 : 0;
-		const k = beat ? 1 : easeInOut(within(t, after ? 0 : 0.4, 0.3));
-		return after ? k : 1 - k;
+	const covered = (x: number, y: number, d: P) => {
+		if (mine) return 0;
+		const c = { x: x + d.x * pxCells(5), y: y + d.y * pxCells(7) };
+		let near = Infinity;
+		for (const l of lamps) if (l.alpha > 0) near = Math.min(near, Math.max(Math.abs(l.x - c.x), Math.abs(l.y - c.y)));
+		const clear = lay.gap * 0.3 + pxCells(8);
+		return 1 - clamp01((near - clear) / (lay.gap * 0.3));
 	};
 	const padTags = $derived.by(() =>
 		m.anchors.map((a, j) => {
 			const d = padDirs[j];
 			const off = padR + pxCells(4);
-			return { a, d, x: a.x * lay.gap + d.x * off, y: a.y * lay.gap + d.y * off, hide: covered(a, d, [1]) };
+			const x = a.x * lay.gap + d.x * off;
+			const y = a.y * lay.gap + d.y * off;
+			return { a, d, x, y, hide: covered(x, y, d) };
 		})
 	);
-	const targetTag = $derived.by(() => {
-		if (m.target === null || !m.anchors.length) return null;
-		const a = m.anchors[0];
-		const d = padDirs[0];
-		// Past pad 1's own tag: its height (a line of type) or its width (a digit), and a gap.
-		const off = padR + pxCells(4 + (d.y ? font + 3 : String(a.light).length * font * 0.4 + 6));
-		return { d, x: a.x * lay.gap + d.x * off, y: a.y * lay.gap + d.y * off, hide: covered(a, d, [1, 2]) };
-	});
+	/**
+	 * The lamp the code will look for (`target`) waits in the field's title from the pads step on, off
+	 * the field: on the field it stood where the grid lands on the pads, on its lamps and wires.
+	 */
+	const find = $derived(padsOn && m.target !== null ? ` · find ${m.target}` : '');
+	const findInk = $derived(Math.min(1, padStrike * 2));
+	/** The title's type folds away when the name, the type and the find tag would not fit the box. */
+	const typeShown = $derived((title.length + type.length + 2 + find.length) * 7.3 + 24 <= view.size.w);
 </script>
 
 <div class="field">
-	<ActorTitle name={title} {type} typeShown={view.size.w > 300} />
+	<ActorTitle name={title} {type} {typeShown}>{#if find}<span class="find" style:opacity={findInk}>{find}</span>{/if}</ActorTitle>
 	<div class="body" style:top="{box.body.y}px" style:height="{box.body.h}px">
 		<div class="fog" aria-hidden="true"></div>
-		<Grid2D bounds={b} camera={cam} {paint} label="the airfield: lamps and their wires" maxCell={40}>
+		<Grid2D bounds={b} camera={cam} {paint} label="the airfield: lamps and their wires" maxCell={cell}>
 			<SoftGlow filter="{uid}-glow" spread={0.6} />
 			<!-- Runway centreline through the pads, dashed in the fog. -->
 			{#if m.anchors.length}
@@ -824,7 +864,7 @@
 								class:dark={tone === '--dim'}
 								style:width="{lay.gap * 60}%"
 								style:--tone={ink(tone)}
-								style:font-size="{px}px"><span class="number" style:opacity={numbers}>{numbers > 0 ? m.keys[l.i] : ''}</span></span
+								style:font-size="{numberPx / scale}px"><span class="number" style:opacity={numbers}>{numbers > 0 ? m.keys[l.i] : ''}</span></span
 							>
 						</span>
 					{/each}
@@ -840,9 +880,6 @@
 					{#each padTags as pt, j (j)}
 						<span class="tag pad-tag" style={at(cellBox, pt.x, pt.y, pt.d)} style:font-size="{px}px" style:opacity={Math.min(1, padStrike * 2) * (1 - pt.hide)}>{pt.a.light}</span>
 					{/each}
-					{#if targetTag}
-						<span class="tag target-tag" style={at(cellBox, targetTag.x, targetTag.y, targetTag.d)} style:font-size="{px}px" style:opacity={Math.min(1, padStrike * 2) * (1 - targetTag.hide)}>find {m.target}</span>
-					{/if}
 				{/if}
 				{#if rulers && rulers.ink > 0}
 					<span class="tag rule" style={at(cellBox, rulers.xTag.x, rulers.xTag.y, { x: 0, y: rulers.dy })} style:font-size="{px}px" style:opacity={rulers.ink}>x {rulers.x}</span>
@@ -1028,8 +1065,8 @@
 	.pad-tag {
 		color: var(--violet-a);
 	}
-	.target-tag,
-	.rule {
+	.rule,
+	.find {
 		color: var(--warm-a);
 	}
 	@media (prefers-reduced-motion: reduce) {

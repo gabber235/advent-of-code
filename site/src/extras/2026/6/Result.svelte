@@ -11,7 +11,9 @@
 
 	const part = $derived(view.leaving ? view.prev.part : view.now.part);
 	const value = $derived(view.actor.value);
-	const name = $derived(part === 2 ? 'return "${point.x},${point.y}"' : 'return depth.maxBy { it.value }.key');
+	/** The return line as the code has it; where it and `· part N` would not fit the box, its lambda shortens. */
+	const full = $derived(part === 2 ? 'return "${point.x},${point.y}"' : 'return depth.maxBy { it.value }.key');
+	const name = $derived((full.length + 9) * 7.3 + 16 <= view.size.w ? full : full.replace('{ it.value }', '{…}'));
 	/**
 	 * Part 2's frame enters on line 103 while the rulers find the target, and waits empty; the answer
 	 * lands and flares on line 104, timed by that step's own move.
