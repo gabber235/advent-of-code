@@ -23,8 +23,34 @@
 	const vars = $derived(view.now.partVars);
 
 	const found = $derived(foundSteps(view.steps));
-	const reached = $derived([...found].filter(([, k]) => k <= i).map(([v, k]) => ({ ...cellOf(v), layer: k })));
-	const layer = $derived(i + Math.min(1, u));
+	/**
+	 * A chunk finds hundreds of numbers in one step: they light in the order the search found them,
+	 * spread over the first 85% of the step's layer, so the frontier spreads over the beat instead of
+	 * popping in one frame. A number found line by line or in a fan lights as its step starts.
+	 */
+	const SPREAD = 0.85;
+	const reached = $derived.by(() => {
+		const out: { x: number; y: number; layer: number }[] = [];
+		const order = new Map<number, number>();
+		const sizes = new Map<number, number>();
+		for (const [, k] of found) if (k <= i) sizes.set(k, (sizes.get(k) ?? 0) + 1);
+		for (const [v, k] of found) {
+			if (k > i) continue;
+			const r = order.get(k) ?? 0;
+			order.set(k, r + 1);
+			const spread = eventOf(view.steps[k]) === 'chunk' ? (SPREAD * r) / Math.max(1, sizes.get(k)!) : 0;
+			out.push({ ...cellOf(v), layer: k + spread });
+		}
+		return out;
+	});
+	/**
+	 * How far the search has come: through the move into this step, from the step after the stage it
+	 * moves from to this one, so a merged beat of several chunks spreads each chunk in turn.
+	 */
+	const from = $derived(u < 1 && view.prev.part === 2 && view.prev.index < i ? view.prev.index + 1 : i);
+	const layer = $derived(from + (i + 1 - from) * Math.min(1, u));
+	/** On an example the count is the cells lit so far, so it climbs with the frontier, never ahead of it or a second behind. */
+	const lit = $derived(reached.filter((c) => c.layer <= layer).length);
 
 	/** The value on the screen now, while the code works on it. */
 	const LOOKING = new Set(['take', 'press', 'trick', 'fits', 'spill', 'strike', 'known', 'push', 'fan']);
@@ -91,7 +117,7 @@
 				<span class="tick" style:right="0px" style:top="{-TICKS}px">99</span>
 				<span class="tick side" style:top="0px">00</span>
 				<span class="tick side" style:top="{cell * 100 - 13}px">99</span>
-				<Recipe.Search cols={100} rows={100} {reached} {layer} {head} label="the screen's 10,000 numbers, found ones lit" countLabel="found" count={num(count) ?? reached.length} gridProps={{ maxCell: cell, paint: (p) => p.grid(field, fieldInk) }} frontierProps={{ visitedTone: 'mid' }}>
+				<Recipe.Search cols={100} rows={100} {reached} {layer} {head} label="the screen's 10,000 numbers, found ones lit" countLabel="found" count={ev === 'chunk' && u < 1 ? lit : (num(count) ?? reached.length)} gridProps={{ maxCell: cell, paint: (p) => p.grid(field, fieldInk) }} frontierProps={{ visitedTone: 'mid' }}>
 				{#snippet marks({ head: h })}
 					{#if h}
 						{@const hair = Math.max(0.3, 1 / cell)}

@@ -109,6 +109,30 @@ describe('stage', () => {
 		]);
 	});
 
+	it('lands each step of a merged beat at its own sub beat', () => {
+		const script = staging({
+			phases: [phase('one', { part: 1, lines: [1, 2] }, [], { watch: ['v', { name: 'n', lands: () => 0.5 }] })]
+		});
+		const run: StageStep[] = [
+			{ part: 1, line: 1, data: { v: 0, n: 0 } },
+			{ part: 1, line: 2, data: { v: 10, n: 1 } },
+			{ part: 1, line: 2, data: { v: 20, n: 2 } },
+			{ part: 1, line: 2, data: { v: 30, n: 3 } },
+			{ part: 1, line: 2, data: { v: 40, n: 4 } }
+		];
+		// Steps 1 to 4 play as one beat from the stage after step 0: four sub beats of a quarter each.
+		const beat = { first: 1, at: (i: number) => stageAt(script, run, i) };
+		const at = (t: number) => Object.fromEntries(watchOf(script, stageAt(script, run, 4), { steps: run, before: stageAt(script, run, 0), t, beat }).map((e) => [e.name, e.value]));
+		expect(at(0)).toEqual({ v: 10, n: 0 });
+		expect(at(0.1)).toEqual({ v: 10, n: 0 });
+		expect(at(0.15)).toEqual({ v: 10, n: 1 });
+		expect(at(0.3)).toEqual({ v: 20, n: 1 });
+		expect(at(0.4)).toEqual({ v: 20, n: 2 });
+		expect(at(0.8)).toEqual({ v: 40, n: 3 });
+		expect(at(0.9)).toEqual({ v: 40, n: 4 });
+		expect(at(1)).toEqual({ v: 40, n: 4 });
+	});
+
 	it('seeks to the same stage however it got there', () => {
 		let state = EMPTY;
 		steps.forEach((step, i) => {

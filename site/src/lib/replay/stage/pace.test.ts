@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { indexAt } from '../timeline/schedule';
-import { MOVE_MAX, STAGE_PACE, stageMove, stageSchedule } from './pace';
+import { MOVE_MAX, STAGE_PACE, moveOf, stageMove, stageSchedule } from './pace';
 import { phase, staging, type StageStep } from './stage';
 
 const script = staging({ phases: [phase('a', { part: 1, lines: [1] }), phase('b', { part: 1, lines: [2] })] });
@@ -59,6 +59,21 @@ describe('stageSchedule', () => {
 });
 
 describe('the stage move', () => {
+	it('plays a merged step stepped onto by hand as long as its beat, never in no time', () => {
+		const two = staging({ phases: [phase('a', { part: 1, lines: [1] }), phase('b', { part: 2, lines: [3] })] });
+		const run: StageStep[] = [...Array.from({ length: 600 }, (_, i) => ({ part: 1, line: 2, data: { r: Math.floor(i / 6) } })), ...Array.from({ length: 600 }, (_, i) => ({ part: 2, line: i % 6 ? 4 : 3, data: { r: 100 + Math.floor(i / 6) } }))];
+		run[0] = { part: 1, line: 1, data: { r: 0 } };
+		const plan = stageSchedule(two, run, { round: (s) => s.data.r as number }, RUN);
+		const i = plan.merged.findIndex(Boolean);
+		expect(i).toBeGreaterThan(0);
+		expect(plan.moves[i]).toBe(0);
+		let end = i;
+		while (plan.merged[end]) end++;
+		expect(moveOf(plan, i)).toBe(plan.moves[end]);
+		expect(moveOf(plan, i)).toBeGreaterThan(0);
+		expect(moveOf(plan, end)).toBe(plan.moves[end]);
+	});
+
 	it('never outlasts its step, at any speed, so the next step never lands mid move', () => {
 		const plan = stageSchedule(script, steps, { hold: (_, i) => i === 2 && 6000, base: 100, min: 40 }, RUN);
 		for (const speed of [0.5, 1, 2, 4]) {
