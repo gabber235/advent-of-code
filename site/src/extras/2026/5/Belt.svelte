@@ -114,8 +114,10 @@
 			} else {
 				// They roll in once the chips going into the door have left (by 0.6), so no two chips ever cross.
 				const k = easeOut(within(u, 0.6 + 0.015 * Math.min(fresh.length - 1 - n, 10), 0.25));
-				const from = lay.at(j + Math.min(shift, 4));
-				if (k > 0) out.push({ id, x: from.x + (to.x - from.x) * k, y: to.y, alpha: k, value: v, s: 1 });
+				// Never from past the rail's far end: one that would start there grows in on the first slot.
+				const past = j + Math.min(shift, 4) > slots - 1;
+				const from = lay.at(Math.min(j + Math.min(shift, 4), slots - 1));
+				if (k > 0) out.push({ id, x: from.x + (to.x - from.x) * k, y: to.y, alpha: k, value: v, s: past ? 0.4 + 0.6 * k : 1 });
 			}
 		});
 		// A value pushed past the slots the belt shows rides off its far end.
@@ -166,10 +168,19 @@
 			const start = j + r;
 			const old = start < shownBefore ? label(before, start) : null;
 			const fresh = label(now, j);
-			// From past the belt's far end it rolls on into view; one that starts inside a short belt fades in as it rolls.
-			const alpha = start < shownBefore ? 1 : Math.min(Math.max(0, Math.min(1, slots - p)), start < slots ? within(roll, 0, 0.3) : 1);
 			const face = start < shownBefore && old !== fresh;
-			out.push({ id: now.removed + j, ...slotAt(p), alpha, value: face && flip < 0.5 ? old : fresh, s: 1, sy: face ? Math.abs(1 - 2 * flip) : 1 });
+			if (start < shownBefore) {
+				out.push({ id: now.removed + j, ...slotAt(p), alpha: 1, value: face && flip < 0.5 ? old : fresh, s: 1, sy: face ? Math.abs(1 - 2 * flip) : 1 });
+				continue;
+			}
+			// A chip new to the belt is set down on the rail's first slot (its far end), never past it: it
+			// grows in there while the chip ahead rolls a place on, then rolls on itself. One that starts
+			// inside a short belt grows in on its own slot as the roll begins.
+			const end = slots - 1;
+			const g = start < slots ? within(roll, 0, 0.3) : Math.max(0, Math.min(1, end + 1 - p));
+			if (g <= 0) continue;
+			const k = g * g;
+			out.push({ id: now.removed + j, ...slotAt(Math.min(p, end)), alpha: k, value: fresh, s: 0.4 + 0.6 * k });
 		}
 		// The queue got shorter than the belt: the chips with no slot left ride on as they fade.
 		for (let k = r; k < shownBefore; k++) {

@@ -61,14 +61,17 @@ const LANDS: Partial<Record<Event, number>> = {
 export const landsAt = (step: StageStep) => (eventOf(step) === 'return' ? 0.97 : (LANDS[eventOf(step)] ?? 0));
 
 /**
- * A watched variable that changes on screen when its step lands it (`LANDS`). `value`, `operation`
- * and `newValue` hold no one value while a chunk runs hundreds of values at once, so the watch shows
- * them unset there instead of the last value checked line by line.
+ * A watched variable. A count and a sum change on screen when their step lands them (`LANDS`): a count
+ * ticks as its chip lands. `value`, `operation` and `newValue` show at once, as the screen does (and in
+ * a merged beat at once on each step's own sub beat); they hold no one value while a chunk runs
+ * hundreds of values at once, so the watch shows them unset there instead of the last value checked
+ * line by line.
  */
 function watched(name: string, fold = false): Watched {
 	const single = name === 'value' || name === 'operation' || name === 'newValue';
+	if (single) return { name, fold, unset: (step: StageStep) => eventOf(step) === 'chunk' };
 	// Called while the script above is built, before `landsAt` is defined: read it when a step asks.
-	return { name, fold, lands: (step) => landsAt(step), ...(single ? { unset: (step: StageStep) => eventOf(step) === 'chunk' } : {}) };
+	return { name, fold, lands: (step) => landsAt(step) };
 }
 
 /** What a step does, for familiarity and for each move's length. */

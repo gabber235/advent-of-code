@@ -5,7 +5,7 @@
 	import InputSwitch from '../timeline/InputSwitch.svelte';
 	import { Player } from '../timeline/player.svelte';
 	import { shortcuts } from '#lib/keys.svelte.js';
-	import { stageMove, stageSchedule, type StagePace } from './pace';
+	import { moveOf, stageMove, stageSchedule, type StagePace } from './pace';
 	import { paceProblems } from '../timeline/schedule';
 	import { keyframes } from '../timeline/keyframes';
 	import { isMine, partsOf, selectRun, traces, type InputName, type Trace } from '../timeline/trace';
@@ -132,7 +132,7 @@
 	// Never longer than the step, so a short step (or a fast speed) never cuts a move off mid way.
 	const move = new Transit(
 		() => ({ index, steps }),
-		() => stageMove(plan.moves[index] ?? 0, player.speed)
+		() => stageMove(moveOf(plan, index), player.speed)
 	);
 	/**
 	 * Whether the step shown was reached by playing through a merged beat: from the step before the
@@ -171,11 +171,11 @@
 	</header>
 	<div class="floor">
 		<div class="layer">
-			<Stage {script} {now} {prev} {t} ms={stageMove(plan.moves[index] ?? 0, player.speed)} {mine} {steps} {renderers} />
+			<Stage {script} {now} {prev} {t} ms={stageMove(moveOf(plan, index), player.speed)} {mine} {steps} {renderers} />
 		</div>
 	</div>
 	<footer>
-		{#key version}<Watch entries={watchOf(script, now, { steps, before: prev, t })} {value} {mine} />{/key}
+		{#key version}<Watch entries={watchOf(script, now, { steps, before: prev, t, beat: throughBeat ? { first: plan.beat[index], at: (i) => frames.at(i) } : undefined })} {value} {mine} />{/key}
 		<Controls {player} {marks} />
 	</footer>
 </div>
