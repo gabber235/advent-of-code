@@ -72,10 +72,17 @@ export const leave = (id: string): Cue => ({ op: 'leave', id });
 export const move = (id: string, slot: string): Cue => ({ op: 'move', id, slot });
 
 /**
- * A watched variable: its name in the code, or the name with `fold: true` for one the watch may fold
- * away when its row has no room for it (a phone), after shortening the long names.
+ * A watched variable: its name in the code, or the name with options:
+ *
+ * - `fold: true` for one the watch may fold away when its row has no room for it (a phone), after
+ *   shortening the long names;
+ * - `lands(step)`, the share of a step's move (0 to 1) at which its new value shows, so a count ticks
+ *   when its chip lands and a sum shows when the finish prints it, not as the move starts; before
+ *   then the watch keeps the value from before the step (or before the merged beat);
+ * - `unset(step)`, true on a step where the variable holds no one value (a chunk of many values runs
+ *   at once), so the watch shows it unset instead of the last value it held.
  */
-export type Watched = string | { name: string; fold?: boolean };
+export type Watched = string | { name: string; fold?: boolean; lands?: (step: StageStep) => number; unset?: (step: StageStep) => boolean };
 
 export function phase(title: string, at: { part: number; lines: readonly number[] }, cues: readonly Cue[] = [], options: { watch?: readonly Watched[] } = {}): PhaseDef {
 	return { title, part: at.part, lines: at.lines, cues, watch: options.watch ?? [] };
@@ -298,13 +305,26 @@ export function phaseStarts(script: Staging, steps: readonly StageStep<unknown>[
 	return starts;
 }
 
-/** The watch for a state: each watched variable of its phase with its value in this part (undefined while this part has not traced it). */
-export function watchOf(script: Staging, state: StageState): { name: string; value: unknown; fold?: boolean }[] {
+/**
+ * The watch for a state: each watched variable of its phase with its value in this part (undefined
+ * while this part has not traced it). With `motion` (the steps, the state the move into this step
+ * starts from, and the move's beat `t`), a variable with `lands` keeps its value from `before` until
+ * the move reaches that share, and one with `unset` shows unset on the steps it names.
+ */
+export function watchOf(script: Staging, state: StageState, motion?: { steps: readonly StageStep[]; before: StageState; t: number }): { name: string; value: unknown; fold?: boolean }[] {
 	const p = script.phases[state.phase];
 	if (!p) return [];
+	const step = motion?.steps[state.index];
 	return p.watch.map((w) => {
-		const { name, fold } = typeof w === 'string' ? { name: w, fold: false } : w;
-		return { name, value: state.partVars[name], ...(fold ? { fold } : {}) };
+		const { name, fold, lands, unset } = typeof w === 'string' ? { name: w, fold: false, lands: undefined, unset: undefined } : w;
+		let value = state.partVars[name];
+		if (step && unset?.(step)) value = undefined;
+		else if (step && motion && lands && motion.t < lands(step)) {
+			const was = motion.before.part === state.part ? motion.before : null;
+			const prev = was ? motion.steps[was.index] : undefined;
+			value = was && prev && unset?.(prev) ? undefined : was?.partVars[name];
+		}
+		return { name, value, ...(fold ? { fold } : {}) };
 	});
 }
 

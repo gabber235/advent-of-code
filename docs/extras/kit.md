@@ -288,7 +288,11 @@ Every replay is built on the stage: chapters of the developer's run, first prove
 **phases** (a part and the lines that open it), the **actors** that `enter`, `move` between slots and
 `leave` when a phase begins (an actor can be born `from` another), and the code's variables to
 **watch** by their names in the code; a watched value holds until the trace gives a new one, within its part
-(each part is a new call, so the watch starts empty there and shows only what that part traced). Slots
+(each part is a new call, so the watch starts empty there and shows only what that part traced). A
+watched entry may say when its value `lands` in a step's move (`{ name, lands: (step) => 0.8 }`: a
+count ticks as its chip lands, a sum shows as the finish prints it, never before) and on which steps
+it is `unset` (a chunk of many values at once holds no one value, so the watch shows `·`, not the
+last value; 2026 day 5). Slots
 default to `source`, `main` and `side`; a script may declare its own (`slot`, `band`, `fill`).
 `stageAt(script, steps, i)` is a pure fold, so seeking always shows the same stage. The stage sequences
 a phase change itself (leavers go, then the rest reflow and movers move, then entrances, a born actor

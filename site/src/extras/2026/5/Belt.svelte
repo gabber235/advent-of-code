@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Redact, arc, easeInOut, easeOut, shutOff, within } from '#lib/replay/index.js';
 	import { ActorTitle, wave, type ActorView, type StageStep } from '#lib/replay/stage/index.js';
-	import { eventOf } from './staging';
+	import { eventOf, landsAt } from './staging';
 	import { beltLayout, chipFont, keysOf, mid, num, numbers, ovenLayout } from './model';
 
 	/**
@@ -53,6 +53,8 @@
 		alpha: number;
 		value: number | null;
 		s: number;
+		/** Its face's height while it flips to another value (1 at rest). */
+		sy?: number;
 	}
 
 	/**
@@ -64,6 +66,7 @@
 		const slots = lay.slots;
 		const label = (q: { list: number[] | null }, j: number) => q.list?.[j] ?? null;
 		const shownNow = Math.min(now.size, slots);
+		if (advancing && ev === 'chunk') return chunkChips(label, shownNow);
 		if (!advancing) {
 			for (let j = 0; j < shownNow; j++) out.push({ id: now.removed + j, ...lay.at(j), alpha: 1, value: label(now, j), s: 1 });
 			return out;
@@ -125,24 +128,85 @@
 	});
 
 	/**
-	 * The treads move with the belt: on by one place per step that rolls it, a chunk too, so they never
-	 * race across in a frame however many values a chunk takes.
+	 * A chunk takes up to 250 values off the front at once; the belt rolls on only `ROLL` places for it
+	 * (each chunk of a merged beat adds its own), so every chip still passes the door one at a time,
+	 * a place apart, and fades as it goes in. The chips that stay ride the same distance, and new ones
+	 * roll on at the far end. A chip that ends on a slot showing another value than it started with
+	 * (the queue moved on further than the belt rolled) flips its face half way, like a departure
+	 * board's flap, never fading.
+	 */
+	const ROLL = 3;
+	const ROLL_SPAN = { from: 0.05, length: 0.8 };
+	/** How many places the belt has rolled by step `k`: one per value taken, `ROLL` at most per chunk. */
+	const rolledBy = (steps: readonly StageStep[], k: number) => {
+		let n = 0;
+		for (let s = 0; s <= k && s < steps.length; s++) {
+			const st = steps[s];
+			if (st.part !== 2) continue;
+			const e = eventOf(st);
+			if (e === 'take' || e === 'fan') n++;
+			else if (e === 'chunk') n += Math.min(ROLL, Math.max(1, num(st.data.checked) ?? 1));
+		}
+		return n;
+	};
+	function chunkChips(label: (q: { list: number[] | null }, j: number) => number | null, shownNow: number): Chip[] {
+		const out: Chip[] = [];
+		const slots = lay.slots;
+		const shownBefore = Math.min(before.size, slots);
+		const r = Math.max(1, rolledBy(view.steps, i) - rolledBy(view.steps, view.prev.index));
+		const roll = easeInOut(within(u, ROLL_SPAN.from, ROLL_SPAN.length));
+		const flip = within(roll, 0.4, 0.2);
+		// Going in at the door: a place past the front it has faded out.
+		for (let k = 0; k < Math.min(r, shownBefore); k++) {
+			const p = k - r * roll;
+			if (p > -1) out.push({ id: before.removed + k, ...slotAt(p), alpha: Math.min(1, p + 1), value: label(before, k), s: 1 });
+		}
+		for (let j = 0; j < shownNow; j++) {
+			const p = j + r * (1 - roll);
+			const start = j + r;
+			const old = start < shownBefore ? label(before, start) : null;
+			const fresh = label(now, j);
+			// From past the belt's far end it rolls on into view; one that starts inside a short belt fades in as it rolls.
+			const alpha = start < shownBefore ? 1 : Math.min(Math.max(0, Math.min(1, slots - p)), start < slots ? within(roll, 0, 0.3) : 1);
+			const face = start < shownBefore && old !== fresh;
+			out.push({ id: now.removed + j, ...slotAt(p), alpha, value: face && flip < 0.5 ? old : fresh, s: 1, sy: face ? Math.abs(1 - 2 * flip) : 1 });
+		}
+		// The queue got shorter than the belt: the chips with no slot left ride on as they fade.
+		for (let k = r; k < shownBefore; k++) {
+			if (k - r < shownNow) continue;
+			out.push({ id: before.removed + k, ...slotAt(k - r * roll), alpha: 1 - roll, value: label(before, k), s: 1 });
+		}
+		return out;
+	}
+	/** A place on the belt by slot, between slots too (0 is the front, -1 the door). */
+	const slotAt = (p: number) => {
+		const a = lay.at(0);
+		const b = lay.at(1);
+		return { x: a.x + (b.x - a.x) * p, y: a.y };
+	};
+
+	/**
+	 * The treads move with the belt: on by one place per value taken and by a chunk's few places, the
+	 * same distance the chips ride, so they never race across in a frame.
 	 */
 	const ROLLS = new Set(['take', 'fan', 'chunk']);
-	const rolls = $derived(view.steps.slice(0, i + 1).filter((s) => s.part === 2 && ROLLS.has(eventOf(s))).length);
 	const rolling = $derived(u < 1 && ev !== null && ROLLS.has(ev));
-	const travel = $derived(rolls - (rolling ? 1 - easeInOut(within(u, 0.05, 0.6)) : 0));
+	const rolledNow = $derived(rolledBy(view.steps, i));
+	const rolledBefore = $derived(view.prev.part === 2 ? rolledBy(view.steps, view.prev.index) : rolledNow);
+	const travel = $derived(rolling ? rolledBefore + (rolledNow - rolledBefore) * easeInOut(ev === 'chunk' ? within(u, ROLL_SPAN.from, ROLL_SPAN.length) : within(u, 0.05, 0.6)) : rolledNow);
 	/** Tread spacing divides the slot pitch, so a run of steps skipped at once lands every tread on a tread's place. */
 	const gap = $derived(lay.pitch / Math.max(1, Math.round(lay.pitch / 14)));
 	const treads = $derived(Math.max(4, Math.ceil(lay.rail.w / gap)));
 	const loop = $derived(treads * gap);
+	/** The count in the title ticks as the chips land or leave, with the watch (`landsAt`), never as they set off. */
+	const counted = $derived(ev !== null && view.prev.part === 2 && u < landsAt(step) ? before.size : now.size);
 	const off = $derived(view.leaving ? shutOff(view.t) : null);
 	const enter = $derived(view.entering ? easeOut(within(u, 0, 0.8)) : 1);
 	const typed = $derived(view.size.w > 320);
 </script>
 
 <div class="belt" style:transform={off?.transform} style:filter={off?.filter} style:opacity={off?.fade ?? 1}>
-	<ActorTitle name="checking" type="ArrayDeque<Long>" typeShown={typed} note={now.size} />
+	<ActorTitle name="checking" type="ArrayDeque<Long>" typeShown={typed} note={counted} />
 	<!-- The belt rolls in from the microwave's side as it enters. -->
 	<div class="rail" style:left="{lay.rail.x}px" style:top="{lay.rail.y}px" style:width="{lay.rail.w}px" style:height="{lay.rail.h}px" style:clip-path="inset(0 0 0 {(1 - enter) * 100}%)">
 		{#each { length: treads } as _, k (k)}
@@ -161,7 +225,7 @@
 			style:height="{lay.size}px"
 			style:opacity={c.alpha * enter}
 			style:font-size="{chipFont(lay.chipW, lay.size, text?.length ?? 3)}px"
-			style:transform="translate(-50%, -50%) scale({c.s})"
+			style:transform="translate(-50%, -50%) scale({c.s}, {c.s * (c.sy ?? 1)})"
 		>
 			{#if text === null}<Redact hidden width={lay.chipW > 30 ? 2 : 1} />{:else}{text}{/if}
 		</span>
