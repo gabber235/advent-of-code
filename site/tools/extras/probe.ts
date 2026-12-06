@@ -273,6 +273,12 @@ export function probe(args: ProbeArgs): Probe {
 	};
 	/** How much larger than its own units an SVG element is drawn (a viewBox scales its text too). */
 	const scaleOf = (el: Element) => {
+		// HTML under a CSS scale (a zoomed Grid2D world's overlay) draws its type at the font size times the
+		// scale: the drawn box over the layout box gives it.
+		if (el instanceof HTMLElement) {
+			const h = el.offsetHeight;
+			return h > 0 ? el.getBoundingClientRect().height / h : 1;
+		}
 		if (!(el instanceof SVGGraphicsElement)) return 1;
 		const m = el.getScreenCTM();
 		return m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1;

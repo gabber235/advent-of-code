@@ -18,8 +18,9 @@
 	const card = $derived(Number(step?.data?.index ?? -1));
 	const beat = $derived(view.prev.index < view.now.index - 1);
 	/** How many cards are dealt, and how many checked, by this step. */
-	const dealt = $derived(line === 93 ? card + 1 : 8);
-	const checked = $derived(line === 94 ? card + 1 : line === 93 ? 0 : 8);
+	// Before the first card is dealt (line 91, where the tray enters) nothing is dealt or checked yet.
+	const dealt = $derived(line === 93 ? card + 1 : line < 93 ? 0 : 8);
+	const checked = $derived(line === 94 ? card + 1 : line <= 93 ? 0 : 8);
 	const n = 8;
 	const gap = 6;
 	const w = $derived(Math.max(20, Math.min(56, (box.body.w - gap * (n - 1)) / n, box.body.h - 6)));
