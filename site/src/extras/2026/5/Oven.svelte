@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Redact, arc, easeInOut, easeOut, glowLevel, glowColor, within } from '#lib/replay/index.js';
-	import { ActorTitle, type ActorView } from '#lib/replay/stage/index.js';
+	import { Redact, easeInOut, easeOut, glowLevel, glowColor, within } from '#lib/replay/index.js';
+	import { ActorTitle, TITLE, type ActorView } from '#lib/replay/stage/index.js';
 	import { eventOf } from './staging';
-	import { inputLayout, isPortrait, keysOf, keysShown, kindAt, ovenLayout, pressedAt, screenAt, shown, num, type Oven, type Screen } from './model';
+	import { LANE, inputLayout, isPortrait, keysOf, lane, keysShown, kindAt, ovenLayout, pressedAt, screenAt, shown, num, type Oven, type Screen } from './model';
 	import { arrive, busy, flurry, spill, still, trick, type Cell } from './tricks';
 
 	/**
@@ -118,7 +118,11 @@
 		}
 		const k = l.keys[j];
 		const to = { x: view.rect.x + k.x + k.w / 2, y: view.rect.y + k.y + k.h / 2 };
-		const p = arc(from, to, f, Math.max(30, Math.abs(to.y - from.y) * 0.3));
+		// Its own lane: down to the gap over the microwave, along it past the microwave's right side, down
+		// that gap to its row and in from the right, where no key stands yet (keys fill in reading order).
+		const top = view.rect.y - LANE;
+		const side = view.rect.x + view.rect.w + LANE;
+		const p = lane([from, { x: from.x, y: top }, { x: side, y: top }, { x: side, y: to.y }, to])(easeInOut(f));
 		return { x: p.x - view.rect.x - k.x - k.w / 2, y: p.y - view.rect.y - k.y - k.h / 2, s: 0.55 + 0.45 * easeOut(f), f };
 	}
 
@@ -139,7 +143,7 @@
 	/** It draws itself in row by row, like a beam, as it enters. */
 	const drawn = $derived(view.entering ? Math.floor(Math.min(1, u / 0.45) * 14) / 14 : 1);
 	/** The type shows only when it fits both the box shown and the box it glides to, so a glide never cuts it. */
-	const typed = $derived(('operations: List<Operation>'.length + 4) * 8 + 16 <= Math.min(view.size.w, view.rect.w, view.glide?.from.w ?? Infinity));
+	const typed = $derived(('operations: List<Operation>'.length + 4) * 8 + 16 <= Math.min(view.size.w, view.rect.w, view.glide?.from.w ?? Infinity) - Math.max(0, lay.body.x - 6));
 	const hidden = $derived(view.mine);
 	/** A key's face fits it: a label, or on the developer's input a block of hidden glyphs as wide as the key allows. */
 	const keyFont = (k: { w: number; h: number }, label: string) => Math.max(7, Math.min(k.h * 0.66, (k.w - 4) / (Math.max(2, label.length) * 0.5)));
@@ -147,7 +151,8 @@
 </script>
 
 <div class="oven" style:clip-path={drawn < 1 ? `inset(0 0 ${(1 - drawn) * 100}% 0)` : null}>
-	<ActorTitle name="operations" type="List<Operation>" typeShown={typed} note={count} />
+	<!-- The title stands just over the microwave's case, wherever the case sits in its box, never adrift above it. -->
+	<div class="head" style:top="{Math.max(0, lay.body.y - TITLE)}px" style:left="{Math.max(0, lay.body.x - 6)}px"><ActorTitle name="operations" type="List<Operation>" typeShown={typed} note={count} /></div>
 	<!-- The old drawing fades out over the glide's first half and the new one in over its second, so two microwaves never stand on top of each other. -->
 	{#if other}{@render machine(other.lay, 1 - within(other.k, 0, 0.5))}{/if}
 	{@render machine(lay, other ? within(other.k, 0.5, 0.5) : 1)}
@@ -220,6 +225,11 @@
 	.oven {
 		position: absolute;
 		inset: 0;
+	}
+	.head {
+		position: absolute;
+		right: 0;
+		height: 24px;
 	}
 	.body,
 	.door,

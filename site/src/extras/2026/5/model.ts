@@ -266,17 +266,29 @@ export function chipGrid(n: number, room: Box, aspect = 1.9, max = 26): Grid {
 	return { cols, rows, w, h, at: (i) => ({ x: x0 + (i % cols) * (w + gap), y: y0 + Math.floor(i / cols) * (h + gap) }) };
 }
 
+/** A chip grid drawn while its actor glides: how opaque its chips are, and the grid it leaves, fading out, when the two differ in columns. */
+export interface GlidingGrid extends Grid {
+	alpha: number;
+	ghost: (Grid & { alpha: number }) | null;
+}
+
 /**
- * A chip grid in an actor that glides to a new size: the grid it had and the grid it is headed for,
- * each chip and the chip size blended by how far the glide has come, so the chips slide to their new
- * rows instead of reflowing in one frame when the box crosses a column count.
+ * A chip grid in an actor that glides to a new size. With the same columns at both ends every chip
+ * and the chip size blend by how far the glide has come: the grid scales as one, so no chip passes
+ * another. When the columns change, chips would slide through each other to their new rows, so the
+ * old grid fades out over the glide's first half and the new one in over its second, as the
+ * microwave's crossover does; the two never show at once.
  */
-export function glidingGrid(view: ActorView, n: number, room: (w: number, h: number) => Box, aspect?: number, max?: number): Grid {
+export function glidingGrid(view: ActorView, n: number, room: (w: number, h: number) => Box, aspect?: number, max?: number): GlidingGrid {
 	const to = chipGrid(n, room(view.rect.w, view.rect.h), aspect, max);
 	const g = view.glide;
-	if (!g || g.k >= 1) return to;
+	if (!g || g.k >= 1) return { ...to, alpha: 1, ghost: null };
 	const from = chipGrid(n, room(g.from.w, g.from.h), aspect, max);
 	const k = g.k;
+	if (from.cols !== to.cols) {
+		const half = (a: number) => Math.max(0, Math.min(1, a));
+		return { ...to, alpha: half((k - 0.5) / 0.5), ghost: { ...from, alpha: 1 - half(k / 0.5) } };
+	}
 	const mix = (a: number, b: number) => a + (b - a) * k;
 	return {
 		...to,
@@ -286,7 +298,9 @@ export function glidingGrid(view: ActorView, n: number, room: (w: number, h: num
 			const a = from.at(i);
 			const b = to.at(i);
 			return { x: mix(a.x, b.x), y: mix(a.y, b.y) };
-		}
+		},
+		alpha: 1,
+		ghost: null
 	};
 }
 
@@ -368,12 +382,139 @@ export function sumAbove(found: Map<number, number>, row: number): number {
 /** The scan's row at its beat `t` of the finish: it sweeps the 100 rows over the first 80%. */
 export const scanRow = (t: number) => Math.min(100, Math.max(0, (t / 0.8) * 100));
 
+/** The font of the returned sum in a result box `size`, and the point on its wheels where chips land (right of `part 1 =`). */
+export const sumFont = (size: { w: number; h: number }) => Math.max(14, Math.min(32, (size.w - 24) / 6, (size.h - 24) * 0.66));
+export const sumTarget = (size: { w: number; h: number }) => ({ x: size.w / 2 + sumFont(size) * 1.4, y: TITLE + (size.h - TITLE) / 2 });
+
+interface Leg {
+	length: number;
+	at: (d: number) => { x: number; y: number };
+}
+
+/** A path through `points` with each corner rounded by a curve of radius up to `r`, measured by length, so a chip turning a corner never snaps its direction. */
+function roundedPath(points: readonly { x: number; y: number }[], r: number): Leg {
+	const legs: Leg[] = [];
+	const line = (a: { x: number; y: number }, b: { x: number; y: number }): Leg => {
+		const length = Math.hypot(b.x - a.x, b.y - a.y);
+		return { length, at: (d) => (length ? { x: a.x + ((b.x - a.x) * d) / length, y: a.y + ((b.y - a.y) * d) / length } : a) };
+	};
+	const curve = (a: { x: number; y: number }, c: { x: number; y: number }, b: { x: number; y: number }): Leg => {
+		const q = (k: number) => ({ x: (1 - k) ** 2 * a.x + 2 * k * (1 - k) * c.x + k * k * b.x, y: (1 - k) ** 2 * a.y + 2 * k * (1 - k) * c.y + k * k * b.y });
+		let length = 0;
+		for (let s = 1; s <= 8; s++) length += Math.hypot(q(s / 8).x - q((s - 1) / 8).x, q(s / 8).y - q((s - 1) / 8).y);
+		return { length, at: (d) => q(length ? d / length : 1) };
+	};
+	let from = points[0];
+	for (let k = 1; k < points.length; k++) {
+		const c = points[k];
+		const next = points[k + 1];
+		const inLen = Math.hypot(c.x - from.x, c.y - from.y);
+		if (!next) {
+			legs.push(line(from, c));
+			break;
+		}
+		const outLen = Math.hypot(next.x - c.x, next.y - c.y);
+		const rr = Math.min(r, inLen / 2, outLen / 2);
+		const a = inLen ? { x: c.x - ((c.x - from.x) * rr) / inLen, y: c.y - ((c.y - from.y) * rr) / inLen } : c;
+		const b = outLen ? { x: c.x + ((next.x - c.x) * rr) / outLen, y: c.y + ((next.y - c.y) * rr) / outLen } : c;
+		legs.push(line(from, a), curve(a, c, b));
+		from = b;
+	}
+	const length = legs.reduce((s, l) => s + l.length, 0);
+	return {
+		length,
+		at: (d) => {
+			let left = Math.max(0, Math.min(length, d));
+			for (const l of legs) {
+				if (left <= l.length) return l.at(left);
+				left -= l.length;
+			}
+			return points[points.length - 1];
+		}
+	};
+}
+
 /**
- * Part 1's finish: chip `k` of `n` lifts out of the tray and flies into the sum (0 before it sets off,
- * 1 landed), one after another over the middle of the result's entrance.
+ * A flight along `points` (any frame of px), corners rounded: where it is `f` (0 to 1) of the way by
+ * length. The caller eases `f`, so it starts and stops softly and keeps one speed between.
  */
-export const homing = (t: number, k: number, n: number, wave: (t: number, i: number, n: number, o?: { flight?: number; gap?: number }) => number) =>
-	t >= 1 ? 1 : wave((t - 0.12) / 0.7, k, Math.max(1, n), { flight: 0.32, gap: 0.08 });
+export function lane(points: readonly { x: number; y: number }[], r = 6): (f: number) => { x: number; y: number } {
+	const p = roundedPath(points, r);
+	return (f) => p.at(p.length * Math.max(0, Math.min(1, f)));
+}
+
+/**
+ * The lanes part 1's flights keep to, in stage px, so none crosses a key, a light, a chip or a title:
+ * `x` runs down the gap right of the microwave's box (between it and the sets, or the stage's edge),
+ * `top` along the gap under the input. A chip leaves the screen to the right, straight into that gap.
+ */
+export function lanes(view: ActorView): { x: number; top: number; screen: Box } | null {
+	const o = view.place('oven');
+	if (!o) return null;
+	const s = ovenLayout(o.w, o.h, Math.max(1, keysOf(view.steps).length)).screen;
+	return { x: o.x + o.w + LANE, top: o.y - LANE, screen: { x: o.x + s.x, y: o.y + s.y, w: s.w, h: s.h } };
+}
+/** Half the stage's gap between slots (and its padding): a lane runs down its middle. */
+export const LANE = 7;
+
+/** A chip of part 1's finish: where it rests in the tray, when it sets off and lands, and where it is at beat `t` (null while it rests or once it landed). */
+export interface Homer {
+	rest: { x: number; y: number };
+	leaves: number;
+	lands: number;
+	at: (t: number) => { x: number; y: number; s: number; o: number } | null;
+}
+
+/** The beat schedule of the finish: chips land between `FIRST` and `LAST` of the result's entrance, each flight at most `FLIGHT` long, starting and stopping softly. */
+const HOME = { start: 0.06, flight: 0.22, last: 0.82, ease: 0.03, land: 0.04 };
+
+/**
+ * Part 1's finish, the chips flying out of the tray into the sum in their own lane, so no flight
+ * crosses the microwave, the sets or a title: each chip slides left along its row (the chips before it
+ * in reading order have gone), out of the tray into the stage's left margin, up the margin to the gap
+ * under the result, along that gap to under the sum, and up into it. They travel at one speed and land
+ * evenly spaced, so on the lane they share they keep one distance apart and never overlap; in flight a
+ * chip shrinks to fit the margin. `chips` are the tray's chips in stage px; every box is in stage px.
+ */
+export function homers(chips: readonly { x: number; y: number }[], chip: { w: number; h: number }, found: Box, oven: Box | null, result: Box, target: { x: number; y: number }): Homer[] {
+	const n = chips.length;
+	if (!n) return [];
+	const lane = { x: Math.min(found.x, oven?.x ?? found.x) / 2, y: (result.y + result.h + Math.min(oven?.y ?? found.y, found.y)) / 2 };
+	const room = Math.max(6, Math.min(found.x, oven?.x ?? found.x) - 4);
+	const shrink = Math.min(0.7, room / chip.w, room / chip.h);
+	const paths = chips.map((c) => roundedPath([c, { x: lane.x, y: c.y }, lane, { x: target.x, y: lane.y }, target], 6));
+	const longest = Math.max(...paths.map((p) => p.length));
+	const v = longest / HOME.flight;
+	const first = HOME.start + HOME.flight + HOME.ease / 2 + HOME.land / 2;
+	const gap = n > 1 ? Math.max(0, HOME.last - first) / (n - 1) : 0;
+	return chips.map((rest, k) => {
+		const path = paths[k];
+		const lands = first + k * gap;
+		const leaves = lands - path.length / v - HOME.ease / 2 - HOME.land / 2;
+		const at = (t: number) => {
+			if (t < leaves || t >= lands) return null;
+			const e = t - leaves;
+			const x = lands - t;
+			const d = e < HOME.ease ? (v * e * e) / (2 * HOME.ease) : x < HOME.land ? path.length - (v * x * x) / (2 * HOME.land) : v * (e - HOME.ease / 2);
+			const p = path.at(d);
+			const left = path.length - d;
+			return { ...p, s: 1 - (1 - shrink) * Math.min(1, d / 14), o: Math.min(1, left / 16) };
+		};
+		return { rest, leaves, lands, at };
+	});
+}
+
+/** The finish's chips for the tray at `found`, the microwave at `oven` and the result at `result` (stage px), as the tray and the result both draw them. */
+export function finishHomers(steps: readonly StageStep[], foundValues: unknown, found: Box, oven: Box | null, result: Box): Homer[] {
+	const n = numbers(foundValues)?.length ?? sizeOf(foundValues);
+	const grid = chipGrid(maxSize(steps, 1, ['foundValues']), trayBody(found.w, found.h), 1.9, 24);
+	const chips = Array.from({ length: n }, (_, j) => {
+		const p = grid.at(j);
+		return { x: found.x + p.x, y: found.y + p.y };
+	});
+	const t = sumTarget(result);
+	return homers(chips, grid, found, oven, result, { x: result.x + t.x, y: result.y + t.y });
+}
 
 /** The view's own step. */
 export const stepOf = (view: ActorView) => view.steps[view.now.index];

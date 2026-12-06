@@ -45,11 +45,13 @@ var freshFound = false // trace
 val sweep = mutableListOf<Map<String, Any?>>() // trace
 fun pressed(step: Int, key: Int) = (step == 1 && key < 3) || (example && step == 2 && key == 0) // trace
 // Part 2: how each value is checked. LINE plays it line by line (the first value that overflows), // trace
-// VALUE in one step (the rest of BFS levels 2 and 3, at most 12 values), CHUNK folds up to 500 values into one step. // trace
+// VALUE in one step (the rest of BFS levels 2 and 3, at most 6 values), CHUNK folds up to 250 values into one step. // trace
+// A fan or a chunk runs every key, so `operation` reads as the last key the loop ran. // trace
 const val LINE = 0 // trace
 const val VALUE = 1 // trace
 const val CHUNK = 2 // trace
-const val CHUNK_SIZE = 500 // trace
+const val CHUNK_SIZE = 250 // trace
+var keys: List<Operation> = emptyList() // trace
 var mode = LINE // trace
 var checked = 0 // trace
 var valued = 0 // trace
@@ -65,7 +67,7 @@ fun begin2() { mode = LINE; checked = 0; valued = 0; overflowShown = false; leve
 fun modeOf(value: Long, operations: List<Operation>): Int { // trace
     val spills = operations.any { it.apply(value).digitCount() > 4 } // trace
     if (spills && !overflowShown) { overflowShown = true; return LINE } // trace
-    if ((level[value] ?: 0) <= 3 && valued < 12){ valued++; return VALUE } // trace
+    if ((level[value] ?: 0) <= 3 && valued < 6){ valued++; return VALUE } // trace
     return CHUNK // trace
 } // trace
 // The front of the queue as the belt carries it: its first values on an example, nothing on the developer's. // trace
@@ -81,7 +83,7 @@ fun blocks(found: Set<Long>): List<Int> { // trace
 fun flush(found: Set<Long>, checking: ArrayDeque<Long>) { // trace
     if (chunk == 0) return // trace
     trace(line = 114) { // trace
-        mapOf("checked" to chunk, "overflows" to overflows, "known" to known, "checking.size" to checking.size, "checking" to belt(checking), "foundValues.size" to size2(found)) + // trace
+        mapOf("operation" to label(keys.last()), "checked" to chunk, "overflows" to overflows, "known" to known, "checking.size" to checking.size, "checking" to belt(checking), "foundValues.size" to size2(found)) + // trace
             (if (example) mapOf("lit" to lit.toList()) else mapOf("blocks" to blocks(found))) // trace
     } // trace
     chunk = 0; overflows = 0; known = 0; lit.clear() // trace
@@ -204,7 +206,7 @@ fun part1(input: String): Any? {
 
 fun part2(input: String): Any? {
     val operations = Ops.parseOrThrow(input)
-    example = small(input); begin2() // trace
+    example = small(input); begin2(); keys = operations // trace
     trace(line = 110) { mapOf("operations" to operations.size, "input" to (if (example) input else null)) } // trace
 
     val foundValues = mutableSetOf<Long>(0)
@@ -240,7 +242,7 @@ fun part2(input: String): Any? {
             }
         }
         if (mode == VALUE) trace(line = 115) { // trace
-            mapOf("value" to shown(value), "digits" to value.digitCount(), "fan" to fan.toList(), "checking" to belt(checking), "checking.size" to checking.size, "foundValues.size" to size2(foundValues)) + // trace
+            mapOf("operation" to label(operations.last()), "value" to shown(value), "digits" to value.digitCount(), "fan" to fan.toList(), "checking" to belt(checking), "checking.size" to checking.size, "foundValues.size" to size2(foundValues)) + // trace
                 (if (example) mapOf("lit" to fan.filter { it["new"] == true }.map { it["newValue"] }) else mapOf("blocks" to blocks(foundValues))) // trace
         } // trace
         if (mode == CHUNK && chunk >= CHUNK_SIZE) flush(foundValues, checking) // trace

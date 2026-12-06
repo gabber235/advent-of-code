@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Redact, arc, easeInOut, easeOut, glowLevel, shutOff, within } from '#lib/replay/index.js';
+	import { Redact, easeInOut, easeOut, glowLevel, shutOff, within } from '#lib/replay/index.js';
 	import { ActorTitle, wave as stagger, type ActorView } from '#lib/replay/stage/index.js';
 	import { eventOf } from './staging';
-	import { HIDDEN_FIT, MIN_NOISE, chipFont, glidingGrid, keysOf, lastWhere, maxSize, mid, numbers, ovenLayout, partStart, setsLayout, sizeOf, type Box } from './model';
+	import { HIDDEN_FIT, MIN_NOISE, chipFont, glidingGrid, lane, lanes, lastWhere, maxSize, mid, numbers, partStart, setsLayout, sizeOf, type Box, type Grid } from './model';
 
 	/**
 	 * Part 1's two sets as the code holds them: `values` on top, `newValues` below, each a grid of number
@@ -46,36 +46,60 @@
 		return k >= 0 && view.steps[k].line === 96 ? (view.steps[k].data.at as number) : -1;
 	});
 
-	/** The microwave's screen, in this actor's px, where chips fly to and from. */
-	const screen = $derived.by(() => {
-		const o = view.place('oven');
-		if (!o) return null;
-		const s = ovenLayout(o.w, o.h, Math.max(1, keysOf(view.steps).length)).screen;
-		const c = mid(s);
-		return { x: o.x + c.x - view.rect.x, y: o.y + c.y - view.rect.y };
+	/** The microwave's screen and the lanes beside it, in this actor's px, where chips fly to and from. */
+	const road = $derived.by(() => {
+		const l = lanes(view);
+		if (!l) return null;
+		const c = mid(l.screen);
+		return { screen: { x: c.x - view.rect.x, y: c.y - view.rect.y }, x: l.x - view.rect.x };
 	});
+	const screen = $derived(road?.screen ?? null);
 
-	/** The value flying to the screen this step (line 96): a copy of its chip, landing as the screen lights. */
+	/**
+	 * A flight between the screen and a chip place in the sets, in its own lane: out of the screen to
+	 * the right, down the gap beside the microwave, along `under` (a free row, or the gap under the
+	 * grid) to under the place, and up into it, so it crosses no chip and no title.
+	 */
+	function toSets(to: { x: number; y: number }, under: number) {
+		if (!road) return null;
+		return lane([road.screen, { x: road.x, y: road.screen.y }, { x: road.x, y: under }, { x: to.x, y: under }, to]);
+	}
+	/** The free row under chip `j` of a grid of `g` in `box` (or the gap under the grid when it has none). */
+	function under(g: Grid, j: number, box: Box, gapBelow: number) {
+		const row = Math.floor(j / g.cols) + 1;
+		return row < g.rows ? g.at(row * g.cols).y : box.y + box.h + gapBelow;
+	}
+
+	/** The value flying to the screen this step (line 96): a copy of its chip, out under the set and along the lane, landing as the screen lights. */
 	const outbound = $derived.by(() => {
 		if (ev !== 'fly' || u >= 0.86 || !screen) return null;
 		const at = step.data.at as number;
 		const p = topGrid.at(at);
 		const f = within(u, 0.05, 0.77);
-		const q = arc(p, screen, easeInOut(f), 40);
+		const path = toSets(p, under(topGrid, Math.max(at, values.length - 1), lay.top, 6));
+		if (!path) return null;
+		// The lane is laid from the screen; this copy walks it the other way.
+		const q = path(1 - easeInOut(f));
 		return { ...q, value: values[at] ?? null, alpha: 1 - within(u, 0.8, 0.06), s: 1 - 0.25 * f };
 	});
 
-	/** The result flying down into `newValues` (line 98): to the next free place, or onto its twin. */
+	/**
+	 * The result flying down into `newValues` (line 98), always to the next free place: a new number
+	 * stays there; one already in the set finds its twin there, fades, and the twin pulses.
+	 */
 	const inbound = $derived.by(() => {
-		if (ev !== 'drop' || u >= 1 || !screen) return null;
+		if (ev !== 'drop' || u >= 0.9 || !screen) return null;
 		const added = step.data.added === true;
 		const list = chips(vars.newValues);
 		const v = (view.now.partVars.newValue as number | null | undefined) ?? null;
 		const at = added ? list.length - 1 : v === null ? -1 : list.indexOf(v);
 		if (at < 0) return null;
+		const slot = added ? at : list.length;
+		const path = toSets(lowGrid.at(slot), under(lowGrid, slot, lay.bottom, 8));
+		if (!path) return null;
 		const f = within(u, 0, 0.7);
-		const q = arc(screen, lowGrid.at(at), easeInOut(f), 8);
-		return { ...q, at, added, value: v, landed: f >= 1, s: 0.75 + 0.25 * f };
+		const q = path(easeInOut(f));
+		return { ...q, at, added, value: v, landed: f >= 1, s: 0.75 + 0.25 * f, alpha: added ? 1 : 1 - within(u, 0.7, 0.15) };
 	});
 
 	/** In a sweep, which chips of `newValues` are new this step and when each lands. */
@@ -84,7 +108,8 @@
 		if (ev === 'sweep' && j >= before.length) return wave(j - before.length, fresh.length - before.length);
 		return 1;
 	}
-	const wave = (k: number, count: number) => stagger(within(u, 0.1, 0.8), k, Math.max(1, count), { flight: 0.35 });
+	/** A sweep's new chips go down the lane in the first half; the tray's copies follow in the second (`Found`). */
+	const wave = (k: number, count: number) => stagger(within(u, 0.05, 0.45), k, Math.max(1, count), { flight: 0.4 });
 
 	/** A twin hit by a result that was already in the set pulses once. */
 	function pulse(j: number, v: number | null): number {
@@ -118,8 +143,15 @@
 		<!-- Keyed by lift, so the switched off row goes and the lifted one takes its place as new chips, never the old chips snapping back from their switched off pose. -->
 		{#each values as v, j (`${lifting ? 'old' : 'now'}${lastLift}:${j}`)}
 			{@const p = topGrid.at(j)}
-			{@render chip(p.x, p.y - (j === 0 ? zeroDrop * 24 : 0), topGrid, v, j === reading || j === sweepRead, false, 0, j === 0 ? 1 - zeroDrop : 1)}
+			{@render chip(p.x, p.y - (j === 0 ? zeroDrop * 24 : 0), topGrid, v, j === reading || j === sweepRead, false, 0, (j === 0 ? 1 - zeroDrop : 1) * topGrid.alpha)}
 		{/each}
+		<!-- The grid a set leaves as its box changes columns, fading out before the new one fades in. -->
+		{#if topGrid.ghost && topGrid.ghost.alpha > 0}
+			{#each values as v, j (`ghost${j}`)}
+				{@const p = topGrid.ghost.at(j)}
+				{@render chip(p.x, p.y, topGrid.ghost, v, false, false, 0, topGrid.ghost.alpha)}
+			{/each}
+		{/if}
 	</div>
 
 	<div class="half" style:top="{lay.lower}px" style:height="{Math.max(0, view.size.h - lay.lower)}px" style:opacity={lowShown}>
@@ -131,17 +163,25 @@
 			{@const p = lowGrid.at(j)}
 			{@const l = landing(j)}
 			{#if l > 0}
-				{@const drop = 1 - easeOut(l)}
-				{@render chip(p.x + (screen ? (screen.x - p.x) * drop : 0), p.y + (screen ? (screen.y - p.y) * drop : 0), lowGrid, v, false, true, pulse(j, v), Math.min(1, l * 3))}
+				<!-- A sweep's new chips come down the same lane as a single drop, one after another. -->
+				{@const path = l < 1 ? toSets(p, under(lowGrid, j, lay.bottom, 8)) : null}
+				{@const q = path ? path(easeInOut(l)) : p}
+				{@render chip(q.x, q.y, lowGrid, v, false, true, pulse(j, v), Math.min(1, l * 3) * lowGrid.alpha, l < 1 ? 0.75 + 0.25 * l : 1)}
 			{/if}
 		{/each}
+		{#if lowGrid.ghost && lowGrid.ghost.alpha > 0}
+			{#each fresh as v, j (`ghost${j}`)}
+				{@const p = lowGrid.ghost.at(j)}
+				{@render chip(p.x, p.y, lowGrid.ghost, v, false, true, 0, lowGrid.ghost.alpha)}
+			{/each}
+		{/if}
 	</div>
 
 	{#if outbound}
 		{@render chip(outbound.x, outbound.y, topGrid, outbound.value, true, false, 0, outbound.alpha, outbound.s)}
 	{/if}
-	{#if inbound && !inbound.landed}
-		{@render chip(inbound.x, inbound.y, lowGrid, inbound.value, false, inbound.added, 0, 1, inbound.s)}
+	{#if inbound && (!inbound.landed || !inbound.added)}
+		{@render chip(inbound.x, inbound.y, lowGrid, inbound.value, false, inbound.added, 0, inbound.alpha, inbound.s)}
 	{/if}
 </div>
 

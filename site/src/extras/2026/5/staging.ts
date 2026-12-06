@@ -143,7 +143,8 @@ const MOVES: Partial<Record<Event, { first: number; least: number }>> = {
 	known: { first: 440, least: 60 },
 	push: { first: 660, least: 100 },
 	fan: { first: 1100, least: 300 },
-	chunk: { first: 1000, least: 200 }
+	// The map fills chunk by chunk; each chunk keeps time enough to see the frontier move.
+	chunk: { first: 1000, least: 380 }
 };
 
 /**
@@ -192,13 +193,21 @@ const BUDGET = 58_000;
 const FEATURED = ['1:96:fly', '1:95:sweep', '2:116:press', '2:118:spill', '2:115:fan', '2:114:chunk'];
 
 /**
- * The rounds that play at their own pace: the first round of each kind above. Every other round skims
- * in its chapter's ramp, so the method plays once in full and its repeats fly by.
+ * The rounds that play at their own pace: the first round of each kind above, and every chunk of part
+ * 2, since the frontier spreading chunk by chunk is the method part 2 exists to show. Every other round
+ * skims in its chapter's ramp, so the method plays once in full and its repeats fly by. When the
+ * budget cannot hold every chunk at its own pace, the kit skims some of them, but never cuts one
+ * (a round picked to show is cut only past the 60 s limit), so the map fills over seconds, never
+ * under a fold.
  */
 const show = (rounds: readonly Round[]) => {
 	const out: number[] = [];
 	const done = new Set<string>();
 	rounds.forEach((r, i) => {
+		if (r.kinds.has('2:114:chunk')) {
+			out.push(i);
+			return;
+		}
 		if (!FEATURED.some((k) => r.kinds.has(k) && !done.has(k))) return;
 		for (const k of FEATURED) if (r.kinds.has(k)) done.add(k);
 		out.push(i);
