@@ -337,6 +337,9 @@ function build(steps: readonly StageStep[]): Model {
 				break;
 			case 91:
 				st.markers = finds.map((f) => lampAt(st, f.x, f.y));
+				// `firstPosition` is where lamp 1 must lie: the sheet slides there along the guide, unturned
+				// (as the first card lays it), so every try then turns it in place beside the pads.
+				if (candidates[0]) st.pose = candidates[0].pose;
 				break;
 			case 93:
 				st.card = Number(d.index);
@@ -394,6 +397,10 @@ export interface Layout {
 	sheet: (pose: Pose) => Box;
 	/** Where the depth tags stand, right of the lattice (world x), one beside each band's top row. */
 	rulerX: number;
+	/** Half a pad's side, in cells: a lamp's socket on the example, a landing square a few lamps wide on the developer's input. */
+	padR: number;
+	/** The box round the pads' centres, in world cells. */
+	padBox: Box;
 }
 
 export interface Box {
@@ -436,7 +443,14 @@ export function poseBox(pose: Pose, size: number, gap: number): Box {
 	return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }
 
-export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number): Layout {
+/** The screen room, in px, the depth tag column always keeps right of the lattice: a folded tag (`20`) and its gap. */
+export const TAG_ROOM = 22;
+/** The same for a whole tag, `depth 20`, on a wide stage. */
+export const TAG_ROOM_FULL = 46;
+/** The screen room, in px, past a pad's edge for its tag and, beyond it, the target's tag. */
+export const PAD_ROOM = 40;
+
+export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number, body: { w: number; h: number } = { w: 0, h: 0 }): Layout {
 	const gap = mine ? 2 : 3;
 	const side = (m.size - 1) * gap;
 	// The heap: a sunflower of spots, as dense as the lamps allow, each lamp on a seeded spot.
@@ -462,11 +476,30 @@ export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number)
 	const cands = m.candidates.length ? union(...m.candidates.map((c) => poseBox(c.pose, m.size, gap))) : lattice;
 	// The example's lamps carry numbers, so its frames sit close round them.
 	const margin = mine ? gap * 2 : gap;
+	const padR = mine ? 2.6 : gap * 0.55;
+	const cand0 = m.candidates.length ? poseBox(m.candidates[0].pose, m.size, gap) : lattice;
 	// The depth tags stand in a column right of the lattice: part 1's frame keeps room for them.
 	const rulerX = side + gap * 0.7;
-	const ruler: Box = { x: side, y: 0, w: gap * (mine ? 5 : 1.8), h: 0 };
-	// The pads with room for their number tags above and the target tag below.
+	/**
+	 * The tags are text of a fixed size in px, so the room they need in cells depends on how big a cell
+	 * is on screen in the frame that shows them, which depends on the room: a few rounds of the same fit
+	 * `Field` makes (whole px cells times the camera's zoom) settle it. The depth column keeps room for a
+	 * folded tag; the pads keep room on every side for their tags and the target's, so none is cut.
+	 */
+	let ruler: Box = { x: side, y: 0, w: gap * (mine ? 5 : 1.8), h: 0 };
 	const padArea = pad(padBox, gap * 1.6);
+	if (body.w > 0 && body.h > 0) {
+		for (let k = 0; k < 6; k++) {
+			const all = toAspect(pad(union(heapBox, lattice, ruler, padArea, cands), margin * 1.5), aspect);
+			const W = Math.ceil(all.x + all.w) - Math.floor(all.x) + 1;
+			const H = Math.ceil(all.y + all.h) - Math.floor(all.y) + 1;
+			const cell = Math.max(1, Math.min(40, Math.floor(Math.min(body.w / W, body.h / H))));
+			const pxOf = (f: Box) => cell * Math.max(1, Math.min(W / f.w, H / f.h));
+			// A wide stage keeps room for the whole tag (`depth 20`), a phone for the number alone.
+			const room = body.w >= 400 ? TAG_ROOM_FULL : TAG_ROOM;
+			ruler = { ...ruler, w: Math.max(ruler.w, gap * 0.7 + room / pxOf(pad(union(heapBox, lattice, ruler), margin))) };
+		}
+	}
 	/**
 	 * Two things framed together only while that keeps them close (the example's pads lie some twenty
 	 * lattice widths away, where its numbered bulbs would shrink to specks); else the second alone, and
@@ -480,13 +513,25 @@ export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number)
 		part1: pad(union(heapBox, lattice, ruler), margin),
 		build: pad(union(heapBox, lattice), margin),
 		pads: pad(near(lattice, padArea), margin),
-		aim: pad(near(padArea, lattice), margin),
+		// The sheet slides from the origin to the pads: the frame holds both ends, so it never leaves view.
+		aim: pad(union(lattice, padArea, cand0), margin),
 		deal: pad(union(padArea, cands), margin)
 	};
 	const sheet = (pose: Pose): Box => pad(union(poseBox(pose, m.size, gap), padArea), margin);
-	const all = toAspect(pad(union(heapBox, lattice, ruler, padBox, cands), margin * 1.5), aspect);
+	let all = toAspect(pad(union(heapBox, lattice, ruler, padArea, cands), margin * 1.5), aspect);
+	if (body.w > 0 && body.h > 0) {
+		// `Grid2D` draws whole px cells: a board of 141 cells in a 280 px box gets 1 px cells and fills
+		// half of it. Grown to the box's width in whole cells, the board fills the box and the camera's
+		// zoom gives the cells their size.
+		const cell = Math.max(1, Math.min(40, Math.floor(Math.min(body.w / all.w, body.h / all.h))));
+		// A few cells short: the bounds round out to whole cells on both sides and count both ends, and
+		// a board that needs the box's last px drops to the smaller cells when the box is a hair smaller.
+		const w = Math.max(all.w, Math.floor(body.w / cell) - 4);
+		const h = Math.max(all.h, Math.floor(body.h / cell) - 4);
+		all = { x: all.x - (w - all.w) / 2, y: all.y - (h - all.h) / 2, w, h };
+	}
 	const bounds = { minX: Math.floor(all.x), minY: Math.floor(all.y), maxX: Math.ceil(all.x + all.w), maxY: Math.ceil(all.y + all.h) };
-	return { gap, heap, spot, bounds, frame, sheet, rulerX };
+	return { gap, heap, spot, bounds, frame, sheet, rulerX, padR, padBox };
 }
 
 /** Where seat `k` of depth band `d` stands on the size by size square, in grid coordinates: round the square from its top left corner. */

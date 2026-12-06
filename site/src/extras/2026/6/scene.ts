@@ -39,23 +39,27 @@
  *
  * The mitten's trips go round the knot through the empty cells, a cell clear of the wires and the tags
  * where the tarmac allows (a route found on the picture as it stands when the trip starts), at an even
- * 55 ms a cell between short ramps, never under 400 ms or over 900 ms.
+ * 55 ms a cell between short ramps, never under 400 ms or over 900 ms. A loaded move (a corner dragged
+ * by the mitten, an edge lamp or lamp 5 drawn in by its wires) is timed the same way by the cells it
+ * crosses, never capped, so it is never quicker than an empty trip.
  *
  * | idle beat                                                          | ms            |
  * | the knot rests; the wind bows two wires a row and back             | 0 to 400      |
  * | the corners light (two wires), then the edges (three); 5 stays dark| 400 to 1200   |
- * | four corner pulls: the mitten's trip to the lamp (400 to 900), a   | 1200 to 5380  |
- * |   tug a cell back (100), a drag to its slot on an arc (350); an    |               |
- * |   edge lamp glides in 100 after its second corner lands (300)      |               |
- * | the mitten's trip home (2 and 7 glide in as it goes)               | 5380 to 6280  |
- * | lamp 5, alone and dark, is drawn from the knot's far side          | 6280 to 6980  |
- * | a spark runs in along each of 5's four wires                       | 6980 to 7580  |
- * | lamp 5 flares, holds (`STILL` 8030), settles to lit                | 7580 to 8480  |
- * | the lamps step down, 5 last                                        | 8480 to 8980  |
- * | a gust crosses right to left; each lamp skids left into the knot   | 8980 to 10080 |
+ * | four corner pulls: the mitten's trip to the lamp (400 to 900), a   | 1200 to 5620  |
+ * |   tug a cell back (100), a drag to its slot on an arc (400 to 440);|               |
+ * |   an edge lamp glides in 100 after its second corner lands (400 to |               |
+ * |   495)                                                             |               |
+ * | the mitten's trip home (2 and 7 glide in as it goes)               | 5620 to 6520  |
+ * | lamp 5, alone and dark, is drawn from the knot's far side (440)    | 6520 to 6960  |
+ * | a spark runs in along each of 5's four wires                       | 6960 to 7560  |
+ * | lamp 5 flares, holds (`STILL` 8010), settles to lit                | 7560 to 8460  |
+ * | the lamps step down, 5 last                                        | 8460 to 8960  |
+ * | a gust crosses right to left; each lamp skids left into the knot   | 8960 to 10060 |
  * |   as its row's streak reaches it                                   |               |
- * | rest                                                               | 10080 to 10380|
- * (the pull and trip times come from the routes; the code lays the beats end to end, `idle` below)
+ * | rest                                                               | 10060 to 10360|
+ * (the pull, trip and glide times come from the routes and the cells; the code lays the beats end to
+ * end, `idle` below)
  *
  * | hover beat                                                         | ms            |
  * | the three marks are typed on, 120 apart                            | 0 to 400      |
@@ -191,10 +195,34 @@ function route(from: V, to: V, taken: Set<string>, tags: Set<string>): { path: V
 /** The cells of the number tags with the lamps at `pos`. */
 const tagCells = (pos: Record<number, V>) => new Set(LAMPS.map((n) => keyOf(round(pos[n]))));
 
-/** A trip's length: about 55 ms a cell, never under 400 or over 900, so it reads as travel. */
-const tripMs = (path: V[]) => Math.min(900, Math.max(400, (path.length - 1) * 55));
-/** A trip speeds up and slows down over this long at each end, at an even speed between. */
+/** A move's pace: about 55 ms a cell, never under 400, so even a short one reads as travel. */
+const CELL_MS = 55;
+const MOVE_MIN = 400;
+/**
+ * A loaded move (a lamp dragged by the mitten or pulled by its wires) is timed by its cells as an
+ * empty trip is, and never capped, so it is never quicker than an empty trip over as many cells.
+ */
+const loadedMs = (cells: number) => Math.max(MOVE_MIN, cells * CELL_MS);
+/** A trip's length: as a loaded move's, but never over 900, so a long way round does not drag on. */
+const tripMs = (path: V[]) => Math.min(900, loadedMs(path.length - 1));
+/** A move speeds up and slows down over this long at each end, at an even speed between. */
 const TRIP_RAMP = 120;
+
+/**
+ * A move's length in cells, a diagonal step counting one as on a trip: summed over fine steps along
+ * it, each the larger of its column and row change, so an arc's lift counts where it outruns the
+ * columns.
+ */
+function cellsAlong(at: (k: number) => V): number {
+	let cells = 0;
+	let prev = at(0);
+	for (let i = 1; i <= 240; i++) {
+		const p = at(i / 240);
+		cells += Math.max(Math.abs(p.x - prev.x), Math.abs(p.y - prev.y));
+		prev = p;
+	}
+	return Math.round(cells);
+}
 
 /** The mitten's cell `u` ms into a trip: an even pace between short ramps, so it never darts. */
 const along = (path: V[], u: number): V => path[Math.round(cruise(u, tripMs(path), TRIP_RAMP) * (path.length - 1))];
@@ -218,8 +246,6 @@ type IdleBeat = { kind: 'rattle' | 'light' | 'pulls' | 'home' | 'centre' | 'spar
 const idle = new Beats<IdleBeat>();
 
 const TUG = 100;
-const DRAG = 350;
-const GLIDE = 300;
 const GLIDE_LAG = 100;
 /** The corners in the order the mitten pulls them, each from the knot's outside: the right ones first, then the left. */
 const CORNERS = [8, 3, 6, 9];
@@ -233,6 +259,8 @@ interface Pull {
 	trip: number;
 	tug: number;
 	drag: number;
+	/** The drag's length, by the cells it steps through. */
+	dragMs: number;
 	land: number;
 	/** How high the drag arcs, in rows: up to 1.5, never so high the mitten would reach the fog. */
 	lift: number;
@@ -245,6 +273,8 @@ interface Pull {
  */
 const PULLS: Pull[] = [];
 const GLIDE_AT: Record<number, number> = {};
+/** An edge lamp's glide, by the cells it steps through. */
+const GLIDE_MS: Record<number, number> = Object.fromEntries([1, 7, 4, 2].map((e) => [e, loadedMs(cellsAlong((k) => arc(KNOT[e], SLOT[e], k, 0)))]));
 let HOME_PATH: V[] = [];
 const PULLS_MS = (() => {
 	const placed = new Set<number>();
@@ -290,10 +320,12 @@ const PULLS_MS = (() => {
 		const trip = at;
 		const tug = trip + tripMs(path);
 		const drag = tug + TUG;
-		const land = drag + DRAG;
-		const back = KNOT[n].y + tugOf(KNOT[n], SLOT[n]).y;
-		const lift = Math.max(0, Math.min(1.5, Math.min(back, SLOT[n].y) + Math.min(0, hand.y) - TOP - 0.49));
-		PULLS.push({ lamp: n, path, hand, trip, tug, drag, land, lift });
+		const tugBy = tugOf(KNOT[n], SLOT[n]);
+		const back = { x: KNOT[n].x + tugBy.x, y: KNOT[n].y + tugBy.y };
+		const lift = Math.max(0, Math.min(1.5, Math.min(back.y, SLOT[n].y) + Math.min(0, hand.y) - TOP - 0.49));
+		const dragMs = loadedMs(cellsAlong((k) => arc(back, SLOT[n], k, lift)));
+		const land = drag + dragMs;
+		PULLS.push({ lamp: n, path, hand, trip, tug, drag, dragMs, land, lift });
 		placed.add(n);
 		gliding.length = 0;
 		for (const e of [1, 7, 4, 2])
@@ -312,8 +344,10 @@ const PULLS_MS = (() => {
 const RATTLE_AT = idle.push(400, { kind: 'rattle' });
 const LIGHT_AT = idle.push(800, { kind: 'light' });
 const PULLS_AT = idle.push(PULLS_MS, { kind: 'pulls' });
-const HOME_AT = idle.push(Math.max(tripMs(HOME_PATH), GLIDE_LAG + GLIDE), { kind: 'home' });
-const CENTRE_AT = idle.push(700, { kind: 'centre' });
+const HOME_AT = idle.push(Math.max(tripMs(HOME_PATH), ...Object.keys(GLIDE_MS).map((e) => GLIDE_AT[+e] + GLIDE_MS[+e] - PULLS_MS)), { kind: 'home' });
+/** Lamp 5 drawn in by its wires: a glide, timed by its cells like the others. */
+const CENTRE_MS = loadedMs(cellsAlong((k) => arc(KNOT[5], SLOT[5], k, 0)));
+const CENTRE_AT = idle.push(CENTRE_MS, { kind: 'centre' });
 const SPARK_AT = idle.push(600, { kind: 'spark' });
 const FLARE_AT = idle.hold(900, { kind: 'flare' });
 const DOWN_AT = idle.push(500, { kind: 'down' });
@@ -372,10 +406,10 @@ function idlePos(n: number, t: number): V {
 		const u = t - PULLS_AT;
 		if (u < pull.tug) return KNOT[n];
 		if (u < pull.drag) return arc(KNOT[n], back, quadInOut(within(u, pull.tug, TUG)), 0);
-		return arc(back, SLOT[n], quadInOut(within(u, pull.drag, DRAG)), pull.lift);
+		return arc(back, SLOT[n], cruise(u - pull.drag, pull.dragMs, TRIP_RAMP), pull.lift);
 	}
-	if (n === 5) return arc(KNOT[5], SLOT[5], quadInOut(within(t, CENTRE_AT, 700)), 0);
-	return arc(KNOT[n], SLOT[n], quadInOut(within(t, PULLS_AT + GLIDE_AT[n], GLIDE)), 0);
+	if (n === 5) return arc(KNOT[5], SLOT[5], cruise(t - CENTRE_AT, CENTRE_MS, TRIP_RAMP), 0);
+	return arc(KNOT[n], SLOT[n], cruise(t - PULLS_AT - GLIDE_AT[n], GLIDE_MS[n], TRIP_RAMP), 0);
 }
 
 /** A lamp's glow level at idle time `t`, 0 when dark. */
