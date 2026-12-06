@@ -392,7 +392,7 @@ export interface Layout {
 	/** Inclusive world bounds, padded to the stage's shape. */
 	bounds: { minX: number; minY: number; maxX: number; maxY: number };
 	/** Rectangles the camera frames (world cells): x, y, w, h. */
-	frame: Record<'part1' | 'build' | 'pads' | 'aim' | 'deal', Box>;
+	frame: Record<'part1' | 'build' | 'pads' | 'aim' | 'deal' | 'orient', Box>;
 	/** The frame for the grid lying in `pose`, with the pads: the camera follows the sheet over the field. */
 	sheet: (pose: Pose) => Box;
 	/** Where the depth tags stand, right of the lattice (world x), one beside each band's top row. */
@@ -418,7 +418,18 @@ const union = (...boxes: Box[]): Box => {
 	return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 };
 
-const pad = (b: Box, m: number): Box => ({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m });
+/** The box round two boxes. */
+export const hull = (a: Box, b: Box): Box => union(a, b);
+
+export const pad = (b: Box, m: number): Box => ({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m });
+
+/**
+ * The grid chapter's frame, with room past the lattice's far side so its last row (heap above) or
+ * column (heap left), where the cursor works, stands inside the middle 60% of the view, never in the
+ * outer fifth.
+ */
+const inner = (b: Box, tall: boolean, side: number): Box =>
+	tall ? { ...b, h: Math.max(b.h, (side - b.y) / 0.78) } : { ...b, w: Math.max(b.w, (side - b.x) / 0.78) };
 
 /** A box grown about its centre to an aspect (width over height). */
 const toAspect = (b: Box, aspect: number): Box => {
@@ -450,7 +461,11 @@ export const TAG_ROOM_FULL = 46;
 /** The screen room, in px, past a pad's edge for its tag and, beyond it, the target's tag. */
 export const PAD_ROOM = 40;
 
-export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number, body: { w: number; h: number } = { w: 0, h: 0 }): Layout {
+/**
+ * `cap` is the largest whole px cell the board may take: a board that already showed smaller cells
+ * keeps them and grows by more cells instead (see `Field`), so a refit never jumps the picture.
+ */
+export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number, body: { w: number; h: number } = { w: 0, h: 0 }, cap = Infinity): Layout {
 	const gap = mine ? 2 : 3;
 	const side = (m.size - 1) * gap;
 	// The heap: a sunflower of spots, as dense as the lamps allow, each lamp on a seeded spot.
@@ -511,19 +526,29 @@ export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number,
 	};
 	const frame = {
 		part1: pad(union(heapBox, lattice, ruler), margin),
-		build: pad(union(heapBox, lattice), margin),
+		build: inner(pad(union(heapBox, lattice), margin), tall, side),
 		pads: pad(near(lattice, padArea), margin),
 		// The sheet slides from the origin to the pads: the frame holds both ends, so it never leaves view.
 		aim: pad(union(lattice, padArea, cand0), margin),
-		deal: pad(union(padArea, cands), margin)
+		deal: pad(union(padArea, cands), margin),
+		/**
+		 * The example's tries, close up: every pose the cards lay the grid in, with the pads, and a bulb's
+		 * half and a little air round them. The pads lie inside the poses' reach, so one still frame holds
+		 * the grid in every try with its numbers readable; `Field` adds the room the pad tags take.
+		 */
+		orient: pad(union(cands, padBox), gap * 0.36)
 	};
 	const sheet = (pose: Pose): Box => pad(union(poseBox(pose, m.size, gap), padArea), margin);
 	let all = toAspect(pad(union(heapBox, lattice, ruler, padArea, cands), margin * 1.5), aspect);
+	// A fifth more board on every side than any frame needs: the camera then never stands against the
+	// board's edge (where it is held to the board's centre and size), so a refit of the board, which
+	// moves its centre, never moves the picture.
+	all = { x: all.x - all.w * 0.2, y: all.y - all.h * 0.2, w: all.w * 1.4, h: all.h * 1.4 };
 	if (body.w > 0 && body.h > 0) {
 		// `Grid2D` draws whole px cells: a board of 141 cells in a 280 px box gets 1 px cells and fills
 		// half of it. Grown to the box's width in whole cells, the board fills the box and the camera's
 		// zoom gives the cells their size.
-		const cell = Math.max(1, Math.min(40, Math.floor(Math.min(body.w / all.w, body.h / all.h))));
+		const cell = Math.max(1, Math.min(40, cap, Math.floor(Math.min(body.w / all.w, body.h / all.h))));
 		// A few cells short: the bounds round out to whole cells on both sides and count both ends, and
 		// a board that needs the box's last px drops to the smaller cells when the box is a hair smaller.
 		const w = Math.max(all.w, Math.floor(body.w / cell) - 4);
