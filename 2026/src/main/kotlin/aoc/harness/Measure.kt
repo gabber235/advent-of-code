@@ -1,5 +1,6 @@
 package aoc.harness
 
+import aoc.Source
 import java.lang.management.ManagementFactory
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -22,9 +23,12 @@ private val PROFILE_LIMIT = 60.seconds
 
 private val clock = TimeSource.Monotonic
 
-/** One part of one solution on its input. Every run starts with empty memo caches (see [Solution.solve]). */
+/**
+ * One part of one solution on the real input, which is what benchmarks time. Every run starts with
+ * empty memo caches (see [Solution.solve]).
+ */
 class Workload(val solution: Solution, val part: Part, val input: String) {
-    fun run(): Any? = solution.solve(part, input)
+    fun run(): Any? = solution.solve(part, input, Source.Real)
 
     /**
      * Runs for at least [WARMUP] and [MIN_WARMUP_RUNS] times, so the JIT compiles the hot code,

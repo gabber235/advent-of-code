@@ -37,6 +37,31 @@ sealed interface Input {
 }
 
 /**
+ * Which input a part is solving, for puzzles where the example and the real input differ in more
+ * than their text (another target, other coordinates). A part that needs it takes it as a second
+ * parameter, and the harness passes it; a part that does not keeps taking only the input:
+ *
+ * ```
+ * fun part2(input: String, source: Source): Any? {
+ *     val target = when (source) {
+ *         is Source.Example -> 7
+ *         Source.Real -> 2026
+ *     }
+ *     ...
+ * }
+ * ```
+ */
+sealed interface Source {
+    /** Example [number] of the part's example file, counted from 1 as the run shows it (`example 2`). */
+    data class Example(
+        val number: Int,
+    ) : Source
+
+    /** The real input. */
+    data object Real : Source
+}
+
+/**
  * Marks a part that takes too long to benchmark: `aoc bench all` skips it and leaves it out of the
  * total. `aoc bench <day>` still benchmarks it when asked by name.
  *

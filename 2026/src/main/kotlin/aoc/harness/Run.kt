@@ -81,7 +81,7 @@ private fun solveOnce(
 ): Solved {
     val (answer, time) =
         try {
-            withProgress(prefix, "solving") { measureTimedValue { withBigStack { solution.solve(part, case.input) } } }
+            withProgress(prefix, "solving") { measureTimedValue { withBigStack { solution.solve(part, case.input, case.source) } } }
         } catch (_: NotImplementedError) {
             println(prefix + "not written yet".dim())
             return Solved.Stopped

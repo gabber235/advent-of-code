@@ -1,6 +1,7 @@
 package aoc.harness
 
 import aoc.Point
+import aoc.Source
 import java.io.File
 import java.math.BigInteger
 import kotlin.system.exitProcess
@@ -360,7 +361,13 @@ private const val BYTE_BUDGET = 1_000_000
 fun tracesDir(puzzle: Puzzle) = File(Puzzle.root.parentFile, "site/src/extras/$YEAR/${puzzle.day}")
 
 /** One input to trace on, the parts that read it, and whether it is an example or the developer's input. */
-private class TraceInput(val name: String, val text: String, val parts: List<Part>, val kind: InputKind = InputKind.Example)
+private class TraceInput(val name: String, val text: String, val parts: List<Part>, val kind: InputKind = InputKind.Example) {
+    /** What [part] is told it solves: the real input, or its own number for this example (`example-2` may be part 2's example 1). */
+    fun source(puzzle: Puzzle, part: Part): Source = when (kind) {
+        InputKind.Real -> Source.Real
+        InputKind.Example -> Source.Example(puzzle.examples(part).indexOf(text) + 1)
+    }
+}
 
 /**
  * The examples, each once, numbered `example-1`, `example-2`, … in the order the parts read them
@@ -427,14 +434,14 @@ private class Traced(val input: TraceInput, val solution: Solution, val run: Tra
             InputKind.Real -> puzzle.answers[InputKind.Real, run.part]
             InputKind.Example -> puzzle.cases(run.part, InputKind.Example).firstOrNull { it.input == input.text }?.expected
         }
-        return expected ?: runCatching { withBigStack { Solution(puzzle, run.version).solve(run.part, input.text) }.toString() }.getOrNull()
+        return expected ?: runCatching { withBigStack { Solution(puzzle, run.version).solve(run.part, input.text, input.source(puzzle, run.part)) }.toString() }.getOrNull()
     }
 }
 
 /** Runs one part of a traced copy on [input]; null when the part is not written yet. */
 private fun traceRun(solution: Solution, part: Part, input: TraceInput): Traced? {
     val recorded = try {
-        Traces.record(sampling = input.kind == InputKind.Real) { withBigStack { solution.solve(part, input.text) } }
+        Traces.record(sampling = input.kind == InputKind.Real) { withBigStack { solution.solve(part, input.text, input.source(solution.puzzle, part)) } }
     } catch (_: NotImplementedError) {
         return null
     } catch (e: ClassNotFoundException) {

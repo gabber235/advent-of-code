@@ -20,7 +20,7 @@ class DaysTest {
                 val cases = kinds.flatMap { kind -> puzzle.cases(part, kind) }.filter { it.expected != null }
                 val tests = cases.map { case ->
                     dynamicTest("$prefix${part.label} ${case.label}") {
-                        assertEquals(case.expected, withBigStack { solution.solve(part, case.input) }.toString())
+                        assertEquals(case.expected, withBigStack { solution.solve(part, case.input, case.source) }.toString())
                     }
                 }
                 val examples = puzzle.examples(part).size

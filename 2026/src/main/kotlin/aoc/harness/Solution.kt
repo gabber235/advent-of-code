@@ -1,6 +1,7 @@
 package aoc.harness
 
 import aoc.Slow
+import aoc.Source
 import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -21,22 +22,19 @@ class Solution internal constructor(val puzzle: Puzzle, val version: Int, privat
     val label: String? get() = if (puzzle.versions.size > 1) "v$version" else null
 
     private val functions: Map<Part, Lazy<Method>> = Part.entries.associateWith { part ->
-        lazy { Class.forName((if (traced) "$TRACED_PACKAGE." else "") + "$packageName.${puzzle.fileName.removeSuffix(".kt")}Kt").getMethod("part${part.number}", String::class.java) }
+        lazy { partFunction(Class.forName((if (traced) "$TRACED_PACKAGE." else "") + "$packageName.${puzzle.fileName.removeSuffix(".kt")}Kt"), part) }
     }
 
     private fun function(part: Part) = functions.getValue(part).value
 
     /**
-     * Calls the part as a new run, so every memo starts empty (see [Memos]). What the part throws
-     * comes out unwrapped, so its stack trace points at the day's code.
+     * Calls the part on [input] as a new run, so every memo starts empty (see [Memos]). A part that
+     * takes a [Source] is told [source]. What the part throws comes out unwrapped, so its stack
+     * trace points at the day's code.
      */
-    fun solve(part: Part, input: String): Any? {
+    fun solve(part: Part, input: String, source: Source): Any? {
         Memos.newRun()
-        return try {
-            function(part).invoke(null, input)
-        } catch (e: InvocationTargetException) {
-            throw e.cause ?: e
-        }
+        return callPart(function(part), input, source)
     }
 
     /** Whether the part carries [Slow], which keeps it out of `aoc bench all`. */
@@ -49,6 +47,23 @@ class Solution internal constructor(val puzzle: Puzzle, val version: Int, privat
     val usesSections: Boolean
         get() = source.parentFile.listFiles { file: File -> file.isFile && file.extension == "kt" }.orEmpty()
             .any { file -> file.readLines().any { line -> !line.trimStart().startsWith("//") && "section(" in line } }
+}
+
+/**
+ * The `part1` or `part2` function of a day's file class: `partN(input: String, source: Source)` when
+ * the part asks which input it solves, else `partN(input: String)`.
+ */
+internal fun partFunction(fileClass: Class<*>, part: Part): Method {
+    val name = "part${part.number}"
+    return runCatching { fileClass.getMethod(name, String::class.java, Source::class.java) }.getOrNull()
+        ?: fileClass.getMethod(name, String::class.java)
+}
+
+/** Calls a [partFunction] on [input], passing [source] only when it takes one, and unwraps what it throws. */
+internal fun callPart(function: Method, input: String, source: Source): Any? = try {
+    if (function.parameterCount == 2) function.invoke(null, input, source) else function.invoke(null, input)
+} catch (e: InvocationTargetException) {
+    throw e.cause ?: e
 }
 
 /** Runs [block] on a thread with a 1 GiB stack, so plain deep recursion in a solution works too. */

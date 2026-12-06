@@ -1,5 +1,6 @@
 package aoc.harness
 
+import aoc.Source
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -34,8 +35,11 @@ enum class InputKind(val label: String) {
     Real("real"),
 }
 
-/** One input a part runs on, such as `example 2` or `real`, with the answer expected.toml gives for it. */
-class Case(val label: String, val input: String, val expected: String?)
+/**
+ * One input a part runs on, such as `example 2` or `real`, with the answer expected.toml gives for
+ * it and the [source] a part that asks for it is told.
+ */
+class Case(val label: String, val input: String, val expected: String?, val source: Source)
 
 /** The line between two examples in one example file. */
 const val EXAMPLE_SEPARATOR = "---"
@@ -107,7 +111,7 @@ class Puzzle(val day: Int) {
      */
     fun cases(part: Part, kind: InputKind): List<Case> = when (kind) {
         InputKind.Example -> examples(part).let { examples -> examples.indices.mapNotNull { exampleCase(part, examples, it) } }
-        InputKind.Real -> listOf(Case(kind.label, realInput(), answers[kind, part]))
+        InputKind.Real -> listOf(Case(kind.label, realInput(), answers[kind, part], Source.Real))
     }
 
     /**
@@ -126,7 +130,7 @@ class Puzzle(val day: Int) {
 
     private fun exampleCase(part: Part, examples: List<String?>, index: Int): Case? {
         val label = if (examples.size > 1) "${InputKind.Example.label} ${index + 1}" else InputKind.Example.label
-        return examples[index]?.let { Case(label, it, answers[InputKind.Example, part, index]) }
+        return examples[index]?.let { Case(label, it, answers[InputKind.Example, part, index], Source.Example(index + 1)) }
     }
 
     val answers: Answers by lazy { Answers.read(answersFile) }
