@@ -67,7 +67,7 @@ export const SETUP: Record<number, { count: readonly number[]; lazy: readonly nu
  * Each version's repeats, for the kit's rounds: a round opens on each step of an `open` line and goes on
  * over its loop's `body` lines. A crate (v1's chain, v2's count, v3's scan and bubble for one code), one
  * entry through v1's sort, take or map, one car v2 offers an entry to, one car v3's part 2 return
- * checks for a count. The picks into a product are no round: each is held and none is ever skipped.
+ * checks for a count. The picks into a product are no round: each is held and never merges.
  */
 interface Loop {
 	open: readonly number[];
@@ -133,7 +133,8 @@ const PICKS: Record<number, Record<number, number>> = {
 /**
  * The day's pace for the kit's schedule. Each repeat is a round (`LOOPS`) and each loop is its own ramp
  * stretch: its rounds that run a line for the first time play (`cover`), the rest skim, and the kit
- * fits the ramps to the budget, folds the cut rounds and eases each stretch out on its last round.
+ * fits the ramps to the budget, merges rounds into beats where it must and eases each stretch out on
+ * its last round.
  * Held: a part's finish and v3's picks. A crane's carry has a least time (`move`), so the trolley keeps
  * a carrier's pace however fast the stretch around it skims.
  */
@@ -182,7 +183,7 @@ const SORT_ALL = 6;
  * time (v3's first car to count up, its first swap); a line part 1 ran (its `kind`) has run in part 2.
  * So each line's first run is in a round that plays (the kit keeps a first run at its own pace), and a
  * viewer sees every line slowly before it skims; everything else skims, and the last round of each
- * repeat (which the kit never cuts) eases the stretch out. Lines in `seen` (a carry, which keeps its
+ * repeat (which the kit never merges) eases the stretch out. Lines in `seen` (a carry, which keeps its
  * least time even skimmed) never call for a round of their own.
  */
 export function cover(rounds: readonly Round[], seen: ReadonlySet<string | number> = new Set()): number[] {

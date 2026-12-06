@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOLD, indexAt, LIMIT, paceProblems, pickRounds, schedule, SEEN, SPEEDUP, type Round } from './schedule';
+import { BEAT, indexAt, JOIN, LIMIT, paceProblems, pickRounds, schedule, SEEN, SPEEDUP, type Round } from './schedule';
 
 type S = { line: number; data: { v: number; key?: boolean; round?: number } };
 const steps = (values: number[], key: number[] = []): S[] => values.map((v, i) => ({ line: 1, data: { v, key: key.includes(i) } }));
@@ -105,82 +105,116 @@ describe('schedule', () => {
 		expect(s.total).toBeLessThanOrEqual(30_000 + 1);
 	});
 
-	it('cuts whole skimmed rounds from the middle, never the last, when even SEEN does not fit', () => {
+	it('merges whole skimmed rounds into beats from the middle, never the last, when even SEEN does not fit', () => {
 		const run = loop(200, 10);
 		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
 		expect(s.total).toBeLessThanOrEqual(30_000 + 1);
-		expect(Math.min(...s.durations.filter((_, i) => !s.cut[i]))).toBeGreaterThanOrEqual(SEEN - 1e-9);
-		// Whole rounds go: a cut round takes no time at all.
+		expect(Math.min(...s.durations.filter((_, i) => !s.merged[i]))).toBeGreaterThanOrEqual(SEEN - 1e-9);
+		// A merged round plays as one beat on its last step: every other step of it takes no time.
 		for (const r of s.rounds) {
-			const cut = s.cut.slice(r.from, r.to);
-			expect(cut.every((c) => c === cut[0])).toBe(true);
+			const merged = s.merged.slice(r.from, r.to - 1);
+			expect(merged.every((m) => m === merged[0])).toBe(true);
+			expect(s.merged[r.to - 1]).toBe(false);
+			if (merged[0]) {
+				expect(s.durations[r.to - 1]).toBeGreaterThanOrEqual(BEAT - 1e-9);
+				for (let i = r.from; i < r.to; i++) expect(s.beat[i]).toBe(r.from);
+			}
 		}
-		expect(s.cut[100 * 10]).toBe(true);
-		expect(s.cut[1999]).toBe(false);
-		expect(s.cut[10]).toBe(false);
-		gradual(s.durations, (i) => s.cut[i]);
-		// The player never shows a cut step before its fold: its start is the fold's.
-		const firstCut = s.cut.indexOf(true);
-		expect(s.durations[firstCut]).toBe(0);
-		expect(indexAt(s, s.starts[firstCut])).not.toBe(firstCut);
-	});
-
-	it('never snaps past a cut: each run of cut steps ends on a fold that takes FOLD ms', () => {
-		const s = schedule(loop(200, 10), { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
-		let runs = 0;
-		s.cut.forEach((c, i) => {
-			if (!c || s.cut[i + 1]) return;
-			runs++;
-			expect(s.durations[i]).toBe(FOLD);
-			expect(s.fold[i]).toBeGreaterThan(0);
-		});
-		expect(runs).toBeGreaterThan(0);
-		// The folds count every cut round, and only the last step of a run is one.
-		expect(s.fold.reduce((a, b) => a + b, 0)).toBe(s.rounds.filter((r) => s.cut[r.from]).length);
-		expect(s.fold.filter((f, i) => f > 0 && s.cut[i + 1]).length).toBe(0);
+		expect(s.merged[100 * 10]).toBe(true);
+		expect(s.merged[1990]).toBe(false);
+		expect(s.merged[10]).toBe(false);
+		gradual(s.durations, (i) => s.merged[i]);
+		// The player plays the beat, not the merged step: its start is the beat's.
+		const first = s.merged.indexOf(true);
+		expect(s.durations[first]).toBe(0);
+		expect(indexAt(s, s.starts[first])).not.toBe(first);
 		expect(paceProblems(s).filter((p) => p.level === 'fail')).toEqual([]);
 	});
 
-	it('skims a shown round too long for the budget, and never cuts it', () => {
+	it('never skips a step: every step plays on its own or lands in a beat that plays', () => {
+		const s = schedule(loop(400, 10), { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
+		expect(s.merged.some(Boolean)).toBe(true);
+		s.durations.forEach((d, i) => {
+			if (s.merged[i]) {
+				let end = i;
+				while (s.merged[end]) end++;
+				expect(s.beat[end]).toBeLessThanOrEqual(i);
+				expect(s.durations[end]).toBeGreaterThanOrEqual(BEAT - 1e-9);
+			} else expect(d).toBeGreaterThanOrEqual(SEEN - 1e-9);
+		});
+	});
+
+	it('merges the groups a day marks instead of whole rounds, never across a round', () => {
+		// Each round of 10 has two halves a day groups (steps 0 to 4, 5 to 9); halves alone fit the budget.
+		const run = loop(60, 10);
+		const s = schedule(run, { base: 400, budget: 25_000, round: (st) => st.data.round, group: (st) => Math.floor(st.data.v / 5), show: () => [0] });
+		expect(s.merged.some(Boolean)).toBe(true);
+		expect(s.fit.most).toBe(1);
+		s.beat.forEach((b, i) => {
+			expect(i - b).toBeLessThan(5);
+			expect(run[b].data.round).toBe(run[i].data.round);
+		});
+	});
+
+	it('joins neighbouring rounds into one beat when one beat a round does not fit, up to JOIN rounds', () => {
+		// Each round's line has a long least time, so a beat costs as much as a round played.
+		const run = loop(200, 3);
+		const s = schedule(run, { base: 400, round: (st) => st.data.round, move: () => ({ first: 600, least: 400 }), show: () => [0] });
+		expect(s.fit.most).toBeGreaterThan(1);
+		expect(s.fit.most).toBeLessThanOrEqual(JOIN);
+		s.beat.forEach((b, i) => expect(run[i].data.round! - run[b].data.round!).toBeLessThan(JOIN));
+		expect(paceProblems(s).some((p) => p.level === 'note' && p.message.startsWith('joins up to'))).toBe(true);
+	});
+
+	it('flags a merged step whose beat is missing or too short', () => {
+		const s = schedule(loop(200, 10), { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
+		const end = s.merged.indexOf(true) + 9;
+		const broken = { ...s, durations: s.durations.map((d, i) => (i === end ? 10 : d)) };
+		expect(paceProblems(broken).some((p) => p.level === 'fail' && p.message.includes('into no beat'))).toBe(true);
+	});
+
+	it('skims a shown round too long for the budget, and never merges it', () => {
 		// Round 0 is 300 steps long: shown in full, it alone would pass the budget.
 		const run: S[] = [...range(300).map((v) => ({ line: 1, data: { v, round: 0 } })), ...loop(20, 10).map((s) => ({ ...s, data: { ...s.data, round: s.data.round! + 1 } }))];
 		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
 		expect(s.shown).toEqual([]);
-		expect(s.cut.slice(0, 300).some(Boolean)).toBe(false);
+		expect(s.merged.slice(0, 300).some(Boolean)).toBe(false);
 		expect(s.total).toBeLessThanOrEqual(30_000 + 1);
 	});
 
-	it('never cuts a step that opens a chapter, and no round runs across one', () => {
+	it('never merges a step that opens a chapter, and no round runs across one', () => {
 		// One round key over the whole run: a chapter opens at step 1000, inside it.
 		const run: S[] = range(2000).map((i) => ({ line: (i % 10) + 1, data: { v: i, round: Math.floor(i / 10) } }));
 		const opens = (_: S, i: number) => i === 1000 || i === 1005;
 		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0], opens });
-		expect(s.cut[1000]).toBe(false);
-		expect(s.cut[1005]).toBe(false);
+		expect(s.merged[1000]).toBe(false);
+		expect(s.merged[1005]).toBe(false);
+		expect(s.beat[1000]).toBe(1000);
 		for (const r of s.rounds) expect(r.from <= 1000 && r.to > 1000).toBe(false);
 		// The round the chapter opened in is split: its steps after the chapter's first are a round of their own.
 		expect(s.rounds.some((r) => r.from === 1001 && r.to === 1005)).toBe(true);
 	});
 
-	it('keeps the last round of each part, its closing beat', () => {
+	it('keeps the last round of each part step by step, its closing beat', () => {
 		const run: S[] = loop(200, 10);
 		const part = (_: S, i: number) => (i < 1000 ? 1 : 2);
 		const s = schedule(run, { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0], part });
 		expect(s.closing).toEqual(expect.arrayContaining([99, 199]));
-		expect(s.cut[99 * 10]).toBe(false);
-		expect(s.cut[199 * 10]).toBe(false);
-		expect(s.cut[98 * 10]).toBe(true);
+		expect(s.merged.slice(990, 1000).some(Boolean)).toBe(false);
+		expect(s.merged.slice(1990, 2000).some(Boolean)).toBe(false);
+		expect(s.merged[98 * 10]).toBe(true);
 	});
 
-	it('cuts rounds picked to show before it lets a run pass LIMIT, and says so', () => {
+	it('merges rounds picked to show before it lets a run pass LIMIT, and says so', () => {
 		// Every round is picked; holds leave the rest of the run no room under 60 s.
 		const run: S[] = loop(120, 10);
-		const hold = (st: S) => (st.data.v % 10 === 0 ? 900 : undefined);
+		// Held steps never merge (each is the day's own moment), so they only leave the rest less room.
+		const hold = (st: S) => (st.data.v % 120 === 0 ? 900 : undefined);
 		const all = range(120);
 		const picked = schedule(run, { base: 400, round: (st) => st.data.round, show: () => all, hold });
 		expect(picked.total).toBeLessThanOrEqual(LIMIT + 1);
 		expect(picked.fit.picked).toBeGreaterThan(0);
-		for (const r of picked.closing) expect(picked.cut[picked.rounds[r].from]).toBe(false);
+		for (const r of picked.closing) expect(picked.merged.slice(picked.rounds[r].from, picked.rounds[r].to).some(Boolean)).toBe(false);
 		expect(paceProblems(picked).some((p) => p.level === 'note' && p.message.includes('picked to show'))).toBe(true);
 	});
 
@@ -199,9 +233,9 @@ describe('schedule', () => {
 		const long = schedule(steps(range(2000)), { base: 400 });
 		expect(long.total).toBeGreaterThan(LIMIT);
 		expect(paceProblems(long).map((p) => p.message)).toEqual([expect.stringContaining('past 60.0 s')]);
-		const cut = schedule(loop(200, 10), { base: 400, budget: 30_000, round: (st) => st.data.round });
-		const snap = { ...cut, durations: cut.durations.map((d, i) => (cut.fold[i] ? 0 : d)) };
-		expect(paceProblems(snap).some((p) => p.message.startsWith('snaps past'))).toBe(true);
+		const merged = schedule(loop(200, 10), { base: 400, budget: 30_000, round: (st) => st.data.round });
+		const lost = { ...merged, durations: merged.durations.map((d, i) => (merged.merged[i - 1] && !merged.merged[i] ? 0 : d)) };
+		expect(paceProblems(lost).some((p) => p.message.includes('into no beat'))).toBe(true);
 		const jump = { ...ok, durations: ok.durations.map((d, i) => (i === 5 ? d / 4 : d)) };
 		expect(paceProblems(jump).some((p) => p.message.includes('jumps'))).toBe(true);
 		expect(paceProblems(schedule(steps(range(3)), {}))).toEqual([{ level: 'note', message: expect.stringContaining('under 30.0 s') }]);

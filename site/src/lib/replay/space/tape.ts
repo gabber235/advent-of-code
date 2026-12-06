@@ -19,10 +19,15 @@ export interface TapeView {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/** The share of the view, around its centre, where a followed cursor may sit without the tape scrolling: the middle 60%. */
+export const TAPE_FOCUS = 0.6;
+
 /**
- * The first cell in view after following `target` from `scroll`: it moves only as far as needed to
- * keep a cursor (or all of a window) `margin` cells from either edge, and never past either end. A
- * window wider than the view shows its start.
+ * The first cell in view after following `target` from `scroll`. While the cursor (or all of a window)
+ * stays in the middle 60% of the view (`TAPE_FOCUS`), and at least `margin` cells from either edge,
+ * the tape holds still; once it leaves, the tape scrolls so it sits in the centre, not just back
+ * inside, so the eye has room on both sides. Never past either end. A window wider than the view
+ * shows its start.
  */
 export function follow(scroll: number, target: number | Window, { width, length, margin }: TapeView): number {
 	const from = typeof target === 'number' ? target : target.from;
@@ -33,8 +38,10 @@ export function follow(scroll: number, target: number | Window, { width, length,
 		const room = Math.max(0, Math.min(margin, width - size));
 		next = from - room;
 	} else {
-		if (last + margin > next + width - 1) next = last + margin - width + 1;
-		if (from - margin < next) next = from - margin;
+		// The cells kept clear on each side: the outer fifth of the view, and at least `margin`.
+		const edge = Math.max(margin, Math.floor((width * (1 - TAPE_FOCUS)) / 2));
+		const inside = from - edge >= scroll && last + edge <= scroll + width - 1;
+		if (!inside) next = Math.floor((from + last + 1) / 2 - width / 2);
 	}
 	return clamp(next, 0, Math.max(0, length - width));
 }

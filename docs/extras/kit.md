@@ -53,19 +53,22 @@ geometry, and grid with Dijkstra.
   (the car a step loads, the tree it surveys); a few rounds play in full (`show`, by default
   `pickRounds`: the first, and the most telling from the middle and from near the end), the rest
   skim in speed ramps whose speed the budget picks, so a run lands at about 55 s by construction.
-  No step plays under `SEEN` (50 ms): when even that does not fit, whole skimmed rounds from the
-  middle of a ramp are cut, and the stage crossfades over each cut in 700 ms. Two things are never
-  cut: a step that `opens` a chapter (no round runs across one, so no fold swallows it) and a closing
-  round, the last of each repeat and of each `part`. The floor and the budget never fight in silence:
-  when every other skimmed round is cut and the run would still pass 60 s, the rounds the day picked
-  to show are cut too, and `fit` on the schedule says where the time went (held steps, closing rounds,
-  folds, the rest). `paceProblems` says when a run breaks the rules (past 60 s, with that breakdown;
-  a step under 50 ms; a jump to fast; a cut that snaps) and notes a run past its budget or one that
-  cut picked rounds. `site/src/extras/pace.test.ts` checks every traced input and version of every
-  day with no way around it: a day folder with a trace needs a `staging.ts`, its `Replay.svelte`
-  must pass that file's `pace`, every run is 30 to 60 s, a run under 30 s needs an entry in the day's
-  `short` with its reason (a listed run that is no longer short fails), and no chapter start or
-  closing round is cut.
+  No step plays under `SEEN` (50 ms), and nothing is ever skipped, faded or dimmed: when even
+  that does not fit, groups of neighbouring steps (`group`, each round by default) from the middle
+  of a ramp merge into one beat each, which plays the group's combined change as one move and takes
+  at least `BEAT` (100 ms). When one beat a round still does not fit, neighbouring skimmed rounds
+  join into one beat, up to `JOIN` (3) rounds a beat. Two things never merge: a step that `opens` a
+  chapter (no round or group runs across one) and a closing round, the last of each repeat and of
+  each `part`. The floor and the budget never fight in silence: when every other skimmed group is
+  merged and the run would still pass 60 s, the groups of the rounds the day picked to show merge
+  too, and `fit` on the schedule says where the time went (held steps, closing rounds, the rest).
+  `paceProblems` says when a run breaks the rules (past 60 s, with that breakdown; a step under
+  50 ms; a merged step with no beat of 100 ms; a jump to fast) and notes a run past its budget, one
+  that joins rounds, or one that merges picked rounds. `site/src/extras/pace.test.ts` checks every
+  traced input and version of every day with no way around it: a day folder with a trace needs a
+  `staging.ts`, its `Replay.svelte` must pass that file's `pace`, every run is 30 to 60 s, a run
+  under 30 s needs an entry in the day's `short` with its reason (a listed run that is no longer
+  short fails), and no chapter start or closing round merges.
 - `codeLink`: the current step lights its line in the code panel; a click on a line seeks to its
   first step. Several lines (a call and its body) can light at once.
 - `inputSwitch`: example, example 2, the developer's input. A choice never wraps, and its colours meet
@@ -321,7 +324,8 @@ its drawn box only grows, shrinks or slides with the camera; a crop to the cells
 grow and shrink back in a sawtooth through every zoom; zoomed in, the window's edges fade (wider as
 the zoom grows), so a glow never stops at its hard edge. A board of big flat tiles (blocks) takes
 `fade="cells"`: whole cells dim by how near the edge they stand, each flat, since a soft mask across
-tiles of different tones ends in a hard column where it meets the next tile. `CameraTween` glides a camera to each new
+tiles of different tones ends in a hard column where it meets the next tile. The grid's `follow` and the tape's `follow` keep the focus near the middle: still while it stays
+in the middle 60% of the view, centred again once it would enter the outer fifth on any side. `CameraTween` glides a camera to each new
 target from the view and speed on screen, gliding the rectangle in view (`viewRect`) so every edge
 moves one way while it closes in, pans or opens out; a step shorter than the glide bends it, never
 restarts it (2026 day 3's block camera). `SizeTween` takes a `min` for values in other units.
@@ -341,13 +345,10 @@ by default, one stretch per chapter (a day's `ramp` keys its own): when a run is
 budget, its skimmed steps ease down from their own pace, fly at the speed the budget solves for and
 ease back up at the stretch's end, and a line running for the first time inside a ramp keeps its own
 slower pace. A held step or a shown round splits a ramp, so a run slows into it. A shown round too
-long for the budget skims too, and is cut only when the run would otherwise pass 60 s. A cut is never
-a snap: each run of cut rounds folds into its last step (`FOLD`, 700 ms), over which the stage
-crossfades from the last step before the cut to the step after it, like a tape deck's fast forward:
-the stage before slides a little left and blurs out, the one after comes in from the right and
-sharpens (a plain crossfade under reduced motion), under a plate with a fast forward glyph, "skipping
-N rounds" and a bar that fills over the fold. The plate reads whole for about 500 ms of the 700 and
-shortens to "N skipped" on a stage under 230 px.
+long for the budget skims too, and merges into beats only when the run would otherwise pass 60 s.
+Nothing is skipped or faded: a merged group plays as one beat, a move from the stage before its
+first step to the stage after its last (`StageReplay` gives the renderer that `prev`), so every
+step's result lands; a day marks finer groups with `group` (the pin checks of one tree).
 A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
 
 Parts a renderer builds an actor from, each absorbed from what the first four days of 2026 drew by
