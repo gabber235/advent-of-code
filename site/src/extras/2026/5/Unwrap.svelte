@@ -16,9 +16,9 @@
 	 * Beats (ms): anticipation 0 to 960 (the finger arcs in, jabs digit 7, times 8 and octal, the screen
 	 * steps 0, 7, 56, 70; the finger presses the door button, the screen flashes, the finger withdraws
 	 * and the door tugs in), `onreveal` at 960 when the latch's `animationend` fires, the swing 960 to
-	 * 2240 (toward the reader, 6 to 72 deg easing toward edge on, then on past it with the back face
-	 * showing and out of the frame on the left), magic smoke 2240 to 2960, `onopened` when the smoke's
-	 * `animationend` fires. Both come from animations, so the year page's faster playback rate speeds
+	 * 2160 (toward the reader, 7 to 78 deg easing toward edge on, then on past it while it slides out
+	 * of the frame on the left, gone at 2160), magic smoke escaping the top of the oven from 1640 (quiet,
+	 * under the swing) to 2880, `onopened` when the last puff's `animationend` fires. Both come from animations, so the year page's faster playback rate speeds
 	 * them up and no timer outlives the motion.
 	 */
 	let { opening, onopened, onreveal, compact = false }: UnwrapProps = $props();
@@ -26,6 +26,7 @@
 	let w = $state(0);
 	let h = $state(0);
 	let tagW = $state(0);
+	let tagH = $state(0);
 	let root: HTMLElement | undefined = $state();
 
 	/** In a comic panel the slanted frame cuts into the box: the door and keypad keep inside it. */
@@ -60,17 +61,21 @@
 	const BOW = ['aa.....aa', 'abaa.aaba', '.abbbbba.', 'abaa.aaba', 'aa.a.a.aa'];
 	/** The Elf's finger, tip at the left: `t` finger and hand, `c` the mitten cuff, `d` the sleeve. */
 	const FINGER = ['.......ttttcc', 'tttttttttttcc', 'tttttttttttcc', '......tttttcc', '......tttttcc', '.......ttttcc'];
-	/** Magic smoke: where each puff starts (share of the panel), how far it curls and rises, and when. */
+	/**
+	 * Magic smoke: each puff escapes the gap at the top of the oven as the door's free edge swings
+	 * past it (where it starts across the door, share of its width), from the right as the door
+	 * turns toward the hinge; how far it curls sideways (share of the panel) and when (ms).
+	 */
 	const PUFFS = [
-		{ x: 0.3, y: 0.46, dx: -0.06, rise: 0.24, at: 0, big: true, tone: '--violet-a' },
-		{ x: 0.56, y: 0.42, dx: 0.07, rise: 0.25, at: 50, big: false, tone: '--violet-b' },
-		{ x: 0.43, y: 0.52, dx: -0.03, rise: 0.25, at: 100, big: true, tone: '--violet-b' },
-		{ x: 0.7, y: 0.48, dx: 0.04, rise: 0.22, at: 150, big: false, tone: '--violet-a' },
-		{ x: 0.2, y: 0.54, dx: 0.05, rise: 0.2, at: 200, big: false, tone: '--violet-b' },
-		{ x: 0.5, y: 0.58, dx: -0.06, rise: 0.26, at: 250, big: true, tone: '--violet-a' }
+		{ x: 0.78, dx: 0.05, at: 1640, big: false, tone: '--violet-b' },
+		{ x: 0.64, dx: -0.04, at: 1720, big: true, tone: '--violet-a' },
+		{ x: 0.5, dx: 0.04, at: 1800, big: false, tone: '--violet-a' },
+		{ x: 0.38, dx: -0.05, at: 1860, big: true, tone: '--violet-b' },
+		{ x: 0.26, dx: 0.03, at: 1940, big: false, tone: '--violet-a' },
+		{ x: 0.15, dx: 0.05, at: 2020, big: true, tone: '--violet-b' }
 	];
-	const SMOKE_AT = 2240;
-	const SMOKE_END = 2960;
+	/** Each puff's life; the last one ends the unwrap at 2880 ms. */
+	const PUFF_FOR = 860;
 	const PUFF_A = ['.##.', '####', '####', '.##.'];
 	const PUFF_B = ['..##..', '.#####', '######', '######', '.####.', '..##..'];
 
@@ -90,6 +95,24 @@
 
 	const fs = $derived(Math.min(21.6, Math.max(15, 0.052 * Math.min(w, h))));
 
+	/** How much the camera grows the door's near edge at most, as it comes toward the reader. */
+	const GROW = 1.1;
+	/** The tag's widest swing on its string, in degrees (the `lag` keyframes). */
+	const LAG = 12;
+	/** The band the door and its tag may fill while they grow (panel px): below the bench, above the bottom. */
+	const bounds = (u: number) => (compact ? { lo: clip.t + u, hi: h - clip.b - u } : { lo: 16 + u, hi: h - u });
+	/**
+	 * How far below the door's lower edge the tag reaches at its widest swing: the string and card,
+	 * turned `LAG` degrees about the eyelet. Measured once drawn; before that, from the type size.
+	 */
+	function tagDrop(u: number) {
+		if (compact) return 0;
+		const tall = tagH || 5 * u + 1.8 * fs + 3;
+		const wide = tagW || 7.5 * fs + 5 * u;
+		const a = (LAG * Math.PI) / 180;
+		return Math.ceil(tall * Math.cos(a) + (wide / 2) * Math.sin(a)) + u;
+	}
+
 	const art = $derived.by(() => {
 		const innerW = w - clip.l - clip.r;
 		const innerH = h - clip.t - clip.b;
@@ -97,19 +120,28 @@
 		const u = compact ? Math.max(1, Math.floor(Math.min(innerW, 1.6 * innerH) / 130)) : Math.max(2, Math.floor(Math.min(w, 1.6 * h) / 130));
 		// Whole art pixels inside the panel, so the right and bottom margins match the left and top.
 		const W = Math.floor(w / u);
-		const H = Math.floor(h / u);
-		/** The tag hangs below the door, so the full size keeps rows for it there. */
-		const tagRows = compact ? 0 : Math.ceil((2 * fs + 2 * u + 6) / u) + 4;
 		/**
-		 * The margins round the door, in art pixels. On a phone the pinned bench overlaps the top 16 px
-		 * of the code panel, so the full size keeps that much more above the door.
+		 * The margins round the door, in art pixels. The full size hangs the tag below the door, and the
+		 * camera grows door and tag together as the door comes toward the reader (see `camera`), so the
+		 * door, the tag's lowest swung point and that growth all fit between the bench (on a phone it
+		 * overlaps the top 16 px of the code panel) and the panel's bottom, with the spare room split
+		 * evenly above and below.
 		 */
 		const ml = 3 + Math.ceil(clip.l / u);
 		const mr = 3 + Math.ceil(clip.r / u);
-		const mt = compact ? 3 + Math.ceil(clip.t / u) : Math.max(3, Math.ceil(16 / u) + 1);
-		const mb = 3 + Math.ceil(clip.b / u) + tagRows;
 		const DW = Math.max(40, W - ml - mr);
-		const DH = Math.max(30, H - mt - mb);
+		let mt: number;
+		let DH: number;
+		if (compact) {
+			mt = 3 + Math.ceil(clip.t / u);
+			DH = Math.max(30, Math.floor(h / u) - mt - 3 - Math.ceil(clip.b / u));
+		} else {
+			const { lo, hi } = bounds(u);
+			const reach = (hi - lo) / GROW;
+			const top = lo + (hi - lo - reach) / 2;
+			mt = Math.ceil(top / u);
+			DH = Math.max(30, Math.floor((top + reach - tagDrop(u)) / u) - mt);
+		}
 
 		// The keypad strip on the door's right quarter, and its sprite scale `s`.
 		const kw = Math.max(19, Math.round(DW * 0.25));
@@ -176,21 +208,21 @@
 			f
 		);
 
-		return { u, W, H, ml, mt, DW, DH, kx, kw, s, L, wx0, wy0, wx1, wy1, mesh, screens, keys, bow, T, f, sleeve, finger };
+		return { u, W, ml, mt, DW, DH, kx, kw, s, L, wx0, wy0, wx1, wy1, mesh, screens, keys, bow, T, f, sleeve, finger };
 	});
 
 	/**
 	 * The camera: the swinging door's near edge grows as it comes toward the reader, by at most
 	 * `depth / (depth - door width)` at edge on. The vertical origin and the depth are chosen so that
-	 * growth keeps the door's top and bottom edges inside the panel (below the phone's bench), so the
-	 * keystone stays in the frame; never nearer than three panel widths.
+	 * growth keeps the door's top edge and the lowest point of its tag inside the panel (below the
+	 * phone's bench), so the keystone stays in the frame and the tag is never cut; never nearer than
+	 * three panel widths.
 	 */
 	const camera = $derived.by(() => {
 		const { u, mt, DH, DW } = art;
 		const top = mt * u;
-		const bottom = (mt + DH) * u;
-		const lo = compact ? clip.t + u : 16 + u;
-		const hi = h - (compact ? clip.b + u : u);
+		const bottom = (mt + DH) * u + tagDrop(u);
+		const { lo, hi } = bounds(u);
 		const den = bottom + lo - hi - top;
 		const oy = den < 0 ? (lo * bottom - hi * top) / den : (top + bottom) / 2;
 		const grow = den < 0 && oy > top ? Math.min((oy - lo) / (oy - top), (hi - oy) / (bottom - oy)) : 1;
@@ -320,7 +352,7 @@
 			{#if !compact}
 				<!-- The tag on its string, hung from the door's lower edge; it lags as the door swings. -->
 				<div class="tag" style:left="{eyelet * art.u}px" style:top="{art.DH * art.u}px">
-					<div class="sway">
+					<div class="sway" bind:offsetHeight={tagH}>
 						<span class="string"></span>
 						<span class="card" bind:offsetWidth={tagW} style:font-size="{fs}px">
 							<span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span>
@@ -330,43 +362,50 @@
 			{/if}
 		</div>
 
-		<!-- The Elf's finger, off frame at the right until the unwrap starts. -->
-		<div class="fx">
-			<div class="fy">
-				<svg
-					class="finger"
-					style:top="{-2 * art.f * art.u}px"
-					width={(13 + art.sleeve) * art.f * art.u}
-					height={6 * art.f * art.u}
-					viewBox="0 0 {(13 + art.sleeve) * art.f} {6 * art.f}"
-				>
-					<path class="sleeve" d={art.finger.d} />
-					<path class="cuff" d={art.finger.c} />
-					<path class="skin" d={art.finger.t} />
-				</svg>
+		<!-- The Elf's finger, off frame at the right until the unwrap starts; in a comic panel it reaches
+		     in from behind the panel's frame, never over it. -->
+		<div class="hand" style:clip-path="inset({clip.t}px {clip.r}px {clip.b}px {clip.l}px)">
+			<div class="fx">
+				<div class="fy">
+					<svg
+						class="finger"
+						style:top="{-2 * art.f * art.u}px"
+						width={(13 + art.sleeve) * art.f * art.u}
+						height={6 * art.f * art.u}
+						viewBox="0 0 {(13 + art.sleeve) * art.f} {6 * art.f}"
+					>
+						<path class="sleeve" d={art.finger.d} />
+						<path class="cuff" d={art.finger.c} />
+						<path class="skin" d={art.finger.t} />
+					</svg>
+				</div>
 			</div>
 		</div>
 
-		<!-- Magic smoke, curling up out of the code as it powers on. -->
+		<!-- Magic smoke, escaping the top of the oven as the door swings open, rising into the margin
+		     above the code; at full swell (scale 1.25) a puff's top stays below the bench. -->
 		{#each PUFFS as puff, i (i)}
-			{@const s = Math.max(2, art.s + 1)}
+			{@const s = Math.max(1, art.s)}
 			{@const rows = puff.big ? PUFF_B : PUFF_A}
+			{@const ph = rows.length * s * art.u}
+			{@const y0 = (art.mt + 3) * art.u + ph / 2}
+			{@const y1 = bounds(art.u).lo + 0.65 * ph + art.u}
 			<div
 				class="puff-x"
-				style:left="{puff.x * w}px"
-				style:top="{puff.y * h}px"
+				style:left="{(art.ml + puff.x * art.DW) * art.u}px"
+				style:top="{y0}px"
 				style:--dx="{puff.dx * w}px"
-				style:--at="{SMOKE_AT + puff.at}ms"
-				style:--for="{SMOKE_END - SMOKE_AT - puff.at}ms"
+				style:--at="{puff.at}ms"
+				style:--for="{PUFF_FOR}ms"
 			>
 				<svg
 					class="puff"
-					style:--rise="{-puff.rise * h}px"
+					style:--rise="{Math.min(y1 - y0, -4 * art.u)}px"
 					style:color="var({puff.tone})"
 					width={rows[0].length * s * art.u}
-					height={rows.length * s * art.u}
+					height={ph}
 					viewBox="0 0 {rows[0].length * s} {rows.length * s}"
-					onanimationend={i === 0 ? finish : undefined}
+					onanimationend={i === PUFFS.length - 1 ? finish : undefined}
 				>
 					<path d={sprite(rows, 0, 0, s).a} />
 				</svg>
@@ -522,6 +561,10 @@
 		font-size: 0.8em;
 	}
 
+	.hand {
+		position: absolute;
+		inset: 0;
+	}
 	.fx,
 	.fy {
 		position: absolute;
@@ -603,13 +646,14 @@
 		}
 
 		/*
-		 * The unwrap, 2960 ms.
+		 * The unwrap, 2880 ms.
 		 *   0 to 160      the finger arcs in from the right to the digit key
 		 *   160 to 640    three presses: digit 7, times 8, octal; the screen steps 0, 7, 56, 70
 		 *   640 to 960    the door button (the screen flashes 70 twice), the finger withdraws, the door
 		 *                 tugs in; the latch slips at 960 (`onreveal`) and the door pops out
-		 *   960 to 2240   the swing toward the reader, out of the frame on the left; the tag lags
-		 *   2240 to 2960  magic smoke curls up and fades (`onopened`)
+		 *   960 to 2160   the swing toward the reader, out of the frame on the left; the tag lags
+		 *   1640 to 2880  magic smoke escapes the top of the oven as the door clears it, rises into
+		 *                 the margin and fades (quiet under the swing; the last puff calls `onopened`)
 		 */
 		.opening .fx {
 			animation: finger-x 960ms both;
@@ -845,81 +889,88 @@
 		}
 
 		/*
-		 * The door: rests through the presses, tugs in a pixel as the latch takes the strain, springs
-		 * out 6 deg as it pops, then swings toward the reader, slow from rest (it is heavy), slowing
-		 * toward edge on, and on past it, gathering speed and leaving on the left.
+		 * The door, 2160 ms: rests through the presses, tugs in a pixel as the latch takes the strain,
+		 * springs out 7 deg as it pops and carries that straight into the swing toward the reader, easing
+		 * toward edge on but not stopping there, then on past it while it slides off the left edge. The
+		 * swing ends as the door leaves the panel. Keyframes at 800, 840, 930, 985, 1880, 2160 ms.
 		 */
 		.opening .door {
-			animation: swing 2240ms both;
+			animation:
+				swing 2160ms both,
+				slide 2160ms both;
 		}
 		@keyframes swing {
 			0%,
-			35.714% {
-				transform: translateX(0) rotateY(0deg);
+			37.037% {
+				transform: rotateY(0deg);
 				animation-timing-function: var(--ease-out);
 			}
-			37.5% {
-				transform: translateX(0) rotateY(2deg);
+			38.889% {
+				transform: rotateY(2deg);
 				animation-timing-function: ease-in-out;
 			}
-			41.518% {
-				transform: translateX(0) rotateY(2deg);
-				animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+			43.056% {
+				transform: rotateY(2deg);
+				animation-timing-function: cubic-bezier(0.2, 0.8, 0.5, 0.95);
 			}
-			43.973% {
-				transform: translateX(0) rotateY(-7deg);
-				animation-timing-function: ease-in-out;
+			/* Heavy, but the pop has it moving: most of the time goes to 10 to 70 deg, where the turn
+			   reads, and the speed it keeps at 78 deg is the speed the last part starts with. */
+			45.602% {
+				transform: rotateY(-7deg);
+				animation-timing-function: cubic-bezier(0.25, 0.2, 0.6, 0.78);
 			}
-			/* Heavy from rest, easing toward edge on but not stopping there: the speed it still has at
-			   72 deg is the speed the last part starts with, which gathers pace past edge on. */
-			46.875% {
-				transform: translateX(0) rotateY(-6deg);
-				animation-timing-function: cubic-bezier(0.45, 0.05, 0.6, 0.8);
-			}
-			84.821% {
-				transform: translateX(0) rotateY(-72deg);
-				animation-timing-function: cubic-bezier(0.4, 0.094, 0.85, 0.6);
+			87.037% {
+				transform: rotateY(-78deg);
+				animation-timing-function: cubic-bezier(0.4, 0.29, 0.8, 0.7);
 			}
 			100% {
-				transform: translateX(calc(var(--exit) * -1)) rotateY(-128deg);
+				transform: rotateY(-94deg);
+			}
+		}
+		/* Off the left edge: the hinge goes last, so the door leaves the panel as the swing ends. */
+		@keyframes slide {
+			0%,
+			87.037% {
+				translate: 0 0;
+				animation-timing-function: cubic-bezier(0.7, 0, 1, 0.3);
+			}
+			100% {
+				translate: calc(var(--exit) * -1) 0;
 			}
 		}
 		.opening .front {
-			animation: shade 2240ms both;
+			animation: shade 2160ms both;
 		}
 		@keyframes shade {
 			0%,
-			43.973% {
+			45.602% {
 				filter: brightness(1);
+				animation-timing-function: cubic-bezier(0.25, 0.2, 0.6, 0.78);
 			}
-			46.875% {
-				filter: brightness(1);
-				animation-timing-function: cubic-bezier(0.45, 0.05, 0.6, 0.8);
-			}
-			84.821%,
+			87.037%,
 			100% {
 				filter: brightness(0.5);
 			}
 		}
 		/* The tag hangs from the door and lags it: it swings back as the door springs, then settles. */
 		.opening .sway {
-			animation: lag 2240ms both;
+			animation: lag 2160ms both;
 		}
 		@keyframes lag {
 			0%,
-			41.518% {
+			43.056% {
 				rotate: 0deg;
 				animation-timing-function: ease-in-out;
 			}
-			48% {
+			49.769% {
 				rotate: -12deg;
 				animation-timing-function: ease-in-out;
 			}
-			63% {
+			65.324% {
 				rotate: 8deg;
 				animation-timing-function: ease-in-out;
 			}
-			78% {
+			80.88% {
 				rotate: -4deg;
 				animation-timing-function: ease-in-out;
 			}
@@ -928,7 +979,8 @@
 			}
 		}
 
-		/* Magic smoke: puffs curl up out of the code, swelling as they rise, and fade in steps. */
+		/* Magic smoke: puffs escape the opening gap at the top of the oven, curl and rise into the
+		   margin above the code, swelling, and step up to lit and back down to off. */
 		.opening .puff-x {
 			animation: curl var(--for) ease-in-out var(--at) both;
 		}
@@ -952,23 +1004,24 @@
 			}
 			to {
 				translate: -50% calc(-50% + var(--rise));
-				scale: 1.5;
+				scale: 1.25;
 			}
 		}
+		/* off, faint, lit, faint, off: one step at a time, and no brighter than lit over the code. */
 		@keyframes fade {
 			0% {
 				opacity: 0;
 			}
-			8% {
-				opacity: 0.5;
+			10% {
+				opacity: 0.2;
 			}
-			18% {
-				opacity: 1;
+			22% {
+				opacity: 0.45;
 			}
-			60% {
-				opacity: 0.5;
+			55% {
+				opacity: 0.2;
 			}
-			84%,
+			78%,
 			100% {
 				opacity: 0;
 			}
