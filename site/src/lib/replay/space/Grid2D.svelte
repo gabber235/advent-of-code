@@ -50,8 +50,12 @@
 		label: string;
 		/** SVG marks, in cell units. */
 		children?: Snippet;
-		/** HTML laid over the cells; position it with `cellBox`. */
-		overlay?: Snippet<[{ cellBox: (p: Pos) => string }]>;
+		/**
+		 * HTML laid over the cells; position it with `cellBox`. The overlay sits in the zoomed world, which
+		 * carries a CSS scale that steps as the drawn cell size rounds to the next whole pixel: `scale` is
+		 * that factor now, so text meant to keep its pixel size divides its size by it (`12 / scale` px).
+		 */
+		overlay?: Snippet<[{ cellBox: (p: Pos) => string; scale: number }]>;
 	} = $props();
 
 	const bounds = $derived<Bounds>(given ?? { minX: 0, minY: 0, maxX: (cols ?? 1) - 1, maxY: (rows ?? 1) - 1 });
@@ -210,7 +214,7 @@
 			<svg class="marks" viewBox="{win.x0} {win.y0} {win.cols} {win.rows}" preserveAspectRatio="none" aria-hidden="true">
 				{@render children?.()}
 			</svg>
-			{#if overlay}<div class="overlay">{@render overlay({ cellBox })}</div>{/if}
+			{#if overlay}<div class="overlay">{@render overlay({ cellBox, scale: win.exact / win.cell })}</div>{/if}
 		</div>
 	</div>
 </div>

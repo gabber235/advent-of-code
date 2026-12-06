@@ -332,6 +332,9 @@ measured on the day page, with the type sizes and font advances the labels use.
 `site/src/extras/phone.test.ts` checks every day's watch rows (each entry alone, and each phase's row
 as the fit rules lay it out), its fold tag and its input switch against it, with each day's own names,
 values, inputs and folds, and fails when a kit label would overflow its box.
+Grid2D's `overlay` snippet also gets `scale`, the CSS scale the zoomed world carries now (it steps as
+the drawn cell rounds to the next whole px): overlay text sized `px / scale` keeps its px size through
+every zoom instead of shrinking or jumping with it.
 Grid2D draws a board whole when it fits `WHOLE_BOARD_PX` at the zoomed cell size (`viewWindow`), so
 its drawn box only grows, shrinks or slides with the camera; a crop to the cells in view made it
 grow and shrink back in a sawtooth through every zoom; zoomed in, the window's edges fade (wider as
