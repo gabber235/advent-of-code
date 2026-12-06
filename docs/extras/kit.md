@@ -352,7 +352,10 @@ slower pace. A held step or a shown round splits a ramp, so a run slows into it.
 long for the budget skims too, and merges into beats only when the run would otherwise pass 60 s.
 Nothing is skipped or faded: a merged group plays as one beat, a move from the stage before its
 first step to the stage after its last (`StageReplay` gives the renderer that `prev`), so every
-step's result lands; a day marks finer groups with `group` (the pin checks of one tree).
+step's result lands; a day marks finer groups with `group` (the pin checks of one tree). Through a
+merged beat the watch plays its steps in equal sub beats, each value landing (`lands`) on its own
+sub beat, never all at the beat's end. A merged step reached by stepping by hand plays its move as
+long as its beat (`moveOf`), never in no time.
 A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
 
 Parts a renderer builds an actor from, each absorbed from what the first four days of 2026 drew by

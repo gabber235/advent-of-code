@@ -87,3 +87,15 @@ export function stageSchedule(script: Staging, steps: readonly StageStep[], pace
  * than the step, so the next step never arrives in the middle of the move.
  */
 export const stageMove = (moveMs: number, speed: number): number => moveMs / Math.max(1e-6, speed);
+
+/**
+ * The move into step `i` at 1x. A step merged into a later step's beat takes no time while playing (the
+ * player passes over it), but a reader stepping onto it by hand still sees its move: it plays as long
+ * as the beat it belongs to, never in no time at all.
+ */
+export function moveOf(plan: Pick<StageSchedule, 'moves' | 'merged'>, i: number): number {
+	if (!plan.merged[i]) return plan.moves[i] ?? 0;
+	let j = i;
+	while (j < plan.moves.length - 1 && plan.merged[j]) j++;
+	return plan.moves[j] ?? 0;
+}

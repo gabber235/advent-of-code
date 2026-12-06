@@ -78,7 +78,8 @@ export const move = (id: string, slot: string): Cue => ({ op: 'move', id, slot }
  *   shortening the long names;
  * - `lands(step)`, the share of a step's move (0 to 1) at which its new value shows, so a count ticks
  *   when its chip lands and a sum shows when the finish prints it, not as the move starts; before
- *   then the watch keeps the value from before the step (or before the merged beat);
+ *   then the watch keeps the value from before the step. A merged beat plays its steps in equal sub
+ *   beats, and each step's value lands at that share of its own sub beat;
  * - `unset(step)`, true on a step where the variable holds no one value (a chunk of many values runs
  *   at once), so the watch shows it unset instead of the last value it held.
  */
@@ -311,9 +312,26 @@ export function phaseStarts(script: Staging, steps: readonly StageStep<unknown>[
  * starts from, and the move's beat `t`), a variable with `lands` keeps its value from `before` until
  * the move reaches that share, and one with `unset` shows unset on the steps it names.
  */
-export function watchOf(script: Staging, state: StageState, motion?: { steps: readonly StageStep[]; before: StageState; t: number }): { name: string; value: unknown; fold?: boolean }[] {
+export function watchOf(
+	script: Staging,
+	state: StageState,
+	motion?: { steps: readonly StageStep[]; before: StageState; t: number; beat?: { first: number; at: (i: number) => StageState } }
+): { name: string; value: unknown; fold?: boolean }[] {
 	const p = script.phases[state.phase];
 	if (!p) return [];
+	// A merged beat plays its steps one after another in equal sub beats: the watch shows the step whose
+	// sub beat is playing, each value landing at its own share of that sub beat, never all at the end.
+	const beat = motion?.beat;
+	if (motion && beat && beat.first < state.index && motion.t < 1) {
+		const n = state.index - beat.first + 1;
+		const k = Math.min(n - 1, Math.floor(motion.t * n));
+		const sub = beat.first + k;
+		if (sub < state.index) {
+			const before = k === 0 ? motion.before : beat.at(sub - 1);
+			return watchOf(script, beat.at(sub), { steps: motion.steps, before, t: motion.t * n - k });
+		}
+		return watchOf(script, state, { steps: motion.steps, before: beat.at(sub - 1), t: motion.t * n - k });
+	}
 	const step = motion?.steps[state.index];
 	return p.watch.map((w) => {
 		const { name, fold, lands, unset } = typeof w === 'string' ? { name: w, fold: false, lands: undefined, unset: undefined } : w;

@@ -131,21 +131,27 @@
 		}
 		const k = l.keys[j];
 		const to = { x: view.rect.x + k.x + k.w / 2, y: view.rect.y + k.y + k.h / 2 };
-		// Its own lane, inside the stage: down into the gap between the input and the microwave's box,
-		// along it to over the keypad's empty right side, down past the case's right edge to its row, and in
-		// from the right, where no key stands yet (keys fill in reading order). On the parse the
-		// microwave's box fills the stage, so the lane keeps to the room inside the box, beside the case.
+		// Its own lane: down into the gap between the input and the microwave's box, along it to over the
+		// keypad's empty right column (the strip inside the case between the keys and the case's right
+		// edge, where nothing stands), down that strip to its row, and in from the right, where no key
+		// stands yet (keys fill in reading order). It never rides the case's or the box's border.
 		const top = view.rect.y - LANE;
-		const right = view.rect.x + l.body.x + l.body.w;
-		const room = view.rect.w - l.body.x - l.body.w;
-		// Never so far right that the small key sticks out past the stage's padding (the box's edge plus a lane).
-		const side = Math.min(right + Math.max(LANE, room / 2), view.rect.x + view.rect.w + LANE - (k.w * SMALL) / 2 - 1);
+		const keysRight = Math.max(...l.keys.map((b) => b.x + b.w));
+		const caseRight = l.body.x + l.body.w - 1;
+		const side = view.rect.x + (keysRight + caseRight) / 2;
+		// As small as the strip needs, with 2 px of room each side, so it touches neither the keys nor the case.
+		const small = Math.max(0.08, Math.min(SMALL, (caseRight - keysRight - 4) / k.w));
 		// It slants from under its `[...]` straight into the gap (a few px drop): a corner that close
 		// would turn it on the spot and jerk.
-		const p = lane([from, { x: Math.min(side, from.x + 40), y: top }, { x: side, y: top }, { x: side, y: to.y }, to], 10)(easeInOut(f));
-		// Small while it rides the gap and the side, so it fits the room there; it grows back as it
-		// turns in to its place, slowly enough that its edges never step as it lands.
-		const s = SMALL + (1 - SMALL) * easeInOut(within(f, 0.6, 0.4));
+		const points = [from, { x: Math.min(side, from.x + 40), y: top }, { x: side, y: top }, { x: side, y: to.y }, to];
+		const p = lane(points, 10)(easeInOut(f));
+		// Small while it rides the gap and the strip; it grows back only on its last leg, turning in to its
+		// place, so it is still strip sized while it is in the strip.
+		const legs = points.slice(1).map((q, m) => Math.hypot(q.x - points[m].x, q.y - points[m].y));
+		const total = legs.reduce((a, b) => a + b, 0) || 1;
+		const last = 1 - legs[legs.length - 1] / total;
+		const along = easeInOut(f);
+		const s = small + (1 - small) * easeInOut(within(along, last, 1 - last));
 		return { x: p.x - view.rect.x - k.x - k.w / 2, y: p.y - view.rect.y - k.y - k.h / 2, s, f };
 	}
 

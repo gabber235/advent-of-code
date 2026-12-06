@@ -2,7 +2,7 @@
 	import { Redact, easeInOut, easeOut, glowLevel, shutOff, within } from '#lib/replay/index.js';
 	import { ActorTitle, wave as stagger, type ActorView } from '#lib/replay/stage/index.js';
 	import { eventOf } from './staging';
-	import { HIDDEN_FIT, MIN_NOISE, chipFont, glidingGrid, lane, lanes, lastWhere, maxSize, mid, numbers, partStart, setsLayout, sizeOf, type Box, type Grid } from './model';
+	import { HIDDEN_FIT, LANE, MIN_NOISE, chipFont, glidingGrid, lane, lanes, lastWhere, maxSize, mid, numbers, partStart, setsLayout, sizeOf, type Box, type Grid } from './model';
 
 	/**
 	 * Part 1's two sets as the code holds them: `values` on top, `newValues` below, each a grid of number
@@ -109,7 +109,27 @@
 		return 1;
 	}
 	/** A sweep's new chips go down the lane in the first half; the tray's copies follow in the second (`Found`). */
-	const wave = (k: number, count: number) => stagger(within(u, 0.05, 0.45), k, Math.max(1, count), { flight: 0.4 });
+	const wave = (k: number, count: number) => stagger(within(u, 0.02, 0.5), k, Math.max(1, count), { flight: 0.6 });
+
+	/**
+	 * A sweep lands many new chips at once, as the tray does (`Found`): each sends a small copy down the
+	 * lanes, sized to fit a lane with room each side, and the copy sinks into its place over the last
+	 * `SLOT` of its trip while the chip strikes in there, too bright and settling. Nothing full sized
+	 * crosses the gap or the `newValues` title.
+	 */
+	const SLOT = 0.18;
+	const small = $derived(Math.min(0.7, (2 * LANE - 4) / Math.max(1, lowGrid.w), (2 * LANE - 4) / Math.max(1, lowGrid.h)));
+	function sweepCopy(j: number, l: number) {
+		if (l <= 0 || l >= 1) return null;
+		const p = lowGrid.at(j);
+		const path = toSets(p, under(lowGrid, j, lay.bottom, 8));
+		if (!path) return null;
+		const q = path(easeInOut(within(l, 0, 1 - SLOT)));
+		const sink = within(l, 1 - SLOT, SLOT);
+		return { ...q, s: small * (1 - sink), alpha: 1 - sink };
+	}
+	/** How far a sweep's chip has struck in at its place: as its copy sinks into it. */
+	const struck = (l: number) => within(l, 1 - SLOT, SLOT);
 
 	/** A twin hit by a result that was already in the set pulses once. */
 	function pulse(j: number, v: number | null): number {
@@ -167,8 +187,14 @@
 		{#each fresh as v, j (`${lastLift}:${j}`)}
 			{@const p = lowGrid.at(j)}
 			{@const l = landing(j)}
-			{#if l > 0}
-				<!-- A sweep's new chips come down the same lane as a single drop, one after another. -->
+			{#if ev === 'sweep' && j >= before.length && l < 1}
+				<!-- A sweep's new chip: its small copy rides the lanes, then it strikes in at its place. -->
+				{@const c = sweepCopy(j, l)}
+				{@const a = struck(l)}
+				{#if c}{@render chip(c.x, c.y, lowGrid, v, false, true, 0, c.alpha * lowGrid.alpha, c.s)}{/if}
+				{#if a > 0}{@render chip(p.x, p.y, lowGrid, v, false, true, glowLevel(a), a * lowGrid.alpha)}{/if}
+			{:else if l > 0}
+				<!-- A single drop comes down its lane at full size. -->
 				{@const path = l < 1 ? toSets(p, under(lowGrid, j, lay.bottom, 8)) : null}
 				{@const q = path ? path(easeInOut(l)) : p}
 				{@render chip(q.x, q.y, lowGrid, v, false, true, pulse(j, v), Math.min(1, l * 3) * lowGrid.alpha, l < 1 ? 0.75 + 0.25 * l : 1)}
