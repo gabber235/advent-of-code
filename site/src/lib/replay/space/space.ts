@@ -17,6 +17,8 @@ export interface Pos {
 /** Paints in data cells on a space's canvas; positions outside the space are skipped. */
 export interface CellPainter {
 	cell(x: number, y: number, color: string): void;
+	/** A straight line of whole cells between two data cells, both ends included (`pixelLine`). */
+	line(x0: number, y0: number, x1: number, y1: number, color: string): void;
 	/** A dense row-major grid as big as the space, through a palette. */
 	grid(values: ArrayLike<number>, palette: readonly (string | undefined)[]): void;
 	alpha(value: number): void;

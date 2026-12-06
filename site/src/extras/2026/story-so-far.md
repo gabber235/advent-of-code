@@ -25,15 +25,21 @@ set the time on a fancy microwave whose buttons append, multiply, divide, swap d
 number into octal or rub out its last digit. You list every number reachable in three presses, then
 in any number of presses on a screen that holds only four digits.
 
+**Day 6, Obscured Airfield.** Back in the storm, the train reaches the closed airfield, its tower
+hidden in the murk, and takes on pixie dust from one of the last planes in. The crew's new runway
+lighting arrived as a tangle of numbered lamps and wires; you unfold it into its square grid to find
+the centre lamp, then turn and flip the grid until three marker lamps sit on their spots.
+
 ## Recurring characters and things
 
 - **You**: the traveller sent along on the train, solving each stop's riddle.
 - **The guide Elf**: brisk and certain, fighting the wind for her hat.
 - **The Christmas train**: huge, old and festive, freshly woken, its cars filling stop by stop.
 - **The Elves**: a busy crew that cleans, sorts, loads and collects, often stuck with a stubborn
-  machine (the robot's keyboard, the printer, the microwave).
+  machine (the robot's keyboard, the printer, the microwave) or a scrambled system (the runway
+  lights).
 - **The cargo**: the six kinds of part from the shed, crates of thunder, jars of petrichor,
-  parabolas from the port, tanks of magic smoke.
+  parabolas from the port, tanks of magic smoke, crates of pixie dust.
 - **Six colours**: the robot's rainbow path and the barcodes' stripes share red, orange, yellow,
   green, blue and violet.
 
@@ -47,10 +53,14 @@ in any number of presses on a screen that holds only four digits.
 - **The secret port**: storm battered container rows on a cold quay, with a pay per colour printer.
 - **The rhythmic factory**: loud, warm halls of machines beating in time, and a quiet break room
   with a glowing microwave.
+- **The obscured airfield**: the storm closed field, its control tower lost in fog, an empty wet
+  runway waiting for a square grid of new lights.
 
 ## The quest
 
 Bring back supplies by the twelfth so the presents get made. The storm keeps the planes down; the
 rails are the only way. The train is collecting weather and wonder as much as parts: thunder, the
 smell of rain, and now magic smoke. At the coast the storm showed the damage it leaves; inland, past
-the mountains, the factory runs on undisturbed, and the trouble is a gadget, not the weather.
+the mountains, the factory runs on undisturbed, and the trouble is a gadget, not the weather. At the
+airfield the train meets the heart of the trouble: no planes fly, so the crew lays new
+runway lights, a first step toward the skies opening again.
