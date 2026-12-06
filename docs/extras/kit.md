@@ -385,6 +385,14 @@ hand:
 Aurora tones gained `deep` (`--cool-c`), `violet` (`--violet-a`), `orchid` (`--violet-b`) and the
 white highlight `spark` (`--spark`), with a `gt-violet` gradient; `craft.md` lists every tone and its job.
 
+### Unwrap parts (`site/src/lib/unwrap/`)
+
+- `clipInsets(el)` (`clip.ts`): how far the nearest ancestor's four point `clip-path: polygon(...)`
+  (a comic panel's slanted frame on the year page) cuts into `el` on each side, in px, rounded out;
+  `polygonInsets` does the sums for a given path and boxes. A `compact` unwrap keeps its props inside
+  those insets while its backdrop fills the box. Use this instead of measuring the clip in a day's
+  `Unwrap.svelte` (2026 day 4 still has its own copy).
+
 ## Rules for growing the kit
 
 - A day adds to the kit only what another day could use, with a line in this file.
