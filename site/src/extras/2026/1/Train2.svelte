@@ -8,7 +8,7 @@
 	import { enginePlate, train } from './train';
 	import { pickLight, toneOf } from './tone';
 	import { heatColour, heatOf } from './heat';
-	import { mix, moment, num, route, swing, within, type Point } from './world';
+	import { mix, moment, num, route, swing, varsAt, within, type Point } from './world';
 
 	/**
 	 * v2's two fixed arrays on the train: three flat cars `0 1 2`, each carrying a `targets` plate over a
@@ -27,6 +27,13 @@
 	const m = $derived(moment(view));
 	const t = $derived(view.leaving ? 1 : view.t);
 	const fresh = $derived(view.prev.index === view.now.index - 1 && !view.leaving);
+	/**
+	 * Reached through a merged beat (see `beat` in the kit's schedule): `view.prev` is the stage before
+	 * the beat's first step. The beat plays its stencils' combined change as one short move: the crane
+	 * rides once from where it rested to where the beat leaves it, and every plate the beat changed is
+	 * pressed in turn, each old number puffing off, so every load lands on screen without a carry each.
+	 */
+	const beat = $derived(!view.leaving && view.prev.index >= 0 && view.prev.index < view.now.index - 1);
 	const w = $derived(view.size.w);
 	const h = $derived(view.size.h);
 	const mine = $derived(view.mine);
@@ -58,9 +65,9 @@
 	const i = $derived(num(m.vars.i));
 	const prevI = $derived(num(m.prev.i));
 
-	/** A stencil this step: which plate it is pressed onto, and where it is cut from. */
+	/** A stencil this step: which plate it is pressed onto, and where it is cut from. None in a beat, which presses its plates in place. */
 	const stencil = $derived.by(() => {
-		if (i === null) return null;
+		if (i === null || beat) return null;
 		const row = m.line === 30 || m.line === 33 ? 'targets' : m.line === 31 || m.line === 34 ? 'targetCounts' : null;
 		if (!row) return null;
 		const d = m.line === 30 || m.line === 31 ? i - 1 : i;
@@ -85,17 +92,55 @@
 	const countFill = (v: number | null | undefined) => (mine && !start(v) ? heatColour(heat, v) : null);
 	const plainText = (v: number | null | undefined) => (mine ? '' : text(v));
 
-	/** The crane rests over the plate it pressed last; on a stencil it comes over, carries, presses. */
-	const crane = $derived.by(() => {
-		let rest: Point = { x: cradle.value.x, y: lane - sH / 2 - 3 };
-		for (let k = m.i - (stencil ? 1 : 0); k >= 0 && view.steps[k].part === m.part; k--) {
+	/** Where the crane rests after step `at`: over the plate it pressed last in that part, else over the cradle. */
+	const restAt = (at: number): Point => {
+		const part = view.steps[at]?.part;
+		for (let k = at; k >= 0 && view.steps[k].part === part; k--) {
 			const s = view.steps[k];
 			if (![30, 31, 33, 34].includes(s.line)) continue;
-			const ii = num((view.steps.slice(0, k + 1).filter((x) => x.part === m.part && x.line === 27).at(-1)?.data as Record<string, unknown> | undefined)?.i) ?? 0;
+			const ii = num((view.steps.slice(0, k + 1).filter((x) => x.part === part && x.line === 27).at(-1)?.data as Record<string, unknown> | undefined)?.i) ?? 0;
 			const d = s.line === 30 || s.line === 31 ? ii - 1 : ii;
 			const p = plate(s.line === 30 || s.line === 33 ? 'targets' : 'targetCounts', d);
-			rest = { x: p.x, y: p.y - sH / 2 - 3 };
-			break;
+			return { x: p.x, y: p.y - sH / 2 - 3 };
+		}
+		return { x: cradle.value.x, y: lane - sH / 2 - 3 };
+	};
+
+	/**
+	 * The plates a beat changed, each with the number it covers and when its press starts (0 to 1 of
+	 * the beat), in the order the eye reads them: `targets` then `targetCounts`, car by car.
+	 */
+	const beatPresses = $derived.by(() => {
+		const out = new Map<string, { old: number | null; at: number }>();
+		if (!beat) return out;
+		const before = varsAt(view.steps, view.prev.index);
+		const was = { targets: list(before.targets), targetCounts: list(before.targetCounts) };
+		const changed: [string, number | null][] = [];
+		for (const c of [0, 1, 2])
+			for (const row of ['targets', 'targetCounts'] as const) {
+				const now = row === 'targets' ? targets : counts;
+				if (c < now.length && now[c] !== (was[row][c] ?? null)) changed.push([`${row}:${c}`, was[row][c] ?? null]);
+			}
+		// Spread over the beat after the crane sets off, each press 40% of it, the last done by its end.
+		const gap = changed.length > 1 ? 0.4 / (changed.length - 1) : 0;
+		changed.forEach(([id, old], k) => out.set(id, { old, at: 0.2 + k * gap }));
+		return out;
+	});
+	/** How far plate `c` of `row` is pressed in a beat (1 when the beat left it alone), and the number it covers. */
+	const beatPress = (row: 'targets' | 'targetCounts', c: number) => {
+		const p = beatPresses.get(`${row}:${c}`);
+		return p ? { dust: within(t, p.at, 0.4), old: p.old } : null;
+	};
+
+	/** The crane rests over the plate it pressed last; on a stencil it comes over, carries, presses. */
+	const crane = $derived.by(() => {
+		const rest = restAt(m.i - (stencil ? 1 : 0));
+		// A beat: one ride from where it rested before the beat to where the beat leaves it.
+		if (beat) {
+			const [from, to] = [restAt(view.prev.index), restAt(m.i)];
+			// Over the same plate it stays put: a hop up and back would read as a stutter.
+			if (Math.hypot(to.x - from.x, to.y - from.y) < 1) return { ...to, busy: 0 };
+			return { ...hoist(from, to, easeInOut(within(t, 0, 0.8)), { clear: lane - sH }), busy: 0.3 };
 		}
 		if (m.line === 39) {
 			// Over to each car in turn, then over the cab into the plate, one trip at a time.
@@ -206,18 +251,20 @@
 			<span class="ghost" style:left="{tp.x}px" style:top="{tp.y}px" style:width="{pW}px" style:height="{pH}px"></span>
 		{:else}
 			{@const pressing = stencil && stencil.row === 'targets' && stencil.d === c}
-			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={plainText(targets[c])} tone={tone(targets[c])} hidden={mine && targets[c] === null} old={pressing && !mine ? text(stencil!.old) : null} dust={pressing ? press : 1} lit={m.line === 30 && c === i ? 1 : 0} />
+			{@const bp = beatPress('targets', c)}
+			<Box x={tp.x} y={tp.y} w={pW} h={pH} kind="plate" text={plainText(targets[c])} tone={tone(targets[c])} hidden={mine && targets[c] === null} old={mine ? null : bp ? text(bp.old) : pressing ? text(stencil!.old) : null} dust={bp ? bp.dust : pressing ? press : 1} lit={bp ? 1 - bp.dust : m.line === 30 && c === i ? 1 : 0} />
 		{/if}
 		{#if counts.length}
 			{@const pressing = stencil && stencil.row === 'targetCounts' && stencil.d === c}
-			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={plainText(counts[c])} fill={countFill(counts[c])} opacity={pressed(c)} old={mine ? null : pressing ? text(stencil!.old) : m.line === 23 ? '' : null} dust={pressing ? press : m.line === 23 ? pressed(c) : 1} lit={comparing && c === i ? cmpGlow : 0} />
+			{@const bp = beatPress('targetCounts', c)}
+			<Box x={cp.x} y={cp.y} w={pW} h={pH} kind="plate" text={plainText(counts[c])} fill={countFill(counts[c])} opacity={pressed(c)} old={mine ? null : bp ? text(bp.old) : pressing ? text(stencil!.old) : m.line === 23 ? '' : null} dust={bp ? bp.dust : pressing ? press : m.line === 23 ? pressed(c) : 1} lit={bp ? 1 - bp.dust : comparing && c === i ? cmpGlow : 0} />
 		{/if}
 	{/each}
 	{#if lampX !== null && lampOn > 0}
 		<span class="lamp" style:left="{lampX}px" style:top="{deck - 1}px" style:opacity={lampOn}></span>
 	{/if}
 	{#if comparing}
-		<span class="verdict" class:yes={verdict} style:left="{g.car(i!).x}px" style:top="{lane}px" style:opacity={fresh ? within(t, 0.2, 0.3) : 1}>{less ? '<' : '>'} {verdict}</span>
+		<span class="verdict" class:yes={verdict} style:left="{g.car(i!).x}px" style:top="{lane}px" style:opacity={fresh || beat ? within(t, 0.2, 0.3) : 1}>{less ? '<' : '>'} {verdict}</span>
 	{:else if lastVerdict}
 		<span class="verdict" class:yes={lastVerdict.yes} style:left="{g.car(lastVerdict.c).x}px" style:top="{lane}px" style:opacity={1 - within(t, 0, 0.3)}>{less ? '<' : '>'} {lastVerdict.yes}</span>
 	{/if}

@@ -7,7 +7,7 @@
 	import Hook from './Hook.svelte';
 	import { toneOf } from './tone';
 	import { counted, countFloor, hookOver, parkOf, RAIL, rows, stations, throughLane } from './chain';
-	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, isList, lastOn, mix, moment, numbers, reads, route, swing, within, type Point } from './world';
+	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, isList, lastOn, mix, moment, numbers, reads, route, swing, varsAt, within, type Point } from './world';
 
 	/**
 	 * v1's pipeline, `input.lineSequence().map { it.toInt() }.groupingBy { it }.eachCount()`, then
@@ -32,6 +32,14 @@
 	/** The step is fresh motion (t runs) or a still state (t is 1). */
 	const t = $derived(view.leaving ? 1 : view.t);
 	const fresh = $derived(view.prev.index === view.now.index - 1);
+	/**
+	 * Counting reached through a merged beat (see `beat` in the kit's schedule): `view.prev` is the stage
+	 * before the beat's first step. The beat plays its codes' combined change as one short move: the
+	 * crane rides once from where it rested to the stack it sets the beat's last crate on, and every
+	 * crate the beat counted drops from the lane onto its stack in turn, so each one lands on screen
+	 * without a trip through the stations each.
+	 */
+	const beat = $derived(!view.leaving && counting && view.prev.index >= 0 && view.prev.index < view.now.index - 1);
 	const w = $derived(view.size.w);
 	const h = $derived(view.size.h);
 	const mine = $derived(view.mine);
@@ -83,7 +91,7 @@
 	const landing = $derived(column >= 0 ? fl.slot(column, Math.max(0, count - 1)) : fl.tag(0));
 
 	const item = $derived.by(() => {
-		if (!counting) return null;
+		if (!counting || beat) return null;
 		const s0 = st.at(0);
 		const s1 = st.at(1);
 		const s2 = st.at(2);
@@ -184,6 +192,13 @@
 		const countPark = mine ? park : { x: s2.x, y: st.top - 4 };
 		if (counting) {
 			if (mine) return { ...park, busy: 0 };
+			if (beat) {
+				const before = view.steps[view.prev.index];
+				const from = before?.part === m.part && before.line === at + 3 ? (lastDrop(view.prev.index) ?? countPark) : countPark;
+				const to = off === 3 ? (lastDrop(m.i) ?? countPark) : countPark;
+				if (Math.hypot(to.x - from.x, to.y - from.y) < 1) return { ...to, busy: 0 };
+				return { ...hoist(from, to, easeInOut(within(t, 0, 0.8)), { clear: RAIL + 8 }), busy: 0 };
+			}
 			const grip = { x: s2.x, y: s2.y - st.item.h / 2 - 3 };
 			if (off === 3 && item) {
 				if (t < 0.2) return { x: countPark.x, y: mix(countPark.y, grip.y, easeInOut(within(t, 0, 0.2))), busy: 0.4 };
@@ -231,7 +246,29 @@
 
 	// ---- The floor ----
 	const landed = $derived(off !== 3 || within(t, 0.2, 0.75) >= 1);
-	const shown = (kk: string, c: number) => (kk === key && !landed && (was.find(([x]) => x === kk)?.[1] ?? 0) < c ? c - 1 : c);
+	/** A beat's crates, by column key: the count before the beat and each new crate's drop (0 to 1), left to right. */
+	const drops = $derived.by(() => {
+		const out = new Map<string, { from: number; falls: number[] }>();
+		if (!beat || mine) return out;
+		const before = entriesOf(varsAt(view.steps, view.prev.index)['eachCount()']);
+		const added: [string, number][] = [];
+		for (const [kk, n] of pairs) {
+			const from = before.find(([x]) => x === kk)?.[1] ?? 0;
+			for (let j = from; j < n; j++) added.push([kk, from]);
+		}
+		const gap = added.length > 1 ? 0.45 / (added.length - 1) : 0;
+		added.forEach(([kk, from], k) => {
+			const d = out.get(kk) ?? { from, falls: [] };
+			d.falls.push(within(t, 0.1 + k * gap, 0.45));
+			out.set(kk, d);
+		});
+		return out;
+	});
+	const shown = (kk: string, c: number) => {
+		const d = drops.get(kk);
+		if (d) return d.from + d.falls.filter((f) => f >= 1).length;
+		return kk === key && !landed && (was.find(([x]) => x === kk)?.[1] ?? 0) < c ? c - 1 : c;
+	};
 
 	/** The entry card of key `kk`: still in `entries`, a ghost of where it stood for a moment after the sort took it, or gone. */
 	const entryState = (kk: string): { ghost: number } | null => {
@@ -292,6 +329,16 @@
 		</div>
 	{/if}
 
+	{#each [...drops] as [kk, d] (kk)}
+		{@const c = keys.indexOf(kk)}
+		{#each d.falls as f, j (j)}
+			{#if f > 0 && f < 1}
+				<!-- A crate the beat counted, dropping from the lane onto its stack. -->
+				{@const p = fl.slot(c, d.from + j)}
+				<Box x={p.x} y={mix(st.lane, p.y, easeIn(f))} w={fl.crateW} h={fl.crate} kind="crate" text={kk} tone={toneOf(view.steps, kk)} font={fl.crate * 0.8} opacity={within(f, 0, 0.25)} />
+			{/if}
+		{/each}
+	{/each}
 	<!-- The map's name under its row: `eachCount()` while it counts, `entries` once its tags flip into entry cards. -->
 	{#if !mine || !ordering}
 		<span class="label" style:left="8px" style:top="{st.floorLabel}px" style:opacity={off === 4 ? 1 - within(fold, 0, 0.5) : ordering ? 0 : 1}>eachCount()<span class="type">: Map&lt;Int, Int&gt;</span></span>

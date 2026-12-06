@@ -91,18 +91,25 @@ const LOOPS: Record<number, readonly Loop[]> = {
 	]
 };
 
+/**
+ * A carry inside a merged beat plays its short version: on Chain, Floor and Train2 the crane rides once
+ * to where the beat leaves it and each load the beat moved drops or is pressed in place, so the beat
+ * needs no carrier's trip per load (Cars shows a beat's end state, as before). Only so do the runs with the most carries fit 60 s; a carry that plays on
+ * its own keeps its whole trip and its least time.
+ */
+const BEAT_CARRY = 300;
 /** A crane carrying a crate or card across the floor in about half its step, so it keeps a carrier's pace (craft guide: nothing faster than about 3 px a ms). */
-const ACROSS = { first: 680, least: 560 };
+const ACROSS = { first: 680, least: 560, beat: BEAT_CARRY };
 /** A stencil or a plate carried to the next car. */
-const CAR = { first: 620, least: 380 };
+const CAR = { first: 620, least: 380, beat: BEAT_CARRY };
 /** v2's stencil from the cradle over the engine to car `i`, across the train. */
-const LONG = { first: 1000, least: 1000 };
+const LONG = { first: 1000, least: 1000, beat: BEAT_CARRY };
 /** v2's crate carried onto the shed floor. */
-const DROP = { first: 760, least: 760 };
+const DROP = { first: 760, least: 760, beat: BEAT_CARRY };
 /** v2's shift of a stencil down a car: the crane comes over from where it last pressed, then carries. */
-const SHIFT = { first: 680, least: 600 };
+const SHIFT = { first: 680, least: 600, beat: BEAT_CARRY };
 /** v1's order: a card lifted from the sorted row and carried along the train to its car, the whole floor wide. */
-const ORDER = { first: 760, least: 760 };
+const ORDER = { first: 760, least: 760, beat: BEAT_CARRY };
 const CARRIES: Record<number, Record<number, { first: number; least: number }>> = {
 	1: { 10: ACROSS, 22: ACROSS, 12: ORDER, 13: ORDER, 14: ORDER, 24: ORDER, 25: ORDER, 26: ORDER },
 	2: { 17: DROP, 33: LONG, 34: LONG, 30: SHIFT, 31: SHIFT },
@@ -136,7 +143,8 @@ const PICKS: Record<number, Record<number, number>> = {
  * fits the ramps to the budget, merges rounds into beats where it must and eases each stretch out on
  * its last round.
  * Held: a part's finish and v3's picks. A crane's carry has a least time (`move`), so the trolley keeps
- * a carrier's pace however fast the stretch around it skims.
+ * a carrier's pace however fast the stretch around it skims; inside a merged beat it plays its short
+ * version (`BEAT_CARRY`).
  */
 export function pace(steps: readonly StageStep[], { version }: PaceRun): PaceHints<StageStep> {
 	const loops = LOOPS[version];

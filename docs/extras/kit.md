@@ -357,6 +357,9 @@ merged beat the watch plays its steps in equal sub beats, each value landing (`l
 sub beat, never all at the beat's end. A merged step reached by stepping by hand plays its move as
 long as its beat (`moveOf`), never in no time.
 A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
+Its `beat` is the least it takes inside a merged beat, where its renderer plays a short version
+(2026 day 1: the crane rides once to where the beat leaves it and each load drops or is pressed in
+place); a renderer knows it plays a beat when `view.prev.index` is before `view.now.index - 1`.
 
 Parts a renderer builds an actor from, each absorbed from what the first four days of 2026 drew by
 hand:
