@@ -27,7 +27,8 @@ export interface Node {
 	d?: 1;
 	/**
 	 * A hash of its text, for an element with text of its own or an inline one: when it changes, a
-	 * change of size is the text changing, not the box moving.
+	 * change of size is the text changing, not the box moving. An inline run of blanks counts (a run
+	 * of an ASCII scene's spaces), so a gap that grows by a cell is its text changing too.
 	 */
 	x?: number;
 	/** For a drawn element, a hash of how it is painted (fill, stroke, colours, its own text). */
@@ -348,7 +349,7 @@ export function probe(args: ProbeArgs): Probe {
 			const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
 			if (paints(el, s)) node.d = 1;
 			if (node.d || own) node.p = hash([s.fill, s.stroke, s.color, s.backgroundColor, own ? el.textContent : ''].join('|'));
-			if (own || (el instanceof HTMLElement && s.display === 'inline' && el.textContent!.trim())) node.x = hash(el.textContent!);
+			if (own || (el instanceof HTMLElement && s.display === 'inline' && el.textContent)) node.x = hash(el.textContent!);
 			const area = clipOf(el);
 			if (!area || !meet(node.b, area)) node.c = 1;
 			if (s.backfaceVisibility === 'hidden') {

@@ -187,8 +187,9 @@ export function motionFindings(track: Track, limits: Limits = LIMITS): Finding[]
 			return dim === 'x' ? b[0] - origin[i][0] : dim === 'y' ? b[1] - origin[i][1] : dim === 'width' ? b[2] : b[3];
 		};
 		const ok = (i: number) => i >= 0 && i < nodes.length && visible(nodes[i]);
-		// A step where its text changed is the text changing (a digit, a line of an ASCII scene).
-		const swapped = (i: number) => nodes[i]!.x !== undefined && nodes[i]!.x !== nodes[i - 1]!.x;
+		// A step where its text changed is the text changing (a digit, a line of an ASCII scene), and so
+		// is one where it gained or lost its text (a run of an ASCII scene's row holding glyphs, then none).
+		const swapped = (i: number) => (nodes[i]!.x !== undefined || nodes[i - 1]!.x !== undefined) && nodes[i]!.x !== nodes[i - 1]!.x;
 		const pair = (i: number) => ok(i) && ok(i - 1) && !skip?.has(i);
 		const moves = (i: number) => pair(i) && !swapped(i);
 		const speed = (i: number, dim: (typeof DIMS)[number]) => (i < nodes.length && pair(i) ? Math.abs(delta(i, dim)) / Math.max(1, samples[i].t - samples[i - 1].t) : 0);

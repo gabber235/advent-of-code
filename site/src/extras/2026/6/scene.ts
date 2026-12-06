@@ -3,70 +3,83 @@
  * fog as one knot of lamps and cable: nine lamps, each a number tag, wired to their neighbours. The
  * ground crew's mitten pulls the knot apart the way the day's code reads it.
  *
- * Idle (part 1): the lamps with fewer than four wires light first, because they are the grid's rim.
- * The mitten drags the four corners out to their slots, the edge lamps follow on their two wires, and
- * the one dark lamp tied in on every side is drawn into the middle as its wires go taut. The light
- * runs in along those wires and the centre lamp flares. A gust tosses the knot back together.
+ * Idle (part 1): the lamps with fewer than four wires light first, because they are the grid's rim:
+ * the corners (two wires) and then the edges (three). The mitten drags the four corners out to their
+ * slots, the edge lamps follow on their two wires, and the one dark lamp tied in on every side is drawn
+ * in from the far side of the knot to the middle as its wires go taut. The light runs in along those
+ * wires and the centre lamp flares. A gust blows in from the right and skids the lamps back into a
+ * knot, each as the gust reaches it.
  * Hover (part 2): the square is right, but it may be turned or mirrored. Three marks are painted on
- * the tarmac; the mitten turns the sheet a quarter and flips it top over bottom until lamps 1, 2 and 3
- * sit in their marks (the quarter turn gets two marks right and misses only on the third). Then lamp 6
- * lights where it really belongs, the runway's edge lights come on, and the sheet flips back.
+ * the tarmac beside the square, each pointing at its slot; the mitten turns the sheet a quarter (the
+ * rim lamps march two places round, so nothing sweeps out over the marks) and flicks it over top to
+ * bottom, until lamps 1, 2 and 3 sit where their marks point (the quarter turn gets two marks right and
+ * misses only on the third). Then lamp 6 lights where it really belongs, the runway's edge lights come
+ * on, and the mitten flicks the sheet back.
  *
  * The grid is made up for the panel; nothing comes from a puzzle input. Positions are `(x, y)` from
- * lamp 5, y down; a lamp sits 6 columns and 3 rows from its neighbours. Marks: `[1]` at (1,0), `[2]`
- * at (-1,0), `[3]` at (1,-1). A quarter turn clockwise is `(x,y) -> (-y,x)`, the flip `(x,y) ->
- * (x,-y)`, the way back `(x,y) -> (-y,-x)`. Checked by hand, marks in order, stopping at a miss:
+ * lamp 5, y down; a lamp sits 6 columns and 3 rows from its neighbours. Marks point at `(1,0)` (lamp
+ * 1), `(-1,0)` (lamp 2) and `(1,-1)` (lamp 3). A quarter turn clockwise is `(x,y) -> (-y,x)`, the flip
+ * `(x,y) -> (x,-y)`, the way back `(x,y) -> (-y,-x)`. Checked by hand, marks in order, stopping at a
+ * miss:
  *
- * | try              | `[1]`  | `[2]` | `[3]`                      | ends                         |
- * | S0 `613/754/928` | holds 4 |      |                            | miss on the first mark       |
- * | S1 `976/251/843` | 1      | 2     | holds 6, 3 right under it  | miss on the third, near miss |
- * | T  `843/251/976` | 1      | 2     | 3                          | holds; 6 lights bottom right |
+ * | try              | `<1`    | `2>`  | `<3`                      | ends                         |
+ * | S0 `613/754/928` | holds 4 |       |                           | miss on the first mark       |
+ * | S1 `976/251/843` | 1       | 2     | holds 6, 3 right under it | miss on the third, near miss |
+ * | T  `843/251/976` | 1       | 2     | 3                         | holds; 6 lights bottom right |
  *
- * Core: 21 by 14 cells. Rows 2 to 10 hold the lamps (rows 3, 6, 9 at rest, columns 4, 10, 16; the
- * turn's corners reach rows 2 and 10 and columns 2 and 18), row 11 the runway's edge, row 12 its edge
- * lights, rows 0, 1 and 13 fog. Around it the airfield goes on: the control tower looming on the left,
- * fog drifting, the runway and its lights, wet tarmac below.
+ * Core: 21 by 14 cells. Rows 2 to 10 hold the lamps and the mitten (rows 3, 6, 9 at rest, columns 4,
+ * 10, 16; a flick lifts the gripped edge to row 2), row 11 the runway's edge, row 12 its edge lights,
+ * rows 0, 1 and 13 fog. The marks stand two cells outside the square (columns 1 and 2, 18 and 19),
+ * where no turn or flip reaches. Around the core the airfield goes on: the control tower looming on
+ * the left, fog drifting, the runway and its lights, wet tarmac below.
  *
- * Tones, one job each: dark lamps `dim`, lit lamps `warm` (lamp 3's miss blinks `red`); wires `line`
- * slack and `mid` taut; the mitten `text`; the marks `violet`, a wrong one `red`; the edge lights
- * `ice`; the gust `mid`; the tower, runway and fog `line` and `dim`.
+ * Tones, one job each: dark lamps `dim`, lit lamps `warm` (lamp 3's miss blinks `red`); wires `dim`
+ * slack and `mid` taut, and lit by a lamp's halo next to it; the mitten `text`; the marks `violet`, a
+ * wrong one `red`; the edge lights `ice`; the gust `mid`; the tower, runway and fog `line` and `dim`.
  *
- * | idle beat                                                          | ms           |
- * | the knot rests; the wind bows two wires a row and back             | 0 to 500     |
- * | the eight rim lamps light, 90 apart, faint then lit; 5 stays dark  | 500 to 1300  |
- * | four corner pulls, 600 each: the mitten to the lamp (150), a tug a | 1300 to 3700 |
- * |   cell back (100), a drag to its slot on an arc (350); an edge lamp|              |
- * |   glides to its slot 100 after its second corner lands (300)       |              |
- * | the mitten heads home; lamp 5 is drawn to the middle (from 3950)   | 3700 to 4300 |
- * | a spark runs in along each of 5's four wires                       | 4300 to 5100 |
- * | lamp 5 flares, holds (`STILL`), settles to lit                     | 5100 to 6700 |
- * | the lamps step down, 5 last                                        | 6700 to 7300 |
- * | a gust crosses right to left with the fog and tosses the lamps back | 7300 to 8500 |
- * |   in the reverse of the build (centre, edges, corners), 100 apart, |              |
- * |   each on an arc (350, ease in)                                    |              |
- * | rest                                                               | 8500 to 8800 |
+ * The mitten's trips go round the knot through the empty cells, a cell clear of the wires and the tags
+ * where the tarmac allows (a route found on the picture as it stands when the trip starts), at an even
+ * 55 ms a cell between short ramps, never under 400 ms or over 900 ms.
+ *
+ * | idle beat                                                          | ms            |
+ * | the knot rests; the wind bows two wires a row and back             | 0 to 400      |
+ * | the corners light (two wires), then the edges (three); 5 stays dark| 400 to 1200   |
+ * | four corner pulls: the mitten's trip to the lamp (400 to 900), a   | 1200 to 5380  |
+ * |   tug a cell back (100), a drag to its slot on an arc (350); an    |               |
+ * |   edge lamp glides in 100 after its second corner lands (300)      |               |
+ * | the mitten's trip home (2 and 7 glide in as it goes)               | 5380 to 6280  |
+ * | lamp 5, alone and dark, is drawn from the knot's far side          | 6280 to 6980  |
+ * | a spark runs in along each of 5's four wires                       | 6980 to 7580  |
+ * | lamp 5 flares, holds (`STILL` 8030), settles to lit                | 7580 to 8480  |
+ * | the lamps step down, 5 last                                        | 8480 to 8980  |
+ * | a gust crosses right to left; each lamp skids left into the knot   | 8980 to 10080 |
+ * |   as its row's streak reaches it                                   |               |
+ * | rest                                                               | 10080 to 10380|
+ * (the pull and trip times come from the routes; the code lays the beats end to end, `idle` below)
  *
  * | hover beat                                                         | ms            |
  * | the three marks are typed on, 120 apart                            | 0 to 400      |
- * | try S0: `[1]` holds 4 and turns red                                | 400 to 1150   |
- * | the mitten reaches lamp 6 (180), tugs back (120), turns the sheet  | 1150 to 2350  |
- * |   a quarter (900)                                                  |               |
- * | try S1: `[1]`, `[2]` bright; `[3]` holds 6, red, lamp 3 blinks red | 2350 to 3850  |
- * | the mitten grips the top edge, tugs up, flips it top over bottom   | 3850 to 5050  |
- * | try T: the marks step to bright 300 apart, then flare together     | 5050 to 6350  |
- * | lamp 6 flares at the bottom right, holds (`HOVER_STILL` 7050)      | 6350 to 7750  |
- * | the runway's edge lights come on outward, 80 apart                 | 7750 to 8550  |
- * | lights step down, the marks wipe                                   | 8550 to 8950  |
- * | the mitten grips lamp 4 and flips the sheet corner over corner     | 8950 to 10150 |
- * |   back to S0 (4 rides clear of the axis, so the mitten never      |               |
- * |   covers a lamp)                                                   |               |
- * | rest                                                               | 10150 to 10400 |
+ * | try S0: `<1` points at 4 and turns red                             | 400 to 1100   |
+ * | the mitten's trip to lamp 6 (400), it tugs 6 back a cell (150) and | 1100 to 2550  |
+ * |   marches the rim two places clockwise (900)                       |               |
+ * | try S1: `<1`, `2>` bright; `<3` points at 6, red, lamp 3 blinks red| 2550 to 3850  |
+ * | the mitten's trip to the top left corner (715), it lifts the top   | 3850 to 5615  |
+ * |   edge (150) and flicks it: the rows close in a row at a time, sit |               |
+ * |   edge on (about 150), and open the other way (900)                |               |
+ * | try T: the marks step to bright 300 apart, then flare together     | 5615 to 6815  |
+ * | lamp 6 lights at the bottom right, holds (`HOVER_STILL` 7415)      | 6815 to 8015  |
+ * | the runway's edge lights come on outward, 80 apart                 | 8015 to 8715  |
+ * | lights step down, the marks wipe                                   | 8715 to 9115  |
+ * | the mitten reaches the top left corner (400) and flicks the sheet  | 9115 to 10565 |
+ * |   corner over corner back to S0 (150, 900)                         |               |
+ * | rest                                                               | 10565 to 10815|
  *
- * A flip turns the sheet over about an axis through lamp 5: each lamp's distance from the axis scales
- * by the cosine, easing in to edge on and out of it; edge on, the sheet is drawn as its edge for
- * 150 ms with the lamps on the axis still on it. Digits never mirror.
+ * A flick turns the sheet over about an axis through lamp 5: each lamp's distance from the axis scales
+ * by the cosine. The cosine is stepped evenly in time (the angle eases out toward edge on), so the rows
+ * close in one row at a time; edge on, the far lamps lie on the axis lamps and the sheet is drawn as
+ * its edge. Digits never mirror.
  */
-import { Beats, Canvas, asciiLine, lerp, place, quadIn, quadInOut, scroll, within, wrap, type Tone } from '#lib/scene.js';
+import { Beats, Canvas, asciiLine, cellGlow, cruise, haloCells, lerp, place, quadInOut, scroll, within, wrap, type Tone } from '#lib/scene.js';
 
 export const core = { cols: 21, rows: 14 };
 
@@ -98,22 +111,28 @@ const LAMPS = [6, 1, 3, 7, 5, 4, 9, 2, 8];
 const WIRES: [number, number][] = [];
 for (const a of LAMPS)
 	for (const b of LAMPS) if (a < b && Math.abs(S0[a].x - S0[b].x) + Math.abs(S0[a].y - S0[b].y) === 1) WIRES.push([a, b]);
+const wiresOf = (n: number) => WIRES.filter(([a, b]) => a === n || b === n).length;
 
 /** A grid point's cell in the core. */
 const cellOf = (p: V): V => ({ x: CX + p.x * SX, y: CY + p.y * SY });
 const SLOT: Record<number, V> = Object.fromEntries(LAMPS.map((n) => [n, cellOf(S0[n])]));
+const round = (p: V): V => ({ x: Math.round(p.x), y: Math.round(p.y) });
+const keyOf = (p: V) => `${p.x},${p.y}`;
 
-/** Where each lamp lies in the knot, in core cells; every corner rests 6 columns or more from its slot. */
+/**
+ * Where each lamp lies in the knot, in core cells: left of its slot, where the gust skids it, with
+ * the rows shuffled so the wires cross. Lamp 5 lies on the knot's far side, well away from the middle.
+ */
 const KNOT: Record<number, V> = {
-	6: { x: 13, y: 9 },
+	6: { x: 1, y: 3 },
 	1: { x: 6, y: 2 },
-	3: { x: 5, y: 8 },
-	7: { x: 2, y: 9 },
-	5: { x: 13, y: 5 },
-	4: { x: 11, y: 10 },
-	9: { x: 15, y: 4 },
-	2: { x: 3, y: 5 },
-	8: { x: 8, y: 7 }
+	3: { x: 12, y: 7 },
+	7: { x: 0, y: 7 },
+	5: { x: 2, y: 5 },
+	4: { x: 7, y: 6 },
+	9: { x: 2, y: 9 },
+	2: { x: 6, y: 8 },
+	8: { x: 9, y: 4 }
 };
 
 /** Glow levels for `Canvas.light`, one per step. */
@@ -122,62 +141,206 @@ const LIT = 0.5;
 const BRIGHT = 0.9;
 const FLARE = 1.2;
 
+/** The rows and columns the mitten may move through: inside the core, off the fog and the runway. */
+const TOP = 2;
+const BOTTOM = 10;
+
+const STEPS = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => ({ x, y }))).filter((d) => d.x || d.y);
+/** What a cell next to a drawn one costs a trip: the mitten keeps a cell clear of the wires where it can. */
+const CROWDED = 4;
+/** And next to a number tag or a mark's number, more: the mitten beside a digit reads as text (`8V`). */
+const TAGGED = 12;
+
+/**
+ * The mitten's way from one cell to another through the empty cells of the picture (`taken` holds
+ * the drawn ones), one cell per step in any of eight directions, keeping clear of the wires where the
+ * open tarmac allows: a hand that goes round the knot instead of across it. Returns the cells and the
+ * way's cost (its steps, and `CROWDED` more for each cell beside a drawn one).
+ */
+function route(from: V, to: V, taken: Set<string>, tags: Set<string>): { path: V[]; cost: number } {
+	const inside = (q: V) => q.x >= 0 && q.x < core.cols && q.y >= TOP && q.y <= BOTTOM;
+	const cost = new Map<string, number>([[keyOf(from), 0]]);
+	const back = new Map<string, string>();
+	const open = [from];
+	while (open.length) {
+		open.sort((a, b) => cost.get(keyOf(a))! - cost.get(keyOf(b))!);
+		const p = open.shift()!;
+		if (p.x === to.x && p.y === to.y) break;
+		for (const d of STEPS) {
+			const q = { x: p.x + d.x, y: p.y + d.y };
+			const k = keyOf(q);
+			const end = q.x === to.x && q.y === to.y;
+			if (!inside(q) || (taken.has(k) && !end)) continue;
+			const near = (set: Set<string>) => !end && STEPS.some((e) => set.has(keyOf({ x: q.x + e.x, y: q.y + e.y })));
+			const c = cost.get(keyOf(p))! + 1 + (near(taken) ? CROWDED : 0) + (near(tags) ? TAGGED : 0);
+			if (c >= (cost.get(k) ?? Infinity)) continue;
+			cost.set(k, c);
+			back.set(k, keyOf(p));
+			open.push(q);
+		}
+	}
+	if (!cost.has(keyOf(to))) throw new Error(`the mitten finds no way from ${keyOf(from)} to ${keyOf(to)}`);
+	const path: V[] = [];
+	for (let k: string | undefined = keyOf(to); k; k = back.get(k)) {
+		const [x, y] = k.split(',').map(Number);
+		path.unshift({ x, y });
+	}
+	return { path, cost: cost.get(keyOf(to))! };
+}
+
+/** The cells of the number tags with the lamps at `pos`. */
+const tagCells = (pos: Record<number, V>) => new Set(LAMPS.map((n) => keyOf(round(pos[n]))));
+
+/** A trip's length: about 55 ms a cell, never under 400 or over 900, so it reads as travel. */
+const tripMs = (path: V[]) => Math.min(900, Math.max(400, (path.length - 1) * 55));
+/** A trip speeds up and slows down over this long at each end, at an even speed between. */
+const TRIP_RAMP = 120;
+
+/** The mitten's cell `u` ms into a trip: an even pace between short ramps, so it never darts. */
+const along = (path: V[], u: number): V => path[Math.round(cruise(u, tripMs(path), TRIP_RAMP) * (path.length - 1))];
+
+/** The cells the lamps and their wires take with the lamps at `pos` (core cells). */
+function drawnCells(pos: Record<number, V>): Set<string> {
+	const out = new Set<string>();
+	for (const [a, b] of WIRES) for (const c of asciiLine(round(pos[a]), round(pos[b]))) out.add(keyOf(c));
+	for (const n of LAMPS) out.add(keyOf(round(pos[n])));
+	return out;
+}
+
+/** A move on an arc that lifts `lift` rows at its middle. */
+function arc(a: V, b: V, k: number, lift: number): V {
+	return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) - Math.sin(Math.PI * k) * lift };
+}
+
 // ---- Idle ----
 
-type IdleBeat = { kind: 'rattle' | 'light' | 'pulls' | 'centre' | 'spark' | 'flare' | 'down' | 'gust' | 'rest' };
+type IdleBeat = { kind: 'rattle' | 'light' | 'pulls' | 'home' | 'centre' | 'spark' | 'flare' | 'down' | 'gust' | 'rest' };
 const idle = new Beats<IdleBeat>();
-const RATTLE_AT = idle.push(500, { kind: 'rattle' });
+
+const TUG = 100;
+const DRAG = 350;
+const GLIDE = 300;
+const GLIDE_LAG = 100;
+/** The corners in the order the mitten pulls them, each from the knot's outside: the right ones first, then the left. */
+const CORNERS = [8, 3, 6, 9];
+const MITTEN_HOME: V = { x: 19, y: 2 };
+
+interface Pull {
+	lamp: number;
+	/** The mitten's way to the lamp, and the cell beside the lamp it grips from. */
+	path: V[];
+	hand: V;
+	trip: number;
+	tug: number;
+	drag: number;
+	land: number;
+	/** How high the drag arcs, in rows: up to 1.5, never so high the mitten would reach the fog. */
+	lift: number;
+}
+
+/**
+ * The pulls, laid out from the knot: each trip is routed on the picture as it stands when the trip
+ * starts (with any edge lamp still gliding drawn at every step of its glide), and the mitten grips
+ * from the free side of the lamp that faces its slot.
+ */
+const PULLS: Pull[] = [];
+const GLIDE_AT: Record<number, number> = {};
+let HOME_PATH: V[] = [];
+const PULLS_MS = (() => {
+	const placed = new Set<number>();
+	const gliding: number[] = [];
+	const layout = (k: number) => Object.fromEntries(LAMPS.map((n) => [n, placed.has(n) ? (gliding.includes(n) ? arc(KNOT[n], SLOT[n], k, 0) : SLOT[n]) : KNOT[n]]));
+	const taken = () => {
+		const out = new Set<string>();
+		for (const k of [0, 0.25, 0.5, 0.75, 1]) for (const c of drawnCells(layout(k))) out.add(c);
+		return out;
+	};
+	const tags = () => {
+		const out = new Set<string>();
+		for (const k of [0, 0.25, 0.5, 0.75, 1]) for (const c of tagCells(layout(k))) out.add(c);
+		return out;
+	};
+	let at = 0;
+	let mitten = MITTEN_HOME;
+	for (const n of CORNERS) {
+		const cells = taken();
+		const to = { x: SLOT[n].x - KNOT[n].x, y: (SLOT[n].y - KNOT[n].y) * 2 };
+		const hands = [-1, 0, 1]
+			.flatMap((x) => [-1, 0, 1].map((y) => ({ x, y })))
+			.filter((h) => h.x || h.y)
+			.sort((a, b) => b.x * to.x + b.y * to.y - (a.x * to.x + a.y * to.y));
+		// The free side with the cheapest way there, a side turned from the slot counting as a few more steps.
+		let best: { path: V[]; hand: V; score: number } | null = null;
+		hands.forEach((h, rank) => {
+			const grip = { x: KNOT[n].x + h.x, y: KNOT[n].y + h.y };
+			const rest = { x: SLOT[n].x + h.x, y: SLOT[n].y + h.y };
+			// The mitten lets go outside the square, so it is never shut in by the wires that follow.
+			const outside = rest.x < SLOT[6].x || rest.x > SLOT[8].x || rest.y < SLOT[6].y || rest.y > SLOT[8].y;
+			if (cells.has(keyOf(grip)) || grip.y < TOP || grip.y > BOTTOM || grip.x < 0 || !outside || rest.y < TOP || rest.y > BOTTOM || rest.x < 0 || rest.x >= core.cols) return;
+			try {
+				const r = route(mitten, grip, cells, tags());
+				const score = r.cost + 3 * rank;
+				if (!best || score < best.score) best = { path: r.path, hand: h, score };
+			} catch {
+				return;
+			}
+		});
+		if (!best) throw new Error(`the mitten cannot reach lamp ${n}`);
+		const { path, hand } = best as { path: V[]; hand: V };
+		const trip = at;
+		const tug = trip + tripMs(path);
+		const drag = tug + TUG;
+		const land = drag + DRAG;
+		const back = KNOT[n].y + tugOf(KNOT[n], SLOT[n]).y;
+		const lift = Math.max(0, Math.min(1.5, Math.min(back, SLOT[n].y) + Math.min(0, hand.y) - TOP - 0.49));
+		PULLS.push({ lamp: n, path, hand, trip, tug, drag, land, lift });
+		placed.add(n);
+		gliding.length = 0;
+		for (const e of [1, 7, 4, 2])
+			if (!placed.has(e) && WIRES.filter(([a, b]) => a === e || b === e).every(([a, b]) => (a === e ? b : a) === 5 || placed.has(a === e ? b : a))) {
+				GLIDE_AT[e] = land + GLIDE_LAG;
+				placed.add(e);
+				gliding.push(e);
+			}
+		mitten = { x: SLOT[n].x + hand.x, y: SLOT[n].y + hand.y };
+		at = land;
+	}
+	HOME_PATH = route(mitten, MITTEN_HOME, taken(), tags()).path;
+	return at;
+})();
+
+const RATTLE_AT = idle.push(400, { kind: 'rattle' });
 const LIGHT_AT = idle.push(800, { kind: 'light' });
-const PULLS_AT = idle.push(2400, { kind: 'pulls' });
-const CENTRE_AT = idle.push(600, { kind: 'centre' });
-const SPARK_AT = idle.push(800, { kind: 'spark' });
-const FLARE_AT = idle.hold(1600, { kind: 'flare' });
-const DOWN_AT = idle.push(600, { kind: 'down' });
-const GUST_AT = idle.push(1200, { kind: 'gust' });
+const PULLS_AT = idle.push(PULLS_MS, { kind: 'pulls' });
+const HOME_AT = idle.push(Math.max(tripMs(HOME_PATH), GLIDE_LAG + GLIDE), { kind: 'home' });
+const CENTRE_AT = idle.push(700, { kind: 'centre' });
+const SPARK_AT = idle.push(600, { kind: 'spark' });
+const FLARE_AT = idle.hold(900, { kind: 'flare' });
+const DOWN_AT = idle.push(500, { kind: 'down' });
+const GUST_AT = idle.push(1100, { kind: 'gust' });
 idle.push(300, { kind: 'rest' });
 
 export const PERIOD = idle.length;
 /** At rest: the square laid out, its rim lit, lamp 5 flaring in the middle. */
 export const STILL = idle.held;
 
-const PULL = 600;
-const TRAVEL = 150;
-const TUG = 100;
-const DRAG = PULL - TRAVEL - TUG;
-const GLIDE = 300;
-/** The corners in the order the mitten pulls them, clockwise from the top left. */
-const CORNERS = [6, 3, 8, 9];
-const pullAt = (i: number) => PULLS_AT + i * PULL;
-/** Each edge lamp glides 100 ms after the later of its two corners lands. */
-const GLIDE_AT: Record<number, number> = { 1: pullAt(2) + 100, 4: pullAt(3) + 100, 2: pullAt(4) + 100, 7: pullAt(4) + 100 };
-const DRAWN_AT = CENTRE_AT + 250;
-const DRAWN = CENTRE_AT + 600 - DRAWN_AT;
-/** The rim lamps light left to right as they lie in the knot. */
-const RIM = LAMPS.filter((n) => n !== 5).sort((a, b) => KNOT[a].x - KNOT[b].x);
-const LIGHT_GAP = 90;
-const DOWN_GAP = 50;
+/** The rim lamps light by how many wires they have, the corners (two) before the edges (three), left to right in each. */
+const RIM = LAMPS.filter((n) => n !== 5).sort((a, b) => wiresOf(a) - wiresOf(b) || KNOT[a].x - KNOT[b].x);
+const LIGHT_GAP = 80;
+/** The pause between the corners and the edges, so the two groups read apart. */
+const GROUP_GAP = 100;
+const lightOn = (n: number) => LIGHT_AT + 40 + RIM.indexOf(n) * LIGHT_GAP + (wiresOf(n) > 2 ? GROUP_GAP : 0);
+const DOWN_GAP = 45;
 /** The lamps step down in the order the eye last saw them: the rim around, then 5. */
 const DOWN_ORDER = [6, 1, 3, 4, 8, 2, 9, 7];
-const MITTEN_HOME: V = { x: 19, y: 1 };
 
 /** The gust's front, blowing right to left like the fog: from two columns past the core to well past its left edge. */
 const GUST_MS = 1100;
 const GUST_SPAN = 34;
 const GUST_FROM = core.cols + 2;
 const frontAt = (t: number) => GUST_FROM - (GUST_SPAN * (t - GUST_AT)) / GUST_MS;
-const TOSS = 350;
-/** How high each lamp is thrown, in rows (below the line when negative), so none flies through another. */
-const TOSS_LIFT: Record<number, number> = { 3: 2.5 };
-/**
- * The gust undoes the square in the reverse of the order it was built, so each lamp flies back along
- * a path the knot left clear: the centre first, then the edges, then the corners.
- */
-const TOSS_ORDER = [[5], [2, 7], [4], [9], [1], [3], [8], [6]];
-const TOSS_GAP = 100;
-const tossAt = (n: number) => GUST_AT + 50 + TOSS_ORDER.findIndex((g) => g.includes(n)) * TOSS_GAP;
-/** The gust's streaks: a row and how far each trails the front. */
+/** The gust's streaks: a row and how far each trails the front (none on row 2, the mitten's home row). */
 const STREAKS: [number, number][] = [
-	[2, 1],
 	[3, 6],
 	[4, 3],
 	[5, 8],
@@ -187,6 +350,10 @@ const STREAKS: [number, number][] = [
 	[9, 7],
 	[10, 4]
 ];
+const LAG: Record<number, number> = Object.fromEntries(STREAKS);
+/** A lamp skids when its row's streak reaches its column, the gust on screen as the cause. */
+const skidAt = (n: number) => GUST_AT + ((GUST_FROM + LAG[SLOT[n].y] - SLOT[n].x) * GUST_MS) / GUST_SPAN;
+const skidMs = (n: number) => 250 + 35 * Math.max(Math.abs(KNOT[n].x - SLOT[n].x), 2 * Math.abs(KNOT[n].y - SLOT[n].y));
 
 /** One cell back from a drag, the way it came from. */
 function tugOf(from: V, to: V): V {
@@ -195,46 +362,41 @@ function tugOf(from: V, to: V): V {
 	return { x: -Math.sign(dx), y: Math.abs(dy) * 2 >= Math.abs(dx) ? -Math.sign(dy) : 0 };
 }
 
-/** A move on an arc that lifts `lift` rows at its middle. */
-function arc(a: V, b: V, k: number, lift: number): V {
-	return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) - Math.sin(Math.PI * k) * lift };
-}
-
 /** A lamp's cell (unrounded) at idle time `t`. */
 function idlePos(n: number, t: number): V {
-	if (t >= tossAt(n)) return arc(SLOT[n], KNOT[n], quadIn(within(t, tossAt(n), TOSS)), TOSS_LIFT[n] ?? 1.5);
-	const c = CORNERS.indexOf(n);
-	if (c >= 0) {
-		const ps = pullAt(c);
+	if (t >= skidAt(n)) return arc(SLOT[n], KNOT[n], quadInOut(within(t, skidAt(n), skidMs(n))), 0);
+	const pull = PULLS.find((p) => p.lamp === n);
+	if (pull) {
 		const tug = tugOf(KNOT[n], SLOT[n]);
 		const back = { x: KNOT[n].x + tug.x, y: KNOT[n].y + tug.y };
-		if (t < ps + TRAVEL) return KNOT[n];
-		if (t < ps + TRAVEL + TUG) return arc(KNOT[n], back, quadInOut(within(t, ps + TRAVEL, TUG)), 0);
-		return arc(back, SLOT[n], quadInOut(within(t, ps + TRAVEL + TUG, DRAG)), 1.5);
+		const u = t - PULLS_AT;
+		if (u < pull.tug) return KNOT[n];
+		if (u < pull.drag) return arc(KNOT[n], back, quadInOut(within(u, pull.tug, TUG)), 0);
+		return arc(back, SLOT[n], quadInOut(within(u, pull.drag, DRAG)), pull.lift);
 	}
-	if (n === 5) return arc(KNOT[5], SLOT[5], quadInOut(within(t, DRAWN_AT, DRAWN)), 0);
-	return arc(KNOT[n], SLOT[n], quadInOut(within(t, GLIDE_AT[n], GLIDE)), 0);
+	if (n === 5) return arc(KNOT[5], SLOT[5], quadInOut(within(t, CENTRE_AT, 700)), 0);
+	return arc(KNOT[n], SLOT[n], quadInOut(within(t, PULLS_AT + GLIDE_AT[n], GLIDE)), 0);
 }
 
 /** A lamp's glow level at idle time `t`, 0 when dark. */
 function idleLight(n: number, t: number): number {
 	if (n === 5) {
-		const u = t - SPARK_AT - 800;
+		const u = t - FLARE_AT;
 		const steps: [number, number][] = [
 			[0, FAINT],
 			[60, LIT],
 			[140, BRIGHT],
 			[220, FLARE],
-			[1100, BRIGHT],
-			[1350, LIT],
-			[2000, FAINT],
-			[2120, 0]
+			[700, BRIGHT],
+			[850, LIT],
+			[DOWN_AT + 360 - FLARE_AT, FAINT],
+			[DOWN_AT + 480 - FLARE_AT, 0]
 		];
 		let level = 0;
 		for (const [at, l] of steps) if (u >= at) level = l;
 		return level;
 	}
-	const on = LIGHT_AT + RIM.indexOf(n) * LIGHT_GAP;
+	const on = lightOn(n);
 	const off = DOWN_AT + DOWN_ORDER.indexOf(n) * DOWN_GAP;
 	if (t < on) return 0;
 	if (t < on + 120) return FAINT;
@@ -245,159 +407,219 @@ function idleLight(n: number, t: number): number {
 
 /** Where the mitten is at idle time `t`, and whether it grips. */
 function idleMitten(t: number): { at: V; grip: boolean } {
-	let from = MITTEN_HOME;
-	for (let i = 0; i < CORNERS.length; i++) {
-		const n = CORNERS[i];
-		const ps = pullAt(i);
-		const to = { x: KNOT[n].x - 1, y: KNOT[n].y - 1 };
-		if (t < ps) return { at: from, grip: false };
-		if (t < ps + TRAVEL) return { at: arc(from, to, quadInOut(within(t, ps, TRAVEL)), 0), grip: false };
-		if (t < ps + PULL) {
-			const p = idlePos(n, t);
-			return { at: { x: p.x - 1, y: p.y - 1 }, grip: true };
+	const u = t - PULLS_AT;
+	let rest = MITTEN_HOME;
+	for (const p of PULLS) {
+		if (u < p.trip) return { at: rest, grip: false };
+		if (u < p.tug) return { at: along(p.path, u - p.trip), grip: false };
+		if (u < p.land) {
+			const l = round(idlePos(p.lamp, t));
+			return { at: { x: l.x + p.hand.x, y: l.y + p.hand.y }, grip: true };
 		}
-		from = { x: SLOT[n].x - 1, y: SLOT[n].y - 1 };
+		rest = { x: SLOT[p.lamp].x + p.hand.x, y: SLOT[p.lamp].y + p.hand.y };
 	}
-	return { at: arc(from, MITTEN_HOME, quadInOut(within(t, CENTRE_AT, 250)), 0), grip: false };
+	if (t < HOME_AT) return { at: rest, grip: false };
+	return { at: along(HOME_PATH, t - HOME_AT), grip: false };
 }
 
 // ---- Hover ----
 
-type Move =
-	| { kind: 'turn'; from: number; to: number }
-	| { kind: 'flip'; normal: V; from: number; to: number };
-
 type HoverBeat = { kind: 'marks' | 'try' | 'move' | 'reveal' | 'lights' | 'back' | 'rest' };
 const hover = new Beats<HoverBeat>();
-const H_TRAVEL = 180;
-const H_TUG = 120;
+
+/** The tug before a move, and the move itself. */
+const H_TUG = 150;
 const SWING = 900;
-/** A flip: easing in to edge on, held there, easing out of it. */
-const EDGE_HOLD = 150;
+/** A flick: the rows close in, sit edge on this long, and open the other way. */
+const EDGE_HOLD = 30;
 const HALF = (SWING - EDGE_HOLD) / 2;
-/** The depth scale under which a flipping sheet is drawn as its edge. */
-const EDGE_ON = 0.27;
-const MOVE_MS = H_TRAVEL + H_TUG + SWING;
+/** The cosine under which the far lamps lie on the axis and the sheet is drawn as its edge. */
+const EDGE_ON = 1 / 6;
 
-const MARKS_AT = hover.push(400, { kind: 'marks' });
-const TRY0_AT = hover.push(750, { kind: 'try' });
-const TURN_AT = hover.push(MOVE_MS, { kind: 'move' });
-const TRY1_AT = hover.push(1500, { kind: 'try' });
-const FLIP_AT = hover.push(MOVE_MS, { kind: 'move' });
-const TRY2_AT = hover.push(1300, { kind: 'try' });
-const REVEAL_AT = hover.hold(1400, { kind: 'reveal' });
-const LIGHTS_AT = hover.push(800, { kind: 'lights' });
-const BACK_AT = hover.push(400, { kind: 'back' });
-const UNFLIP_AT = hover.push(MOVE_MS, { kind: 'move' });
-hover.push(250, { kind: 'rest' });
-
-export const HOVER = hover.length;
-/** Under reduced motion, hovered: the sheet the right way round, all three marks bright, lamp 6 lit. */
-export const HOVER_STILL = hover.held;
-
+/** A flip's axis, and how far its tug lifts the gripped edge from the axis (a share: about a cell more). */
+type Move = { kind: 'turn' } | { kind: 'flip'; normal: V; lift: number };
 const DIAGONAL = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
-/**
- * The moves, each started by the mitten: the lamp it grips, the cell beside that lamp it holds from
- * (outside the sheet, so it never covers the lamps on a flip's axis), and the sheet's change.
- */
-const MOVES: { at: number; grip: number; hand: V; move: Move }[] = [
-	{ at: TURN_AT, grip: 6, hand: { x: -1, y: -1 }, move: { kind: 'turn', from: -8, to: 90 } },
-	{ at: FLIP_AT, grip: 7, hand: { x: -1, y: -1 }, move: { kind: 'flip', normal: { x: 0, y: 1 }, from: 0, to: 1 } },
-	{ at: UNFLIP_AT, grip: 4, hand: { x: -1, y: -1 }, move: { kind: 'flip', normal: DIAGONAL, from: 0, to: 1 } }
+
+/** The rim of the square clockwise from the top left, in grid units: the path a quarter turn marches. */
+const RIM_PATH: V[] = [
+	{ x: -1, y: -1 },
+	{ x: 0, y: -1 },
+	{ x: 1, y: -1 },
+	{ x: 1, y: 0 },
+	{ x: 1, y: 1 },
+	{ x: 0, y: 1 },
+	{ x: -1, y: 1 },
+	{ x: -1, y: 0 }
 ];
-
-const rotate = (p: V, deg: number): V => {
-	const a = (deg * Math.PI) / 180;
-	return { x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) };
+const rimAt = (s: number): V => {
+	const i = Math.floor(s);
+	const a = RIM_PATH[wrap(i, 8)];
+	const b = RIM_PATH[wrap(i + 1, 8)];
+	return { x: lerp(a.x, b.x, s - i), y: lerp(a.y, b.y, s - i) };
 };
-
-/** A flip's pose: the cosine the sheet's depth scales by, and how far the gripped side is lifted. */
-function flipPose(u: number): { cos: number; lift: number } {
-	const angle = u < HALF ? (Math.PI / 2) * quadInOut(u / HALF) : u < HALF + EDGE_HOLD ? Math.PI / 2 : Math.PI / 2 + (Math.PI / 2) * quadInOut((u - HALF - EDGE_HOLD) / HALF);
-	return { cos: Math.cos(angle), lift: 0.34 * Math.max(0, 1 - angle / (Math.PI / 2)) };
-}
+const rimIndex = (p: V) => RIM_PATH.findIndex((q) => q.x === p.x && q.y === p.y);
 
 /**
  * A point turned over: its distance along `normal` scaled by `c`, and by `lift` more on the gripped
  * side (`side`, the sign of the gripped lamp's distance).
  */
-function flipPoint(p: V, normal: V, c: number, lift: number, side = -1): V {
+function flipPoint(p: V, normal: V, c: number, lift: number, side: number): V {
 	const d = p.x * normal.x + p.y * normal.y;
 	const k = d * side > 0 ? c * (1 + lift) : c;
 	return { x: p.x + d * (k - 1) * normal.x, y: p.y + d * (k - 1) * normal.y };
 }
+const distance = (p: V, normal: V) => p.x * normal.x + p.y * normal.y;
 
-/** The sheet after a move, rounded back onto the grid. */
+/** The sheet after a move, on the grid. */
 function after(sheet: Record<number, V>, move: Move): Record<number, V> {
 	return Object.fromEntries(
 		LAMPS.map((n) => {
-			const p = move.kind === 'turn' ? rotate(sheet[n], move.to) : flipPoint(sheet[n], move.normal, -1, 0);
-			return [n, { x: Math.round(p.x), y: Math.round(p.y) }];
+			const p = move.kind === 'turn' ? { x: -sheet[n].y, y: sheet[n].x } : flipPoint(sheet[n], move.normal, -1, 0, 1);
+			return [n, round(p)];
 		})
 	);
 }
+
+/** The moves: the lamp the mitten grips, the side it holds from, and the sheet's change. */
+const MOVE_LIST: { grip: number; hand: V; move: Move }[] = [
+	{ grip: 6, hand: { x: 0, y: -1 }, move: { kind: 'turn' } },
+	{ grip: 9, hand: { x: -1, y: 0 }, move: { kind: 'flip', normal: { x: 0, y: 1 }, lift: 0.34 } },
+	{ grip: 8, hand: { x: -1, y: 0 }, move: { kind: 'flip', normal: DIAGONAL, lift: 0.2 } }
+];
 const SHEETS = [S0];
-for (const m of MOVES) SHEETS.push(after(SHEETS.at(-1)!, m.move));
+for (const m of MOVE_LIST) SHEETS.push(after(SHEETS.at(-1)!, m.move));
+
+/** The cell a flick's tug lifts lamp `n` to: its edge a row further from the axis. */
+function tugCell(i: number, n: number): V {
+	const { grip, move } = MOVE_LIST[i];
+	if (move.kind === 'turn') return n === grip ? { x: SLOT[grip].x - 1, y: SLOT[grip].y } : cellOf(SHEETS[i][n]);
+	const side = Math.sign(distance(SHEETS[i][grip], move.normal));
+	return cellOf(flipPoint(SHEETS[i][n], move.normal, 1, move.lift, side));
+}
 
 /**
- * The mitten's place at the hover loop's start: above lamp 4 on the right edge, where the last flip
- * (which carries 4 over from the top edge, clear of the axis) leaves it.
+ * Where each move leaves the mitten: let go at the end of a turn, and at the top of a flick's tug,
+ * where it springs back a cell as it flicks, so it never stands beside a tag in its row.
  */
-const H_HOME: V = { x: SLOT[4].x + MOVES[2].hand.x, y: SLOT[4].y + MOVES[2].hand.y };
+function releaseOf(i: number): V {
+	const { grip, hand, move } = MOVE_LIST[i];
+	const at = move.kind === 'turn' ? cellOf(SHEETS[i + 1][grip]) : round(tugCell(i, grip));
+	const k = move.kind === 'turn' ? 1 : 2;
+	return { x: at.x + k * hand.x, y: at.y + k * hand.y };
+}
+
+/** The mitten's place at the hover loop's start: where the last flick lets it go. */
+const H_HOME = releaseOf(MOVE_LIST.length - 1);
+
+/** The painted marks: the lamp each wants, its slot, and the side it stands on (a pointer, then the number). */
+const MARKS = [
+	{ lamp: 1, slot: { x: 1, y: 0 }, side: 1 },
+	{ lamp: 2, slot: { x: -1, y: 0 }, side: -1 },
+	{ lamp: 3, slot: { x: 1, y: -1 }, side: 1 }
+];
+const markCells = (k: number) => {
+	const m = MARKS[k];
+	const c = cellOf(m.slot);
+	return [
+		{ x: c.x + 2 * m.side, y: c.y, ch: m.side > 0 ? '<' : '>', i: 0 },
+		{ x: c.x + 3 * m.side, y: c.y, ch: String(m.lamp), i: 1 }
+	];
+};
+
+/** Each move's trip, routed on the sheet as it lies when the trip starts, around the painted marks. */
+const TRIPS: V[][] = MOVE_LIST.map(({ grip, hand }, i) => {
+	const pos = Object.fromEntries(LAMPS.map((n) => [n, cellOf(SHEETS[i][n])]));
+	const taken = drawnCells(pos);
+	const tags = tagCells(pos);
+	MARKS.forEach((_, k) => markCells(k).forEach((c) => (taken.add(keyOf(c)), tags.add(keyOf(c)))));
+	const from = i === 0 ? H_HOME : releaseOf(i - 1);
+	const g = cellOf(SHEETS[i][grip]);
+	return route(from, { x: g.x + hand.x, y: g.y + hand.y }, taken, tags).path;
+});
+const moveMs = (i: number) => tripMs(TRIPS[i]) + H_TUG + SWING;
+
+const MARKS_AT = hover.push(400, { kind: 'marks' });
+const TRY0_AT = hover.push(700, { kind: 'try' });
+const TURN_AT = hover.push(moveMs(0), { kind: 'move' });
+const TRY1_AT = hover.push(1300, { kind: 'try' });
+const FLIP_AT = hover.push(moveMs(1), { kind: 'move' });
+const TRY2_AT = hover.push(1200, { kind: 'try' });
+const REVEAL_AT = hover.hold(1200, { kind: 'reveal' });
+const LIGHTS_AT = hover.push(700, { kind: 'lights' });
+const BACK_AT = hover.push(400, { kind: 'back' });
+const UNFLIP_AT = hover.push(moveMs(2), { kind: 'move' });
+hover.push(250, { kind: 'rest' });
+const MOVE_AT = [TURN_AT, FLIP_AT, UNFLIP_AT];
+
+export const HOVER = hover.length;
+/** Under reduced motion, hovered: the sheet the right way round, all three marks bright, lamp 6 lit. */
+export const HOVER_STILL = hover.held;
+
+/** A flick's cosine (stepped evenly, so each row takes as long as the next) and its lift, `u` ms into the swing. */
+function flickPose(u: number, lift: number): { c: number; lift: number } {
+	if (u < HALF) {
+		const k = u / HALF;
+		return { c: 1 - k, lift: lift * (1 - k) };
+	}
+	if (u < HALF + EDGE_HOLD) return { c: 0, lift: 0 };
+	return { c: -Math.min(1, (u - HALF - EDGE_HOLD) / HALF), lift: 0 };
+}
 
 interface SheetPose {
-	/** Each lamp's place in grid units. */
+	/** Each lamp's cell in the core, unrounded. */
 	at: Record<number, V>;
-	/** Edge on: the axis to draw as the sheet's edge, and which lamps sit on it. */
+	/** Edge on: the sheet's edge to draw, and the lamps on it. */
 	edge: { from: V; to: V; glyph?: string; on: Set<number> } | null;
 	mitten: { at: V; grip: boolean };
 }
 
 function hoverSheet(h: number): SheetPose {
 	let mitten = { at: H_HOME, grip: false };
-	for (let i = 0; i < MOVES.length; i++) {
-		const { at, grip, hand, move } = MOVES[i];
+	const cells = (sheet: Record<number, V>) => Object.fromEntries(LAMPS.map((n) => [n, cellOf(sheet[n])]));
+	for (let i = 0; i < MOVE_LIST.length; i++) {
+		const { grip, hand, move } = MOVE_LIST[i];
 		const sheet = SHEETS[i];
-		if (h < at) return { at: sheet, edge: null, mitten };
-		const target = cellOf(sheet[grip]);
-		const hold = { x: target.x + hand.x, y: target.y + hand.y };
-		if (h < at + H_TRAVEL) return { at: sheet, edge: null, mitten: { at: arc(mitten.at, hold, quadInOut(within(h, at, H_TRAVEL)), 0), grip: false } };
-		if (h < at + MOVE_MS) {
-			const u = h - at - H_TRAVEL;
-			let pos: Record<number, V>;
-			let edge: SheetPose['edge'] = null;
+		const at = MOVE_AT[i];
+		const trip = TRIPS[i];
+		const tripEnd = at + tripMs(trip);
+		if (h < at) return { at: cells(sheet), edge: null, mitten };
+		if (h < tripEnd) return { at: cells(sheet), edge: null, mitten: { at: along(trip, h - at), grip: false } };
+		if (h < tripEnd + H_TUG + SWING) {
+			const u = h - tripEnd;
+			const handOf = (p: V) => ({ x: Math.round(p.x) + hand.x, y: Math.round(p.y) + hand.y });
 			if (move.kind === 'turn') {
-				const deg = u < H_TUG ? move.from * quadInOut(u / H_TUG) : lerp(move.from, move.to, quadInOut((u - H_TUG) / SWING));
-				pos = Object.fromEntries(LAMPS.map((n) => [n, rotate(sheet[n], deg)]));
-			} else {
-				const pose = u < H_TUG ? { cos: 1, lift: 0.34 * quadInOut(u / H_TUG) } : flipPose(u - H_TUG);
-				const side = Math.sign(sheet[grip].x * move.normal.x + sheet[grip].y * move.normal.y);
-				pos = Object.fromEntries(LAMPS.map((n) => [n, flipPoint(sheet[n], move.normal, pose.cos, pose.lift, side)]));
-				// Edge on once the far lamps are within about a cell of the axis, so none crowds the lamps on it.
-				if (Math.abs(pose.cos) < EDGE_ON) {
-					const on = new Set(LAMPS.filter((n) => Math.abs(sheet[n].x * move.normal.x + sheet[n].y * move.normal.y) < 1e-6));
-					const ends = [...on].map((n) => cellOf(sheet[n])).sort((a, b) => a.x - b.x);
-					edge = { from: ends[0], to: ends.at(-1)!, glyph: move.normal.x === 0 ? '=' : undefined, on };
-				}
+				// The tug pulls the gripped lamp a cell back; the march carries it on and lets the tug go.
+				const tug = u < H_TUG ? quadInOut(u / H_TUG) : 1 - quadInOut(within(u, H_TUG, 200));
+				const k = quadInOut(within(u, H_TUG, SWING));
+				const pos = Object.fromEntries(
+					LAMPS.map((n) => {
+						if (n === 5) return [n, cellOf(sheet[5])];
+						const p = cellOf(rimAt(rimIndex(sheet[n]) + 2 * k));
+						return [n, n === grip ? { x: p.x - tug, y: p.y } : p];
+					})
+				);
+				return { at: pos, edge: null, mitten: { at: handOf(pos[grip]), grip: true } };
 			}
-			const g = cellOf(pos[grip]);
-			return { at: pos, edge, mitten: { at: { x: g.x + hand.x, y: g.y + hand.y }, grip: true } };
+			// A flick: the tug lifts the gripped edge, the mitten lets go at its top, and the sheet turns over.
+			const pose = u < H_TUG ? { c: 1, lift: move.lift * quadInOut(u / H_TUG) } : flickPose(u - H_TUG, move.lift);
+			const side = Math.sign(distance(sheet[grip], move.normal));
+			const pos = Object.fromEntries(LAMPS.map((n) => [n, cellOf(flipPoint(sheet[n], move.normal, pose.c, pose.lift, side))]));
+			let edge: SheetPose['edge'] = null;
+			if (Math.abs(pose.c) < EDGE_ON) {
+				const on = new Set(LAMPS.filter((n) => Math.abs(distance(sheet[n], move.normal)) < 1e-6));
+				const ends = [...on].map((n) => cellOf(sheet[n])).sort((a, b) => a.x - b.x);
+				edge = { from: ends[0], to: ends.at(-1)!, glyph: move.normal.x === 0 ? '=' : undefined, on };
+			}
+			return { at: pos, edge, mitten: u < H_TUG ? { at: handOf(pos[grip]), grip: true } : { at: releaseOf(i), grip: false } };
 		}
-		const landed = cellOf(SHEETS[i + 1][grip]);
-		mitten = { at: { x: landed.x + hand.x, y: landed.y + hand.y }, grip: false };
+		mitten = { at: releaseOf(i), grip: false };
 	}
-	return { at: SHEETS.at(-1)!, edge: null, mitten };
+	return { at: cells(SHEETS.at(-1)!), edge: null, mitten };
 }
 
-/** The painted marks: the lamp each wants, its slot, and the side its number stands on. */
-const MARKS = [
-	{ lamp: 1, slot: { x: 1, y: 0 }, side: 1 },
-	{ lamp: 2, slot: { x: -1, y: 0 }, side: -1 },
-	{ lamp: 3, slot: { x: 1, y: -1 }, side: 1 }
-];
 const TYPE_GAP = 40;
 const MARK_GAP = 120;
-/** The order the marks' glyphs wipe: the reverse of typing. */
+/** The marks' glyphs wipe in the reverse of typing. */
 const WIPE_AT = BACK_AT + 60;
 
 type Look = { tone: Tone; glow?: 0 | 1 | 2 | 3 | 4; wrong: boolean };
@@ -406,7 +628,7 @@ type Look = { tone: Tone; glow?: 0 | 1 | 2 | 3 | 4; wrong: boolean };
 function markLook(k: number, h: number): Look {
 	const violet = (glow?: 2 | 3 | 4): Look => ({ tone: 'violet', glow, wrong: false });
 	const red: Look = { tone: 'red', wrong: true };
-	const flare = TRY2_AT + 1000;
+	const flare = TRY2_AT + 900;
 	if (h >= flare && h < flare + 300) return violet(4);
 	if (h >= TRY2_AT + 200 + k * 300) return violet(3);
 	if (k === 0) {
@@ -422,16 +644,16 @@ function markLook(k: number, h: number): Look {
 	return violet();
 }
 
-/** Lamp 3's red blink under the third mark, as glow levels over ms into the blink. */
+/** Lamp 3's red blink while the third mark misses, as glow levels over ms into the blink. */
 function blinkLevel(u: number): number {
 	if (u < 0) return 0;
 	if (u < 60) return FAINT;
-	if (u < 460) return LIT;
-	if (u < 520) return FAINT;
+	if (u < 400) return LIT;
+	if (u < 460) return FAINT;
 	return 0;
 }
 
-/** Lamp 6's light at its true place: up to a flare, held, down to lit, then out as the lights go. */
+/** Lamp 6's light at its true place: up to bright, held, then out as the lights go. */
 function revealLevel(h: number): number {
 	const u = h - REVEAL_AT;
 	if (u < 0) return 0;
@@ -439,10 +661,7 @@ function revealLevel(h: number): number {
 	if (h >= BACK_AT) return FAINT;
 	if (u < 60) return FAINT;
 	if (u < 140) return LIT;
-	if (u < 220) return BRIGHT;
-	if (u < 1100) return FLARE;
-	if (u < 1250) return BRIGHT;
-	return LIT;
+	return BRIGHT;
 }
 
 /** The runway edge light `ring` steps out from the grid; the glow level at hover time `h`. */
@@ -467,30 +686,29 @@ const GAP_MS = 64;
 
 /**
  * The wires' cells at idle time `t`, or at hover time `hoverAt`: straight between the lamps' cells,
- * `line` while slack and `mid` once taut; edge on, the sheet's edge instead.
+ * `dim` while slack and `mid` once taut; edge on, the sheet's edge instead.
  */
 function wireCells(t: number, hoverAt: number | null): { x: number; y: number; ch: string; tone: Tone }[] {
 	const out: { x: number; y: number; ch: string; tone: Tone }[] = [];
 	const line = (p: V, q: V, tone: Tone, glyph?: string) => {
 		for (const c of asciiLine(p, q)) out.push({ x: c.x, y: c.y, ch: glyph ?? c.ch, tone });
 	};
-	const at = (p: V): V => ({ x: Math.round(p.x), y: Math.round(p.y) });
 	if (hoverAt !== null) {
 		const pose = hoverSheet(hoverAt);
 		if (pose.edge) line(pose.edge.from, pose.edge.to, 'mid', pose.edge.glyph);
-		else for (const [a, b] of WIRES) line(at(cellOf(pose.at[a])), at(cellOf(pose.at[b])), 'mid');
+		else for (const [a, b] of WIRES) line(round(pose.at[a]), round(pose.at[b]), 'mid');
 		return out;
 	}
 	const pos = Object.fromEntries(LAMPS.map((n) => [n, idlePos(n, t)]));
 	const still = (n: number) => Math.abs(pos[n].x - SLOT[n].x) < 1e-6 && Math.abs(pos[n].y - SLOT[n].y) < 1e-6;
 	/** Wires the wind bows at the loop's start: the row their middle is pushed to. */
 	const bow = new Map<string, number>();
-	if (t >= RATTLE_AT + 100 && t < RATTLE_AT + 300) bow.set('1-6', 1);
-	if (t >= RATTLE_AT + 250 && t < RATTLE_AT + 450) bow.set('7-9', -1);
+	if (t >= RATTLE_AT + 80 && t < RATTLE_AT + 260) bow.set('1-6', 1);
+	if (t >= RATTLE_AT + 200 && t < RATTLE_AT + 380) bow.set('7-9', -1);
 	for (const [a, b] of WIRES) {
-		const pa = at(pos[a]);
-		const pb = at(pos[b]);
-		const tone: Tone = still(a) && still(b) ? 'mid' : 'line';
+		const pa = round(pos[a]);
+		const pb = round(pos[b]);
+		const tone: Tone = still(a) && still(b) ? 'mid' : 'dim';
 		const push = bow.get(`${a}-${b}`);
 		if (push === undefined) line(pa, pb, tone);
 		else {
@@ -504,12 +722,12 @@ function wireCells(t: number, hoverAt: number | null): { x: number; y: number; c
 
 const FOG = '--  -   ---  .  -    ';
 const TOWER = [' .-----. ', ' |=====| ', " '-._.-' ", '   |:|   ', '   |:|   ', '   |:|   ', '   |:|   ', '   |:|   ', '   |:|   ', '   |:|   ', ' __|:|__ '];
+const WIRE_GLYPHS = new Set(['-', '|', '/', '\\', '=']);
 
 export function frame(t: number, grid: { cols: number; rows: number }, hoverAt: number | null) {
 	const canvas = new Canvas(grid.cols, grid.rows);
 	const { x: ox, y: oy } = place(grid, core);
 	const set = (x: number, y: number, ch: string, tone: Tone, glow?: 0 | 1 | 2 | 3 | 4) => canvas.set(ox + x, oy + y, ch, tone, glow);
-	const at = (p: V): V => ({ x: Math.round(p.x), y: Math.round(p.y) });
 
 	// Fog drifting left on the wind, about a cell per 400 ms, a whole number of lengths per idle loop:
 	// across the rows clear of the lamps, and beside the core on the rows between lamp rows.
@@ -567,8 +785,8 @@ export function frame(t: number, grid: { cols: number; rows: number }, hoverAt: 
 	} else {
 		const pose = hoverSheet(hoverAt);
 		for (const n of LAMPS) {
-			lamps[n] = cellOf(pose.at[n]);
-			lights[n] = { level: n === 5 ? LIT : 0, tone: 'warm' };
+			lamps[n] = pose.at[n];
+			lights[n] = { level: 0, tone: 'warm' };
 		}
 		lights[3] = { level: blinkLevel(hoverAt - TRY1_AT - 800), tone: 'red' };
 		if (hoverAt >= REVEAL_AT) lights[6] = { level: revealLevel(hoverAt), tone: 'warm' };
@@ -588,46 +806,52 @@ export function frame(t: number, grid: { cols: number; rows: number }, hoverAt: 
 	for (const c of wiresAt(0)) set(c.x, c.y, c.ch, c.tone);
 
 	// Idle's spark: a `*` running in along each of lamp 5's wires from the rim.
-	if (hoverAt === null && t >= SPARK_AT && t < SPARK_AT + 800) {
+	if (hoverAt === null && t >= SPARK_AT && t < SPARK_AT + 600) {
 		for (const e of [1, 7, 4, 2]) {
 			const path = asciiLine(SLOT[e], SLOT[5]).slice(1, -1);
-			const i = Math.min(path.length - 1, Math.floor(((t - SPARK_AT) / 800) * path.length));
+			const i = Math.min(path.length - 1, Math.floor(((t - SPARK_AT) / 600) * path.length));
 			set(path[i].x, path[i].y, '*', 'warm');
 		}
 	}
 
-	// The painted marks, typed on and wiped off glyph by glyph.
+	// The painted marks, beside the square, typed on and wiped off glyph by glyph.
 	if (hoverAt !== null) {
-		const glyphs: { x: number; y: number; ch: string; k: number; i: number }[] = [];
-		MARKS.forEach((m, k) => {
-			const c = cellOf(m.slot);
-			const look = markLook(k, hoverAt);
-			glyphs.push(
-				{ x: c.x - 1, y: c.y, ch: '[', k, i: 0 },
-				{ x: c.x + 1, y: c.y, ch: ']', k, i: 1 },
-				{ x: c.x + 3 * m.side, y: c.y, ch: look.wrong ? 'x' : String(m.lamp), k, i: 2 }
-			);
-		});
+		const glyphs = MARKS.flatMap((_, k) => markCells(k).map((c) => ({ ...c, k })));
 		glyphs.forEach((g, order) => {
 			const typed = MARKS_AT + 40 + g.k * MARK_GAP + g.i * TYPE_GAP;
 			const wiped = WIPE_AT + (glyphs.length - 1 - order) * TYPE_GAP;
 			if (hoverAt < typed || hoverAt >= wiped) return;
 			const look = markLook(g.k, hoverAt);
-			set(g.x, g.y, g.ch, look.tone, look.glow);
+			set(g.x, g.y, g.i === 1 && look.wrong ? 'x' : g.ch, look.tone, look.glow);
 		});
 	}
 
-	// The lamps: dark tags in `dim`, lit ones glowing; edge on, only the ones on the axis show.
-	for (const n of LAMPS) {
+	// The lamps: dark tags in `dim`, lit ones glowing. Edge on, only the ones on the axis show (the
+	// rest lie on them); a lamp never stands beside another in its row, where two tags would read as
+	// one number. A lit lamp's halo lights the wires next to it in its own tone.
+	const shown: V[] = [];
+	const order = [...LAMPS].sort((a, b) => Number(edge?.on.has(b) ?? 0) - Number(edge?.on.has(a) ?? 0));
+	for (const n of order) {
 		if (edge && !edge.on.has(n)) continue;
-		const p = at(lamps[n]);
+		const p = round(lamps[n]);
+		if (shown.some((q) => q.y === p.y && Math.abs(q.x - p.x) <= 1)) continue;
+		shown.push(p);
 		const { level, tone } = lights[n];
-		if (level > 0) canvas.light(ox + p.x, oy + p.y, String(n), level, tone);
-		else set(p.x, p.y, String(n), 'dim');
+		if (level > 0) {
+			canvas.light(ox + p.x, oy + p.y, String(n), level, tone);
+			cellGlow(level, tone).rings.forEach((ring, r) => {
+				for (const [dx, dy] of haloCells(r + 1)) {
+					const x = ox + p.x + dx;
+					const y = oy + p.y + dy;
+					const ch = canvas.lines[y]?.[x];
+					if (ch && WIRE_GLYPHS.has(ch) && canvas.tones[y][x] === 'mid') canvas.set(x, y, ch, ring.tone, ring.step);
+				}
+			});
+		} else set(p.x, p.y, String(n), 'dim');
 	}
 
 	// The ground crew's mitten: `V` on its way, `w` gripping a lamp.
-	const m = at(mitten.at);
+	const m = round(mitten.at);
 	set(m.x, m.y, mitten.grip ? 'w' : 'V', 'text');
 
 	return canvas.frame();
