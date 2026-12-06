@@ -10,7 +10,7 @@
 	import scripts from './staging';
 	import { slotRects } from '#lib/replay/stage/index.js';
 	import { PAD } from '#lib/replay/stage/layout.js';
-	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, mix, moment, numbers, route, swing, within, type Point } from './world';
+	import { behind, codesOf, drift, entriesOf, finalOf, inputCells, mix, moment, numbers, route, swing, varsAt, within, type Point } from './world';
 
 	/**
 	 * v2's `counts`, the map the count loop fills, as the shed floor: one column per key with its floor
@@ -28,6 +28,13 @@
 	const RAIL = 3;
 	const m = $derived(moment(view));
 	const t = $derived(view.leaving ? 1 : view.t);
+	/**
+	 * Reached through a merged beat (see `beat` in the kit's schedule): `view.prev` is the stage before
+	 * the beat's first step. The beat plays its crates' combined change as one short move: the crane
+	 * stays at its park and every crate the beat counted drops from the lane onto its stack in turn, so
+	 * each one lands on screen without a carry each.
+	 */
+	const beat = $derived(!view.leaving && view.prev.index >= 0 && view.prev.index < view.now.index - 1);
 	const w = $derived(view.size.w);
 	const h = $derived(view.size.h);
 	const mine = $derived(view.mine);
@@ -96,6 +103,10 @@
 	const BACK = 0.6;
 	/** The crate `number`: drifting down into the cradle (line 16), then on the crane's hook (17). */
 	const item = $derived.by((): (Point & { w: number; h: number; slip: number; hook: boolean; fade: number; inked?: number }) | null => {
+		if (beat && !mine) return null;
+		// On the developer's input a beat's codes arrive in the cradle as one sealed crate: it shows and
+		// goes at its size, never popping in full or shrinking to a field cell in a frame.
+		if (beat) return { ...cradle, w: crate.w, h: crate.h, slip: 0, hook: false, fade: Math.min(within(t, 0, 0.3), 1 - within(t, 0.6, 0.35)) };
 		if (m.line === 16) {
 			const from = source ?? { x: cradle.x, y: -crate.h };
 			const f = within(t, 0, 0.85);
@@ -117,7 +128,30 @@
 		return k === null ? null : HEAT_TOKENS[k];
 	};
 	const landed = $derived(m.line !== 17 || within(t, REACH, CARRY - REACH) >= 1);
-	const shown = (kk: string, c: number) => (kk === key && !landed && (was.find(([x]) => x === kk)?.[1] ?? 0) < c ? c - 1 : c);
+	/** A beat's crates, by column key: the count before the beat and each new crate's drop (0 to 1). */
+	const drops = $derived.by(() => {
+		const out = new Map<string, { from: number; falls: number[] }>();
+		if (!beat || mine) return out;
+		const before = entriesOf(varsAt(view.steps, view.prev.index).counts);
+		const added: [string, number][] = [];
+		for (const [kk, n] of pairs) {
+			const from = before.find(([x]) => x === kk)?.[1] ?? 0;
+			for (let j = from; j < n; j++) added.push([kk, from]);
+		}
+		// Left to right, each drop 45% of the beat, the last landed by its end.
+		const gap = added.length > 1 ? 0.45 / (added.length - 1) : 0;
+		added.forEach(([kk, from], k) => {
+			const d = out.get(kk) ?? { from, falls: [] };
+			d.falls.push(within(t, 0.1 + k * gap, 0.45));
+			out.set(kk, d);
+		});
+		return out;
+	});
+	const shown = (kk: string, c: number) => {
+		const d = drops.get(kk);
+		if (d) return d.from + d.falls.filter((f) => f >= 1).length;
+		return kk === key && !landed && (was.find(([x]) => x === kk)?.[1] ?? 0) < c ? c - 1 : c;
+	};
 
 	/**
 	 * The crane parks beside the cradle, out of the way of the slip coming down. On line 17 it comes
@@ -128,7 +162,7 @@
 	const crane = $derived.by(() => {
 		if (mine) return null;
 		const grip = { x: cradle.x, y: cradle.y - crate.h / 2 - 3 };
-		if (m.line !== 17) return { ...park, busy: 0 };
+		if (m.line !== 17 || beat) return { ...park, busy: 0 };
 		if (t < REACH) return { ...swing(park, grip, RAIL + 10, within(t, 0, REACH)), busy: 0.4 };
 		const drop = { x: landing.x, y: landing.y - fl.crate / 2 - 3 };
 		if (t < CARRY && item) return { x: item.x, y: item.y - item.h / 2 - 3, busy: 1 };
@@ -172,6 +206,16 @@
 			{/if}
 		{/each}
 	{/if}
+	{#each [...drops] as [kk, d] (kk)}
+		{@const c = keys.indexOf(kk)}
+		{#each d.falls as f, j (j)}
+			{#if f > 0 && f < 1}
+				<!-- A crate the beat counted, dropping from the lane onto its stack. -->
+				{@const p = slot(c, d.from + j)}
+				<Box x={p.x} y={mix(lane, p.y, easeIn(f))} w={fl.crateW} h={fl.crate} kind="crate" text={kk} tone={toneOf(view.steps, kk)} font={fl.crate * 0.8} opacity={within(f, 0, 0.25)} />
+			{/if}
+		{/each}
+	{/each}
 	{#if crane && craneLevel > 0}
 		<div class="crane" style:opacity={craneLevel}><Hook x={crane.x} y={crane.y} rail={RAIL} {w} busy={crane.busy} /></div>
 	{/if}

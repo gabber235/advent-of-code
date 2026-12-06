@@ -37,9 +37,11 @@ export interface PaceHints<S> {
 	/**
 	 * How long a step's motion needs the first time it plays, in ms, in place of `base` (a jam's crunch,
 	 * a flight across the stage). Familiarity and ramps still scale it, but never below its `least`: the
-	 * shortest the move can still be read at, by default `move * fast`, and never under `SEEN`.
+	 * shortest the move can still be read at, by default `move * fast`, and never under `SEEN`. `beat`
+	 * is the least it takes inside a merged beat, where it may play a short version of its motion (a
+	 * carry already under way, only its landing), by default `least`; never under `BEAT`.
 	 */
-	move?: (step: S, index: number) => number | { first: number; least: number } | undefined | false;
+	move?: (step: S, index: number) => number | { first: number; least: number; beat?: number } | undefined | false;
 	/** True when `next` shows no visible change from `prev`; such runs speed up by `rush`. */
 	same?: (prev: S, next: S) => boolean;
 	/** Each further step in a run of sameness takes this fraction of the one before. */
@@ -271,6 +273,8 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 	const kinds = steps.map((s, i) => hints.kind?.(s, i));
 	const own: number[] = [];
 	const least: number[] = [];
+	/** The least each step takes inside a merged beat: a move's `beat`, else its `least`. */
+	const inBeat: number[] = [];
 	const held: boolean[] = [];
 	const firsts: boolean[] = [];
 	const seen = new Map<string | number, number>();
@@ -284,6 +288,7 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		if (hold) {
 			own.push(Math.max(hold, SEEN));
 			least.push(Math.max(hold, SEEN));
+			inBeat.push(Math.max(hold, SEEN));
 			held.push(true);
 			run = 0;
 			return;
@@ -295,6 +300,7 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		run = i > 0 && hints.same?.(steps[i - 1], step) ? run + 1 : 0;
 		own.push(Math.max(floor, length * rush ** run * (kind === undefined ? 1 : familiarity(times, hints))));
 		least.push(move ? floor : SEEN);
+		inBeat.push(move && typeof move !== 'number' && move.beat !== undefined ? Math.max(BEAT, Math.min(floor, move.beat)) : move ? floor : SEEN);
 	});
 
 	const rampOf = hints.ramp ?? (() => 0);
@@ -398,7 +404,7 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 			for (let s = from; s < to - 1; s++) merged[s] = true;
 			const last = to - 1;
 			pace[last] = Math.max(BEAT, ...own.slice(from, to));
-			leastOf[last] = Math.max(BEAT, ...least.slice(from, to));
+			leastOf[last] = Math.max(BEAT, ...inBeat.slice(from, to));
 			first[last] = firsts.slice(from, to).some(Boolean);
 		}
 		const d = pace.slice();

@@ -354,6 +354,9 @@ Nothing is skipped or faded: a merged group plays as one beat, a move from the s
 first step to the stage after its last (`StageReplay` gives the renderer that `prev`), so every
 step's result lands; a day marks finer groups with `group` (the pin checks of one tree).
 A step's own motion length is `move` (`first`, and the `least` its repeats and ramps may take it to).
+Its `beat` is the least it takes inside a merged beat, where its renderer plays a short version
+(2026 day 1: the crane rides once to where the beat leaves it and each load drops or is pressed in
+place); a renderer knows it plays a beat when `view.prev.index` is before `view.now.index - 1`.
 
 Parts a renderer builds an actor from, each absorbed from what the first four days of 2026 drew by
 hand:

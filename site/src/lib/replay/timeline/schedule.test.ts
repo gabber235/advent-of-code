@@ -166,6 +166,22 @@ describe('schedule', () => {
 		expect(paceProblems(s).some((p) => p.level === 'note' && p.message.startsWith('joins up to'))).toBe(true);
 	});
 
+	it("lets a move play a short version inside a merged beat, at its `beat`, while on its own it keeps its least", () => {
+		const run = loop(200, 3);
+		const hints = { base: 400, round: (st: S) => st.data.round, show: () => [0] };
+		const long = schedule(run, { ...hints, move: () => ({ first: 600, least: 400 }) });
+		const short = schedule(run, { ...hints, move: () => ({ first: 600, least: 400, beat: 150 }) });
+		expect(short.total).toBeLessThan(long.total);
+		const beats = short.durations.filter((d, i) => d > 0 && short.beat[i] < i);
+		expect(beats.length).toBeGreaterThan(0);
+		expect(Math.min(...beats)).toBeGreaterThanOrEqual(150 - 1e-6);
+		expect(Math.min(...beats)).toBeLessThan(400);
+		// A step that plays on its own never goes under its least.
+		short.durations.forEach((d, i) => {
+			if (!short.merged[i] && short.beat[i] === i) expect(d).toBeGreaterThanOrEqual(400 - 1e-6);
+		});
+	});
+
 	it('flags a merged step whose beat is missing or too short', () => {
 		const s = schedule(loop(200, 10), { base: 400, budget: 30_000, round: (st) => st.data.round, show: () => [0] });
 		const end = s.merged.indexOf(true) + 9;
