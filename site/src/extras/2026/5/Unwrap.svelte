@@ -64,15 +64,16 @@
 	/**
 	 * Magic smoke: each puff escapes the gap at the top of the oven as the door's free edge swings
 	 * past it (where it starts across the door, share of its width), from the right as the door
-	 * turns toward the hinge; how far it curls sideways (share of the panel) and when (ms).
+	 * turns toward the hinge; how far it curls sideways (share of the panel) and when (ms). They keep
+	 * to the right of a third of the door, clear of the short first lines of code at the top left.
 	 */
 	const PUFFS = [
-		{ x: 0.78, dx: 0.05, at: 1640, big: false, tone: '--violet-b' },
-		{ x: 0.64, dx: -0.04, at: 1720, big: true, tone: '--violet-a' },
-		{ x: 0.5, dx: 0.04, at: 1800, big: false, tone: '--violet-a' },
-		{ x: 0.38, dx: -0.05, at: 1860, big: true, tone: '--violet-b' },
-		{ x: 0.26, dx: 0.03, at: 1940, big: false, tone: '--violet-a' },
-		{ x: 0.15, dx: 0.05, at: 2020, big: true, tone: '--violet-b' }
+		{ x: 0.86, dx: 0.05, at: 1640, big: false, tone: '--violet-b' },
+		{ x: 0.75, dx: -0.04, at: 1720, big: true, tone: '--violet-a' },
+		{ x: 0.64, dx: 0.04, at: 1800, big: false, tone: '--violet-a' },
+		{ x: 0.54, dx: -0.05, at: 1860, big: true, tone: '--violet-b' },
+		{ x: 0.45, dx: 0.03, at: 1940, big: false, tone: '--violet-a' },
+		{ x: 0.36, dx: 0.05, at: 2020, big: true, tone: '--violet-b' }
 	];
 	/** Each puff's life; the last one ends the unwrap at 2880 ms. */
 	const PUFF_FOR = 860;
@@ -95,14 +96,25 @@
 
 	const fs = $derived(Math.min(21.6, Math.max(15, 0.052 * Math.min(w, h))));
 
-	/** How much the camera grows the door's near edge at most, as it comes toward the reader. */
-	const GROW = 1.1;
 	/** The tag's widest swing on its string, in degrees (the `lag` keyframes). */
 	const LAG = 12;
-	/** The band the door and its tag may fill while they grow (panel px): below the bench, above the bottom. */
-	const bounds = (u: number) => (compact ? { lo: clip.t + u, hi: h - clip.b - u } : { lo: 16 + u, hi: h - u });
 	/**
-	 * How far below the door's lower edge the tag reaches at its widest swing: the string and card,
+	 * On a narrow screen the pinned bench (the day page's stage) overlaps the top of the code panel as
+	 * the code scrolls under it (the breakpoint is the day page's). How far depends on the scroll; with
+	 * the panel scrolled into view it is about 26 px, so the door's top edge starts below 24 px there.
+	 */
+	let narrow = $state(false);
+	$effect(() => {
+		const query = matchMedia('(max-width: 899px)');
+		const update = () => (narrow = query.matches);
+		update();
+		query.addEventListener('change', update);
+		return () => query.removeEventListener('change', update);
+	});
+	/** The band the door may fill while it grows (panel px): one art pixel in from the edges, below the bench. */
+	const bounds = (u: number) => (compact ? { lo: clip.t + u, hi: h - clip.b - u } : { lo: (narrow ? 24 : 0) + u, hi: h - u });
+	/**
+	 * How far below the keypad's lower edge the tag reaches at its widest swing: the string and card,
 	 * turned `LAG` degrees about the eyelet. Measured once drawn; before that, from the type size.
 	 */
 	function tagDrop(u: number) {
@@ -121,31 +133,21 @@
 		// Whole art pixels inside the panel, so the right and bottom margins match the left and top.
 		const W = Math.floor(w / u);
 		/**
-		 * The margins round the door, in art pixels. The full size hangs the tag below the door, and the
-		 * camera grows door and tag together as the door comes toward the reader (see `camera`), so the
-		 * door, the tag's lowest swung point and that growth all fit between the bench (on a phone it
-		 * overlaps the top 16 px of the code panel) and the panel's bottom, with the spare room split
-		 * evenly above and below.
+		 * The margins round the door: 3 art pixels on every side, below the bench on a narrow screen,
+		 * and inside the comic panel's slanted frame. The tag hangs on the door's face, so it takes no
+		 * room of its own; the camera grows the door into its margins (see `camera`).
 		 */
 		const ml = 3 + Math.ceil(clip.l / u);
 		const mr = 3 + Math.ceil(clip.r / u);
 		const DW = Math.max(40, W - ml - mr);
-		let mt: number;
-		let DH: number;
-		if (compact) {
-			mt = 3 + Math.ceil(clip.t / u);
-			DH = Math.max(30, Math.floor(h / u) - mt - 3 - Math.ceil(clip.b / u));
-		} else {
-			const { lo, hi } = bounds(u);
-			const reach = (hi - lo) / GROW;
-			const top = lo + (hi - lo - reach) / 2;
-			mt = Math.ceil(top / u);
-			DH = Math.max(30, Math.floor((top + reach - tagDrop(u)) / u) - mt);
-		}
+		const mt = compact ? 3 + Math.ceil(clip.t / u) : Math.ceil(bounds(u).lo / u) + 2;
+		const DH = Math.max(30, Math.floor(h / u) - mt - 3 - (compact ? Math.ceil(clip.b / u) : 0));
 
-		// The keypad strip on the door's right quarter, and its sprite scale `s`.
+		// The keypad strip on the door's right quarter, and its sprite scale `s`. Below it, the tag
+		// hangs over the door's lower right face, swinging clear of the door's lower edge.
 		const kw = Math.max(19, Math.round(DW * 0.25));
 		const kx = DW - 3 - kw;
+		const room = Math.ceil(tagDrop(u) / u);
 		let s = Math.max(1, Math.floor((kw - 4) / 15));
 		const layout = (s: number) => {
 			const bowY = 2;
@@ -154,7 +156,7 @@
 			const kcw = Math.floor((kw - 1) / 2);
 			const kch = 5 * s + 4;
 			const bth = 3 * s + 3;
-			const btnY = DH - 4 - bth;
+			const btnY = DH - 4 - bth - room;
 			const block = 3 * kch + 4;
 			return { bowY, sy, sh, kcw, kch, bth, btnY, block, spare: btnY - (sy + sh) - block };
 		};
@@ -214,14 +216,13 @@
 	/**
 	 * The camera: the swinging door's near edge grows as it comes toward the reader, by at most
 	 * `depth / (depth - door width)` at edge on. The vertical origin and the depth are chosen so that
-	 * growth keeps the door's top edge and the lowest point of its tag inside the panel (below the
-	 * phone's bench), so the keystone stays in the frame and the tag is never cut; never nearer than
-	 * three panel widths.
+	 * growth keeps the door's top and bottom edges inside the panel (below the phone's bench), so the
+	 * keystone stays in the frame; never nearer than three panel widths.
 	 */
 	const camera = $derived.by(() => {
 		const { u, mt, DH, DW } = art;
 		const top = mt * u;
-		const bottom = (mt + DH) * u + tagDrop(u);
+		const bottom = (mt + DH) * u;
 		const { lo, hi } = bounds(u);
 		const den = bottom + lo - hi - top;
 		const oy = den < 0 ? (lo * bottom - hi * top) / den : (top + bottom) / 2;
@@ -238,12 +239,11 @@
 		return { k, b };
 	});
 
-	/** The tag hangs under the keypad, kept inside the panel. */
+	/** The tag hangs from the keypad's lower edge, its card kept on the door's face at its widest swing. */
 	const eyelet = $derived.by(() => {
-		const want = (art.ml + art.kx + art.kw / 2) * art.u;
-		const lo = tagW / 2 + 4 * art.u;
-		const hi = w - tagW / 2 - 4 * art.u;
-		return Math.round(Math.max(lo, Math.min(want, hi)) / art.u) - art.ml;
+		const want = art.kx + art.kw / 2;
+		const half = (tagW / 2 + tagH * Math.sin((LAG * Math.PI) / 180)) / art.u;
+		return Math.round(Math.max(2 + half, Math.min(want, art.DW - 2 - half)));
 	});
 
 	let revealed = false;
@@ -350,8 +350,8 @@
 			</svg>
 
 			{#if !compact}
-				<!-- The tag on its string, hung from the door's lower edge; it lags as the door swings. -->
-				<div class="tag" style:left="{eyelet * art.u}px" style:top="{art.DH * art.u}px">
+				<!-- The tag on its string, hung from the keypad's lower edge over the door's face; it lags as the door swings. -->
+				<div class="tag" style:left="{eyelet * art.u}px" style:top="{(art.L.btnY + art.L.bth) * art.u}px">
 					<div class="sway" bind:offsetHeight={tagH}>
 						<span class="string"></span>
 						<span class="card" bind:offsetWidth={tagW} style:font-size="{fs}px">
@@ -383,9 +383,11 @@
 		</div>
 
 		<!-- Magic smoke, escaping the top of the oven as the door swings open, rising into the margin
-		     above the code; at full swell (scale 1.25) a puff's top stays below the bench. -->
+		     above the code; at full swell (scale 1.25) a puff's top stays below the bench. On a narrow
+		     screen the room between the bench and the third line of code is one line tall, so the puffs
+		     are drawn a step smaller there and stay over the (blank) second line. -->
 		{#each PUFFS as puff, i (i)}
-			{@const s = Math.max(1, art.s)}
+			{@const s = Math.max(1, art.s - (narrow && !compact ? 1 : 0))}
 			{@const rows = puff.big ? PUFF_B : PUFF_A}
 			{@const ph = rows.length * s * art.u}
 			{@const y0 = (art.mt + 3) * art.u + ph / 2}
@@ -524,8 +526,10 @@
 		fill: color-mix(in srgb, var(--line) 18%, var(--bg));
 	}
 
+	/* On the face, a hair in front of it, so it never fights the face for depth. */
 	.tag {
 		position: absolute;
+		transform: translateZ(1px);
 		backface-visibility: hidden;
 	}
 	.sway {
@@ -808,40 +812,67 @@
 		}
 
 		/* The screen: each number replaces the last in one step, as a real display does; the button
-		   makes 70 flash twice. Each change flares the screen a little. */
+		   makes 70 flash twice. Each change flares the screen a little. All four numbers run on one
+		   960 ms timeline with their steps at the same keyframes (190, 350, 510 ms), so one number goes
+		   out in the very frame the next comes on, at any playback rate. */
+		/* Longhands: a shorthand without a name compiles to `animation: none`. */
+		.opening .digits {
+			animation-duration: 960ms;
+			animation-timing-function: step-end;
+			animation-fill-mode: both;
+			animation-iteration-count: 1;
+		}
 		.opening .digits-0 {
-			animation: off 1ms step-end 190ms both;
+			animation-name: screen-0;
 		}
 		.opening .digits-1 {
-			animation:
-				on 1ms step-end 190ms both,
-				off 1ms step-end 350ms forwards;
+			animation-name: screen-1;
 		}
 		.opening .digits-2 {
-			animation:
-				on 1ms step-end 350ms both,
-				off 1ms step-end 510ms forwards;
+			animation-name: screen-2;
 		}
 		.opening .digits-3 {
-			animation: on 1ms step-end 510ms both;
+			animation-name: screen-3;
 		}
 		.opening .flash-3 {
 			animation: twice 160ms step-end 730ms both;
 		}
-		@keyframes on {
-			from {
+		@keyframes screen-0 {
+			0% {
+				opacity: 1;
+			}
+			19.792%,
+			100% {
 				opacity: 0;
 			}
-			to {
+		}
+		@keyframes screen-1 {
+			0%,
+			36.458%,
+			100% {
+				opacity: 0;
+			}
+			19.792% {
 				opacity: 1;
 			}
 		}
-		@keyframes off {
-			from {
+		@keyframes screen-2 {
+			0%,
+			53.125%,
+			100% {
+				opacity: 0;
+			}
+			36.458% {
 				opacity: 1;
 			}
-			to {
+		}
+		@keyframes screen-3 {
+			0% {
 				opacity: 0;
+			}
+			53.125%,
+			100% {
+				opacity: 1;
 			}
 		}
 		/* Starts lit: with `both`, the first frame also holds the 70 before the flash begins. */
@@ -1007,7 +1038,8 @@
 				scale: 1.25;
 			}
 		}
-		/* off, faint, lit, faint, off: one step at a time, and no brighter than lit over the code. */
+		/* off, faint, lit, faint, off: one step at a time, and no brighter than lit over the code. The
+		   step to off is the puff's last frame, so its `animationend` is the last visible change. */
 		@keyframes fade {
 			0% {
 				opacity: 0;
@@ -1021,7 +1053,6 @@
 			55% {
 				opacity: 0.2;
 			}
-			78%,
 			100% {
 				opacity: 0;
 			}
