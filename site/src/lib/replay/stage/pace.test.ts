@@ -39,16 +39,16 @@ describe('stageSchedule', () => {
 		expect(stageSchedule(script, steps, pace, { version: 1 }).durations[1]).toBeGreaterThan(stageSchedule(script, steps, pace, { version: 2 }).durations[1]);
 	});
 
-	it('never cuts a chapter’s first step and keeps each part’s last round', () => {
+	it('never merges a chapter’s first step and keeps each part’s last round step by step', () => {
 		const two = staging({ phases: [phase('a', { part: 1, lines: [1] }), phase('b', { part: 2, lines: [3] })] });
 		const run: StageStep[] = [...Array.from({ length: 600 }, (_, i) => ({ part: 1, line: 2, data: { r: Math.floor(i / 6) } })), ...Array.from({ length: 600 }, (_, i) => ({ part: 2, line: i % 6 ? 4 : 3, data: { r: 100 + Math.floor(i / 6) } }))];
 		run[0] = { part: 1, line: 1, data: { r: 0 } };
 		const plan = stageSchedule(two, run, { round: (s) => s.data.r as number }, RUN);
-		expect(plan.cut.some(Boolean)).toBe(true);
-		expect(plan.cut[0]).toBe(false);
-		expect(plan.cut[600]).toBe(false);
-		expect(plan.cut[599]).toBe(false);
-		expect(plan.cut[1199]).toBe(false);
+		expect(plan.merged.some(Boolean)).toBe(true);
+		expect(plan.merged[0]).toBe(false);
+		expect(plan.merged[600]).toBe(false);
+		expect(plan.merged.slice(594, 600).some(Boolean)).toBe(false);
+		expect(plan.merged.slice(1194, 1200).some(Boolean)).toBe(false);
 	});
 
 	it('moves a step the day holds for its whole hold, any other step at most MOVE_MAX', () => {

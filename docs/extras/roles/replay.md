@@ -130,13 +130,19 @@ every example file, `mine`), each holding every traced part and version:
   by line); a staging script never adds its own pace file or timers. A loop's rounds are marked
   with `round` in the day's `pace` (exported from `staging.ts`), so a few play in full and the rest
   skim in speed ramps the kit fits to the budget; `show` overrides which rounds play in full, and
-  `kind` a different key (such as a line and an event kind). `site/src/extras/pace.test.ts` fails
-  any input that runs past 60 s, shows a step under 50 ms or jumps to fast. It can be paused, stepped, and scrubbed; keys work while the replay has focus.
+  `kind` a different key (such as a line and an event kind). When ramps at 50 ms a step still do not
+  fit, the kit merges groups of neighbouring steps into beats (`group`, each round by default), each
+  beat playing its steps' combined change as one move; nothing is ever faded, dimmed or skipped.
+  `site/src/extras/pace.test.ts` fails any input that runs past 60 s, shows a step under 50 ms, has a
+  beat under 100 ms or jumps to fast. It can be paused, stepped, and scrubbed; keys work while the replay has focus.
   Under reduced motion it does not autoplay, but play still works.
 - It switches between every example and the developer's input. On the developer's input, the kit's
   redaction style covers raw input and answers, and no bar or row of cells lets a reader count a
   hidden value.
 - It fits every stage size, from a phone (where the lit line must stay in view) to a wide screen.
+- A view that follows something (a camera over a grid, a scrolling tape or listing) keeps it near
+  the middle: still while it stays in the middle 60%, then centred again once it leaves (the kit's
+  `follow` helpers do this).
 - It loads lazily; the prerendered page shows its first frame or a still.
 
 ### Length and pace
@@ -148,14 +154,20 @@ everything blurred. The rules:
 - **Length:** each run plays in roughly 30 to 60 seconds, on every input, examples and the
   developer's input alike. Measure it on the full playthrough.
 - **Show the method, not every repeat:** play a few representative rounds in detail (the ones that
-  show the method best, not necessarily the first), then skim, shorten or skip the rest.
+  show the method best, not necessarily the first), then play the rest shorter.
+- **Never fade or skip:** never plan a fade, a dimmed fast forward or a skip over steps. Every step's
+  result lands on screen. Where a run is too long, group a few neighbouring steps into one beat that
+  shows their combined change (`group` in the day's `pace`, or one coarser step in the trace), and
+  let the beat drop part of an animation (the frame jumping once instead of each pin check), never
+  the result. The kit merges groups by itself, at most `JOIN` (3) rounds a beat, when a run would
+  not fit otherwise; a run that still does not fit fails the check and the day changes its plan.
 - **Fewer steps, not faster steps:** when the first rounds are already too slow, record repeats at a
   coarser level in the trace (one step per round instead of one per item). Squeezing every step
   into a few milliseconds is not a fix.
 - **Ramp the speed:** a long repetitive stretch starts slow, speeds up smoothly through the middle
   and slows down again for its last items. Never jump from slow to instant; every item stays
   visible. The kit's stage ramps by default and fits them to the budget once a day marks its
-  rounds (`round`, `show`); the rule holds whatever mechanism the kit offers.
+  rounds (`round`, `show`, `group`); the rule holds whatever mechanism the kit offers.
 - **Colour:** give each colour one job, and use colour to separate things that would otherwise blur
   (identical numbers each in their own colour). The palette and its rules are in
   [the craft guide](../craft.md#the-aurora-palette).

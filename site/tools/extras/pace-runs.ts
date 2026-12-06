@@ -30,8 +30,8 @@ export interface Chapter {
 	/** How long it plays, in ms at 1x. */
 	length: number;
 	steps: number;
-	/** Steps cut away (folded rounds) and held. */
-	cut: number;
+	/** Steps merged into a later step's beat (their result lands in it), and held. */
+	merged: number;
 	held: number;
 	/** The shortest, middle and longest step that plays in it, in ms; null when none plays. */
 	fastest: number | null;
@@ -47,7 +47,7 @@ export interface PacedRun {
 	steps: number;
 	/** The whole run at 1x, in ms. */
 	total: number;
-	cut: number;
+	merged: number;
 	problems: PaceProblem[];
 	chapters: Chapter[];
 }
@@ -97,19 +97,19 @@ export async function pacedRuns(day: string, site: string): Promise<PacedRun[]> 
 			const chapters = opened.map(({ step, title }, k) => {
 				const end = opened[k + 1]?.step ?? steps.length;
 				const plays: number[] = [];
-				let cut = 0;
+				let merged = 0;
 				let held = 0;
 				for (let i = step; i < end; i++) {
-					if (plan.cut[i]) cut++;
+					if (plan.merged[i]) merged++;
 					else if (plan.held[i]) held++;
 					else plays.push(plan.durations[i]);
 				}
 				plays.sort((a, b) => a - b);
 				const at = plan.starts[step] ?? 0;
 				const next = end < steps.length ? plan.starts[end] : plan.total;
-				return { title, step, at, length: next - at, steps: end - step, cut, held, fastest: plays[0] ?? null, median: plays.length ? plays[Math.floor(plays.length / 2)] : null, slowest: plays.at(-1) ?? null };
+				return { title, step, at, length: next - at, steps: end - step, merged, held, fastest: plays[0] ?? null, median: plays.length ? plays[Math.floor(plays.length / 2)] : null, slowest: plays.at(-1) ?? null };
 			});
-			runs.push({ input: trace.input, version, opens: version === played, steps: steps.length, total: plan.total, cut: plan.cut.filter(Boolean).length, problems: paceProblems(plan), chapters });
+			runs.push({ input: trace.input, version, opens: version === played, steps: steps.length, total: plan.total, merged: plan.merged.filter(Boolean).length, problems: paceProblems(plan), chapters });
 		}
 	}
 	const order = (input: string) => (input === 'mine' ? Infinity : Number(input.replace(/\D/g, '')) || 0);

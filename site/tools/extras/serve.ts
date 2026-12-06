@@ -2,9 +2,13 @@
  * `extras serve`, `stop` and `status`: one preview of the built site per worktree, shared by every
  * capture. `ensureServer` reuses a healthy one, rebuilds when a file the build reads changed since the
  * last build, and starts one on a free port picked from the worktree's path. The server is a small
- * static file server over `build/` (what the site deploys: `wrangler.jsonc` serves the same folder), so
- * it sees a new build without a restart and never meets Vite's one preview per project lock. It stops by
- * itself after `IDLE_MINUTES` without a request, or with `extras stop`.
+ * static file server over `build-extras/`, so it sees a new build without a restart and never meets
+ * Vite's one preview per project lock. It stops by itself after `IDLE_MINUTES` without a request, or
+ * with `extras stop`.
+ *
+ * Its build is the site's own with `EXTRAS_STANDIN=1`: a stand-in page for every day with extras or a
+ * solution but no results yet (`src/lib/server/standin.ts`), written to `build-extras/` (the
+ * adapter's folder in `vite.config.ts`), so `build/`, the folder the site deploys, is never touched.
  *
  * Only `node:` modules here, so it runs before `bun install` too.
  */
@@ -17,7 +21,7 @@ import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:
 import { fileURLToPath } from 'node:url';
 
 export const SITE = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const BUILD = join(SITE, 'build');
+const BUILD = join(SITE, 'build-extras');
 const STAMP = join(BUILD, '.extras-build');
 const IDLE_MINUTES = Number(process.env.EXTRAS_SERVE_IDLE_MINUTES ?? 30);
 const HEALTH = '/__extras-serve';
@@ -140,6 +144,14 @@ function sources(results: string): string[] {
 	return out;
 }
 
+const readdirSafe = (dir: string): string[] => {
+	try {
+		return readdirSync(dir);
+	} catch {
+		return [];
+	}
+};
+
 /** Why the build is out of date, or null when it is current. */
 export function staleness(): string | null {
 	if (!existsSync(join(BUILD, 'index.html'))) return 'no build yet';
@@ -151,7 +163,11 @@ export function staleness(): string | null {
 	}
 	const results = join(SITE, '..', 'results');
 	const inputs = ['src', 'static', 'vite.config.ts', 'svelte.config.js', 'package.json', 'bun.lock', 'tsconfig.json'].map((p) => join(SITE, p));
-	for (const path of [...inputs, results, ...sources(results)]) {
+	// A stand-in page shows a day's solution files before results point at them: every year with extras.
+	const standins = readdirSafe(join(SITE, 'src/extras'))
+		.filter((name) => /^\d{4}$/.test(name))
+		.map((year) => join(SITE, '..', year, 'days'));
+	for (const path of [...inputs, results, ...sources(results), ...standins]) {
 		const found = changedAfter(path, built);
 		if (found) return `${relative(SITE, found)} changed since the last build`;
 	}
@@ -163,7 +179,7 @@ export function build(): void {
 	const started = Date.now();
 	const vite = join(SITE, 'node_modules/vite/bin/vite.js');
 	if (!existsSync(vite)) throw new Error(`no ${vite}: run bun install in ${SITE}`);
-	const result = spawnSync(process.execPath, [vite, 'build'], { cwd: SITE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+	const result = spawnSync(process.execPath, [vite, 'build'], { cwd: SITE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, EXTRAS_STANDIN: '1' } });
 	if (result.status !== 0) throw new Error(`vite build failed:\n${(result.stderr || result.stdout).trim().split('\n').slice(-15).join('\n')}`);
 	writeFileSync(STAMP, String(started));
 }

@@ -7,9 +7,9 @@ describe('machine', () => {
 		expect(changed(undefined, { a: 1 })).toEqual([]);
 	});
 
-	it('scrolls the listing to keep the program counter in view, as a tape follows its cursor', () => {
+	it('scrolls the listing to keep the program counter in view, centred once it leaves the middle, as a tape follows its cursor', () => {
 		expect(listingStart(0, 3, { lines: 8, length: 40 })).toBe(0);
-		expect(listingStart(0, 12, { lines: 8, length: 40 })).toBe(7);
+		expect(listingStart(0, 12, { lines: 8, length: 40 })).toBe(8);
 		expect(listingStart(7, 39, { lines: 8, length: 40 })).toBe(32);
 	});
 });

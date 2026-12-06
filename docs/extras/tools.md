@@ -49,10 +49,18 @@ flake lands in a picture or the lint; the live site keeps its snow.
 
 A capture needs no server started by hand. Without `--base`, each call finds this worktree's
 preview, rebuilds the site first when a file the build reads changed since the last build (anything
-in `site/src` or `site/static`, the site's config, `results/`, or a solution file the results point
-at), and starts the preview when none runs. The preview is a small static server over `site/build`,
-the folder the site deploys, on a port picked from the worktree's path (4200 to 4899), so worktrees
-never share one. It sees a new build without a restart.
+in `site/src` or `site/static`, the site's config, `results/`, or a solution file), and starts the
+preview when none runs. The preview is a small static server over `site/build-extras`, on a port
+picked from the worktree's path (4200 to 4899), so worktrees never share one. It sees a new build
+without a restart.
+
+**Days without results.** The preview's build is the site's own plus a stand-in page for every day
+that has extras or a solution (`<year>/days/dayNN/`) but no results file yet, so a day's replay,
+emblem and unwrap can be watched on `/<year>/<day>` before the developer benchmarks it. A stand-in
+reads the solution files on disk (a day with extras only gets a placeholder code panel), shows no
+timings and carries a `stand-in, no results yet` chip. The build writes `site/build-extras`, never
+`site/build` (the folder the site deploys) and never `results/`; `site-build` and the deploy make
+no stand-in. Never copy or forge a results file to get a day page.
 
 - `extras serve` starts or reuses it and prints its URL, for looking at a page yourself;
   `serve --rebuild` builds first in any case.
@@ -226,6 +234,19 @@ so drifting scenery does not count) and `PAST THE GRID` when a frame draws more 
 its grid (the panel cuts them). Files go to `/tmp/extras-scene/<year>-<day>/` unless `--out` says
 otherwise; `--every <ms>` sets the step the loops are read at (default 10). Use it for the scene
 maker's and the critic's text check; use `extras frames` on `/kit/scene` for how the panel looks.
+
+### Emblems
+
+`/kit/emblem?year=<year>&day=<day>` draws a day's emblem from its `emblem.json` alone (no results,
+no scene): at 1x and 2x of its own grid, at 36 px (the day page header), 40 px, 48 px as the seal on a
+panel caption (tilted, with its outline) and 96 px in a panel (with the panel's glow), its loop
+playing at 96 px, and beside every other emblem of its year at 96 and 48 px. Without the query it
+shows every emblem. Each day's block has the class `emblem-<year>-<day>`:
+
+```sh
+extras frames frozen '/kit/emblem?year=2026&day=4' --crop .emblem-2026-4 --at 0
+extras frames real '/kit/emblem?year=2026&day=4' --crop .emblem-2026-4 --for 2000
+```
 
 ### Pace
 

@@ -126,30 +126,49 @@ export function cameraTransform(cam: Camera, w: number, h: number) {
 	return { scale: c.zoom, x: c.x - w / c.zoom / 2, y: c.y - h / c.zoom / 2 };
 }
 
+/** The share of the view, around its centre, where a followed target may sit without the camera moving: the middle 60%. */
+export const FOCUS = 0.6;
+
 export interface FollowOptions {
 	/** Time since the last frame, ms. */
 	dt: number;
-	/** The part of the half view, around the centre, where the target can move without the camera following. */
+	/** The share of the view, around its centre, where the target can move without the camera following (`FOCUS`). */
 	dead?: number;
 	/** How long the camera takes to close most of the gap, ms: a dolly that starts and stops softly. */
 	lag?: number;
 	reduced?: boolean;
 }
 
+/** A camera that is following: the centre it glides to on each axis, once the target left the middle of the view. */
+export interface FollowCamera extends Camera {
+	goal?: { x: number | null; y: number | null };
+}
+
 /**
- * The camera one frame later, following `target` like a dolly: still while the target stays in the dead
- * zone around the centre, then easing toward the place that puts the target back on the zone's edge.
+ * The camera one frame later, following `target` like a dolly. While the target stays in the middle
+ * `dead` share of the view (60%, so never in the outer fifth on any side) the camera holds still; once
+ * it leaves on an axis, the camera glides until the target sits in the centre on that axis, not just
+ * back inside, so the eye has room on both sides. Pass the camera it returns back in on the next
+ * frame: it carries where it is gliding to (`goal`) until it gets there.
  */
-export function follow(cam: Camera, target: Cell, w: number, h: number, { dt, dead = 0.25, lag = 260, reduced = false }: FollowOptions): Camera {
+export function follow(cam: FollowCamera, target: Cell, w: number, h: number, { dt, dead = FOCUS, lag = 260, reduced = false }: FollowOptions): FollowCamera {
 	const c = clampCamera(cam, w, h);
-	const dzx = (w / c.zoom / 2) * dead;
-	const dzy = (h / c.zoom / 2) * dead;
-	const want = (pos: number, t: number, dz: number) => (t - pos > dz ? t - dz : pos - t > dz ? t + dz : pos);
-	const goal = clampCamera({ x: want(c.x, target.x, dzx), y: want(c.y, target.y, dzy), zoom: c.zoom }, w, h);
-	if (goal.x === c.x && goal.y === c.y) return c;
+	const zone = (half: number) => half * Math.min(1, Math.max(0, dead));
+	/** Where an axis heads: the target once it left the zone, else on to a goal still under way, else nowhere (null). */
+	const head = (pos: number, t: number, half: number, goal: number | null | undefined) => (Math.abs(t - pos) > zone(half) ? t : (goal ?? null));
+	const hx = head(c.x, target.x, w / c.zoom / 2, cam.goal?.x);
+	const hy = head(c.y, target.y, h / c.zoom / 2, cam.goal?.y);
+	if (hx === null && hy === null) return c;
+	const goal = clampCamera({ x: hx ?? c.x, y: hy ?? c.y, zoom: c.zoom }, w, h);
 	if (reduced) return goal;
 	const k = 1 - Math.exp(-dt / lag);
-	return { x: c.x + (goal.x - c.x) * k, y: c.y + (goal.y - c.y) * k, zoom: c.zoom };
+	const next = { x: c.x + (goal.x - c.x) * k, y: c.y + (goal.y - c.y) * k, zoom: c.zoom };
+	// An axis that is there (to a hundredth of a cell, below a pixel) stops heading anywhere.
+	const there = (a: number, b: number) => Math.abs(a - b) < 0.01;
+	const gx = hx === null || there(next.x, goal.x) ? null : goal.x;
+	const gy = hy === null || there(next.y, goal.y) ? null : goal.y;
+	const out = { x: hx !== null && gx === null ? goal.x : next.x, y: hy !== null && gy === null ? goal.y : next.y, zoom: c.zoom };
+	return gx === null && gy === null ? out : { ...out, goal: { x: gx, y: gy } };
 }
 
 /** A zoom that eases in and out of a close up over `t` (0 to 1), for a camera that leans in on a moment. */
