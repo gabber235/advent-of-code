@@ -53,7 +53,7 @@ sealed interface Operation {
     }
 }
 
-object Ops : Grammar<List<Operation>>() {
+private object Ops : Grammar<List<Operation>>() {
     init {
         regexToken("""\s+""", ignored = true)
     }
