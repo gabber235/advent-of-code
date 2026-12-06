@@ -186,6 +186,23 @@ describe('jerk', () => {
 		expect(findings.find((f) => f.rule === 'jerk')!.detail).toMatch(/x stutters/);
 	});
 
+	it('lets a run of an ASCII row pass whose width follows its text, blanks included', () => {
+		// A run keyed by its index in the row: its cells change as glyphs come and go beside it, so its
+		// width goes 9, -9, 9 px with its text; here it loses its glyphs, and the probe records no text.
+		const run = widths(36, 36, 36, 45, 36, 45, 45, 45);
+		const texts = [1, 1, 1, undefined, undefined, undefined, undefined, undefined];
+		run.samples.forEach((s, i) => {
+			delete s.nodes['.box'].d;
+			if (texts[i] === undefined) delete s.nodes['.box'].x;
+			else s.nodes['.box'].x = texts[i];
+		});
+		expect(motionFindings(run).filter((f) => f.rule === 'jerk')).toEqual([]);
+		// The same widths with the same text throughout are a box that stutters.
+		const box = widths(36, 36, 36, 45, 36, 45, 45, 45);
+		box.samples.forEach((s) => (s.nodes['.box'].x = 1));
+		expect(motionFindings(box).filter((f) => f.rule === 'jerk')).not.toEqual([]);
+	});
+
 	it('lets a wrap pass, a rolling strip starting over, and what has no position of its own', () => {
 		expect(motionFindings(xs(0, 40, 80, 120, -140, -100, -60, -20, -20)).filter((f) => f.rule === 'jerk')).toEqual([]);
 		// A group's box turns with what it holds.
