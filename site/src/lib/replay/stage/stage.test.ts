@@ -88,6 +88,27 @@ describe('stage', () => {
 		expect(stageAt(two, run, 1).vars).toEqual({ a: 5, b: 2 });
 	});
 
+	it('shows a watched value when its step lands it, and unset on a step that holds no one value', () => {
+		const lands = staging({
+			phases: [phase('one', { part: 1, lines: [1, 2] }, [], { watch: [{ name: 'n', lands: (s) => (s.line === 1 ? 0.75 : 0) }, { name: 'v', unset: (s) => s.line === 2 }] })]
+		});
+		const run: StageStep[] = [
+			{ part: 1, line: 1, data: { n: 1, v: 9 } },
+			{ part: 1, line: 1, data: { n: 2, v: 8 } },
+			{ part: 1, line: 2, data: { n: 3 } }
+		];
+		const at = (i: number, t: number) => watchOf(lands, stageAt(lands, run, i), { steps: run, before: stageAt(lands, run, i - 1), t });
+		expect(at(1, 0.5)).toEqual([
+			{ name: 'n', value: 1 },
+			{ name: 'v', value: 8 }
+		]);
+		expect(at(1, 0.75)[0]).toEqual({ name: 'n', value: 2 });
+		expect(at(2, 0)).toEqual([
+			{ name: 'n', value: 3 },
+			{ name: 'v', value: undefined }
+		]);
+	});
+
 	it('seeks to the same stage however it got there', () => {
 		let state = EMPTY;
 		steps.forEach((step, i) => {

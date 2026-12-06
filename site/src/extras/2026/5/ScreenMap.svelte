@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Counter, Cursor, Grid2D, Heat, Recipe, easeOut, glowLevel, shutOff, within } from '#lib/replay/index.js';
 	import { ActorTitle, type ActorView } from '#lib/replay/stage/index.js';
-	import { eventOf } from './staging';
+	import { eventOf, landsAt } from './staging';
 	import { cellOf, foundSteps, num, scanRow } from './model';
 
 	/**
@@ -42,7 +42,8 @@
 		if (!Array.isArray(b)) return [];
 		return b.map((v, k) => ({ x: k % 10, y: Math.floor(k / 10), value: typeof v === 'number' ? v : 0 }));
 	});
-	const count = $derived(vars['foundValues.size']);
+	/** The count ticks as the step's cells light, with the watch (`landsAt`), never as the step sets off. */
+	const count = $derived(step && view.prev.part === 2 && u < landsAt(step) ? view.prev.partVars['foundValues.size'] : vars['foundValues.size']);
 	const enter = $derived(view.entering ? easeOut(within(u, 0, 0.8)) : 1);
 	const off = $derived(view.leaving ? shutOff(view.t) : null);
 	/**
@@ -89,7 +90,7 @@
 				<span class="tick" style:left="0px" style:top="{-TICKS}px">00</span>
 				<span class="tick" style:right="0px" style:top="{-TICKS}px">99</span>
 				<span class="tick side" style:top="0px">00</span>
-				<span class="tick side" style:top="{cell * 100 - 10}px">99</span>
+				<span class="tick side" style:top="{cell * 100 - 13}px">99</span>
 				<Recipe.Search cols={100} rows={100} {reached} {layer} {head} label="the screen's 10,000 numbers, found ones lit" countLabel="found" count={num(count) ?? reached.length} gridProps={{ maxCell: cell, paint: (p) => p.grid(field, fieldInk) }} frontierProps={{ visitedTone: 'mid' }}>
 				{#snippet marks({ head: h })}
 					{#if h}
@@ -148,7 +149,8 @@
 		position: absolute;
 		font-family: var(--mono);
 		font-size: 10px;
-		line-height: 10px;
+		/* The line box holds the whole glyph (a 10 px line box cut the digits' tops and bottoms), inside the 14 px tick room. */
+		line-height: 13px;
 		color: var(--dim);
 	}
 	.tick.side {

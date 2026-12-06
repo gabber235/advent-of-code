@@ -1,4 +1,4 @@
-import { band, enter, fill, leave, move, phase, slot, staging, type StageStep } from '#lib/replay/stage/index.js';
+import { band, enter, fill, leave, move, phase, slot, staging, type StageStep, type Watched } from '#lib/replay/stage/index.js';
 import { roundKeys } from '#lib/replay/timeline/rounds.js';
 import type { Round } from '#lib/replay/timeline/schedule.js';
 
@@ -23,19 +23,53 @@ export default staging({
 			'press',
 			{ part: 1, lines: [91, 92, 93, 94, 95, 96, 97, 98, 99, 103] },
 			[leave('input'), enter('found', 'found', 'tray', { bind: null, from: 'oven' }), enter('sets', 'sets', 'side', { bind: null, from: 'oven' })],
-			{ watch: ['step', 'operation', 'value', 'newValue', { name: 'foundValues.size', fold: true }] }
+			{ watch: ['step', 'operation', watched('value'), watched('newValue'), watched('foundValues.size', true)] }
 		),
-		phase('return', { part: 1, lines: [106] }, [enter('result', 'result', 'source', { bind: 'foundValues.sum()', from: 'found' })], { watch: ['foundValues.sum()'] }),
+		phase('return', { part: 1, lines: [106] }, [enter('result', 'result', 'source', { bind: 'foundValues.sum()', from: 'found' })], { watch: [watched('foundValues.sum()')] }),
 		phase('parse', { part: 2, lines: [110] }, [leave('result'), leave('sets'), leave('found'), enter('input', 'input', 'source')], { watch: ['operations'] }),
 		phase(
 			'check',
 			{ part: 2, lines: [112, 113, 114, 115, 116, 117, 118, 119, 120] },
 			[leave('input'), move('oven', 'side'), enter('map', 'map', 'main', { bind: null }), enter('belt', 'belt', 'tray', { bind: null, from: 'oven' })],
-			{ watch: ['value', 'operation', 'newValue', { name: 'checking.size', fold: true }, { name: 'foundValues.size', fold: true }] }
+			{ watch: [watched('value'), watched('operation'), watched('newValue'), watched('checking.size', true), watched('foundValues.size', true)] }
 		),
-		phase('return', { part: 2, lines: [125] }, [leave('belt'), enter('result', 'result', 'source', { bind: 'foundValues.sum()', from: 'map' })], { watch: ['foundValues.sum()'] })
+		phase('return', { part: 2, lines: [125] }, [leave('belt'), enter('result', 'result', 'source', { bind: 'foundValues.sum()', from: 'map' })], { watch: [watched('foundValues.sum()')] })
 	]
 });
+
+/**
+ * When a step's change lands on stage, as a share of its move, so the watch shows a value as its
+ * picture does (a count ticks as its chip lands, the sum as the finish prints it): a chip reaching the
+ * screen, a trick settling, a copy landing in the tray, a chip dropping onto the belt, a cell struck.
+ */
+const LANDS: Partial<Record<Event, number>> = {
+	fly: 0.8,
+	trick: 0.75,
+	copy: 0.85,
+	sweep: 0.95,
+	take: 0.8,
+	fan: 0.95,
+	strike: 0.3,
+	push: 0.8,
+	chunk: 0.9
+};
+/**
+ * The sum shows once the finish has printed it (`Result`): the result's own beat starts after the
+ * belt has left in part 2, so the step's move is all but over before its flare; the watch waits for
+ * the move's end in both parts.
+ */
+export const landsAt = (step: StageStep) => (eventOf(step) === 'return' ? 0.97 : (LANDS[eventOf(step)] ?? 0));
+
+/**
+ * A watched variable that changes on screen when its step lands it (`LANDS`). `value`, `operation`
+ * and `newValue` hold no one value while a chunk runs hundreds of values at once, so the watch shows
+ * them unset there instead of the last value checked line by line.
+ */
+function watched(name: string, fold = false): Watched {
+	const single = name === 'value' || name === 'operation' || name === 'newValue';
+	// Called while the script above is built, before `landsAt` is defined: read it when a step asks.
+	return { name, fold, lands: (step) => landsAt(step), ...(single ? { unset: (step: StageStep) => eventOf(step) === 'chunk' } : {}) };
+}
 
 /** What a step does, for familiarity and for each move's length. */
 export type Event =
@@ -127,7 +161,9 @@ export function eventOf(step: StageStep): Event {
  * screen trick and a spill keep time enough to follow; a key dip or a settled digit may tick by fast.
  */
 const MOVES: Partial<Record<Event, { first: number; least: number }>> = {
-	key: { first: 700, least: 200 },
+	// A key rides a lane round the microwave's box, a trip across the stage: at least 340 ms (longer would
+	// merge the rounds picked to show on the developer's input).
+	key: { first: 700, least: 340 },
 	press: { first: 480, least: 60 },
 	fly: { first: 720, least: 100 },
 	trick: { first: 860, least: 120 },
