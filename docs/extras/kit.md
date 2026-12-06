@@ -88,7 +88,10 @@ geometry, and grid with Dijkstra.
 
 How things are drawn. Every space can render on any surface that fits its size.
 
-- `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps.
+- `PixelCanvas`: crisp cells on a canvas with the CRT glow; thousands of cells at 60 fps. Its painter
+  (and Grid2D's, in data cells) draws a straight `line` of whole cells (`pixelLine`, the same cells
+  from either end), for the links of a big graph where an SVG line per link would be thousands of
+  elements (2026 day 6's wires).
 - SVG: no layer of its own; a space (`Tree`, `Graph`, `Plane`) or a renderer draws its shapes, paths
   and lines in its own `<svg>`.
 - `AsciiGrid`: character cells in VT323, for text maps and the comic page's panel scenes. A cell
@@ -239,6 +242,12 @@ respects reduced motion.
   (`within(t, start, span)` is a part of a move's local time; `wrap` lives here and `space/ring.ts`
   re-exports it), and `along(points, f)` walks a path of straight legs by length. Use these instead
   of a day's own copies in its geometry module.
+- `orient` (`motion/orient.ts`, a namespace): the 8 ways a grid lies (`orientation(turn, mirror)`, as
+  2x2 matrices, y down) and the move between two poses (`orientAt(from, to, pivot, p, t)`): a turn
+  swings every point on an arc round the pivot, a mirror flips the sheet over one axis, squeezing edge
+  on (`depth`) and opening mirrored, while the pivot glides to its new place. Use this instead of
+  lerping each point straight from one pose to the next, which shrinks a turning grid through its
+  middle (2026 day 6's grid turning over the field).
 - `shutOff(t)`: an actor leaving like a picture tube switching off (down to a bright line, then a
   dot, then dark), as `sx`, `sy`, `bright`, `fade` and ready `transform` and `filter` strings; pass
   `view.leaving ? view.t : 0`. Use this instead of the four lines of squash and fade maths.

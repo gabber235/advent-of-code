@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { fitCells, type Painter } from './canvas';
+	import { fitCells, pixelLine, type Painter } from './canvas';
 
 	/**
 	 * A grid of crisp square cells on a canvas, lit like phosphor: a blurred copy glows behind it and
@@ -76,6 +76,10 @@
 			rect(x, y, w, h, color) {
 				ctx.fillStyle = resolve(color);
 				ctx.fillRect(x, y, w, h);
+			},
+			line(x0, y0, x1, y1, color) {
+				ctx.fillStyle = resolve(color);
+				for (const c of pixelLine(x0, y0, x1, y1)) ctx.fillRect(c.x, c.y, 1, 1);
 			},
 			grid(values, palette) {
 				scratch ??= document.createElement('canvas');

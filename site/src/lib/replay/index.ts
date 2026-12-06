@@ -26,6 +26,8 @@ export * from './motion/cellArc';
 export * from './motion/carry';
 export { cruise, quadIn, cubicIn, cubicOut, quadInOut, cubicInOut, smoothstep } from './motion/curves';
 export { Beats } from './motion/beats';
+// The 8 ways a grid lies and the move between two of them, as one namespace: `orient.orientAt(...)`.
+export * as orient from './motion/orient';
 export * from './motion/size';
 export { SizeTween } from './motion/size.svelte';
 export { default as Grow } from './motion/Grow.svelte';
@@ -37,7 +39,7 @@ export { beatTime, fitFrame, frameGlow, frameTone } from './surface/beat';
 export type { AsciiFrame, Beat } from './surface/beat';
 export { GLOW_STEPS, glowStep, cellGlow, haloCells, glowColor, textGlow, glowFilter, flareFilter, shade, lightAt, SHADE_STEPS } from './surface/glow';
 export type { GlowStep, HaloOptions } from './surface/glow';
-export { fitCells } from './surface/canvas';
+export { fitCells, pixelLine } from './surface/canvas';
 export type { Painter } from './surface/canvas';
 export { toneRuns, TONES, HALO_GLYPHS } from './surface/ascii';
 export type { Tone, ToneOf, GlowOf, ToneRun, Glow, HaloRing } from './surface/ascii';
