@@ -7,7 +7,8 @@ import { phaseStarts, type StageStep, type Staging } from './stage';
  * little faster on every repeat, so a loop's first rounds can be followed and its tenth does not bore;
  * a line that has not run before slows the run down again. A chapter's first step holds while its cues
  * play. Each chapter is a ramp stretch: when the run is too long for the budget, its skimmed steps
- * speed up in a ramp the budget solves for (see `schedule`). A day marks its repeats with `round`.
+ * speed up in a ramp the budget solves for (see `schedule`). A day marks its repeats with `round`, and
+ * the groups of steps that may merge into one beat with `group` (each round by default).
  */
 export const STAGE_PACE = {
 	base: 620,
@@ -46,8 +47,10 @@ export interface StageSchedule extends Schedule {
  * closed square, a sweep through many poses) and never shortens a chapter's hold. A step the day holds
  * moves for its whole hold (its own motion needs that long, such as a sweep through many poses); any
  * other step's move is its own time, at most `MOVE_MAX`. Without a `ramp` of its own, each chapter is
- * one ramp stretch. A chapter's first step is never cut and no round runs across it, and the last round
- * of each part is never cut (the closing beat); a day cannot turn either off.
+ * one ramp stretch. A chapter's first step never merges into a beat and no round runs across it, and
+ * the last round of each part plays step by step (the closing beat); a day cannot turn either off.
+ * Nothing is ever skipped or faded: a run too long even at the fastest merges groups of steps into
+ * beats (see `schedule`), each showing its steps' combined change.
  */
 export function stageSchedule(script: Staging, steps: readonly StageStep[], pace: StagePace, run: PaceRun | null): StageSchedule {
 	// No run yet (the trace still loading): a day's hints are never asked about a run that does not exist.

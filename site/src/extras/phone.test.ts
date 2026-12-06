@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { stageSchedule, type StagePace } from '#lib/replay/stage/pace.js';
+import { type StagePace } from '#lib/replay/stage/pace.js';
 import { ADVANCE, PHONE, PHONE_TYPE, REDACT_GLYPH, textWidth, WHEEL } from '#lib/replay/stage/phone.js';
 import { HIDDEN_WIDTH, isHidden } from '#lib/replay/timeline/redact.js';
 import { isHue } from '#lib/replay/mark/hues.js';
@@ -9,10 +9,10 @@ import { forVersion, type Scripts, type StageStep } from '#lib/replay/stage/stag
 import { fitCount, fitLevel, FOLD_LEVEL, NAME_MAX, shorten } from '#lib/replay/stage/Watch.svelte';
 
 /**
- * Every kit label of every staged replay fits its box on a 390 px phone (`PHONE`): the watch row, the
- * fold tag and the input switch, with each day's own names, values, inputs and folds. The kit's fit
+ * Every kit label of every staged replay fits its box on a 390 px phone (`PHONE`): the watch row and
+ * the input switch, with each day's own names, values, inputs and folded watch entries. The kit's fit
  * rules keep a row inside its box by folding what does not fit (shorter names, folded entries, a `+N`
- * chip), but never below one entry, so one entry too wide for the phone, or a tag or switch with no
+ * chip), but never below one entry, so one entry too wide for the phone, or a switch with no
  * shorter form, would still be cut: this fails first. Text widths come from the fonts' own metrics.
  */
 interface Run {
@@ -117,14 +117,6 @@ describe('every kit label fits its box at 390 px', () => {
 					}
 				}
 				expect(over).toEqual([]);
-			});
-
-			it('the fold tag: its long form fits the floor', () => {
-				let most = 0;
-				for (const { version, steps } of runs) most = Math.max(most, ...stageSchedule(forVersion(mod.default!, version), steps, mod.pace ?? {}, { version }).fold);
-				// The glyph and its gap, the text, the padding and the border; 8 px clear of each edge.
-				const tag = 14 + 7 + textWidth(`skipping ${most} rounds`, PHONE_TYPE.tag, 'pixel') + 18 + 2;
-				expect(tag).toBeLessThanOrEqual(PHONE.floor - 16);
 			});
 
 			it('the input switch: its folded form fits the row', () => {

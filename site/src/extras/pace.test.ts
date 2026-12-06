@@ -9,13 +9,15 @@ import { LIMIT, paceProblems, SHORT } from '#lib/replay/timeline/schedule.js';
  * - every day folder with a trace has a `staging.ts` (its script as `default`, its hints, if any, as
  *   `pace`), and its `Replay.svelte` plays exactly those hints, so what is checked is what plays;
  * - every run is 30 to 60 s. Past 60 s always fails, and the message says where the time goes (the
- *   kit cuts every round it may before it lets a run go long). Under 30 s fails unless the day lists
+ *   kit merges every group of steps it may into beats before it lets a run go long; it never skips or
+ *   fades a step). Under 30 s fails unless the day lists
  *   the run in `short` with its reason (`{ 'example-1': 'one line, 21 steps' }`, or `'example-1 v2'`
  *   for one version); a listed run that is no longer short fails too, so the list stays true;
- * - every step visible, no jump from slow to fast, no snap past a cut (the kit's `paceProblems`);
- * - no chapter's first step is cut and every part's last round plays (the closing beat).
+ * - every step visible, on its own or in a beat of at least `BEAT`, no jump from slow to fast (the
+ *   kit's `paceProblems`);
+ * - no chapter's first step merges and every part's last round plays step by step (the closing beat).
  *
- * `PACE_REPORT=1` prints every run's length, cuts and notes.
+ * `PACE_REPORT=1` prints every run's length, merges and notes.
  */
 interface Run {
 	version: number;
@@ -92,14 +94,17 @@ describe('the pace of every replay', () => {
 					if (plan.total < SHORT && !listed) fails.push(`runs ${sec(plan.total)}, under ${sec(SHORT)}: record more of the method, or list it in \`short\` in staging.ts with the reason`);
 					if (plan.total >= SHORT && listed) fails.push(`runs ${sec(plan.total)} but is listed in \`short\`: take it off the list`);
 					if (plan.total > LIMIT + 1 && !fails.some((f) => f.includes('past'))) fails.push(`runs ${sec(plan.total)}, past ${sec(LIMIT)}`);
-					for (const s of phaseStarts(script, steps)) if (s !== null && plan.cut[s]) fails.push(`the chapter opening on step ${s} is cut`);
+					for (const s of phaseStarts(script, steps)) if (s !== null && plan.merged[s]) fails.push(`the chapter opening on step ${s} merges into a beat`);
 					const lastRound = new Map<number, number>();
 					plan.rounds.forEach((r, j) => lastRound.set(steps[r.from].part, j));
-					for (const [part, j] of lastRound) if (plan.cut[plan.rounds[j].from]) fails.push(`part ${part}'s closing round is cut`);
+					for (const [part, j] of lastRound) {
+						const r = plan.rounds[j];
+						if (plan.merged.slice(r.from, r.to).some(Boolean)) fails.push(`part ${part}'s closing round merges into a beat`);
+					}
 					if (process.env.PACE_REPORT) {
 						const notes = problems.filter((p) => p.level === 'note' && !p.message.includes(', under ')).map((p) => p.message);
 						if (listed) notes.push(`short: ${listed}`);
-						console.log(`${day} ${name.padEnd(14)} ${String(steps.length).padStart(5)} steps ${(plan.total / 1000).toFixed(1).padStart(5)} s  cut ${plan.fit.cuts} rounds  ${[...fails, ...notes].join('; ')}`);
+						console.log(`${day} ${name.padEnd(14)} ${String(steps.length).padStart(5)} steps ${(plan.total / 1000).toFixed(1).padStart(5)} s  merged ${plan.fit.merges} groups (up to ${plan.fit.most} rounds a beat)  ${[...fails, ...notes].join('; ')}`);
 					}
 					expect(fails).toEqual([]);
 				});

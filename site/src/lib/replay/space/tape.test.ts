@@ -5,13 +5,20 @@ import { CARRY_LIFT, carryPlan, carryPose, follow, landing, moves } from './tape
 describe('tape follow', () => {
 	const view = { width: 10, length: 100, margin: 2 };
 
-	it('keeps still while the cursor is inside the margins', () => {
+	it('keeps still while the cursor is inside the middle 60%', () => {
+		// A view of 10 keeps 2 cells clear on each side: cells 22 to 27 of a view from 20.
 		expect(follow(20, 25, view)).toBe(20);
+		expect(follow(20, 22, view)).toBe(20);
+		expect(follow(20, 27, view)).toBe(20);
 	});
 
-	it('scrolls just enough to keep the cursor a margin from either edge', () => {
-		expect(follow(20, 28, view)).toBe(21);
-		expect(follow(20, 21, view)).toBe(19);
+	it('centres the cursor once it leaves the middle 60%, not just back inside', () => {
+		expect(follow(20, 28, view)).toBe(23);
+		expect(follow(20, 21, view)).toBe(16);
+		const wide = { width: 40, length: 200, margin: 2 };
+		// The outer fifth (8 cells) of a view of 40 counts as outside, though past the margin.
+		expect(follow(0, 33, wide)).toBe(13);
+		expect(follow(0, 31, wide)).toBe(0);
 	});
 
 	it('never scrolls past either end of the tape', () => {
@@ -20,9 +27,10 @@ describe('tape follow', () => {
 		expect(follow(0, 5, { width: 10, length: 6, margin: 2 })).toBe(0);
 	});
 
-	it('follows a window, showing all of it when it fits and its start when it does not', () => {
-		expect(follow(0, { from: 12, to: 16 }, view)).toBe(8);
-		expect(follow(30, { from: 25, to: 28 }, view)).toBe(23);
+	it('follows a window, centring it when it leaves the middle and showing its start when it does not fit', () => {
+		expect(follow(0, { from: 12, to: 16 }, view)).toBe(9);
+		expect(follow(22, { from: 25, to: 28 }, view)).toBe(22);
+		expect(follow(30, { from: 25, to: 28 }, view)).toBe(21);
 		expect(follow(0, { from: 40, to: 60 }, view)).toBe(40);
 	});
 });

@@ -92,6 +92,9 @@ developer at once instead of starting a review.
   that the piece ships with its known issues listed, or the developer drops it. No third round.
 - **Fix small things directly.** A note that needs a few lines (a colour, a delay, a label) is fixed
   in place by whoever holds the branch, without a new critic round; say so in the hand back.
+- **Ship early, then iterate.** Ship pieces and kit changes early, with their known issues listed
+  in the pull request, then fix those in follow up pull requests instead of holding a piece back
+  until it is perfect.
 - **Ship done pieces.** A piece the developer approved ships on its own pull request now. Do not
   stack pull requests; when one must build on another, base it on `main` after the first merges.
 - A known break is fixed or listed under `problems`, never described as open polish.

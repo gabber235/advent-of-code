@@ -11,7 +11,8 @@ import {
 	toLocal,
 	unkey,
 	wrapCopies,
-	wrapPos
+	wrapPos,
+	type FollowCamera
 } from './grid';
 import { depthOrder, isoBounds, isoProject, voxelFaces } from './iso';
 import { fitView, lineIntersection, niceStep, polygonArea, segmentIntersection } from './plane';
@@ -87,25 +88,35 @@ describe('camera', () => {
 		expect(clampCamera({ x: 0, y: 0, zoom: 0.5 }, 10, 8)).toEqual({ x: 5, y: 4, zoom: 1 });
 	});
 
-	it('does not move while the target stays in the dead zone', () => {
+	it('does not move while the target stays in the middle 60% of the view', () => {
+		// Zoom 2 on 40 cells: a view of 20, centred on 10, so the middle 60% runs from 4 to 16.
 		const cam = { x: 10, y: 10, zoom: 2 };
 		expect(follow(cam, { x: 10.5, y: 9.6 }, 40, 40, { dt: 16 })).toEqual(cam);
+		expect(follow(cam, { x: 15.9, y: 4.1 }, 40, 40, { dt: 16 })).toEqual(cam);
 	});
 
-	it('eases toward a target that leaves the dead zone, never past it', () => {
-		const cam = { x: 10, y: 10, zoom: 2 };
-		const step = follow(cam, { x: 20, y: 10 }, 40, 40, { dt: 16 });
-		expect(step.x).toBeGreaterThan(10);
-		expect(step.x).toBeLessThan(20);
-		expect(step.y).toBe(10);
-		// A long time later the target rests on the dead zone's edge: view half 10, dead zone 25%.
-		const settled = follow(cam, { x: 20, y: 10 }, 40, 40, { dt: 1e6 });
-		expect(settled.x).toBeCloseTo(17.5);
+	it('glides until a target that left the middle 60% sits in the centre, not just back inside', () => {
+		let cam: FollowCamera = { x: 10, y: 10, zoom: 2 };
+		const target = { x: 17, y: 10 };
+		cam = follow(cam, target, 40, 40, { dt: 16 });
+		expect(cam.x).toBeGreaterThan(10);
+		expect(cam.x).toBeLessThan(17);
+		expect(cam.y).toBe(10);
+		// Back inside the middle after a few frames, it carries on to the centre.
+		for (let k = 0; k < 400; k++) cam = follow(cam, target, 40, 40, { dt: 16 });
+		expect(cam.x).toBeCloseTo(17);
+		expect(cam.goal).toBeUndefined();
 	});
 
-	it('jumps straight to its resting place when reduced', () => {
+	it('follows each axis on its own', () => {
+		const cam = follow({ x: 15, y: 15, zoom: 2 }, { x: 15, y: 24 }, 40, 40, { dt: 16, reduced: true });
+		expect(cam.x).toBe(15);
+		expect(cam.y).toBe(24);
+	});
+
+	it('jumps straight to the centre when reduced', () => {
 		const cam = { x: 10, y: 10, zoom: 2 };
-		expect(follow(cam, { x: 20, y: 10 }, 40, 40, { dt: 16, reduced: true }).x).toBeCloseTo(17.5);
+		expect(follow(cam, { x: 20, y: 10 }, 40, 40, { dt: 16, reduced: true }).x).toBeCloseTo(20);
 	});
 });
 

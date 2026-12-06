@@ -1,7 +1,7 @@
 // The replay kit: import parts from here. See README.md for what each one is for.
 export { traces, traceSource, selectRun, partsOf, versionsOf, isMine, isInputName, byInputOrder } from './timeline/trace';
 export type { Trace, Run, Step, InputName, TraceModules } from './timeline/trace';
-export { schedule, indexAt, paceProblems, pickRounds, PACE, SEEN, FOLD, LIMIT, SHORT, SPEEDUP, SHOW } from './timeline/schedule';
+export { schedule, indexAt, paceProblems, pickRounds, PACE, SEEN, BEAT, LIMIT, SHORT, SPEEDUP, SHOW } from './timeline/schedule';
 export type { Schedule, Timing, PaceHints, PaceProblem, Round, Fit } from './timeline/schedule';
 export { roundMarks, roundKeys, firstRounds } from './timeline/rounds';
 export type { RoundMark, RoundRules } from './timeline/rounds';

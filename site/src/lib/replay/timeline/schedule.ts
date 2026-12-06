@@ -7,15 +7,20 @@
  * Repeats are first class: a day says which round of a repeat each step belongs to (a car load, a
  * tree, a barcode), and only a few rounds play at that pace (`show`). Everything else plays as speed
  * ramps: a stretch eases in, flies in the middle and eases out. The budget picks how fast the ramps
- * fly, so a run lands on it by construction; a run that already fits keeps its own pace. No step ever
- * plays under `SEEN`: when ramps at that speed still do not fit, whole skimmed rounds from the middle
- * of a ramp are cut. Two things are never cut: a step that opens a chapter (`opens`; no round runs
- * across one, so it never falls inside a fold) and a closing round (the last round of each repeat and
- * of each part). When cutting every other skimmed round still runs long, the rounds picked to show are
- * cut too, before the run is let past the budget; `fit` says where the time went. A cut is never a
- * snap: each run of cut steps folds into its last step, which takes `FOLD` ms while the stage
- * crossfades from before the cut to after it. Speeding up is always gradual; slowing down may be at
- * once, so anything new gets its time.
+ * fly, so a run lands on it by construction; a run that already fits keeps its own pace.
+ *
+ * Nothing is ever skipped, faded or dimmed: every step's result lands on screen. No step plays under
+ * `SEEN`; when ramps at that speed still do not fit, the kit merges groups of neighbouring steps into
+ * one beat each (`group`, by default each round is a group): the beat plays the group's combined
+ * change as one move, from the stage before its first step to the stage after its last, and takes at
+ * least `BEAT`. Groups merge from the middle of each repeat outwards, as few as fit; when one beat per
+ * group still does not fit, neighbouring skimmed rounds join into one beat, up to `JOIN` rounds a beat,
+ * each round's result still landing in it. Two things never
+ * merge: a step that opens a chapter (`opens`; no round or group runs across one) and a closing round
+ * (the last round of each repeat and of each part). When merging every other skimmed group still runs
+ * long, the groups in rounds picked to show merge too, before the run is let past the budget; `fit`
+ * says where the time went. Speeding up is always gradual; slowing down may be at once, so anything
+ * new gets its time.
  */
 
 export interface PaceHints<S> {
@@ -55,9 +60,17 @@ export interface PaceHints<S> {
 	 * Which round of a repeat a step belongs to (the car it loads, the tree it surveys); `undefined`
 	 * outside any round. Neighbouring steps with one key are one round, and the rounds within one ramp
 	 * stretch are one repeat. Only the rounds `show` picks play at their own pace; the rest skim inside
-	 * the ramp, and are the ones cut when even a ramp at `SEEN` does not fit.
+	 * the ramp, and are the ones whose groups merge into beats when even a ramp at `SEEN` does not fit.
 	 */
 	round?: (step: S, index: number) => string | number | undefined;
+	/**
+	 * Which group of neighbouring steps a step belongs to, that the kit may merge into one beat showing
+	 * their combined change (the three pin checks of a tree as the frame moving once); `undefined`
+	 * keeps a step out of every group. A group never runs across a round, a held step or a chapter's
+	 * first step. By default each round is one group. Choose groups whose combined change still reads:
+	 * the stage moves from the pose before the group to the pose after it.
+	 */
+	group?: (step: S, index: number) => string | number | undefined;
 	/**
 	 * Which rounds play in full, by their index in `rounds`. By default `pickRounds`: per repeat the
 	 * first, and the most telling one from the middle and from near the end.
@@ -70,11 +83,11 @@ export interface PaceHints<S> {
 	 */
 	ramp?: (step: S, index: number) => string | number | undefined;
 	/**
-	 * True for a step that opens a chapter (and so for a part's first step). It is never cut, no round
-	 * runs across it (a round with steps on both sides is two rounds), so a fold never swallows it.
+	 * True for a step that opens a chapter (and so for a part's first step). It never merges, and no
+	 * round or group runs across it (a round with steps on both sides is two rounds).
 	 */
 	opens?: (step: S, index: number) => boolean;
-	/** Which part a step belongs to. The last round of each part is its closing beat and is never cut. By default the run is one part. */
+	/** Which part a step belongs to. The last round of each part is its closing beat and never merges. By default the run is one part. */
 	part?: (step: S, index: number) => string | number;
 	/** What the run aims at, in ms; it is never allowed past `LIMIT`. */
 	budget?: number;
@@ -87,16 +100,16 @@ export interface PaceHints<S> {
 export interface Fit {
 	/** The run the kit aimed at. */
 	budget: number;
-	/** How many rounds were cut, and how many of those the day picked to show (cut only once nothing else was left). */
-	cuts: number;
+	/** How many groups were merged into beats, and how many of those lie in rounds the day picked to show (merged only once nothing else was left). */
+	merges: number;
 	picked: number;
+	/** The most rounds one beat carries: 1 while each merged beat is one round; more once the kit had to join neighbouring rounds to fit. */
+	most: number;
 	/** Held steps (chapter marks, finish beats, a day's holds). */
 	held: number;
-	/** The folds over cut rounds, `FOLD` each. */
-	folds: number;
-	/** The closing rounds, which are never cut. */
+	/** The closing rounds, which never merge. */
 	closing: number;
-	/** Every other step, at the pace it plays. */
+	/** Every other step and beat, at the pace it plays. */
 	rest: number;
 }
 
@@ -113,7 +126,7 @@ export interface Round {
 
 /** What the player needs of a schedule. */
 export interface Timing {
-	/** How long each step shows at 1x, in ms; 0 for a step in a cut round, `FOLD` for the last of a cut run. */
+	/** How long each step shows at 1x, in ms; 0 for a step merged into a later step's beat. */
 	durations: number[];
 	/** When each step starts at 1x, in ms from the start. */
 	starts: number[];
@@ -124,17 +137,18 @@ export interface Timing {
 export interface Schedule extends Timing {
 	/** Which steps hold (outside the pace checks). */
 	held: boolean[];
-	/** Which steps are in a cut round. */
-	cut: boolean[];
+	/** Which steps are merged into the beat of a later step: they take no time of their own, and their result lands in that beat. */
+	merged: boolean[];
 	/**
-	 * For the last step of each run of cut steps (the fold), how many rounds the run folds; else 0. The
-	 * fold takes `FOLD` ms, and the stage crossfades over it from the last step before the cut.
+	 * The first step of each step's beat: `i` for a step that plays on its own, and for every step of a
+	 * merged group (the merged ones and the last, which plays the beat) the group's first step. The
+	 * stage plays a beat as one move from the stage before `beat[i]` to the stage after `i`.
 	 */
-	fold: number[];
+	beat: number[];
 	/** The rounds found, and which of them play in full. */
 	rounds: Round[];
 	shown: number[];
-	/** The closing rounds (each repeat's and each part's last), by index in `rounds`: never cut. */
+	/** The closing rounds (each repeat's and each part's last), by index in `rounds`: they never merge. */
 	closing: number[];
 	/** How the run met its budget. */
 	fit: Fit;
@@ -143,8 +157,8 @@ export interface Schedule extends Timing {
 export const PACE = { base: 420, min: 24, rush: 0.6, budget: 55_000, learn: 3, first: 1.4, fade: 0.8, fast: 0.2 } as const;
 /** No step plays shorter than this, in ms (three frames): every item stays visible. */
 export const SEEN = 50;
-/** How long a run of cut rounds takes, in ms: the crossfade from before the cut to after it. */
-export const FOLD = 700;
+/** The shortest a merged beat plays, in ms: long enough to read a combined change as one move. */
+export const BEAT = 100;
 /** No run plays longer than this, in ms. */
 export const LIMIT = 60_000;
 /** A run shorter than this, in ms, is short: the check notes it, but a short example may stay short. */
@@ -153,6 +167,11 @@ export const SHORT = 30_000;
 export const SPEEDUP = 1.5;
 /** The steepest a ramp speeds up or slows down, per step. */
 const RAMP_RATE = 1.35;
+/**
+ * The most rounds one merged beat may carry: a couple, never so many that a beat reads as a skip. A
+ * run that still does not fit fails the check with where its time goes, for the day to change.
+ */
+export const JOIN = 3;
 /** How many rounds per repeat `pickRounds` shows. */
 export const SHOW = 3;
 
@@ -284,8 +303,8 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 	const rounds = findRounds(steps, hints, rampKey, (i) => kinds[i], opens);
 	const picked = [...new Set(hints.show ? hints.show(rounds) : pickRounds(rounds))].filter((r) => r >= 0 && r < rounds.length).sort((a, b) => a - b);
 
-	// The closing rounds: the last of each repeat and of each part. They are never cut, so every part
-	// and every stretch ends on its own last round, played.
+	// The closing rounds: the last of each repeat and of each part. They never merge, so every part
+	// and every stretch ends on its own last round, played step by step.
 	const closing = new Set<number>();
 	const lastOf = (key: (r: Round) => string | number) => {
 		const last = new Map<string | number, number>();
@@ -295,13 +314,46 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 	lastOf((r) => r.repeat);
 	lastOf((r) => hints.part?.(steps[r.from], r.from) ?? 0);
 
-	/** The order to cut `members` in: from the middle outwards. */
+	// Each step's round, by index in `rounds` (-1 outside any).
+	const roundOf = new Array<number>(n).fill(-1);
+	rounds.forEach((r, k) => {
+		for (let s = r.from; s < r.to; s++) roundOf[s] = k;
+	});
+
+	/**
+	 * The groups the kit may merge: neighbouring steps with one `group` key (by default one round each),
+	 * never across a round, a held step or a chapter's first step. Each belongs to the repeat of its
+	 * round, or to its ramp stretch outside any round. A group of one step has nothing to merge on its
+	 * own, but can join its neighbours (see `coarser`).
+	 */
+	interface Group {
+		from: number;
+		to: number;
+		/** The rounds it holds steps of (one, until groups join). */
+		rounds: number[];
+		repeat: string | number | undefined;
+	}
+	const groupKey = (i: number) => (held[i] || opens(i) ? undefined : hints.group ? hints.group(steps[i], i) : roundOf[i] < 0 ? undefined : roundOf[i]);
+	let groups: Group[] = [];
+	for (let i = 0; i < n; ) {
+		const key = groupKey(i);
+		if (key === undefined) {
+			i++;
+			continue;
+		}
+		let j = i + 1;
+		while (j < n && groupKey(j) === key && roundOf[j] === roundOf[i]) j++;
+		groups.push({ from: i, to: j, rounds: roundOf[i] < 0 ? [] : [roundOf[i]], repeat: roundOf[i] >= 0 ? rounds[roundOf[i]].repeat : rampKey(i) });
+		i = j;
+	}
+
+	/** The order to merge `members` in: from the middle outwards. */
 	const fromMiddle = (members: readonly number[]) => {
 		const mid = (members.length - 1) / 2;
 		return members
-			.map((r, j) => ({ r, d: Math.abs(j - mid) }))
+			.map((g, j) => ({ g, d: Math.abs(j - mid) }))
 			.sort((a, b) => a.d - b.d)
-			.map((c) => c.r);
+			.map((c) => c.g);
 	};
 	/** Takes turns between queues, so each repeat keeps its share. */
 	const interleave = (queues: readonly number[][]) => {
@@ -310,56 +362,71 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		return out;
 	};
 	const byRepeat = (members: readonly number[]) => {
-		const repeats = new Map<string | number, number[]>();
-		for (const i of members) repeats.set(rounds[i].repeat, [...(repeats.get(rounds[i].repeat) ?? []), i]);
+		const repeats = new Map<string | number | undefined, number[]>();
+		for (const g of members) repeats.set(groups[g].repeat, [...(repeats.get(groups[g].repeat) ?? []), g]);
 		return [...repeats.values()];
 	};
+	const mergeable = (g: number) => !groups[g].rounds.some((r) => closing.has(r));
+	const within = (g: number, set: readonly number[]) => groups[g].rounds.some((r) => set.includes(r));
 
 	/**
-	 * Which steps play in full, and the skimmed rounds in the order they are cut, for the rounds shown.
-	 * From the middle of each repeat outwards, never a closing round nor the last skimmed one of a
-	 * repeat, and never a round `kept` (picked to show, then skimmed for the budget) unless `more`: then
-	 * the kept rounds follow, once every other round is in the order.
+	 * Which steps play in full, and the skimmed groups in the order they merge, for the rounds shown.
+	 * From the middle of each repeat outwards, never in a closing round nor the last skimmed group of a
+	 * repeat (so a stretch eases out step by step), and never in a round `kept` (picked to show, then
+	 * skimmed for the budget) unless `more`: then the kept rounds' groups follow, once every other group
+	 * is in the order.
 	 */
 	const layout = (shown: readonly number[], kept: readonly number[] = [], more = false) => {
 		const inShown = new Array<boolean>(n).fill(false);
 		for (const r of shown) for (let s = rounds[r].from; s < rounds[r].to; s++) inShown[s] = true;
-		const skimmed = rounds.map((_, i) => i).filter((i) => !shown.includes(i));
-		const first = byRepeat(skimmed).map((members) => fromMiddle(members.slice(0, -1).filter((r) => !kept.includes(r) && !closing.has(r))));
-		const cutOrder = interleave(first);
-		if (more) cutOrder.push(...interleave(byRepeat(kept.filter((r) => !closing.has(r) && !shown.includes(r))).map(fromMiddle)));
-		return { inShown, cutOrder };
+		const skimmed = groups.map((_, g) => g).filter((g) => !within(g, shown) && mergeable(g));
+		const first = byRepeat(skimmed).map((members) => fromMiddle(members.slice(0, -1).filter((g) => !within(g, kept))));
+		const mergeOrder = interleave(first);
+		if (more) mergeOrder.push(...interleave(byRepeat(groups.map((_, g) => g).filter((g) => within(g, kept) && !within(g, shown) && mergeable(g))).map(fromMiddle)));
+		return { inShown, mergeOrder };
 	};
 
-	const plan = ({ inShown }: ReturnType<typeof layout>, floor: number, cuts: readonly number[]) => {
-		const cut = new Array<boolean>(n).fill(false);
-		for (const r of cuts) for (let s = rounds[r].from; s < rounds[r].to; s++) cut[s] = true;
-		const d = own.slice();
+	const plan = ({ inShown }: ReturnType<typeof layout>, floor: number, merges: readonly number[]) => {
+		// A merged group plays as one beat on its last step: it takes the pace of its slowest step,
+		// never under `BEAT`, and keeps a first run's pace when it holds one.
+		const merged = new Array<boolean>(n).fill(false);
+		const pace = own.slice();
+		const leastOf = least.slice();
+		const first = firsts.slice();
+		for (const g of merges) {
+			const { from, to } = groups[g];
+			for (let s = from; s < to - 1; s++) merged[s] = true;
+			const last = to - 1;
+			pace[last] = Math.max(BEAT, ...own.slice(from, to));
+			leastOf[last] = Math.max(BEAT, ...least.slice(from, to));
+			first[last] = firsts.slice(from, to).some(Boolean);
+		}
+		const d = pace.slice();
 		const ramped = new Array<boolean>(n).fill(false);
 		if (floor < Infinity) {
-			// Ramps: each stretch of neighbouring skimmed steps with one key (cut steps left out) eases
+			// Ramps: each stretch of neighbouring skimmed steps with one key (merged steps left out) eases
 			// from the pace of its first step down to `floor` and back up to the pace of its last, at
 			// most `RAMP_RATE` per step and with a soft corner; a kind playing for the first time keeps
 			// its own pace.
 			let i = 0;
 			while (i < n) {
-				const key = cut[i] || inShown[i] ? undefined : rampKey(i);
+				const key = merged[i] || inShown[i] ? undefined : rampKey(i);
 				if (key === undefined) {
 					i++;
 					continue;
 				}
 				const members: number[] = [];
 				let j = i;
-				while (j < n && (cut[j] || (!inShown[j] && rampKey(j) === key))) {
-					if (!cut[j]) members.push(j);
+				while (j < n && (merged[j] || (!inShown[j] && rampKey(j) === key))) {
+					if (!merged[j]) members.push(j);
 					j++;
 				}
-				const startPace = own[members[0]];
-				const endPace = own[members[members.length - 1]];
+				const startPace = pace[members[0]];
+				const endPace = pace[members[members.length - 1]];
 				members.forEach((s, k) => {
 					const g = Math.max(startPace / RAMP_RATE ** k, endPace / RAMP_RATE ** (members.length - 1 - k));
-					const env = Math.max(least[s], Math.sqrt(floor * floor + g * g));
-					if (!firsts[s]) d[s] = Math.min(own[s], env);
+					const env = Math.max(leastOf[s], Math.sqrt(floor * floor + g * g));
+					if (!first[s]) d[s] = Math.min(pace[s], env);
 					ramped[s] = true;
 				});
 				i = j;
@@ -369,74 +436,111 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		// ramp `1 / RAMP_RATE` (a ramp is where a run makes up time).
 		let last: number | null = null;
 		for (let i = 0; i < n; i++) {
-			if (cut[i]) {
-				// The last step of a run of cut steps is its fold, which takes visible time.
-				d[i] = i + 1 < n && cut[i + 1] ? 0 : FOLD;
+			if (merged[i]) {
+				d[i] = 0;
 				continue;
 			}
 			if (held[i]) continue;
 			if (last !== null) d[i] = Math.max(d[i], last * (ramped[i] ? Math.min(ease, 1 / RAMP_RATE) : ease));
 			last = d[i];
 		}
-		return { d, cut, total: d.reduce((a, b) => a + b, 0) };
+		return { d, merged, total: d.reduce((a, b) => a + b, 0) };
 	};
 
 	/**
-	 * The rounds to cut so that ramps at `SEEN` fit: the shortest run among the prefixes of the cut
-	 * order, up to the first that fits. A cut only counts once it makes the run shorter, so a lone short
-	 * round (which costs more as a fold than it takes to play) is cut only with its neighbours.
+	 * The groups to merge so that ramps at `SEEN` fit: the shortest run among the prefixes of the merge
+	 * order, up to the first that fits. A merge only counts once it makes the run shorter, so a short
+	 * group (whose beat takes longer than its steps at `SEEN`) merges only with its neighbours.
 	 */
-	const chooseCuts = (lay: ReturnType<typeof layout>, target = budget) => {
-		let best = { cuts: [] as number[], total: plan(lay, 0, []).total };
+	const chooseMerges = (lay: ReturnType<typeof layout>, target = budget) => {
+		let best = { merges: [] as number[], total: plan(lay, 0, []).total };
 		const tried: number[] = [];
-		for (const r of lay.cutOrder) {
+		for (const g of lay.mergeOrder) {
 			if (best.total <= target) break;
-			tried.push(r);
+			tried.push(g);
 			const total = plan(lay, 0, tried).total;
-			if (total < best.total) best = { cuts: tried.slice(), total };
+			if (total < best.total) best = { merges: tried.slice(), total };
 		}
 		return best;
 	};
 
-	// Shown rounds that alone leave no room for the budget (a first round of a hundred steps) skim
-	// too, the longest first, but are never cut: a run never breaks the budget to show a round in full.
-	let shown = picked;
-	let lay = layout(shown);
-	let chosen = chooseCuts(lay);
-	let best = { shown, lay, chosen };
-	while (shown.length && chosen.total > budget) {
-		const time = (r: number) => own.slice(rounds[r].from, rounds[r].to).reduce((a, b) => a + b, 0);
-		const drop = shown.reduce((a, b) => (time(b) > time(a) ? b : a));
-		shown = shown.filter((r) => r !== drop);
-		lay = layout(shown, picked);
-		chosen = chooseCuts(lay);
-		if (chosen.total < best.chosen.total) best = { shown, lay, chosen };
+	/** The rounds shown, the layout and the merges chosen, for the groups as they stand. */
+	const fitGroups = () => {
+		// Shown rounds that alone leave no room for the budget (a first round of a hundred steps) skim
+		// too, the longest first: a run never breaks the budget to show a round at its own pace.
+		let shown = picked;
+		let lay = layout(shown);
+		let chosen = chooseMerges(lay);
+		let best = { shown, lay, chosen };
+		while (shown.length && chosen.total > budget) {
+			const time = (r: number) => own.slice(rounds[r].from, rounds[r].to).reduce((a, b) => a + b, 0);
+			const drop = shown.reduce((a, b) => (time(b) > time(a) ? b : a));
+			shown = shown.filter((r) => r !== drop);
+			lay = layout(shown, picked);
+			chosen = chooseMerges(lay);
+			if (chosen.total < best.chosen.total) best = { shown, lay, chosen };
+		}
+		// The step floor and the budget never fight in silence: when every other skimmed group is merged
+		// and ramps at `SEEN` would still run past `LIMIT`, the groups of rounds picked to show merge too
+		// (never a closing round), as few as bring the run under `LIMIT`. Between the budget and `LIMIT` a
+		// day's picks stand: they are what the day chose to explain.
+		if (best.chosen.total > LIMIT && picked.length) {
+			const all = layout([], picked, true);
+			const more = chooseMerges(all, LIMIT);
+			if (more.total < best.chosen.total) best = { shown: [], lay: all, chosen: more };
+		}
+		// When even that does not fit, the shortest of them plays, and `fit` says where its time goes (the
+		// check fails a run past `LIMIT` with that).
+		return best;
+	};
+
+	/**
+	 * Joins neighbouring skimmed groups of one repeat in pairs, so each beat carries more rounds (never
+	 * a round picked to show or a closing round, only groups that touch, and never past `JOIN` rounds a
+	 * beat): for a run that does not fit even with one beat per round, such as rounds whose motion has a
+	 * least time of its own.
+	 */
+	const coarser = (gs: readonly Group[]): Group[] | null => {
+		const free = (g: Group) => g.rounds.length > 0 && !g.rounds.some((r) => closing.has(r) || picked.includes(r));
+		const out: Group[] = [];
+		let joined = false;
+		for (let k = 0; k < gs.length; k++) {
+			const a = gs[k];
+			const b = gs[k + 1];
+			if (b && free(a) && free(b) && a.to === b.from && a.repeat === b.repeat && new Set([...a.rounds, ...b.rounds]).size <= JOIN) {
+				out.push({ from: a.from, to: b.to, rounds: [...new Set([...a.rounds, ...b.rounds])], repeat: a.repeat });
+				joined = true;
+				k++;
+			} else out.push(a);
+		}
+		return joined ? out : null;
+	};
+
+	// One beat per group first; while that still runs past the budget, beats carry more rounds each.
+	let best = { groups, ...fitGroups() };
+	for (let next = coarser(groups); next && best.chosen.total > budget; next = coarser(groups)) {
+		groups = next;
+		const tried = fitGroups();
+		if (tried.chosen.total < best.chosen.total) best = { groups, ...tried };
 	}
-	// The step floor and the budget never fight in silence: when every other skimmed round is cut and
-	// ramps at `SEEN` would still run past `LIMIT`, the rounds picked to show are cut too (never a
-	// closing round), as few as bring the run under `LIMIT`. Between the budget and `LIMIT` a day's
-	// picks stand: they are what the day chose to explain.
-	if (best.chosen.total > LIMIT && picked.length) {
-		const all = layout([], picked, true);
-		const more = chooseCuts(all, LIMIT);
-		if (more.total < best.chosen.total) best = { shown: [], lay: all, chosen: more };
-	}
-	// When even that does not fit, the shortest of them plays, and `fit` says where its time goes (the
-	// check fails a run past `LIMIT` with that).
-	({ shown, lay, chosen } = best);
+	groups = best.groups;
+	let { shown, lay, chosen } = best;
+
 
 	let result = plan(lay, Infinity, []);
+	let applied: readonly number[] = [];
 	if (result.total > budget) {
-		// The slowest ramps that fit with the cuts chosen.
-		const { cuts } = chosen;
+		// The slowest ramps that fit with the merges chosen.
+		const { merges } = chosen;
+		applied = merges;
 		let lo = 0;
 		let hi = Math.max(...own);
 		for (let k = 0; k < 40; k++) {
 			const mid = (lo + hi) / 2;
-			if (plan(lay, mid, cuts).total <= budget) lo = mid;
+			if (plan(lay, mid, merges).total <= budget) lo = mid;
 			else hi = mid;
 		}
-		result = plan(lay, lo, cuts);
+		result = plan(lay, lo, merges);
 	}
 
 	const starts: number[] = [];
@@ -445,23 +549,17 @@ export function schedule<S>(steps: readonly S[], hints: PaceHints<S>): Schedule 
 		starts.push(total);
 		total += d;
 	}
-	const fold = new Array<number>(n).fill(0);
-	for (const r of rounds) {
-		if (!result.cut[r.from]) continue;
-		let end = r.to - 1;
-		while (end + 1 < n && result.cut[end + 1]) end++;
-		fold[end]++;
-	}
+	const beat = steps.map((_, i) => i);
+	for (const g of applied) for (let s = groups[g].from; s < groups[g].to; s++) beat[s] = groups[g].from;
 	const inClosing = new Array<boolean>(n).fill(false);
 	for (const r of closing) for (let s = rounds[r].from; s < rounds[r].to; s++) inClosing[s] = true;
-	const fit: Fit = { budget, cuts: chosen.cuts.length, picked: chosen.cuts.filter((r) => picked.includes(r)).length, held: 0, folds: 0, closing: 0, rest: 0 };
+	const fit: Fit = { budget, merges: applied.length, picked: applied.filter((g) => within(g, picked)).length, most: Math.max(0, ...applied.map((g) => groups[g].rounds.length)), held: 0, closing: 0, rest: 0 };
 	result.d.forEach((d, i) => {
-		if (result.cut[i]) fit.folds += d;
-		else if (held[i]) fit.held += d;
+		if (held[i]) fit.held += d;
 		else if (inClosing[i]) fit.closing += d;
 		else fit.rest += d;
 	});
-	return { durations: result.d, starts, total, held, cut: result.cut, fold, rounds, shown, closing: [...closing].sort((a, b) => a - b), fit };
+	return { durations: result.d, starts, total, held, merged: result.merged, beat, rounds, shown, closing: [...closing].sort((a, b) => a - b), fit };
 }
 
 export interface PaceProblem {
@@ -470,42 +568,44 @@ export interface PaceProblem {
 	message: string;
 }
 
-/** What is wrong with a schedule's pace: a run past `LIMIT`, a step under `SEEN`, a jump to fast. */
+/** What is wrong with a schedule's pace: a run past `LIMIT`, a step under `SEEN`, a beat under `BEAT`, a jump to fast. */
 export function paceProblems(s: Schedule): PaceProblem[] {
 	const out: PaceProblem[] = [];
 	const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 	const f = s.fit;
 	if (s.total > LIMIT + 1) {
 		const where = f
-			? `; with every round it may cut already cut (${f.cuts}), held steps take ${sec(f.held)}, closing rounds ${sec(f.closing)}, folds ${sec(f.folds)}, every other step ${sec(f.rest)} at its fastest`
+			? `; with every group it may merge already merged (${f.merges}), held steps take ${sec(f.held)}, closing rounds ${sec(f.closing)}, every other step ${sec(f.rest)} at its fastest`
 			: '';
 		out.push({
 			level: 'fail',
-			message: `runs ${sec(s.total)}, past ${sec(LIMIT)}${where}: shorten the holds, mark its repeats with \`round\` so rounds can be cut, or record fewer steps`
+			message: `runs ${sec(s.total)}, past ${sec(LIMIT)}${where}: shorten the holds, mark its repeats with \`round\` (or its steps with \`group\`) so they can merge into beats, or record fewer steps`
 		});
 	}
 	else if (f && s.total > f.budget + 1)
 		out.push({
 			level: 'note',
-			message: `runs ${sec(s.total)}, past its ${sec(f.budget)} budget: with every skimmed round it may cut already cut (${f.cuts}), held steps take ${sec(f.held)}, closing rounds ${sec(f.closing)} and the rounds picked to show stand`
+			message: `runs ${sec(s.total)}, past its ${sec(f.budget)} budget: with every skimmed group it may merge already merged (${f.merges}), held steps take ${sec(f.held)}, closing rounds ${sec(f.closing)} and the rounds picked to show stand`
 		});
+	if (f && f.most > 1) out.push({ level: 'note', message: `joins up to ${f.most} rounds into one beat: one beat per round still ran past its budget` });
 	if (f && f.picked > 0)
-		out.push({ level: 'note', message: `cuts ${f.picked} of the rounds picked to show: with every other skimmed round cut, ramps at ${SEEN} ms still ran past ${sec(LIMIT)}` });
-	const blur = s.durations.findIndex((d, i) => !s.cut[i] && d < SEEN - 1e-6);
+		out.push({ level: 'note', message: `merges ${f.picked} groups in the rounds picked to show: with every other skimmed group merged, ramps at ${SEEN} ms still ran past ${sec(LIMIT)}` });
+	const blur = s.durations.findIndex((d, i) => !s.merged[i] && d < SEEN - 1e-6);
 	if (blur >= 0) out.push({ level: 'fail', message: `step ${blur} plays ${Math.round(s.durations[blur])} ms, under ${SEEN} ms` });
-	// A cut is never a snap: each run of cut steps ends on a fold that takes `FOLD`.
+	// Nothing is skipped: every merged step lands in a beat that plays, and a beat is long enough to read.
 	for (let i = 0; i < s.durations.length; i++) {
-		if (!s.cut[i] || s.cut[i + 1]) continue;
-		let from = i;
-		while (from > 0 && s.cut[from - 1]) from--;
-		if (!s.fold?.[i] || s.durations[i] < FOLD - 1e-6) {
-			out.push({ level: 'fail', message: `snaps past steps ${from} to ${i}: a cut needs a fold of ${FOLD} ms` });
+		if (!s.merged[i]) continue;
+		let end = i;
+		while (end < s.durations.length && s.merged[end]) end++;
+		if (end >= s.durations.length || s.merged[end] || s.durations[end] < BEAT - 1e-6 || s.beat[end] > i) {
+			out.push({ level: 'fail', message: `merges steps ${i} to ${end - 1} into no beat of at least ${BEAT} ms` });
 			break;
 		}
+		i = end;
 	}
 	let last = -1;
 	for (let i = 0; i < s.durations.length; i++) {
-		if (s.cut[i] || s.held[i]) continue;
+		if (s.merged[i] || s.held[i]) continue;
 		if (last >= 0 && s.durations[i] * SPEEDUP < s.durations[last] - 1e-6) {
 			out.push({ level: 'fail', message: `jumps from ${Math.round(s.durations[last])} ms to ${Math.round(s.durations[i])} ms at step ${i}, faster than ${SPEEDUP}x` });
 			break;
@@ -516,7 +616,7 @@ export function paceProblems(s: Schedule): PaceProblem[] {
 	return out;
 }
 
-/** The step showing `ms` after the start, clamped to the run. A cut step before its fold takes no time, so it is never the one showing. */
+/** The step showing `ms` after the start, clamped to the run. A merged step takes no time, so while playing the beat after it shows instead. */
 export function indexAt(s: Pick<Schedule, 'starts'>, ms: number): number {
 	let lo = 0;
 	let hi = s.starts.length - 1;

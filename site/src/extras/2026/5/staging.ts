@@ -193,21 +193,17 @@ const BUDGET = 58_000;
 const FEATURED = ['1:96:fly', '1:95:sweep', '2:116:press', '2:118:spill', '2:115:fan', '2:114:chunk'];
 
 /**
- * The rounds that play at their own pace: the first round of each kind above, and every chunk of part
- * 2, since the frontier spreading chunk by chunk is the method part 2 exists to show. Every other round
- * skims in its chapter's ramp, so the method plays once in full and its repeats fly by. When the
- * budget cannot hold every chunk at its own pace, the kit skims some of them, but never cuts one
- * (a round picked to show is cut only past the 60 s limit), so the map fills over seconds, never
- * under a fold.
+ * The rounds that play at their own pace: the first round of each kind above. Every other round skims
+ * in its chapter's ramp, so the method plays once in full and its repeats go by faster. Part 2's
+ * chunks after the first skim too: the frontier spreading chunk by chunk is the method part 2 exists
+ * to show, so no chunk is ever skipped or faded; where the run is too long to give each chunk its own
+ * beat, the kit plays two or three neighbouring chunks as one beat, the map filling by all of them at
+ * once.
  */
 const show = (rounds: readonly Round[]) => {
 	const out: number[] = [];
 	const done = new Set<string>();
 	rounds.forEach((r, i) => {
-		if (r.kinds.has('2:114:chunk')) {
-			out.push(i);
-			return;
-		}
 		if (!FEATURED.some((k) => r.kinds.has(k) && !done.has(k))) return;
 		for (const k of FEATURED) if (r.kinds.has(k)) done.add(k);
 		out.push(i);
