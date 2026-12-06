@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { CameraTween, Grid2D, SoftGlow, arc, clamp01, easeIn, easeInOut, easeOut, glowLevel, orient, pixelLine, within, type CellPainter } from '#lib/replay/index.js';
+	import { prefersReducedMotion as reducedMotion } from 'svelte/motion';
+	import { Grid2D, SizeTween, SoftGlow, arc, cameraTransform, clamp01, rectCamera, viewRect, easeIn, easeInOut, easeOut, glowLevel, orient, pixelLine, within, type CellPainter } from '#lib/replay/index.js';
 	import { ActorTitle, NARROW, TITLE, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
-	import { BAND, GRID, HEAP, NONE, bandTone, layout, model, poseBox, restAt, seat, type Box, type FieldState } from './field';
+	import { BAND, GRID, HEAP, NONE, PAD_ROOM, bandTone, layout, model, poseBox, restAt, seat, type Box, type FieldState } from './field';
 
 	/**
 	 * The airfield in the fog: one plane in the code's own coordinates. Beside the lattice square lies
@@ -13,8 +14,7 @@
 	 */
 	let { view }: { view: ActorView } = $props();
 
-	const uid = $props.id();
-	const m = $derived(model(view.steps));
+	const uid = $props.id();	const m = $derived(model(view.steps));
 	const mine = $derived(view.mine);
 	const narrow = $derived(view.rect.w < NARROW);
 	const box = $derived(titled(view.size));
@@ -23,7 +23,16 @@
 	 * it), so it fills the body: a board of another shape would stand taller than its box and be cut.
 	 */
 	const aspect = $derived(Math.round((view.rect.w / Math.max(40, view.rect.h - TITLE)) * 10) / 10);
-	const lay = $derived(layout(m, mine, narrow, Math.max(0.4, aspect)));
+	/**
+	 * The body the board is fitted to, in steps of 10 px: the smaller of the box now and the box it is
+	 * headed for, so a box gliding smaller never leaves the board too big for it (whole px cells would
+	 * drop to half their size until the glide ends).
+	 */
+	const bodyAt = $derived({
+		w: Math.floor(Math.min(view.rect.w, view.size.w) / 10) * 10,
+		h: Math.floor(Math.max(40, Math.min(view.rect.h, view.size.h) - TITLE) / 10) * 10
+	});
+	const lay = $derived(layout(m, mine, narrow, Math.max(0.4, aspect), bodyAt));
 	const b = $derived(lay.bounds);
 	const W = $derived(b.maxX - b.minX + 1);
 	const H = $derived(b.maxY - b.minY + 1);
@@ -43,29 +52,131 @@
 	// over the field (the pose it lies in, with the pads), so the grid flying to the pads stays close up.
 	const frameOf = (i: number): Box => {
 		const s = view.steps[i];
+		const f = bareFrame(i);
+		return s && s.part === 2 && (s.line === 83 || s.line === 84 || s.line >= 91) ? roomy(f) : f;
+	};
+	/**
+	 * A frame widened round the pads by the room their tags take in px (`PAD_ROOM`), at the cell size
+	 * that frame shows them at, so no pad tag is cut at any stage size.
+	 */
+	function roomy(f: Box): Box {
+		const base = Math.max(1, Math.min(40, Math.floor(Math.min(bodyAt.w / W, bodyAt.h / H))));
+		const pb = lay.padBox;
+		let out = f;
+		for (let k = 0; k < 3; k++) {
+			const px = base * Math.max(1, Math.min(W / Math.max(1, out.w), H / Math.max(1, out.h)));
+			const r = lay.padR + PAD_ROOM / px;
+			const x0 = Math.min(f.x, pb.x - r);
+			const y0 = Math.min(f.y, pb.y - r);
+			out = { x: x0, y: y0, w: Math.max(f.x + f.w, pb.x + pb.w + r) - x0, h: Math.max(f.y + f.h, pb.y + pb.h + r) - y0 };
+		}
+		return out;
+	}
+	const bareFrame = (i: number): Box => {
+		const s = view.steps[i];
 		if (!s || s.part === 1) return lay.frame.part1;
 		if (s.line === 83 || s.line === 84) return lay.frame.pads;
-		if (s.line === 91) return lay.frame.aim;
+		// The slide ends with the sheet as the first card lays it, beside the pads.
+		if (s.line === 91) return m.candidates[0] ? lay.sheet(m.candidates[0].pose) : lay.frame.aim;
 		if (s.line === 93) return lay.frame.deal;
-		if (s.line >= 94 && s.line <= 104) return lay.sheet(m.states[i]?.pose ?? m.states[index].pose);
+		const st = m.states[i] ?? m.states[index];
+		if (s.line === 103 || s.line === 104) {
+			// The finish keeps room for the ruler tags past the grid's edge.
+			const sheet = lay.sheet(st.pose);
+			const r = mine ? null : rulerPlan(st);
+			if (!r) return sheet;
+			const g = lay.gap;
+			const xs = [sheet.x, sheet.x + sheet.w, r.xTag.x - g, r.xTag.x + g, r.yTag.x + r.dx * g * 1.6];
+			const ys = [sheet.y, sheet.y + sheet.h, r.xTag.y + r.dy * g * 1.2, r.yTag.y - g, r.yTag.y + g];
+			return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+		}
+		if (s.line === 94) return lay.sheet(st.pose);
 		return lay.frame.build;
 	};
-	const camera = new CameraTween(
-		() => {
-			const f = frameOf(index);
-			return { x: f.x + f.w / 2 - b.minX + 0.5, y: f.y + f.h / 2 - b.minY + 0.5, zoom: Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h))) };
-		},
-		() => W,
-		() => H,
-		() => 1100
-	);
+
+	/**
+	 * Where the finish's rulers run: from the target lamp outward, away from the grid's middle, to just
+	 * past the grid's edge, where each coordinate's tag stands clear of every lamp and wire.
+	 */
+	function rulerPlan(st: FieldState) {
+		if (st.focus < 0) return null;
+		const p = restAt(m, lay, st, st.focus);
+		if (!p) return null;
+		const g = lay.gap;
+		const r = poseBox(st.pose, m.size, g);
+		const c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+		const dx = p.x >= c.x ? 1 : -1;
+		const dy = p.y >= c.y ? 1 : -1;
+		// The grid's edge on each side the rulers leave by.
+		const ex = dx > 0 ? r.x + r.w : r.x;
+		const ey = dy > 0 ? r.y + r.h : r.y;
+		return {
+			p,
+			dx,
+			dy,
+			/** The vertical ruler (it reads x) and the horizontal one (it reads y): start at the bulb's edge, stop short of the tag. */
+			vFrom: p.y + dy * g * 0.35,
+			vTo: ey + dy * g * 0.75,
+			hFrom: p.x + dx * g * 0.35,
+			hTo: ex + dx * g * 0.75,
+			xTag: { x: p.x, y: ey + dy * g * 0.9 },
+			yTag: { x: ex + dx * g * 0.9, y: p.y }
+		};
+	}
+	const camOf = (f: Box) => ({ x: f.x + f.w / 2 - b.minX + 0.5, y: f.y + f.h / 2 - b.minY + 0.5, zoom: Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h))) });
+	/**
+	 * The camera glides in world cells (the view's centre and width), not in the board's: the board's
+	 * bounds move when the field's box changes shape between phases (a tray coming or going), and a
+	 * camera held in board cells would jump by that shift. Like `CameraTween`, each new target bends the
+	 * move from what is on screen.
+	 */
+	const target = $derived.by(() => {
+		const f = frameOf(index);
+		const zoom = Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h)));
+		return { cx: f.x + f.w / 2, cy: f.y + f.h / 2, vw: W / zoom };
+	});
+	const glide = () => 1100;
+	const cx = new SizeTween(() => target.cx, glide, { min: 0.01 });
+	const cy = new SizeTween(() => target.cy, glide, { min: 0.01 });
+	const vw = new SizeTween(() => target.vw, glide, { min: 0.01 });
+	const camera = {
+		get value() {
+			return { x: cx.value - b.minX + 0.5, y: cy.value - b.minY + 0.5, zoom: Math.max(1, W / Math.max(1e-3, vw.value)) };
+		}
+	};
+	/**
+	 * Line 91 follows the sheet as it slides to the pads, like a dolly tracking it: first the frame closes
+	 * in on the grid where it lies (while the guide draws), then it travels with it, the grid held in the
+	 * middle of the view the whole way, and stops where the tries frame it. It ends on the frame the
+	 * tween has glided to by then, so the hand back to the tween is seamless. A merged beat, a seek past
+	 * it, or reduced motion leave it to the tween.
+	 */
+	const slideCam = $derived.by(() => {
+		if (line !== 91 || beat || reducedMotion.current || !m.candidates[0] || view.prev.index !== index - 1) return null;
+		const end = frameOf(index);
+		const off = orient.place(m.candidates[0].pose, { x: 0, y: 0 });
+		const start = { ...end, x: end.x - off.x * lay.gap, y: end.y - off.y * lay.gap };
+		const from = camOf(frameOf(index - 1));
+		const near = camOf(start);
+		const far = camOf(end);
+		const k = easeInOut(within(t, 0, 0.35));
+		const u = easeInOut(within(t, window[0], window[1] - window[0]));
+		const lerp = (a: number, c: number, s: number) => a + (c - a) * s;
+		const at = { x: lerp(near.x, far.x, u), y: lerp(near.y, far.y, u), zoom: far.zoom };
+		// Closing in, each edge of the view moves one way (as `CameraTween` glides): the grid, inside the
+		// view it starts from and the one it ends on, stays inside every view between.
+		const a = viewRect(from, W, H);
+		const c = viewRect(at, W, H);
+		return rectCamera({ left: lerp(a.left, c.left, k), top: lerp(a.top, c.top, k), span: lerp(a.span, c.span, k) }, W, H);
+	});
+	const cam = $derived(slideCam ?? camera.value);
 	/**
 	 * How big a lamp's bulb is on screen now, in px: the board's cell (as `Grid2D` fits it) times the
 	 * camera's zoom. A number needs a bulb about 18 px wide to read at its 12 px; on a smaller bulb (a
 	 * frame passing over the field) the numbers fade away and the bulbs stay as marks, never as
 	 * shrunken text.
 	 */
-	const cellPx = $derived(Math.max(1, Math.min(40, Math.floor(Math.min(box.body.w / W, box.body.h / H)))) * camera.value.zoom);
+	const cellPx = $derived(Math.max(1, Math.min(40, Math.floor(Math.min(box.body.w / W, box.body.h / H)))) * cam.zoom);
 	const numbers = $derived(clamp01((cellPx * lay.gap * 0.6 - 13) / 5));
 
 	// ---- Where each lamp is: at rest, or moving from where it rested a step before.
@@ -81,6 +192,8 @@
 		if (line === 62 && !('cells' in data)) return [0.35, 1];
 		if (line === 70 && !('cells' in data)) return [0.4, 1];
 		if (line === 83 || line === 84) return [0, 0.45];
+		// The guide draws first, then the sheet slides along it to the pads.
+		if (line === 91) return [0.35, 1];
 		if (line === 94) return [0, 0.55];
 		if (line === 103) return [0, 0.45];
 		return [0, 1];
@@ -424,6 +537,26 @@
 		const rest = Math.max(1, Math.min(40, Math.floor(Math.min(box.body.w / W, box.body.h / H)))) * Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h)));
 		return Math.max(1, Math.ceil((font + 3) / Math.max(1, rest * lay.gap)));
 	});
+	/**
+	 * Whether the tags have room for `depth ` before the number, in part 1's resting view: from the tag
+	 * column to the view's right edge (where the camera, held to the board, shows the board to). Where
+	 * not (a phone), the word folds away and the number stays; `layout` keeps room for the number.
+	 */
+	const bandWords = $derived.by(() => {
+		const f = lay.frame.part1;
+		const zoom = Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h)));
+		const v = cameraTransform({ x: f.x + f.w / 2 - b.minX + 0.5, y: f.y + f.h / 2 - b.minY + 0.5, zoom }, W, H);
+		const base = Math.max(1, Math.min(40, Math.floor(Math.min(bodyAt.w / W, bodyAt.h / H))));
+		const room = (v.x + W / v.scale - lx(lay.rulerX)) * base * v.scale;
+		const widest = `depth ${m.deepest}`.length * font * 0.4 + 4;
+		return room >= widest;
+	});
+	/** Part 1's choice stays while the tags switch off as part 2 opens, so a tag never changes its text on its way out. */
+	let wordsOfPart1 = true;
+	const words = $derived.by(() => {
+		if (view.now.part === 1) wordsOfPart1 = bandWords;
+		return wordsOfPart1;
+	});
 	const bandTags = $derived.by(() => {
 		if (!now) return [];
 		const off = view.now.part === 2 && (line === 83 || line === 84);
@@ -486,44 +619,29 @@
 		return { r, o: { x: o.x * lay.gap, y: o.y * lay.gap }, ax: { x: xAxis.x * lay.gap, y: xAxis.y * lay.gap }, k: beat ? 1 : easeOut(within(t, 0, 0.5)) };
 	});
 
-	/** Line 91: lamp 1 and pad 1 pulse together, a dashed guide between them. */
+	/**
+	 * Line 91: a dashed guide runs from lamp 1 to pad 1, then the sheet slides along it, reeling the guide
+	 * in, until lamp 1 sits on its pad.
+	 */
 	const aim = $derived.by(() => {
 		if (!now || line !== 91 || !m.anchors.length) return null;
 		const lamp1 = where(now.markers[0] ?? -1);
 		if (!lamp1) return null;
 		const a = m.anchors[0];
-		return { a: lamp1, c: { x: a.x * lay.gap, y: a.y * lay.gap }, k: beat ? 1 : easeOut(within(t, 0.2, 0.6)) };
+		const c = { x: a.x * lay.gap, y: a.y * lay.gap };
+		if (Math.hypot(c.x - lamp1.x, c.y - lamp1.y) < lay.gap * 0.5) return null;
+		return { a: lamp1, c, k: beat ? 1 : easeOut(within(t, 0, 0.35)) };
 	});
 
 	/** Line 103: the target lamp flares and rulers run from it to its coordinates (hidden on the developer's input). */
 	const rulers = $derived.by(() => {
 		if (!now || mine || !(line === 103 || line === 104) || now.focus < 0) return null;
-		const p = restAt(m, lay, now, now.focus);
-		if (!p) return null;
+		const r = rulerPlan(now);
+		if (!r) return null;
 		// They run once the grid has swung back (the first 45% of the step), then their tags write in.
 		const k = line === 103 && !beat ? easeOut(within(t, 0.5, 0.25)) : 1;
 		const ink = line === 103 && !beat ? Math.round(within(t, 0.72, 0.2) * 4) / 4 : 1;
-		// To the edges of the frame the camera holds now, up and left, or down and right where a pad
-		// stands in the way, so a ruler never runs through a pad or its number.
-		const f = lay.sheet(now.pose);
-		const g = lay.gap;
-		const blocked = (dx: number, dy: number) => m.anchors.some((a) => (dx ? Math.abs(a.y * g - p.y) < g / 2 && Math.sign(a.x * g - p.x) === dx : Math.abs(a.x * g - p.x) < g / 2 && Math.sign(a.y * g - p.y) === dy));
-		const up = !blocked(0, -1);
-		const leftward = !blocked(-1, 0);
-		const yEdge = up ? f.y + g * 0.5 : f.y + f.h - g * 0.5;
-		const xEdge = leftward ? f.x + g * 0.9 : f.x + f.w - g * 0.9;
-		return {
-			p,
-			k,
-			ink,
-			// Each line stops short of its tag, which stands at the frame's edge.
-			vEnd: yEdge + (up ? 0.7 : -0.7) * g,
-			hEnd: xEdge + (leftward ? 1 : -1) * g,
-			yEdge,
-			xEdge,
-			x: Math.round(p.x / g),
-			y: Math.round(p.y / g)
-		};
+		return { ...r, k, ink, x: Math.round(r.p.x / lay.gap), y: Math.round(r.p.y / lay.gap) };
 	});
 
 	const title = $derived(view.now.part === 2 ? (line >= 54 && line <= 73 ? 'grid' : line >= 91 ? 'grid.view(orient(…))' : 'links') : line >= 40 ? 'depth' : 'links');
@@ -533,17 +651,77 @@
 	 * An overlay element standing at world point (x, y), sized by its own text: centred on the point, or
 	 * starting at it (`start`, a column of tags reading from a common left edge).
 	 */
-	const at = (cellBox: (p: P) => string, x: number, y: number, anchor: 'centre' | 'start' = 'centre') =>
-		`${cellBox({ x: x + 0.5, y: y + 0.5 })};width:auto;height:auto;transform:translate(${anchor === 'start' ? '0' : '-50%'}, -50%)`;
-	/** Half a pad's side, in cells: a lamp's socket on the example, a landing square a few lamps wide on the developer's input. */
-	const padR = $derived(mine ? 2.6 : lay.gap * 0.55);
+	const at = (cellBox: (p: P) => string, x: number, y: number, anchor: 'centre' | 'start' | P = 'centre') => {
+		// A direction anchors the tag's near edge to the point, so it stands out that way from it.
+		const [tx, ty] = anchor === 'start' ? ['0', '-50%'] : anchor === 'centre' ? ['-50%', '-50%'] : [anchor.x > 0 ? '0' : anchor.x < 0 ? '-100%' : '-50%', anchor.y > 0 ? '0' : anchor.y < 0 ? '-100%' : '-50%'];
+		return `${cellBox({ x: x + 0.5, y: y + 0.5 })};width:auto;height:auto;transform:translate(${tx}, ${ty})`;
+	};
+	const padR = $derived(lay.padR);
+
+	/**
+	 * The pad tags stand on the side of each pad away from the other pads, where the grid that lands on
+	 * them leaves the field bare; the target's tag stands one tag further out from pad 1. Offsets past
+	 * the pad are in screen px (as the text is), turned into cells by the current cell size.
+	 */
+	const padDirs = $derived.by((): P[] => {
+		const n = m.anchors.length;
+		if (!n) return [];
+		const cx = m.anchors.reduce((s, a) => s + a.x, 0) / n;
+		const cy = m.anchors.reduce((s, a) => s + a.y, 0) / n;
+		return m.anchors.map((a) => {
+			const dx = a.x - cx;
+			const dy = a.y - cy;
+			return Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) || -1 };
+		});
+	});
+	const pxCells = (px: number) => px / Math.max(0.5, cellPx);
+	/** The socket world cells a grid lamp rests on now, to keep a tag off a lamp's number and its wires. */
+	const takenIn = (st: FieldState | null) => {
+		const out = new Set<string>();
+		if (mine || !st) return out;
+		for (let i = 0; i < m.n; i++) {
+			if (st.kind[i] !== GRID) continue;
+			const q = orient.place(st.pose, { x: st.a[i], y: st.b[i] });
+			out.add(`${q.x},${q.y}`);
+		}
+		return out;
+	};
+	const taken = $derived(takenIn(now));
+	const takenBefore = $derived(was === now ? taken : takenIn(was));
+	/**
+	 * How far a tag shows (1 to 0) while a lamp comes to rest where it stands (the cells `k` steps of `d`
+	 * out from pad `a`): it fades out as the grid swings in, and back in once the grid has moved off.
+	 */
+	const covered = (a: { x: number; y: number }, d: P, ks: number[]) => {
+		const on = (s: Set<string>) => ks.some((k) => s.has(`${a.x + d.x * k},${a.y + d.y * k}`));
+		const after = on(taken);
+		const before = on(takenBefore);
+		if (after === before) return after ? 1 : 0;
+		const k = beat ? 1 : easeInOut(within(t, after ? 0 : 0.4, 0.3));
+		return after ? k : 1 - k;
+	};
+	const padTags = $derived.by(() =>
+		m.anchors.map((a, j) => {
+			const d = padDirs[j];
+			const off = padR + pxCells(4);
+			return { a, d, x: a.x * lay.gap + d.x * off, y: a.y * lay.gap + d.y * off, hide: covered(a, d, [1]) };
+		})
+	);
+	const targetTag = $derived.by(() => {
+		if (m.target === null || !m.anchors.length) return null;
+		const a = m.anchors[0];
+		const d = padDirs[0];
+		// Past pad 1's own tag: its height (a line of type) or its width (a digit), and a gap.
+		const off = padR + pxCells(4 + (d.y ? font + 3 : String(a.light).length * font * 0.4 + 6));
+		return { d, x: a.x * lay.gap + d.x * off, y: a.y * lay.gap + d.y * off, hide: covered(a, d, [1, 2]) };
+	});
 </script>
 
 <div class="field">
 	<ActorTitle name={title} {type} typeShown={view.size.w > 300} />
 	<div class="body" style:top="{box.body.y}px" style:height="{box.body.h}px">
 		<div class="fog" aria-hidden="true"></div>
-		<Grid2D bounds={b} camera={camera.value} {paint} label="the airfield: lamps and their wires" maxCell={40}>
+		<Grid2D bounds={b} camera={cam} {paint} label="the airfield: lamps and their wires" maxCell={40}>
 			<SoftGlow filter="{uid}-glow" spread={0.6} />
 			<!-- Runway centreline through the pads, dashed in the fog. -->
 			{#if m.anchors.length}
@@ -629,12 +807,13 @@
 			{/each}
 			{#if rulers}
 				{#if rulers.k > 0}
-					<line class="ruler" x1={lx(rulers.p.x)} y1={ly(rulers.p.y)} x2={lx(rulers.p.x)} y2={ly(rulers.p.y + (rulers.vEnd - rulers.p.y) * rulers.k)} />
-					<line class="ruler" x1={lx(rulers.p.x)} y1={ly(rulers.p.y)} x2={lx(rulers.p.x + (rulers.hEnd - rulers.p.x) * rulers.k)} y2={ly(rulers.p.y)} />
+					<line class="ruler" x1={lx(rulers.p.x)} y1={ly(rulers.vFrom)} x2={lx(rulers.p.x)} y2={ly(rulers.vFrom + (rulers.vTo - rulers.vFrom) * rulers.k)} />
+					<line class="ruler" x1={lx(rulers.hFrom)} y1={ly(rulers.p.y)} x2={lx(rulers.hFrom + (rulers.hTo - rulers.hFrom) * rulers.k)} y2={ly(rulers.p.y)} />
 				{/if}
 			{/if}
-			{#snippet overlay({ cellBox })}
-				{#if !mine}
+			{#snippet overlay({ cellBox, scale })}
+				<!-- The world carries a CSS scale that steps with the whole px cell size: type is sized against it, so it keeps its px. -->
+				{@const px = font / scale}				{#if !mine}
 					<!-- Each lamp a square bulb with its number tag, lit in its tone; dark in the heap. -->
 					{#each lamps as l (l.i)}
 						{@const glow = glowSweep >= 0 && now?.kind[l.i] === GRID ? clamp01(1 - Math.abs(glowSweep * 2 * (m.size - 1) - (now.a[l.i] + now.b[l.i])) / 1.5) : 0}
@@ -645,30 +824,29 @@
 								class:dark={tone === '--dim'}
 								style:width="{lay.gap * 60}%"
 								style:--tone={ink(tone)}
-								style:font-size="{font}px"><span class="number" style:opacity={numbers}>{numbers > 0 ? m.keys[l.i] : ''}</span></span
+								style:font-size="{px}px"><span class="number" style:opacity={numbers}>{numbers > 0 ? m.keys[l.i] : ''}</span></span
 							>
 						</span>
 					{/each}
 				{/if}
 				<!-- Tags take their text's own size, centred on their point (or starting at it), so none overflows a cell's box. -->
 				{#if count}
-					<span class="tag" style={at(cellBox, count.p.x + lay.gap * 0.7, count.p.y - lay.gap * 0.7)} style:font-size="{font}px">{count.n}</span>
+					<span class="tag" style={at(cellBox, count.p.x + lay.gap * 0.7, count.p.y - lay.gap * 0.7)} style:font-size="{px}px">{count.n}</span>
 				{/if}
 				{#each bandTags as bt (bt.d)}
-					<span class="tag band-tag" style={at(cellBox, lay.rulerX, bt.y, 'start')} style:font-size="{font}px" style:color={ink(bandTone(bt.d, m.deepest))} style:opacity={bt.o}>depth {bt.d}</span>
+					<span class="tag band-tag" style={at(cellBox, lay.rulerX, bt.y, 'start')} style:font-size="{px}px" style:color={ink(bandTone(bt.d, m.deepest))} style:opacity={bt.o}>{`${words ? 'depth ' : ''}${bt.d}`}</span>
 				{/each}
 				{#if padsOn}
-					{#each m.anchors as a, j (j)}
-						<span class="tag pad-tag" style={at(cellBox, a.x * lay.gap, a.y * lay.gap - lay.gap * 1.1)} style:font-size="{font}px" style:opacity={Math.min(1, padStrike * 2)}>{a.light}</span>
+					{#each padTags as pt, j (j)}
+						<span class="tag pad-tag" style={at(cellBox, pt.x, pt.y, pt.d)} style:font-size="{px}px" style:opacity={Math.min(1, padStrike * 2) * (1 - pt.hide)}>{pt.a.light}</span>
 					{/each}
-					{#if m.target !== null}
-						{@const a = m.anchors[0]}
-						<span class="tag target-tag" style={at(cellBox, a.x * lay.gap, a.y * lay.gap + lay.gap * 1.4)} style:font-size="{font}px" style:opacity={Math.min(1, padStrike * 2)}>find {m.target}</span>
+					{#if targetTag}
+						<span class="tag target-tag" style={at(cellBox, targetTag.x, targetTag.y, targetTag.d)} style:font-size="{px}px" style:opacity={Math.min(1, padStrike * 2) * (1 - targetTag.hide)}>find {m.target}</span>
 					{/if}
 				{/if}
 				{#if rulers && rulers.ink > 0}
-					<span class="tag rule" style={at(cellBox, rulers.p.x, rulers.yEdge)} style:font-size="{font}px" style:opacity={rulers.ink}>x {rulers.x}</span>
-					<span class="tag rule" style={at(cellBox, rulers.xEdge, rulers.p.y)} style:font-size="{font}px" style:opacity={rulers.ink}>y {rulers.y}</span>
+					<span class="tag rule" style={at(cellBox, rulers.xTag.x, rulers.xTag.y, { x: 0, y: rulers.dy })} style:font-size="{px}px" style:opacity={rulers.ink}>x {rulers.x}</span>
+					<span class="tag rule" style={at(cellBox, rulers.yTag.x, rulers.yTag.y, { x: rulers.dx, y: 0 })} style:font-size="{px}px" style:opacity={rulers.ink}>y {rulers.y}</span>
 				{/if}
 			{/snippet}
 		</Grid2D>
@@ -688,8 +866,16 @@
 		place-items: center;
 		overflow: hidden;
 	}
-	/* The board fills the body (it has the body's shape), so its cells fit the whole box. */
+	/*
+	 * The board fills the body (it has the body's shape), so its cells fit the whole box. It stands in
+	 * the body, not in a grid track: a track sizes to its content, so the board's own px size (its last
+	 * fit) held the track open after the body shrank (a tray arriving), and the board kept the bigger
+	 * cells and spilled past the body's edges.
+	 */
 	.body > :global(.grid2d) {
+		position: absolute;
+		left: 0;
+		top: 0;
 		width: 100%;
 		height: 100%;
 		max-height: none;
