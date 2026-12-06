@@ -1,6 +1,3 @@
-// The solution imports `aoc.harness.Traces.step` (unused), which is internal to the main source set; the traced copy // trace
-// compiles in its own source set, where that import is an error. Remove these lines once the solution drops the import. // trace
-@file:Suppress("INVISIBLE_REFERENCE") // trace
 package day05
 
 import aoc.*
