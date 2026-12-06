@@ -39,13 +39,15 @@
 	const beat = $derived(view.prev.index < index - 1);
 	const t = $derived(view.t);
 
-	// ---- The camera: each chapter frames what it works on.
+	// ---- The camera: each chapter frames what it works on. From the first try on it follows the sheet
+	// over the field (the pose it lies in, with the pads), so the grid flying to the pads stays close up.
 	const frameOf = (i: number): Box => {
 		const s = view.steps[i];
 		if (!s || s.part === 1) return lay.frame.part1;
 		if (s.line === 83 || s.line === 84) return lay.frame.pads;
 		if (s.line === 91) return lay.frame.aim;
-		if (s.line >= 93 && s.line <= 104) return lay.frame.try;
+		if (s.line === 93) return lay.frame.deal;
+		if (s.line >= 94 && s.line <= 104) return lay.sheet(m.states[i]?.pose ?? m.states[index].pose);
 		return lay.frame.build;
 	};
 	const camera = new CameraTween(
@@ -57,6 +59,14 @@
 		() => H,
 		() => 1100
 	);
+	/**
+	 * How big a lamp's bulb is on screen now, in px: the board's cell (as `Grid2D` fits it) times the
+	 * camera's zoom. A number needs a bulb about 18 px wide to read at its 12 px; on a smaller bulb (a
+	 * frame passing over the field) the numbers fade away and the bulbs stay as marks, never as
+	 * shrunken text.
+	 */
+	const cellPx = $derived(Math.max(1, Math.min(40, Math.floor(Math.min(box.body.w / W, box.body.h / H)))) * camera.value.zoom);
+	const numbers = $derived(clamp01((cellPx * lay.gap * 0.6 - 13) / 5));
 
 	// ---- Where each lamp is: at rest, or moving from where it rested a step before.
 	type P = { x: number; y: number };
@@ -72,7 +82,7 @@
 		if (line === 70 && !('cells' in data)) return [0.4, 1];
 		if (line === 83 || line === 84) return [0, 0.45];
 		if (line === 94) return [0, 0.55];
-		if (line === 103) return [0, 0.8];
+		if (line === 103) return [0, 0.45];
 		return [0, 1];
 	});
 
@@ -154,9 +164,13 @@
 		}
 	}
 
-	/** Wires: slack between two lamps in the heap, taut between neighbouring sockets. */
+	/**
+	 * Wires: slack between two lamps in the heap, taut between neighbouring sockets, and taut along the
+	 * wire a band lamp was pulled out by (line 46), so the bands keep the wires the queue walked.
+	 */
 	function wireKind(st: FieldState, a: number, c: number): 'slack' | 'taut' | null {
 		if (st.kind[a] === HEAP && st.kind[c] === HEAP) return 'slack';
+		if (st.kind[a] === BAND && st.kind[c] === BAND && (st.from[a] === c || st.from[c] === a)) return 'taut';
 		if (st.kind[a] === GRID && st.kind[c] === GRID && Math.abs(st.a[a] - st.a[c]) + Math.abs(st.b[a] - st.b[c]) === 1) return 'taut';
 		return null;
 	}
@@ -398,18 +412,33 @@
 	});
 	const shake = $derived(!beat && line === 40 && !mine && Number(data['links.getValue(it).size']) >= 4 ? Math.sin(within(t, 0.5, 0.4) * Math.PI * 6) * (1 - within(t, 0.5, 0.4)) * 0.5 : 0);
 
-	/** The band newly filled this step, tagged with its depth. */
-	const bandTag = $derived.by(() => {
-		if (!now) return null;
-		let d = -1;
-		for (let k = now.fill.length - 1; k >= 0; k--)
-			if (now.fill[k] > 0) {
-				d = k;
-				break;
-			}
-		if (d < 0 || view.now.part !== 1) return null;
-		const s = seat(m.size, d, 0);
-		return { d, x: s.x * lay.gap, y: s.y * lay.gap };
+	/**
+	 * Every band that has a lamp, tagged `depth N` in a column right of the lattice, beside the band's
+	 * top row, in the band's tone; a tag writes in when its band takes its first lamp and stays. Where
+	 * bands stand closer than a tag is tall (the developer's input, 21 bands two cells apart), every
+	 * `stride`th band is tagged, so no two tags overlap; the stride comes from part 1's resting frame,
+	 * so it never changes while the camera moves. The tags switch off with their bands as part 2 opens.
+	 */
+	const stride = $derived.by(() => {
+		const f = lay.frame.part1;
+		const rest = Math.max(1, Math.min(40, Math.floor(Math.min(box.body.w / W, box.body.h / H)))) * Math.max(1, Math.min(W / Math.max(1, f.w), H / Math.max(1, f.h)));
+		return Math.max(1, Math.ceil((font + 3) / Math.max(1, rest * lay.gap)));
+	});
+	const bandTags = $derived.by(() => {
+		if (!now) return [];
+		const off = view.now.part === 2 && (line === 83 || line === 84);
+		const st = off ? was : now;
+		if (!st || (view.now.part !== 1 && !off) || (view.now.part === 1 && line < 40)) return [];
+		const fade = off ? (beat ? 0 : Math.round((1 - within(t, 0, 0.45)) * 4) / 4) : 1;
+		const out: { d: number; y: number; o: number }[] = [];
+		for (let d = 0; d < st.fill.length; d += stride) {
+			if (st.fill[d] <= 0) continue;
+			// A band taking its first lamp this step: its tag writes in as the lamp lands.
+			const fresh = !off && !beat && (was?.fill[d] ?? 0) === 0;
+			const o = fade * (fresh ? Math.round(within(t, 0.3, 0.5) * 4) / 4 : 1);
+			if (o > 0) out.push({ d, y: seat(m.size, d, 0).y * lay.gap, o });
+		}
+		return out;
 	});
 
 	/** Part 1's return: a sweep runs band by band inward to the deepest lamp. */
@@ -469,16 +498,43 @@
 	/** Line 103: the target lamp flares and rulers run from it to its coordinates (hidden on the developer's input). */
 	const rulers = $derived.by(() => {
 		if (!now || mine || !(line === 103 || line === 104) || now.focus < 0) return null;
-		const p = where(now.focus);
+		const p = restAt(m, lay, now, now.focus);
 		if (!p) return null;
-		const k = line === 103 && !beat ? easeOut(within(t, 0.8, 0.2)) : 1;
-		const f = lay.frame.try;
-		return { p, top: f.y, left: f.x, k, x: Math.round(p.x / lay.gap), y: Math.round(p.y / lay.gap) };
+		// They run once the grid has swung back (the first 45% of the step), then their tags write in.
+		const k = line === 103 && !beat ? easeOut(within(t, 0.5, 0.25)) : 1;
+		const ink = line === 103 && !beat ? Math.round(within(t, 0.72, 0.2) * 4) / 4 : 1;
+		// To the edges of the frame the camera holds now, up and left, or down and right where a pad
+		// stands in the way, so a ruler never runs through a pad or its number.
+		const f = lay.sheet(now.pose);
+		const g = lay.gap;
+		const blocked = (dx: number, dy: number) => m.anchors.some((a) => (dx ? Math.abs(a.y * g - p.y) < g / 2 && Math.sign(a.x * g - p.x) === dx : Math.abs(a.x * g - p.x) < g / 2 && Math.sign(a.y * g - p.y) === dy));
+		const up = !blocked(0, -1);
+		const leftward = !blocked(-1, 0);
+		const yEdge = up ? f.y + g * 0.5 : f.y + f.h - g * 0.5;
+		const xEdge = leftward ? f.x + g * 0.9 : f.x + f.w - g * 0.9;
+		return {
+			p,
+			k,
+			ink,
+			// Each line stops short of its tag, which stands at the frame's edge.
+			vEnd: yEdge + (up ? 0.7 : -0.7) * g,
+			hEnd: xEdge + (leftward ? 1 : -1) * g,
+			yEdge,
+			xEdge,
+			x: Math.round(p.x / g),
+			y: Math.round(p.y / g)
+		};
 	});
 
 	const title = $derived(view.now.part === 2 ? (line >= 54 && line <= 73 ? 'grid' : line >= 91 ? 'grid.view(orient(…))' : 'links') : line >= 40 ? 'depth' : 'links');
 	const type = $derived(view.now.part === 2 && line >= 54 ? 'SparseGrid<Int>' : line >= 40 && view.now.part === 1 ? 'Map<Int, Int>' : 'Map<Int, Set<Int>>');
 	const font = 12;
+	/**
+	 * An overlay element standing at world point (x, y), sized by its own text: centred on the point, or
+	 * starting at it (`start`, a column of tags reading from a common left edge).
+	 */
+	const at = (cellBox: (p: P) => string, x: number, y: number, anchor: 'centre' | 'start' = 'centre') =>
+		`${cellBox({ x: x + 0.5, y: y + 0.5 })};width:auto;height:auto;transform:translate(${anchor === 'start' ? '0' : '-50%'}, -50%)`;
 	/** Half a pad's side, in cells: a lamp's socket on the example, a landing square a few lamps wide on the developer's input. */
 	const padR = $derived(mine ? 2.6 : lay.gap * 0.55);
 </script>
@@ -572,8 +628,10 @@
 				{/if}
 			{/each}
 			{#if rulers}
-				<line class="ruler" x1={lx(rulers.p.x)} y1={ly(rulers.p.y)} x2={lx(rulers.p.x)} y2={ly(rulers.p.y + (rulers.top - rulers.p.y) * rulers.k)} />
-				<line class="ruler" x1={lx(rulers.p.x)} y1={ly(rulers.p.y)} x2={lx(rulers.p.x + (rulers.left - rulers.p.x) * rulers.k)} y2={ly(rulers.p.y)} />
+				{#if rulers.k > 0}
+					<line class="ruler" x1={lx(rulers.p.x)} y1={ly(rulers.p.y)} x2={lx(rulers.p.x)} y2={ly(rulers.p.y + (rulers.vEnd - rulers.p.y) * rulers.k)} />
+					<line class="ruler" x1={lx(rulers.p.x)} y1={ly(rulers.p.y)} x2={lx(rulers.p.x + (rulers.hEnd - rulers.p.x) * rulers.k)} y2={ly(rulers.p.y)} />
+				{/if}
 			{/if}
 			{#snippet overlay({ cellBox })}
 				{#if !mine}
@@ -587,29 +645,30 @@
 								class:dark={tone === '--dim'}
 								style:width="{lay.gap * 60}%"
 								style:--tone={ink(tone)}
-								style:font-size="min({font}px, {lay.gap * 42}cqw)">{m.keys[l.i]}</span
+								style:font-size="{font}px"><span class="number" style:opacity={numbers}>{numbers > 0 ? m.keys[l.i] : ''}</span></span
 							>
 						</span>
 					{/each}
 				{/if}
+				<!-- Tags take their text's own size, centred on their point (or starting at it), so none overflows a cell's box. -->
 				{#if count}
-					<span class="tag" style={cellBox({ x: count.p.x + lay.gap * 0.7, y: count.p.y - lay.gap * 0.7 })} style:font-size="{font}px">{count.n}</span>
+					<span class="tag" style={at(cellBox, count.p.x + lay.gap * 0.7, count.p.y - lay.gap * 0.7)} style:font-size="{font}px">{count.n}</span>
 				{/if}
-				{#if bandTag && view.now.part === 1 && line >= 40}
-					<span class="tag band-tag" style={cellBox({ x: bandTag.x - lay.gap * 0.9, y: bandTag.y - lay.gap * 0.9 })} style:font-size="{font}px" style:color={ink(bandTone(bandTag.d, m.deepest))}>depth {bandTag.d}</span>
-				{/if}
+				{#each bandTags as bt (bt.d)}
+					<span class="tag band-tag" style={at(cellBox, lay.rulerX, bt.y, 'start')} style:font-size="{font}px" style:color={ink(bandTone(bt.d, m.deepest))} style:opacity={bt.o}>depth {bt.d}</span>
+				{/each}
 				{#if padsOn}
 					{#each m.anchors as a, j (j)}
-						<span class="tag pad-tag" style={cellBox({ x: a.x * lay.gap, y: a.y * lay.gap - lay.gap * 1.1 })} style:font-size="{font}px" style:opacity={Math.min(1, padStrike * 2)}>{a.light}</span>
+						<span class="tag pad-tag" style={at(cellBox, a.x * lay.gap, a.y * lay.gap - lay.gap * 1.1)} style:font-size="{font}px" style:opacity={Math.min(1, padStrike * 2)}>{a.light}</span>
 					{/each}
 					{#if m.target !== null}
 						{@const a = m.anchors[0]}
-						<span class="tag target-tag" style={cellBox({ x: a.x * lay.gap, y: a.y * lay.gap + lay.gap * 1.4 })} style:font-size="{font}px" style:opacity={Math.min(1, padStrike * 2)}>find {m.target}</span>
+						<span class="tag target-tag" style={at(cellBox, a.x * lay.gap, a.y * lay.gap + lay.gap * 1.4)} style:font-size="{font}px" style:opacity={Math.min(1, padStrike * 2)}>find {m.target}</span>
 					{/if}
 				{/if}
-				{#if rulers && rulers.k >= 1}
-					<span class="tag rule" style={cellBox({ x: rulers.p.x, y: rulers.top })} style:font-size="{font}px">x {rulers.x}</span>
-					<span class="tag rule" style={cellBox({ x: rulers.left, y: rulers.p.y })} style:font-size="{font}px">y {rulers.y}</span>
+				{#if rulers && rulers.ink > 0}
+					<span class="tag rule" style={at(cellBox, rulers.p.x, rulers.yEdge)} style:font-size="{font}px" style:opacity={rulers.ink}>x {rulers.x}</span>
+					<span class="tag rule" style={at(cellBox, rulers.xEdge, rulers.p.y)} style:font-size="{font}px" style:opacity={rulers.ink}>y {rulers.y}</span>
 				{/if}
 			{/snippet}
 		</Grid2D>
@@ -635,14 +694,24 @@
 		height: 100%;
 		max-height: none;
 	}
-	/* Low cloud over the tarmac: two soft banks, still, under everything. */
+	/* Low cloud over the tarmac: two soft banks under everything, drifting slowly across the field on
+	   the wind and back, a quiet secondary motion. Larger than the body, so a bank never shows an edge. */
 	.fog {
 		position: absolute;
-		inset: 0;
+		inset: -10%;
 		background:
-			radial-gradient(ellipse 40% 30% at 25% 70%, color-mix(in srgb, var(--cool-c) 10%, transparent), transparent),
-			radial-gradient(ellipse 35% 25% at 75% 30%, color-mix(in srgb, var(--cool-c) 8%, transparent), transparent);
+			radial-gradient(ellipse 36% 27% at 30% 68%, color-mix(in srgb, var(--cool-c) 10%, transparent), transparent),
+			radial-gradient(ellipse 32% 23% at 70% 32%, color-mix(in srgb, var(--cool-c) 8%, transparent), transparent);
 		pointer-events: none;
+		animation: drift 46s ease-in-out infinite alternate;
+	}
+	@keyframes drift {
+		from {
+			transform: translateX(-4%);
+		}
+		to {
+			transform: translateX(4%);
+		}
 	}
 	.runway {
 		stroke: var(--line);
@@ -729,12 +798,11 @@
 		stroke-width: 0.15;
 		stroke-dasharray: 0.6 0.4;
 	}
-	/* A slot is one world cell; its bulb's number shrinks with it (cqw) when the camera pulls far out. */
+	/* A slot is one world cell; its bulb is wider. The number keeps its size and fades on a small bulb. */
 	.slot {
 		display: grid;
 		place-items: center;
 		overflow: visible;
-		container-type: size;
 	}
 	.bulb {
 		display: grid;
@@ -781,6 +849,9 @@
 	@media (prefers-reduced-motion: reduce) {
 		.bulb {
 			transition: none;
+		}
+		.fog {
+			animation: none;
 		}
 	}
 </style>

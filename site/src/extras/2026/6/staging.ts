@@ -33,10 +33,14 @@ export default staging({
 		phase('grid', { part: 2, lines: [54, 55, 60, 61, 62, 65, 67, 68, 69, 70, 73] }, [leave('input')], {
 			watch: [watched('size'), watched('here'), watched('left', true), watched('above', true), watched('grid[here]')]
 		}),
-		phase('orient', { part: 2, lines: [91, 93, 94, 103] }, [enter('tries', 'tries', 'tray', { bind: null, from: 'airfield' })], {
-			watch: [watched('firstPosition', true), 'orientation', 'transform', watched('point')]
+		phase('orient', { part: 2, lines: [91, 93, 94] }, [enter('tries', 'tries', 'tray', { bind: null, from: 'airfield' })], {
+			watch: [watched('firstPosition', true), 'orientation', 'transform']
 		}),
-		phase('return', { part: 2, lines: [104] }, [leave('tries'), enter('result', 'result', 'source', { bind: '"${point.x},${point.y}"', from: 'airfield' })], { watch: [watched('"${point.x},${point.y}"')] })
+		// The return opens on line 103 (the grid swings back to the winning pose and the rulers find the
+		// target, the chapter's held step); the result's frame waits empty until line 104 prints into it.
+		phase('return', { part: 2, lines: [103, 104] }, [leave('tries'), enter('result', 'result', 'source', { bind: '"${point.x},${point.y}"', from: 'airfield' })], {
+			watch: ['orientation', watched('point')]
+		})
 	]
 });
 
@@ -159,7 +163,7 @@ const MOVES: Partial<Record<Event, { first: number; least: number }>> = {
 	pull: { first: 900, least: 110 },
 	push: { first: 500, least: 60 },
 	size: { first: 800, least: 300 },
-	frame: { first: 1100, least: 400 },
+	frame: { first: 900, least: 400 },
 	try: { first: 900, least: 120 },
 	corner: { first: 900, least: 300 },
 	down: { first: 400, least: 60 },
@@ -170,7 +174,7 @@ const MOVES: Partial<Record<Event, { first: number; least: number }>> = {
 	left: { first: 650, least: 90 },
 	above: { first: 650, least: 90 },
 	meet: { first: 850, least: 120 },
-	done: { first: 1200, least: 500 },
+	done: { first: 900, least: 500 },
 	aim: { first: 1500, least: 1000 },
 	deal: { first: 600, least: 110 },
 	turn: { first: 1500, least: 420 }
@@ -199,6 +203,9 @@ const roundsOf = (steps: readonly StageStep[]) =>
 		breaks: (step) => [41, 50, 54, 55, 73, 91, 103, 104].includes(step.line) || (step.line === 60 && 'grid[0, 0]' in (step.data ?? {}))
 	});
 
+/** How long part 2's finish holds, ms. */
+const FINISH = 1500;
+
 /** The pace hints: familiarity keyed by what a step does, each move's length, and the rounds. */
 export const pace = (steps: readonly StageStep[]) => {
 	const keys = roundsOf(steps);
@@ -209,6 +216,9 @@ export const pace = (steps: readonly StageStep[]) => {
 		// One round of each repeat plays in full (the first line read, the first pop, the first cell);
 		// the rest skim in their chapter's ramp. Ten chapter holds take 24 s of every run.
 		show: (rounds: readonly Round[]) => firstRounds(rounds),
+		// Part 2's finish (line 104) follows the return's held step: it holds too, so the answer lands,
+		// flares and stays before the run ends.
+		hold: (step: StageStep) => (step.part === 2 && step.line === 104 ? FINISH : undefined),
 		// Each line is learnt in two plays and speeds up quicker after, as most of this day's loops are short.
 		learn: 2,
 		fade: 0.7,

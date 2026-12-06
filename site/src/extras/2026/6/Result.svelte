@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { easeOut, glowLevel, within } from '#lib/replay/index.js';
 	import { Finish, type ActorView } from '#lib/replay/stage/index.js';
 
 	/**
@@ -11,12 +12,21 @@
 	const part = $derived(view.leaving ? view.prev.part : view.now.part);
 	const value = $derived(view.actor.value);
 	const name = $derived(part === 2 ? 'return "${point.x},${point.y}"' : 'return depth.maxBy { it.value }.key');
+	/**
+	 * Part 2's frame enters on line 103 while the rulers find the target, and waits empty; the answer
+	 * lands and flares on line 104, timed by that step's own move.
+	 */
+	const line = $derived(view.steps[view.now.index]?.line ?? 0);
+	const waiting = $derived(part === 2 && !view.leaving && line === 103);
+	const printing = $derived(part === 2 && !view.leaving && line === 104 && view.prev.index === view.now.index - 1);
+	const land = $derived(waiting ? 0 : printing ? easeOut(within(view.t, 0, 0.5)) : undefined);
+	const flare = $derived(waiting ? 1 : printing ? glowLevel(within(view.t, 0.35, 0.65)) : undefined);
 </script>
 
 {#snippet text()}<span class="text">{String(value)}</span>{/snippet}
 
 <!-- A number rolls in on the wheels; part 2's `x,y` is text, printed whole. -->
-<Finish {view} {name} value={typeof value === 'number' ? value : view.mine || value == null ? null : 0} grow answer={typeof value === 'string' ? text : undefined} />
+<Finish {view} {name} value={typeof value === 'number' ? value : view.mine || value == null ? null : 0} grow {land} {flare} answer={typeof value === 'string' ? text : undefined} />
 
 <style>
 	.text {

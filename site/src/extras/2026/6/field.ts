@@ -23,6 +23,8 @@ export interface FieldState {
 	kind: Uint8Array;
 	a: Int16Array;
 	b: Int16Array;
+	/** Per lamp on a band: the lamp it was pulled out along the wire from (line 46), or -1. */
+	from: Int16Array;
 	/** Seats filled per depth band. */
 	fill: number[];
 	/** How many of `Model.edges` the manual has named so far in this parse. */
@@ -174,6 +176,7 @@ function build(steps: readonly StageStep[]): Model {
 		kind: new Uint8Array(n),
 		a: new Int16Array(n),
 		b: new Int16Array(n),
+		from: new Int16Array(n).fill(-1),
 		fill: new Array(bands).fill(0),
 		wires: 0,
 		pose: ORIGIN,
@@ -191,7 +194,7 @@ function build(steps: readonly StageStep[]): Model {
 	let edgeY = 0;
 	let here: { x: number; y: number } | null = null;
 	let deepest = 0;
-	const clone = (s: FieldState): FieldState => ({ ...s, kind: s.kind.slice(), a: s.a.slice(), b: s.b.slice(), fill: s.fill.slice(), markers: s.markers.slice() });
+	const clone = (s: FieldState): FieldState => ({ ...s, kind: s.kind.slice(), a: s.a.slice(), b: s.b.slice(), from: s.from.slice(), fill: s.fill.slice(), markers: s.markers.slice() });
 	const toHeap = (i: number) => {
 		if (i >= 0 && st.kind[i] === NONE) st.kind[i] = HEAP;
 	};
@@ -266,6 +269,7 @@ function build(steps: readonly StageStep[]): Model {
 				break;
 			case 46:
 				toBand(lastNext, Number(d['depth[next]']));
+				if (lastNext >= 0) st.from[lastNext] = st.focus;
 				break;
 			case 50:
 				st.focus = id(d.lamp);
@@ -274,6 +278,7 @@ function build(steps: readonly StageStep[]): Model {
 			case 84:
 				// Part 2 is a new call: the bands switch off and the tarmac is dark again.
 				st.kind.fill(NONE);
+				st.from.fill(-1);
 				st.fill.fill(0);
 				st.wires = 0;
 				st.focus = -1;
@@ -384,7 +389,11 @@ export interface Layout {
 	/** Inclusive world bounds, padded to the stage's shape. */
 	bounds: { minX: number; minY: number; maxX: number; maxY: number };
 	/** Rectangles the camera frames (world cells): x, y, w, h. */
-	frame: Record<'part1' | 'build' | 'pads' | 'aim' | 'try', Box>;
+	frame: Record<'part1' | 'build' | 'pads' | 'aim' | 'deal', Box>;
+	/** The frame for the grid lying in `pose`, with the pads: the camera follows the sheet over the field. */
+	sheet: (pose: Pose) => Box;
+	/** Where the depth tags stand, right of the lattice (world x), one beside each band's top row. */
+	rulerX: number;
 }
 
 export interface Box {
@@ -453,16 +462,31 @@ export function layout(m: Model, mine: boolean, narrow: boolean, aspect: number)
 	const cands = m.candidates.length ? union(...m.candidates.map((c) => poseBox(c.pose, m.size, gap))) : lattice;
 	// The example's lamps carry numbers, so its frames sit close round them.
 	const margin = mine ? gap * 2 : gap;
-	const frame = {
-		part1: pad(union(heapBox, lattice), margin),
-		build: pad(union(heapBox, lattice), margin),
-		pads: pad(union(heapBox, lattice, padBox, cands), margin),
-		aim: pad(union(lattice, padBox), margin),
-		try: pad(union(lattice, padBox, cands), margin)
+	// The depth tags stand in a column right of the lattice: part 1's frame keeps room for them.
+	const rulerX = side + gap * 0.7;
+	const ruler: Box = { x: side, y: 0, w: gap * (mine ? 5 : 1.8), h: 0 };
+	// The pads with room for their number tags above and the target tag below.
+	const padArea = pad(padBox, gap * 1.6);
+	/**
+	 * Two things framed together only while that keeps them close (the example's pads lie some twenty
+	 * lattice widths away, where its numbered bulbs would shrink to specks); else the second alone, and
+	 * the camera glides between them.
+	 */
+	const near = (a: Box, b: Box): Box => {
+		const u = union(a, b);
+		return Math.max(u.w, u.h) <= 2.2 * Math.max(a.w, a.h, b.w, b.h, gap * 4) ? u : b;
 	};
-	const all = toAspect(pad(union(heapBox, lattice, padBox, cands), margin * 1.5), aspect);
+	const frame = {
+		part1: pad(union(heapBox, lattice, ruler), margin),
+		build: pad(union(heapBox, lattice), margin),
+		pads: pad(near(lattice, padArea), margin),
+		aim: pad(near(padArea, lattice), margin),
+		deal: pad(union(padArea, cands), margin)
+	};
+	const sheet = (pose: Pose): Box => pad(union(poseBox(pose, m.size, gap), padArea), margin);
+	const all = toAspect(pad(union(heapBox, lattice, ruler, padBox, cands), margin * 1.5), aspect);
 	const bounds = { minX: Math.floor(all.x), minY: Math.floor(all.y), maxX: Math.ceil(all.x + all.w), maxY: Math.ceil(all.y + all.h) };
-	return { gap, heap, spot, bounds, frame };
+	return { gap, heap, spot, bounds, frame, sheet, rulerX };
 }
 
 /** Where seat `k` of depth band `d` stands on the size by size square, in grid coordinates: round the square from its top left corner. */
