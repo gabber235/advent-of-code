@@ -127,8 +127,13 @@
 	/** `values = newValues`: the old row switches off while the new one lifts into its place. */
 	const off = $derived(lifting ? shutOff(within(u, 0, 0.45)) : null);
 	const lift = $derived(lifting ? easeInOut(within(u, 0.35, 0.6)) * (lay.top.y - lay.bottom.y) : 0);
-	/** The lower grid's title and frame draw in when it opens (line 94) and go with the lift. */
-	const lowShown = $derived(ev === 'open' ? easeOut(within(u, 0, 0.6)) : lifting ? 1 - within(u, 0.3, 0.3) : lowOpen ? 1 : 0);
+	/**
+	 * The lower grid's title and frame draw in when it opens (line 94) and fade before the lift sets off
+	 * (at 0.35), so the rising chips never pass through their own title.
+	 */
+	const lowShown = $derived(ev === 'open' ? easeOut(within(u, 0, 0.6)) : lifting ? 1 - within(u, 0.08, 0.24) : lowOpen ? 1 : 0);
+	/** `newValues`' count ticks as each new chip lands, never as it sets off. */
+	const freshCount = $derived(fresh.filter((_, j) => landing(j) >= 1).length);
 	const fade = $derived(view.leaving ? shutOff(view.t) : null);
 	const enter = $derived(view.entering ? easeOut(within(u, 0, 0.7)) : 1);
 	const zeroDrop = $derived(ev === 'zero' && u < 1 ? 1 - easeOut(within(u, 0.2, 0.6)) : 0);
@@ -155,7 +160,7 @@
 	</div>
 
 	<div class="half" style:top="{lay.lower}px" style:height="{Math.max(0, view.size.h - lay.lower)}px" style:opacity={lowShown}>
-		<ActorTitle name="newValues" type="MutableSet<Long>" typeShown={view.size.w > 230} note={fresh.length} noteShown={view.size.w > 140} />
+		<ActorTitle name="newValues" type="MutableSet<Long>" typeShown={view.size.w > 230} note={freshCount} noteShown={view.size.w > 140} />
 	</div>
 	<span class="frame" style:left="{lay.bottom.x - 2}px" style:top="{lay.bottom.y - 2}px" style:width="{lay.bottom.w + 4}px" style:height="{lay.bottom.h + 4}px" style:opacity={lowShown} style:transform="scaleX({lowShown})"></span>
 	<div class="row" style:transform="translateY({lift}px)">

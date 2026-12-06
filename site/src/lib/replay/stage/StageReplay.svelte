@@ -175,7 +175,7 @@
 		</div>
 	</div>
 	<footer>
-		{#key version}<Watch entries={watchOf(script, now)} {value} {mine} />{/key}
+		{#key version}<Watch entries={watchOf(script, now, { steps, before: prev, t })} {value} {mine} />{/key}
 		<Controls {player} {marks} />
 	</footer>
 </div>

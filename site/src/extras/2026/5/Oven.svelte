@@ -34,6 +34,16 @@
 		return { lay: ovenLayout(view.size.w, view.size.h, n, !lay.portrait), k: g.k };
 	});
 
+	/**
+	 * Where the title stands: over the case. Through a crossover it glides from over the drawing that
+	 * fades out to over the one that fades in, never jumping over the fading one in the first frame.
+	 */
+	const head = $derived.by(() => {
+		if (!other) return lay.body;
+		const k = easeInOut(other.k);
+		return { x: other.lay.body.x + (lay.body.x - other.lay.body.x) * k, y: other.lay.body.y + (lay.body.y - other.lay.body.y) * k };
+	});
+
 	const count = $derived(keysShown(view.steps, i, keys.length));
 	const parsing = $derived(step?.part === 1 && step.line === 89);
 
@@ -95,6 +105,8 @@
 		return { dip: 0, glow: 1, lit: true };
 	}
 
+	/** How small a parsed key rides its lane. */
+	const SMALL = 0.45;
 	/** The newest key, during the parse, flies out of its `[...]` in the input onto the keypad. */
 	function flight(j: number, l: Oven) {
 		if (!parsing || j !== count - 1 || u >= 1) return null;
@@ -105,7 +117,8 @@
 		const f = within(u, start, 0.85 - start);
 		const text = typeof input.value === 'string' ? input.value : null;
 		// On the developer's input the text is one hidden block: the key drops out from under it, not over it.
-		let from = { x: place.x + place.w / 2, y: place.y + place.h - 4 };
+		// It starts at the band's foot, clear of the block, so its own hidden face never sits on the block's.
+		let from = { x: place.x + place.w / 2, y: place.y + place.h };
 		if (text) {
 			const il = inputLayout(text, place.w, place.h);
 			const g = il.groups[j];
@@ -118,12 +131,22 @@
 		}
 		const k = l.keys[j];
 		const to = { x: view.rect.x + k.x + k.w / 2, y: view.rect.y + k.y + k.h / 2 };
-		// Its own lane: down to the gap over the microwave, along it past the microwave's right side, down
-		// that gap to its row and in from the right, where no key stands yet (keys fill in reading order).
+		// Its own lane, inside the stage: down into the gap between the input and the microwave's box,
+		// along it to over the keypad's empty right side, down past the case's right edge to its row, and in
+		// from the right, where no key stands yet (keys fill in reading order). On the parse the
+		// microwave's box fills the stage, so the lane keeps to the room inside the box, beside the case.
 		const top = view.rect.y - LANE;
-		const side = view.rect.x + view.rect.w + LANE;
-		const p = lane([from, { x: from.x, y: top }, { x: side, y: top }, { x: side, y: to.y }, to])(easeInOut(f));
-		return { x: p.x - view.rect.x - k.x - k.w / 2, y: p.y - view.rect.y - k.y - k.h / 2, s: 0.55 + 0.45 * easeOut(f), f };
+		const right = view.rect.x + l.body.x + l.body.w;
+		const room = view.rect.w - l.body.x - l.body.w;
+		// Never so far right that the small key sticks out past the stage's padding (the box's edge plus a lane).
+		const side = Math.min(right + Math.max(LANE, room / 2), view.rect.x + view.rect.w + LANE - (k.w * SMALL) / 2 - 1);
+		// It slants from under its `[...]` straight into the gap (a few px drop): a corner that close
+		// would turn it on the spot and jerk.
+		const p = lane([from, { x: Math.min(side, from.x + 40), y: top }, { x: side, y: top }, { x: side, y: to.y }, to], 10)(easeInOut(f));
+		// Small while it rides the gap and the side, so it fits the room there; it grows back as it
+		// turns in to its place, slowly enough that its edges never step as it lands.
+		const s = SMALL + (1 - SMALL) * easeInOut(within(f, 0.6, 0.4));
+		return { x: p.x - view.rect.x - k.x - k.w / 2, y: p.y - view.rect.y - k.y - k.h / 2, s, f };
 	}
 
 	/** Part 1's round, lit on the lights under the screen. */
@@ -152,7 +175,7 @@
 
 <div class="oven" style:clip-path={drawn < 1 ? `inset(0 0 ${(1 - drawn) * 100}% 0)` : null}>
 	<!-- The title stands just over the microwave's case, wherever the case sits in its box, never adrift above it. -->
-	<div class="head" style:top="{Math.max(0, lay.body.y - TITLE)}px" style:left="{Math.max(0, lay.body.x - 6)}px"><ActorTitle name="operations" type="List<Operation>" typeShown={typed} note={count} /></div>
+	<div class="head" style:top="{Math.max(0, head.y - TITLE)}px" style:left="{Math.max(0, head.x - 6)}px"><ActorTitle name="operations" type="List<Operation>" typeShown={typed} note={count} /></div>
 	<!-- The old drawing fades out over the glide's first half and the new one in over its second, so two microwaves never stand on top of each other. -->
 	{#if other}{@render machine(other.lay, 1 - within(other.k, 0, 0.5))}{/if}
 	{@render machine(lay, other ? within(other.k, 0.5, 0.5) : 1)}
