@@ -1,0 +1,1641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grid</title>
+<link rel="icon" href="data:,">
+<!-- The page for aoc.show (Show.kt). It long polls /grid for each step the program shows. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* Drafting film by day, cyanotype by night; amber marks only what you asked for (finds, selection). */
+  :root {
+    --paper: #edf2f6; --raised: #ffffff; --ink: #12324f; --dim: #5b7690; --line: #c9d6e2;
+    --grid: rgba(18, 50, 79, .055); --grid-major: rgba(18, 50, 79, .13);
+    --spot: #1f63a3; --signal: #c45a0c; --signal-soft: rgba(196, 90, 12, .14);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0f2438; --raised: #15304a; --ink: #dce9f5; --dim: #8fa9c2; --line: #284660;
+      --grid: rgba(170, 205, 240, .05); --grid-major: rgba(170, 205, 240, .12);
+      --spot: #8ccdff; --signal: #ffb547; --signal-soft: rgba(255, 181, 71, .16);
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink);
+    font: 400 14px/1.45 Barlow, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  canvas#map { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; touch-action: none; }
+  canvas#map.dragging { cursor: grabbing; }
+  canvas#map.over { cursor: pointer; }
+
+  .side { position: fixed; top: 36px; right: 12px; bottom: 68px; width: 320px; display: flex; flex-direction: column;
+    background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .side.closed, .side[hidden] { display: none; }
+  .head { display: flex; align-items: flex-start; gap: 8px; padding: 14px 16px 4px; }
+  h1 { flex: 1; margin: 0; font: 600 21px/1.15 "Barlow Semi Condensed", Barlow, sans-serif; overflow-wrap: anywhere; }
+  #summary, #gsummary { margin: 0; padding: 0 16px 12px; color: var(--dim); font-size: 13px; }
+  .scroll { overflow: auto; flex: 1; padding-bottom: 8px; }
+  section { padding: 12px 16px; border-top: 1px solid var(--line); }
+  h2 { margin: 0 0 8px; font: 600 15px/1.2 "Barlow Semi Condensed", Barlow, sans-serif; }
+  h3 { margin: 12px 0 4px; font-size: 13px; font-weight: 600; color: var(--dim); }
+  .quiet { margin: 6px 0 0; color: var(--dim); font-size: 13px; }
+
+  input[type=search] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--paper); font-size: 15px; }
+  input[type=search]::placeholder { color: var(--dim); }
+  ol { list-style: none; margin: 6px 0 0; padding: 0; }
+  .row { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 4px 6px; margin: 0 -6px; width: calc(100% + 12px);
+    border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+  .row:hover, .row.lit { background: var(--signal-soft); }
+  .row .value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .row .where { color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .row .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; align-self: center; }
+  .row.off { opacity: .4; }
+  .row.off .value { text-decoration: line-through; }
+
+  #selValue { font: 600 22px/1.2 "Barlow Semi Condensed", Barlow, sans-serif; color: var(--signal); overflow-wrap: anywhere; white-space: pre-wrap; }
+  #selPoint { color: var(--dim); }
+
+  .slider { display: flex; align-items: center; gap: 10px; }
+  .slider input { flex: 1; accent-color: var(--signal); }
+  .slider output { min-width: 4ch; text-align: right; font-weight: 600; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; }
+  .check input { accent-color: var(--signal); width: 16px; height: 16px; margin: 0; }
+  .scale { height: 10px; border-radius: 3px; }
+  .ends { display: flex; justify-content: space-between; color: var(--dim); font-size: 13px; margin-top: 2px; }
+
+  #bar { position: fixed; left: 12px; right: 12px; bottom: 12px; height: 44px; display: flex; align-items: center; gap: 12px;
+    padding: 0 6px 0 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; }
+  #stepLabel { font-weight: 600; white-space: nowrap; }
+  .history { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 80px; }
+  .history input { flex: 1; min-width: 40px; accent-color: var(--spot); }
+  .icon { width: 30px; height: 30px; border-radius: 7px; border: 0; background: none; cursor: pointer; font-size: 18px; line-height: 1; }
+  .icon:hover:not(:disabled) { background: var(--signal-soft); }
+  button:disabled { opacity: .35; cursor: default; }
+  .ghost { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: none; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .ghost:hover:not(:disabled) { border-color: var(--dim); }
+  #status { color: var(--dim); white-space: nowrap; font-size: 13px; }
+  #status.paused { color: var(--signal); font-weight: 600; }
+  .primary { padding: 6px 16px; border-radius: 8px; border: 0; background: var(--signal); color: var(--paper); font-weight: 600; cursor: pointer; white-space: nowrap; }
+  kbd { font: inherit; font-size: 11px; padding: 0 4px; border-radius: 4px; border: 1px solid currentColor; opacity: .7; margin-left: 4px; }
+
+  #mini { position: fixed; left: 58px; bottom: 68px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); cursor: pointer; }
+  #tip { position: fixed; pointer-events: none; display: none; z-index: 3; max-width: 360px; padding: 8px 10px;
+    background: var(--raised); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(5, 20, 35, .18); }
+  #tip .value { font: 600 16px/1.25 "Barlow Semi Condensed", Barlow, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #tip .where, #tip .from { color: var(--dim); font-size: 13px; }
+  #tip .from { color: var(--signal); }
+  .help { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; line-height: 1.7; }
+  /* The graph view: Cytoscape draws into #graph, beside the panel. */
+  #graph { position: fixed; left: 0; top: 0; right: 0; bottom: 68px; }
+  #graph.withPanel { right: 344px; }
+  #graph[hidden] { display: none; }
+  .graphNote { position: fixed; left: 24px; top: 20px; color: var(--dim); }
+  .selname { font: 600 22px/1.2 "Barlow Semi Condensed", Barlow, sans-serif; color: var(--signal); overflow-wrap: anywhere; }
+  .data { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--paper); white-space: pre-wrap; overflow-wrap: anywhere;
+    max-height: 180px; overflow: auto; font-size: 13px; }
+  .data:empty { display: none; }
+  .seg { display: flex; gap: 4px; }
+  .seg button { flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: none; cursor: pointer; font-size: 13px; }
+  .seg button[aria-pressed=true] { background: var(--signal-soft); border-color: var(--signal); font-weight: 600; }
+  .seg button:disabled { opacity: .35; cursor: default; }
+  .shape { width: 12px; height: 12px; flex: none; align-self: center; }
+  #reopen { position: fixed; top: 36px; right: 12px; display: none; background: var(--raised); }
+
+  @media (max-width: 720px) {
+    #graph.withPanel { right: 0; bottom: calc(42vh + 60px); }
+    .side { top: auto; left: 8px; right: 8px; bottom: 60px; width: auto; height: 42vh; }
+    #bar { left: 8px; right: 8px; bottom: 8px; gap: 6px; }
+    #mini, .help, #status, .history input { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<canvas id="mini" width="200" height="140" aria-label="Overview of the whole grid; click to move there"></canvas>
+<button id="reopen" class="ghost">Show panel</button>
+
+<div id="graph" hidden></div>
+<p id="graphNote" class="graphNote" hidden></p>
+<aside id="panel" class="side">
+  <div class="head"><h1 id="name">Waiting for a grid</h1><button id="collapse" class="ghost" title="Hide the panel (p)">Hide</button></div>
+  <p id="summary">Run a solution that calls show().</p>
+  <div class="scroll">
+    <section>
+      <label for="find"><h2>Find</h2></label>
+      <input id="find" type="search" placeholder="A value, /regex/ or x,y" autocomplete="off" spellcheck="false">
+      <p id="findCount" class="quiet" hidden></p>
+      <ol id="results"></ol>
+    </section>
+    <section id="selSection" hidden>
+      <h2>Selected</h2>
+      <div id="selValue"></div>
+      <div id="selPoint"></div>
+      <h3>Nearest, in steps</h3>
+      <ol id="nearest"></ol>
+    </section>
+    <section id="valuesSection" hidden>
+      <h2>Values</h2>
+      <div id="scaleBox" hidden><div class="scale" id="scaleBar"></div><div class="ends"><span id="lo"></span><span id="hi"></span></div></div>
+      <ol id="values"></ol>
+      <p id="valuesHint" class="quiet">Click a value to hide it.</p>
+    </section>
+    <section>
+      <h2>Clusters</h2>
+      <div class="slider"><label for="gap">Gap</label><input id="gap" type="range" min="0" max="1000" value="0"><output id="gapOut">1</output></div>
+      <p class="quiet">Spots this close or closer, sideways or diagonally, join one cluster.</p>
+      <label class="check"><input id="clusterColor" type="checkbox"> Colour spots by cluster</label>
+      <p id="clusterSummary" class="quiet"></p>
+      <ol id="clusters"></ol>
+    </section>
+  </div>
+  <p id="help" class="help">Scroll to zoom, drag to move, click a spot to select it.<br><kbd>/</kbd> find <kbd>f</kbd> fit <kbd>l</kbd> labels <kbd>p</kbd> panel <kbd>[</kbd><kbd>]</kbd> steps</p>
+</aside>
+
+<aside id="gpanel" class="side" hidden>
+  <div class="head"><h1 id="gname">graph</h1><button id="gcollapse" class="ghost" title="Hide the panel (p)">Hide</button></div>
+  <p id="gsummary"></p>
+  <div class="scroll">
+    <section>
+      <label for="gfind"><h2>Find</h2></label>
+      <input id="gfind" type="search" placeholder="A name, kind or data, or /regex/" autocomplete="off" spellcheck="false">
+      <p id="gfindCount" class="quiet" hidden></p>
+      <ol id="gresults"></ol>
+    </section>
+    <section id="gselSection" hidden>
+      <h2>Selected</h2>
+      <div id="gselName" class="selname"></div>
+      <div id="gselKind" class="quiet"></div>
+      <div id="gselData" class="data"></div>
+      <h3 id="gnearTitle">Neighbours</h3>
+      <ol id="gnear"></ol>
+      <p id="gpathHint" class="quiet">Shift-click another node for the shortest path to it.</p>
+      <div id="gpathBox" hidden><h3 id="gpathTitle"></h3><ol id="gpath"></ol></div>
+    </section>
+    <section>
+      <h2>Layout</h2>
+      <div class="seg" id="glayouts">
+        <button data-layout="spring" title="Linked nodes pull together">Spring</button>
+        <button data-layout="layered" title="Top to bottom along the edges">Layered</button>
+        <button data-layout="positions" title="Where the points say">Positions</button>
+      </div>
+      <label class="check"><input id="gedgeLabels" type="checkbox" checked> Show edge data</label>
+    </section>
+    <section id="gkindsSection">
+      <h2>Kinds</h2>
+      <ol id="gkinds"></ol>
+      <p class="quiet">Click a kind to hide it.</p>
+    </section>
+    <section>
+      <h2>Groups</h2>
+      <label class="check"><input id="gparts" type="checkbox"> Colour by connected part</label>
+      <p id="gpartsSummary" class="quiet"></p>
+      <ol id="ggroups"></ol>
+    </section>
+  </div>
+  <p class="help">Scroll to zoom, drag to move, click a node to select it, shift-click a second for the path.<br><kbd>/</kbd> find <kbd>f</kbd> fit <kbd>l</kbd> edge data <kbd>p</kbd> panel <kbd>[</kbd><kbd>]</kbd> steps</p>
+</aside>
+
+<div id="bar">
+  <span id="stepLabel">No step yet</span>
+  <div class="history">
+    <button id="prev" class="icon" title="Previous step ([)" aria-label="Previous step">‹</button>
+    <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Step history">
+    <button id="next" class="icon" title="Next step (])" aria-label="Next step">›</button>
+    <button id="latest" class="ghost" title="Follow the newest step">Latest</button>
+  </div>
+  <span id="status">Waiting</span>
+  <button id="end" class="ghost" title="Stop pausing for the rest of this run">Run to end</button>
+  <button id="continue" class="primary">Continue<kbd>⏎</kbd></button>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const PAGE = Math.random().toString(36).slice(2);
+const RULER_X = 46, RULER_Y = 24, BAR_H = 68, PANEL_W = 332, MIN_SPOT = 5, HISTORY = 200;
+const LABEL_FONT = '500 12px "Barlow Semi Condensed", Barlow, sans-serif';
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+// Value and cluster colours, one set per theme so each reads on its paper.
+const HUES = {
+  light: ["#1f63a3", "#d1495b", "#2a9d5c", "#8e44ad", "#d17a00", "#00838f", "#c2185b", "#5d7a1f", "#3949ab", "#8d6e63", "#e65100", "#455a64"],
+  dark: ["#8ccdff", "#ff8a8a", "#7fdc9f", "#d3a4ff", "#ffc46b", "#5fe0e0", "#ff9ccb", "#c5e17a", "#a9b4ff", "#e0b9a3", "#ffab76", "#b0c4d4"],
+};
+const STOPS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+
+const $ = id => document.getElementById(id);
+const canvas = $("map"), ctx = canvas.getContext("2d");
+const mini = $("mini"), mctx = mini.getContext("2d");
+let theme = {};
+
+// ---------- State ----------
+const history = [];             // each step the program showed: { step, model }
+let viewing = -1;               // the history index on screen
+let M = null;                   // the model on screen
+let liveStep = 0, paused = false, finished = false;
+let scale = 1, ox = 0, oy = 0, fitted = false, width = 0, height = 0;
+let mouse = null, hover = -1, drag = null, animation = null;
+let selectedAt = null, selected = -1, nearest = [];
+let query = "", hits = null, hitList = [];
+let gap = 1, colorByCluster = false, showLabels = true, panelOpen = true, litRow = -1;
+const hidden = new Set();       // labels hidden from the Values list, kept across steps
+const colorOf = new Map();      // the colour each repeated value got first, kept across steps
+let clusterCache = null;
+let mode = "grid";              // which view is on screen: "grid" or "graph"
+
+function readTheme() {
+  const css = getComputedStyle(document.documentElement);
+  const get = name => css.getPropertyValue(name).trim();
+  theme = { paper: get("--paper"), raised: get("--raised"), ink: get("--ink"), dim: get("--dim"), line: get("--line"),
+    grid: get("--grid"), major: get("--grid-major"), spot: get("--spot"), signal: get("--signal"),
+    hues: darkQuery.matches ? HUES.dark : HUES.light };
+}
+
+// ---------- The grid as the page keeps it ----------
+function makeModel(raw) {
+  const n = raw.x.length, labels = raw.labels;
+  const x = Int32Array.from(raw.x), y = Int32Array.from(raw.y), v = Int32Array.from(raw.v);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (x[i] < minX) minX = x[i]; if (x[i] > maxX) maxX = x[i];
+    if (y[i] < minY) minY = y[i]; if (y[i] > maxY) maxY = y[i];
+  }
+  if (!n) minX = maxX = minY = maxY = 0;
+  const counts = new Int32Array(labels.length);
+  for (let i = 0; i < n; i++) counts[v[i]]++;
+  const at = new Map();
+  for (let i = 0; i < n; i++) at.set(x[i] + "," + y[i], i);
+  // Buckets for finding the spot under the mouse when spots are smaller than a pixel.
+  const extent = Math.max(maxX - minX + 1, maxY - minY + 1);
+  const bucket = Math.max(1, Math.ceil(extent / 256));
+  const buckets = new Map();
+  for (let i = 0; i < n; i++) {
+    const key = Math.floor(x[i] / bucket) + "," + Math.floor(y[i] / bucket);
+    let list = buckets.get(key);
+    if (!list) buckets.set(key, list = []);
+    list.push(i);
+  }
+  const numbers = labels.map(Number);
+  const numeric = labels.length > 2 && labels.every((l, i) => l.trim() !== "" && Number.isFinite(numbers[i]));
+  const lower = labels.map(l => l.toLowerCase());
+  // A value on most of the spots (the '.' of a map) is the background, drawn quietly so the rest stands out.
+  let background = -1;
+  for (let i = 0; i < labels.length; i++) if (counts[i] * 2 > n && labels.length > 1) background = i;
+  return { name: raw.name, n, labels, lower, x, y, v, minX, maxX, minY, maxY, extent, counts, at, bucket, buckets,
+    numbers, numeric, repeated: labels.length < n, background: numbers.length > 2 && labels.every((l, i) => l.trim() !== "" && Number.isFinite(numbers[i])) ? -1 : background, widths: new Float32Array(labels.length).fill(-1) };
+}
+
+function isHidden(i) { return hidden.size > 0 && hidden.has(M.labels[M.v[i]]); }
+
+// ---------- Colours ----------
+function scaleColor(t) {
+  const p = Math.min(STOPS.length - 1.0001, Math.max(0, t * (STOPS.length - 1)));
+  const i = Math.floor(p), f = p - i, a = STOPS[i], b = STOPS[i + 1];
+  return "rgb(" + a.map((c, k) => Math.round(c + (b[k] - c) * f)).join(",") + ")";
+}
+
+/** One colour per label: numbers on a scale, repeated values each their own, unique values all spot blue. */
+function labelColors(m) {
+  if (m.numeric) {
+    let lo = Infinity, hi = -Infinity;
+    for (const n of m.numbers) { if (n < lo) lo = n; if (n > hi) hi = n; }
+    return m.numbers.map(n => scaleColor(hi === lo ? 0.5 : (n - lo) / (hi - lo)));
+  }
+  if (!m.repeated) return m.labels.map(() => theme.spot);
+  const order = m.labels.map((_, i) => i).filter(i => m.counts[i] > 1 && i !== m.background).sort((a, b) => m.counts[b] - m.counts[a]);
+  // A value keeps its colour from step to step while it stays; colours of values that left are free again.
+  const used = new Set();
+  for (const i of order) {
+    const slot = colorOf.get(m.labels[i]);
+    if (slot !== undefined && !used.has(slot)) used.add(slot); else colorOf.delete(m.labels[i]);
+  }
+  for (const i of order) {
+    if (colorOf.has(m.labels[i])) continue;
+    const free = theme.hues.findIndex((_, k) => !used.has(k));
+    if (free < 0) break;
+    colorOf.set(m.labels[i], free);
+    used.add(free);
+  }
+  return m.labels.map((l, i) => i === m.background ? theme.line : colorOf.has(l) ? theme.hues[colorOf.get(l)] : theme.dim);
+}
+
+function pointColors() {
+  const byLabel = labelColors(M);
+  if (!colorByCluster) return i => byLabel[M.v[i]];
+  const c = clusters();
+  return i => {
+    const id = c.of[i];
+    if (id < 0 || c.list[id].size === 1) return theme.dim;
+    return theme.hues[id % theme.hues.length];
+  };
+}
+
+// ---------- Clusters: spots within `gap` of each other, sideways or diagonally ----------
+function clusters() {
+  const key = M.n + ":" + gap + ":" + [...hidden].join("\u0000") + ":" + viewing;
+  if (clusterCache && clusterCache.key === key && clusterCache.model === M) return clusterCache;
+  const { n, x, y } = M;
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+  const cells = new Map();
+  for (let i = 0; i < n; i++) {
+    if (isHidden(i)) continue;
+    const k = Math.floor(x[i] / gap) + "," + Math.floor(y[i] / gap);
+    const list = cells.get(k);
+    // Two spots in one bucket are closer than `gap`, so a bucket is one cluster already.
+    if (list) { list.push(i); join(i, list[0]); } else cells.set(k, [i]);
+  }
+  for (const [k, list] of cells) {
+    const [bx, by] = k.split(",").map(Number);
+    for (const [dx, dy] of [[1, -1], [1, 0], [1, 1], [0, 1]]) {
+      const other = cells.get((bx + dx) + "," + (by + dy));
+      if (!other || find(list[0]) === find(other[0])) continue;
+      search: for (const a of list) for (const b of other) {
+        if (Math.max(Math.abs(x[a] - x[b]), Math.abs(y[a] - y[b])) <= gap) { join(a, b); break search; }
+      }
+    }
+  }
+  const byRoot = new Map();
+  for (let i = 0; i < n; i++) {
+    if (isHidden(i)) continue;
+    const r = find(i);
+    let c = byRoot.get(r);
+    if (!c) byRoot.set(r, c = { size: 0, minX: x[i], maxX: x[i], minY: y[i], maxY: y[i], first: i });
+    c.size++;
+    if (x[i] < c.minX) c.minX = x[i]; if (x[i] > c.maxX) c.maxX = x[i];
+    if (y[i] < c.minY) c.minY = y[i]; if (y[i] > c.maxY) c.maxY = y[i];
+  }
+  const list = [...byRoot.entries()].sort((a, b) => b[1].size - a[1].size);
+  const rank = new Map(list.map(([r], i) => [r, i]));
+  const of = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) if (!isHidden(i)) of[i] = rank.get(find(i));
+  clusterCache = { key, model: M, of, list: list.map(e => e[1]) };
+  return clusterCache;
+}
+
+// ---------- View ----------
+function area() {
+  const wide = width > 720;
+  const right = width - (panelOpen && wide ? PANEL_W + 12 : 0);
+  const bottom = height - (panelOpen && !wide ? height * 0.42 + 60 : BAR_H);
+  return { left: RULER_X, top: RULER_Y, right, bottom };
+}
+
+function viewFor(minX, maxX, minY, maxY, maxScale = 48) {
+  const a = area(), w = maxX - minX + 1, h = maxY - minY + 1;
+  const s = Math.max(0.002, Math.min((a.right - a.left - 48) / w, (a.bottom - a.top - 48) / h, maxScale));
+  return { scale: s, ox: (a.left + a.right) / 2 - (minX + w / 2) * s, oy: (a.top + a.bottom) / 2 - (minY + h / 2) * s };
+}
+
+function go(target) {
+  if (reduceMotion) { ({ scale, ox, oy } = target); redraw(); return; }
+  const from = { scale, ox, oy }, start = performance.now(), length = 320;
+  // Glide in log scale around the screen point both views share, so zooming and moving read as one motion.
+  animation = now => {
+    const t = Math.min(1, (now - start) / length), e = 1 - Math.pow(1 - t, 3);
+    const s = Math.exp(Math.log(from.scale) + (Math.log(target.scale) - Math.log(from.scale)) * e);
+    const k = (s - from.scale) / ((target.scale - from.scale) || 1);
+    const kk = Math.abs(target.scale - from.scale) < 1e-9 ? e : k;
+    scale = s; ox = from.ox + (target.ox - from.ox) * kk; oy = from.oy + (target.oy - from.oy) * kk;
+    if (t >= 1) { ({ scale, ox, oy } = target); animation = null; }
+  };
+  redraw();
+}
+
+function fit() { if (M) go(viewFor(M.minX, M.maxX, M.minY, M.maxY)); }
+
+/** Frames spot [i] with its nearest neighbours around it, so a jump keeps its surroundings. */
+function focusOn(i) {
+  const near = i === selected ? nearest.slice(0, 4).map(e => e.i) : [];
+  let x0 = M.x[i], x1 = M.x[i], y0 = M.y[i], y1 = M.y[i];
+  for (const j of near) { x0 = Math.min(x0, M.x[j]); x1 = Math.max(x1, M.x[j]); y0 = Math.min(y0, M.y[j]); y1 = Math.max(y1, M.y[j]); }
+  const pad = Math.max(2, Math.round(Math.max(x1 - x0, y1 - y0) * 0.15));
+  go(viewFor(x0 - pad, x1 + pad, y0 - pad, y1 + pad, 32));
+}
+
+function zoomAt(mx, my, factor) {
+  animation = null;
+  const next = Math.min(400, Math.max(0.002, scale * factor));
+  ox = mx - (mx - ox) * next / scale;
+  oy = my - (my - oy) * next / scale;
+  scale = next;
+  redraw();
+}
+
+function spotSize() { return Math.max(scale >= 6 ? scale * 0.84 : scale, MIN_SPOT); }
+
+/** The spot under screen point (mx, my): the cell itself when cells are big, else the nearest within reach. */
+function spotAt(mx, my) {
+  if (!M) return -1;
+  const wx = (mx - ox) / scale, wy = (my - oy) / scale;
+  const direct = M.at.get(Math.floor(wx) + "," + Math.floor(wy));
+  if (direct !== undefined && !isHidden(direct)) return direct;
+  const reach = (spotSize() / 2 + 3) / scale;
+  if (reach < 0.5) return -1;
+  const b = M.bucket;
+  let best = -1, bestD = Infinity;
+  for (let bx = Math.floor((wx - reach) / b); bx <= Math.floor((wx + reach) / b); bx++) {
+    for (let by = Math.floor((wy - reach) / b); by <= Math.floor((wy + reach) / b); by++) {
+      const list = M.buckets.get(bx + "," + by);
+      if (!list) continue;
+      for (const i of list) {
+        if (isHidden(i)) continue;
+        const dx = M.x[i] + 0.5 - wx, dy = M.y[i] + 0.5 - wy, d = dx * dx + dy * dy;
+        if (d < bestD && Math.abs(dx) <= reach && Math.abs(dy) <= reach) { bestD = d; best = i; }
+      }
+    }
+  }
+  return best;
+}
+
+// ---------- Drawing ----------
+let queued = false;
+function redraw() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(now => {
+    queued = false;
+    if (animation) { animation(now); if (animation) redraw(); }
+    draw();
+  });
+}
+
+function niceStep(minPx) {
+  const raw = minPx / scale;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 5, 10]) if (m * p >= raw) return Math.max(1, m * p);
+  return Math.max(1, 10 * p);
+}
+
+function draw() {
+  if (mode !== "grid") return;
+  const a = area();
+  ctx.fillStyle = theme.paper;
+  ctx.fillRect(0, 0, width, height);
+  if (!M) { drawRulers(); drawMini(); return; }
+
+  // Graph paper: a fine line every cell when cells are big, else every minor tick; heavier at labelled ticks.
+  const major = niceStep(90);
+  const minor = scale >= 8 ? 1 : (major >= 5 ? major / 5 : 0);
+  const wx0 = Math.floor(-ox / scale), wx1 = Math.ceil((width - ox) / scale);
+  const wy0 = Math.floor(-oy / scale), wy1 = Math.ceil((height - oy) / scale);
+  const lines = (step, color) => {
+    if (!step || step * scale < 6) return;
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.beginPath();
+    for (let gx = Math.ceil(wx0 / step) * step; gx <= wx1; gx += step) { const px = Math.round(ox + gx * scale) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, height); }
+    for (let gy = Math.ceil(wy0 / step) * step; gy <= wy1; gy += step) { const py = Math.round(oy + gy * scale) + 0.5; ctx.moveTo(0, py); ctx.lineTo(width, py); }
+    ctx.stroke();
+  };
+  lines(minor, theme.grid);
+  lines(major, theme.major);
+
+  // The box every value sits in.
+  ctx.strokeStyle = theme.line; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  ctx.strokeRect(Math.round(ox + M.minX * scale) - 0.5, Math.round(oy + M.minY * scale) - 0.5,
+    Math.round((M.maxX - M.minX + 1) * scale) + 1, Math.round((M.maxY - M.minY + 1) * scale) + 1);
+  ctx.setLineDash([]);
+
+  const color = pointColors();
+  const s = spotSize(), half = s / 2;
+  const cellMode = scale >= 6, round = scale >= 10;
+  const dots = !cellMode && M.n <= 40000;
+  const onScreen = [];
+  for (let i = 0; i < M.n; i++) {
+    if (isHidden(i)) continue;
+    const cx = ox + (M.x[i] + 0.5) * scale, cy = oy + (M.y[i] + 0.5) * scale;
+    if (cx < -half || cx > width + half || cy < -half || cy > height + half) continue;
+    onScreen.push(i);
+    ctx.globalAlpha = hits && !hits[i] ? 0.16 : 1;
+    ctx.fillStyle = color(i);
+    if (round) { ctx.beginPath(); ctx.roundRect(cx - half, cy - half, s, s, s * 0.22); ctx.fill(); }
+    else if (dots) { ctx.beginPath(); ctx.arc(cx, cy, half, 0, Math.PI * 2); ctx.fill(); }
+    else ctx.fillRect(cx - half, cy - half, s, s);
+  }
+  ctx.globalAlpha = 1;
+
+  // Finds get an amber ring, so a match is easy to spot even when zoomed far out.
+  if (hits && hitList.length <= 5000) {
+    ctx.strokeStyle = theme.signal; ctx.lineWidth = 2;
+    for (const i of hitList) ring(i, half + 3);
+  }
+  // The selection: lines to its nearest spots, and a double ring.
+  if (selected >= 0) {
+    const sx = ox + (M.x[selected] + 0.5) * scale, sy = oy + (M.y[selected] + 0.5) * scale;
+    ctx.strokeStyle = theme.signal; ctx.lineWidth = 1.25; ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    for (const { i } of nearest) { ctx.moveTo(sx, sy); ctx.lineTo(ox + (M.x[i] + 0.5) * scale, oy + (M.y[i] + 0.5) * scale); }
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.lineWidth = 2.5; ring(selected, half + 4);
+    ctx.lineWidth = 1; ring(selected, half + 8);
+  }
+  if (litRow >= 0 && litRow < M.n) { ctx.strokeStyle = theme.signal; ctx.lineWidth = 2; ring(litRow, half + 5); }
+  if (hover >= 0) { ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.5; ring(hover, half + 2.5); }
+
+  if (showLabels) drawLabels(onScreen, color, s);
+  drawRulers();
+  drawMini();
+}
+
+function ring(i, r) {
+  const cx = ox + (M.x[i] + 0.5) * scale, cy = oy + (M.y[i] + 0.5) * scale;
+  ctx.beginPath();
+  if (scale >= 10) ctx.roundRect(cx - r, cy - r, r * 2, r * 2, r * 0.3); else ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function short(text) { return text.length > 28 ? text.slice(0, 27) + "…" : text; }
+
+function labelWidth(v) {
+  if (M.widths[v] < 0) M.widths[v] = ctx.measureText(short(M.labels[v])).width;
+  return M.widths[v];
+}
+
+/** Writes values on the map: inside cells big enough to hold them, else beside spots wherever they do not collide. */
+function drawLabels(onScreen, color, s) {
+  ctx.font = LABEL_FONT;
+  ctx.textBaseline = "middle";
+  const priority = [selected, litRow, ...nearest.map(e => e.i), ...(hits ? hitList.slice(0, 400) : [])].filter(i => i >= 0 && i < M.n);
+  const prioritySet = new Set(priority);
+
+  const inside = scale >= 14 && onScreen.length <= 20000;
+  const fontPx = Math.min(14, Math.floor(scale * 0.58)), fits = v => labelWidth(v) * fontPx / 12 <= scale * 0.82;
+  if (inside) {
+    // Inside the cells, in a colour that reads on the spot.
+    ctx.textAlign = "center";
+    ctx.font = LABEL_FONT.replace("12px", fontPx + "px");
+    for (const i of onScreen) {
+      const v = M.v[i];
+      if (!fits(v)) continue;
+      ctx.globalAlpha = hits && !hits[i] ? 0.3 : 1;
+      ctx.fillStyle = contrast(color(i));
+      ctx.fillText(short(M.labels[v]), ox + (M.x[i] + 0.5) * scale, oy + (M.y[i] + 0.5) * scale + 0.5);
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = LABEL_FONT;
+    if (scale >= 40) return;
+  }
+  // Spots with a neighbour form an area, and the panel or a hover names them better than a crowd of labels.
+  const apart = i => scale < 6 || !(M.at.has((M.x[i] + 1) + "," + M.y[i]) || M.at.has((M.x[i] - 1) + "," + M.y[i]) ||
+    M.at.has(M.x[i] + "," + (M.y[i] + 1)) || M.at.has(M.x[i] + "," + (M.y[i] - 1)));
+
+  // Beside the spots: a greedy placement against every spot and every placed label.
+  const crowd = onScreen.length > 3000;
+  const B = 64, taken = new Map();
+  const keys = (x, y, w, h, fn) => {
+    for (let bx = Math.floor(x / B); bx <= Math.floor((x + w) / B); bx++)
+      for (let by = Math.floor(y / B); by <= Math.floor((y + h) / B); by++) if (fn(bx + "," + by) === false) return false;
+    return true;
+  };
+  const free = (x, y, w, h) => keys(x, y, w, h, k => {
+    const list = taken.get(k);
+    if (list) for (const r of list) if (x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) return false;
+  });
+  const take = (x, y, w, h) => keys(x, y, w, h, k => { let l = taken.get(k); if (!l) taken.set(k, l = []); l.push([x, y, w, h]); });
+  if (!crowd) for (const i of onScreen) {
+    const cx = ox + (M.x[i] + 0.5) * scale, cy = oy + (M.y[i] + 0.5) * scale;
+    take(cx - s / 2, cy - s / 2, s, s);
+  }
+  const order = crowd ? priority : priority.concat(onScreen.filter(i => !prioritySet.has(i)));
+  ctx.textAlign = "left";
+  ctx.lineJoin = "round";
+  const seen = new Set();
+  for (const i of order) {
+    if (seen.has(i) || isHidden(i)) continue;
+    seen.add(i);
+    const v = M.v[i];
+    if (inside && fits(v)) continue;
+    const important = prioritySet.has(i);
+    if (!important && !apart(i)) continue;
+    const text = short(M.labels[v]), w = labelWidth(v) + 4, h = 15;
+    const cx = ox + (M.x[i] + 0.5) * scale, cy = oy + (M.y[i] + 0.5) * scale, g = s / 2 + 3;
+    const spots = [[cx + g, cy - h / 2], [cx - g - w, cy - h / 2], [cx - w / 2, cy - g - h], [cx - w / 2, cy + g]];
+    let placed = null;
+    for (const [lx, ly] of spots) if (free(lx, ly, w, h)) { placed = [lx, ly]; break; }
+    if (!placed && important) placed = spots[0];
+    if (!placed) continue;
+    take(placed[0], placed[1], w, h);
+    const dimmed = hits && !hits[i];
+    ctx.globalAlpha = dimmed ? 0.35 : 1;
+    ctx.strokeStyle = theme.paper; ctx.lineWidth = 3.5;
+    ctx.strokeText(text, placed[0] + 2, placed[1] + h / 2 + 0.5);
+    ctx.fillStyle = important && (i === selected || (hits && hits[i]) || i === litRow) ? theme.signal : theme.ink;
+    ctx.fillText(text, placed[0] + 2, placed[1] + h / 2 + 0.5);
+  }
+  ctx.globalAlpha = 1;
+}
+
+const probe = document.createElement("canvas").getContext("2d");
+const contrastCache = new Map();
+function contrast(color) {
+  let c = contrastCache.get(color);
+  if (c) return c;
+  probe.fillStyle = color;
+  const p = probe.fillStyle;
+  const [r, g, b] = p.startsWith("#") ? [1, 3, 5].map(k => parseInt(p.slice(k, k + 2), 16)) : p.match(/\d+/g).map(Number);
+  c = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#0d2033" : "#ffffff";
+  contrastCache.set(color, c);
+  return c;
+}
+
+/** Coordinate rulers along the top and left, ticked at round numbers, with the mouse's row and column marked. */
+function drawRulers() {
+  ctx.fillStyle = theme.raised;
+  ctx.fillRect(0, 0, width, RULER_Y);
+  ctx.fillRect(0, 0, RULER_X, height);
+  ctx.strokeStyle = theme.line; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, RULER_Y - 0.5); ctx.lineTo(width, RULER_Y - 0.5); ctx.moveTo(RULER_X - 0.5, 0); ctx.lineTo(RULER_X - 0.5, height); ctx.stroke();
+  if (!M) return;
+  const step = niceStep(90);
+  ctx.font = '500 11px Barlow, sans-serif';
+  ctx.fillStyle = theme.dim; ctx.strokeStyle = theme.dim;
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.beginPath();
+  for (let gx = Math.ceil(-ox / scale / step) * step; gx <= (width - ox) / scale; gx += step) {
+    const px = Math.round(ox + gx * scale) + 0.5;
+    if (px < RULER_X + 14) continue;
+    ctx.moveTo(px, RULER_Y - 6); ctx.lineTo(px, RULER_Y);
+    ctx.fillText(String(gx), px, RULER_Y - 9);
+  }
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let gy = Math.ceil(-oy / scale / step) * step; gy <= (height - oy) / scale; gy += step) {
+    const py = Math.round(oy + gy * scale) + 0.5;
+    if (py < RULER_Y + 10) continue;
+    ctx.moveTo(RULER_X - 6, py); ctx.lineTo(RULER_X, py);
+    ctx.fillText(String(gy), RULER_X - 9, py);
+  }
+  ctx.stroke();
+  if (mouse && mouse.x > RULER_X && mouse.y > RULER_Y) {
+    const cx = Math.floor((mouse.x - ox) / scale), cy = Math.floor((mouse.y - oy) / scale);
+    ctx.fillStyle = theme.signal;
+    const x0 = ox + cx * scale, y0 = oy + cy * scale, w = Math.max(scale, 2);
+    ctx.fillRect(x0, RULER_Y - 3, w, 3);
+    ctx.fillRect(RULER_X - 3, y0, 3, w);
+  }
+  ctx.fillStyle = theme.raised;
+  ctx.fillRect(0, 0, RULER_X - 1, RULER_Y - 1);
+}
+
+// The overview: every spot in a small box, with the part on screen outlined.
+let miniCache = null, miniView = null;
+function drawMini() {
+  const v = area();
+  const whole = M && (v.left - ox) / scale <= M.minX && (v.right - ox) / scale >= M.maxX + 1 && (v.top - oy) / scale <= M.minY && (v.bottom - oy) / scale >= M.maxY + 1;
+  if (mode !== "grid" || !M || M.n === 0 || width <= 720 || (whole && !miniDrag)) { mini.style.display = "none"; return; }
+  mini.style.display = "block";
+  const dpr = window.devicePixelRatio || 1;
+  const w = M.maxX - M.minX + 1, h = M.maxY - M.minY + 1;
+  const boxW = 200, boxH = 140, pad = 8;
+  const k = Math.min((boxW - pad * 2) / w, (boxH - pad * 2) / h);
+  const cw = Math.round(w * k + pad * 2), ch = Math.round(h * k + pad * 2);
+  if (mini.width !== cw * dpr || mini.height !== ch * dpr) {
+    mini.width = cw * dpr; mini.height = ch * dpr; mini.style.width = cw + "px"; mini.style.height = ch + "px"; miniCache = null;
+  }
+  miniView = { k, pad, cw, ch };
+  const key = [M, viewing, hits, colorByCluster, gap, [...hidden].join("\u0000"), theme.paper].join("|");
+  if (!miniCache || miniCache.key !== key) {
+    const off = document.createElement("canvas");
+    off.width = mini.width; off.height = mini.height;
+    const o = off.getContext("2d");
+    o.scale(dpr, dpr);
+    const color = pointColors();
+    const dot = Math.max(1.5, k);
+    for (let i = 0; i < M.n; i++) {
+      if (isHidden(i)) continue;
+      o.globalAlpha = hits && !hits[i] ? 0.15 : 1;
+      o.fillStyle = hits && hits[i] ? theme.signal : color(i);
+      o.fillRect(pad + (M.x[i] - M.minX) * k, pad + (M.y[i] - M.minY) * k, dot, dot);
+    }
+    miniCache = { key, off };
+  }
+  mctx.setTransform(1, 0, 0, 1, 0, 0);
+  mctx.clearRect(0, 0, mini.width, mini.height);
+  mctx.drawImage(miniCache.off, 0, 0);
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const a = area();
+  const vx0 = (a.left - ox) / scale, vx1 = (a.right - ox) / scale, vy0 = (a.top - oy) / scale, vy1 = (a.bottom - oy) / scale;
+  const rx = pad + (vx0 - M.minX) * k, ry = pad + (vy0 - M.minY) * k;
+  mctx.strokeStyle = theme.signal; mctx.lineWidth = 1.5;
+  mctx.strokeRect(Math.max(1, rx), Math.max(1, ry), Math.min(cw - 2, rx + (vx1 - vx0) * k) - Math.max(1, rx), Math.min(ch - 2, ry + (vy1 - vy0) * k) - Math.max(1, ry));
+}
+
+function miniMove(e) {
+  if (!miniView) return;
+  const r = mini.getBoundingClientRect();
+  const wx = M.minX + (e.clientX - r.left - miniView.pad) / miniView.k, wy = M.minY + (e.clientY - r.top - miniView.pad) / miniView.k;
+  const a = area();
+  animation = null;
+  ox = (a.left + a.right) / 2 - wx * scale; oy = (a.top + a.bottom) / 2 - wy * scale;
+  redraw();
+}
+
+// ---------- Panel ----------
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function pt(i) { return "(" + M.x[i] + ", " + M.y[i] + ")"; }
+function shown(text) { return text === "" ? "(empty)" : text; }
+
+function spotRow(i, extra) {
+  const li = el("li"), b = el("button", "row");
+  b.append(el("span", "value", shown(M.labels[M.v[i]])), el("span", "where", extra ?? pt(i)));
+  b.onclick = () => { select(i); focusOn(i); };
+  b.onmouseenter = () => { litRow = i; redraw(); };
+  b.onmouseleave = () => { litRow = -1; redraw(); };
+  li.append(b);
+  return li;
+}
+
+function updateSummary() {
+  $("name").textContent = M ? M.name : "Waiting for a grid";
+  document.title = M ? M.name : "Grid";
+  if (!M) return;
+  const distinct = M.labels.length === M.n ? "every value different" : M.labels.length + " different values";
+  $("summary").textContent = M.n + " spots, " + distinct + ". x from " + M.minX + " to " + M.maxX + ", y from " + M.minY + " to " + M.maxY + ".";
+}
+
+function runFind() {
+  const results = $("results"), count = $("findCount");
+  results.replaceChildren();
+  hits = null; hitList = [];
+  if (!M || !query) { count.hidden = true; redraw(); return; }
+  const point = query.match(/^\s*\(?\s*(-?\d+)\s*[, ]\s*(-?\d+)\s*\)?\s*$/);
+  if (point) {
+    const [x, y] = [Number(point[1]), Number(point[2])];
+    const i = M.at.get(x + "," + y);
+    count.hidden = false;
+    count.textContent = i === undefined ? "Nothing at (" + x + ", " + y + "). Press Enter to go there." : "Press Enter to go there.";
+    if (i !== undefined) { hits = new Uint8Array(M.n); hits[i] = 1; hitList = [i]; results.append(spotRow(i)); }
+    redraw();
+    return;
+  }
+  let test;
+  const regex = query.match(/^\/(.+)\/([a-z]*)$/);
+  if (regex) {
+    try { const r = new RegExp(regex[1], regex[2].includes("i") ? "i" : ""); test = v => r.test(M.labels[v]); }
+    catch { count.hidden = false; count.textContent = "That pattern is not a valid regular expression."; redraw(); return; }
+  } else {
+    const q = query.toLowerCase();
+    test = v => M.lower[v].includes(q);
+  }
+  const matchLabel = M.labels.map((_, v) => test(v));
+  hits = new Uint8Array(M.n);
+  for (let i = 0; i < M.n; i++) if (matchLabel[M.v[i]] && !isHidden(i)) { hits[i] = 1; hitList.push(i); }
+  if (!hitList.length) hits = null;
+  count.hidden = false;
+  count.textContent = hitList.length === 0 ? "No spot matches." : hitList.length === 1 ? "1 spot matches." : hitList.length + " spots match.";
+  const exact = hitList.filter(i => M.lower[M.v[i]] === query.toLowerCase());
+  const ordered = exact.concat(hitList.filter(i => M.lower[M.v[i]] !== query.toLowerCase()));
+  hitList = ordered;
+  for (const i of ordered.slice(0, 100)) results.append(spotRow(i));
+  if (ordered.length > 100) results.append(el("li", "quiet", "and " + (ordered.length - 100) + " more on the map"));
+  redraw();
+}
+
+function select(i) {
+  selected = i;
+  selectedAt = i >= 0 ? { x: M.x[i], y: M.y[i] } : null;
+  updateSelection();
+  redraw();
+}
+
+function updateSelection() {
+  const section = $("selSection");
+  nearest = [];
+  if (!M || selected < 0) { section.hidden = true; return; }
+  section.hidden = false;
+  $("selValue").textContent = shown(M.labels[M.v[selected]]);
+  const sameCount = M.counts[M.v[selected]] - 1;
+  $("selPoint").textContent = "at " + pt(selected) + (sameCount > 0 ? ", with " + sameCount + " more spots of this value" : "");
+  // Nearest by steps (Manhattan distance), straight through the data; fine for the sizes these grids reach.
+  const sx = M.x[selected], sy = M.y[selected], best = [];
+  for (let i = 0; i < M.n; i++) {
+    if (i === selected || isHidden(i)) continue;
+    const d = Math.abs(M.x[i] - sx) + Math.abs(M.y[i] - sy);
+    if (best.length < 6 || d < best[best.length - 1].d) {
+      best.push({ i, d }); best.sort((a, b) => a.d - b.d); if (best.length > 6) best.pop();
+    }
+  }
+  nearest = best;
+  const list = $("nearest");
+  list.replaceChildren(...best.map(({ i, d }) => spotRow(i, d + " away, " + pt(i))));
+}
+
+function updateValues() {
+  const section = $("valuesSection"), list = $("values");
+  list.replaceChildren();
+  const show = M && (M.numeric || (M.repeated && M.labels.length <= 60));
+  section.hidden = !show;
+  if (!show) return;
+  $("scaleBox").hidden = !M.numeric;
+  $("valuesHint").hidden = M.numeric;
+  if (M.numeric) {
+    $("scaleBar").style.background = "linear-gradient(to right, " + STOPS.map(s => "rgb(" + s.join(",") + ")").join(", ") + ")";
+    $("lo").textContent = Math.min(...M.numbers); $("hi").textContent = Math.max(...M.numbers);
+    return;
+  }
+  const colors = labelColors(M);
+  const order = M.labels.map((_, i) => i).sort((a, b) => M.counts[b] - M.counts[a]);
+  for (const v of order) {
+    const label = M.labels[v], li = el("li"), b = el("button", "row" + (hidden.has(label) ? " off" : ""));
+    const sw = el("span", "swatch"); sw.style.background = colors[v];
+    b.append(sw, el("span", "value", shown(label)), el("span", "where", String(M.counts[v])));
+    b.title = "Hide or show " + shown(label);
+    b.onclick = () => {
+      hidden.has(label) ? hidden.delete(label) : hidden.add(label);
+      b.classList.toggle("off", hidden.has(label));
+      if (selected >= 0 && isHidden(selected)) select(-1); else updateSelection();
+      runFind(); updateClusters(); redraw();
+    };
+    li.append(b);
+    list.append(li);
+  }
+}
+
+function gapFromSlider(t) { return Math.max(1, Math.round(Math.exp((t / 1000) * Math.log(Math.max(2, M ? M.extent : 2))))); }
+function sliderFromGap(g) { return Math.round(1000 * Math.log(g) / Math.log(Math.max(2, M ? M.extent : 2))); }
+
+function updateClusters() {
+  const list = $("clusters"), summary = $("clusterSummary");
+  list.replaceChildren();
+  $("gapOut").textContent = gap;
+  if (!M || M.n === 0) { summary.textContent = ""; return; }
+  if (M.n > 400000) { summary.textContent = "Too many spots to group here."; return; }
+  const c = clusters();
+  const alone = c.list.filter(k => k.size === 1).length;
+  const groups = c.list.filter(k => k.size > 1);
+  summary.textContent = groups.length === 0
+    ? "Every spot stands alone at this gap. Widen it to group spots that are near each other."
+    : groups.length + (groups.length === 1 ? " cluster" : " clusters") + ", the largest with " + groups[0].size + " spots" + (alone ? "; " + alone + " spots stand alone." : ".");
+  groups.slice(0, 40).forEach((k, idx) => {
+    const li = el("li"), b = el("button", "row");
+    const sw = el("span", "swatch"); sw.style.background = theme.hues[idx % theme.hues.length];
+    b.append(sw, el("span", "value", k.size + " spots"), el("span", "where", "x " + k.minX + "–" + k.maxX + ", y " + k.minY + "–" + k.maxY));
+    b.onclick = () => go(viewFor(k.minX, k.maxX, k.minY, k.maxY, 40));
+    b.onmouseenter = () => { litRow = k.first; redraw(); };
+    b.onmouseleave = () => { litRow = -1; redraw(); };
+    li.append(b);
+    list.append(li);
+  });
+  if (groups.length > 40) list.append(el("li", "quiet", "and " + (groups.length - 40) + " smaller clusters"));
+}
+
+// ---------- Steps ----------
+function setStatus() {
+  const s = $("status");
+  s.textContent = finished ? "Program finished" : paused ? "Paused" : liveStep ? "Running" : "Waiting";
+  s.className = paused && !finished ? "paused" : "";
+  $("continue").disabled = !paused || finished;
+  $("end").disabled = finished;
+  const step = viewing >= 0 ? history[viewing].step : 0;
+  $("stepLabel").textContent = step ? "Step " + step + (step !== liveStep ? " of " + liveStep : "") : "No step yet";
+  $("prev").disabled = viewing <= 0;
+  $("next").disabled = viewing < 0 || viewing >= history.length - 1;
+  $("latest").disabled = viewing === history.length - 1;
+  const scrub = $("scrub");
+  scrub.max = Math.max(0, history.length - 1); scrub.value = Math.max(0, viewing);
+  scrub.disabled = history.length < 2;
+}
+
+function view(index) {
+  if (index < 0 || index >= history.length) return;
+  viewing = index;
+  if (history[index].type === "graph") { setMode("graph"); showGraph(history[index].model); setStatus(); return; }
+  setMode("grid");
+  M = history[index].model;
+  clusterCache = null;
+  selected = selectedAt ? (M.at.get(selectedAt.x + "," + selectedAt.y) ?? -1) : -1;
+  if (selected >= 0 && isHidden(selected)) selected = -1;
+  hover = -1; litRow = -1;
+  updateSummary(); updateValues(); runFind(); updateSelection(); updateClusters(); setStatus();
+  if (!fitted) { fitted = true; fit(); }
+  redraw();
+  if (mouse) showTip();
+}
+
+function proceed() {
+  if (!paused || finished) return;
+  paused = false;
+  setStatus();
+  fetch("/continue?step=" + liveStep, { method: "POST" }).catch(() => {});
+}
+
+async function follow() {
+  let misses = 0;
+  while (true) {
+    try {
+      const reply = await (await fetch("/grid?page=" + PAGE + "&after=" + liveStep)).json();
+      misses = 0;
+      if (reply.closed) return;
+      if (reply.step !== liveStep && reply.grid) {
+        const following = viewing === history.length - 1;
+        liveStep = reply.step;
+        const graph = reply.grid.type === "graph";
+        const lastGraph = graph ? [...history].reverse().find(h => h.type === "graph") : null;
+        history.push({ step: reply.step, type: graph ? "graph" : "grid", model: graph ? makeGraphModel(reply.grid, lastGraph?.model) : makeModel(reply.grid) });
+        if (history.length > HISTORY) { history.shift(); if (viewing > 0) viewing--; }
+        if (following || viewing < 0) view(history.length - 1);
+      }
+      paused = reply.paused;
+      setStatus();
+    } catch {
+      // The program has ended (or stopped answering); the grids stay on screen.
+      if (++misses >= 2) { finished = true; paused = false; setStatus(); return; }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+}
+
+// ---------- Tooltip ----------
+function showTip() {
+  const tip = $("tip");
+  if (!mouse || !M || drag?.moved) { tip.style.display = "none"; return; }
+  const i = spotAt(mouse.x, mouse.y);
+  if (i !== hover) { hover = i; redraw(); }
+  canvas.classList.toggle("over", i >= 0);
+  if (i < 0) { tip.style.display = "none"; return; }
+  tip.replaceChildren(el("div", "value", shown(M.labels[M.v[i]])), el("div", "where", pt(i)));
+  if (selected >= 0 && i !== selected) {
+    const dx = M.x[i] - M.x[selected], dy = M.y[i] - M.y[selected];
+    tip.append(el("div", "from", (Math.abs(dx) + Math.abs(dy)) + " steps from the selected spot (" + (dx >= 0 ? "+" : "") + dx + ", " + (dy >= 0 ? "+" : "") + dy + ")"));
+  }
+  tip.style.display = "block";
+  const tx = mouse.x + 16 + tip.offsetWidth > width ? mouse.x - 16 - tip.offsetWidth : mouse.x + 16;
+  const ty = mouse.y + 16 + tip.offsetHeight > height ? mouse.y - 16 - tip.offsetHeight : mouse.y + 16;
+  tip.style.left = tx + "px"; tip.style.top = ty + "px";
+}
+
+// ---------- Input ----------
+canvas.addEventListener("pointerdown", e => {
+  drag = { x: e.clientX, y: e.clientY, ox, oy, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  mouse = { x: e.clientX, y: e.clientY };
+  if (drag) {
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { drag.moved = true; canvas.classList.add("dragging"); animation = null; }
+    if (drag.moved) { ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; }
+  }
+  showTip();
+  redraw();
+});
+canvas.addEventListener("pointerup", e => {
+  if (drag && !drag.moved) select(spotAt(e.clientX, e.clientY));
+  drag = null;
+  canvas.classList.remove("dragging");
+  showTip();
+});
+canvas.addEventListener("pointerleave", () => { mouse = null; hover = -1; $("tip").style.display = "none"; redraw(); });
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022)));
+  showTip();
+}, { passive: false });
+
+let miniDrag = false;
+mini.addEventListener("pointerdown", e => { miniDrag = true; mini.setPointerCapture(e.pointerId); miniMove(e); });
+mini.addEventListener("pointermove", e => { if (miniDrag) miniMove(e); });
+mini.addEventListener("pointerup", () => { miniDrag = false; });
+
+$("find").addEventListener("input", e => { query = e.target.value.trim(); runFind(); });
+$("find").addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const point = query.match(/^\s*\(?\s*(-?\d+)\s*[, ]\s*(-?\d+)\s*\)?\s*$/);
+    if (point && !hitList.length) {
+      const s = Math.max(scale, 14), a = area();
+      go({ scale: s, ox: (a.left + a.right) / 2 - (Number(point[1]) + 0.5) * s, oy: (a.top + a.bottom) / 2 - (Number(point[2]) + 0.5) * s });
+    } else if (hitList.length) { select(hitList[0]); focusOn(hitList[0]); }
+  } else if (e.key === "Escape") { e.target.value = ""; query = ""; runFind(); e.target.blur(); }
+});
+$("gap").addEventListener("input", e => { gap = gapFromSlider(Number(e.target.value)); $("gapOut").textContent = gap; scheduleClusters(); });
+let clusterTimer = 0;
+function scheduleClusters() { clearTimeout(clusterTimer); clusterTimer = setTimeout(() => { updateClusters(); if (selected >= 0) updateSelection(); redraw(); }, 60); }
+$("clusterColor").addEventListener("change", e => { colorByCluster = e.target.checked; redraw(); });
+$("continue").onclick = proceed;
+$("end").onclick = () => { paused = false; setStatus(); fetch("/end", { method: "POST" }).catch(() => {}); };
+$("prev").onclick = () => view(viewing - 1);
+$("next").onclick = () => view(viewing + 1);
+$("latest").onclick = () => view(history.length - 1);
+$("scrub").addEventListener("input", e => view(Number(e.target.value)));
+function setPanel(open) {
+  panelOpen = open;
+  $("panel").classList.toggle("closed", !open);
+  $("gpanel").classList.toggle("closed", !open);
+  $("reopen").style.display = open ? "none" : "block";
+  $("graph").classList.toggle("withPanel", open);
+  if (cy) cy.resize();
+  redraw();
+}
+$("collapse").onclick = () => setPanel(false);
+$("gcollapse").onclick = () => setPanel(false);
+$("reopen").onclick = () => setPanel(true);
+
+window.addEventListener("keydown", e => {
+  const typing = e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox";
+  if (typing) return;
+  if ((e.key === "Enter" || e.key === " ") && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); proceed(); }
+  else if (e.key === "p") setPanel(!panelOpen);
+  else if (e.key === "[") view(viewing - 1);
+  else if (e.key === "]") view(viewing + 1);
+  else if (mode === "graph") graphKey(e);
+  else if (e.key === "/") { e.preventDefault(); if (!panelOpen) setPanel(true); $("find").focus(); $("find").select(); }
+  else if (e.key === "Escape") { if (selected >= 0) select(-1); else if (query) { $("find").value = ""; query = ""; runFind(); } }
+  else if (e.key === "f" || e.key === "0") fit();
+  else if (e.key === "l") { showLabels = !showLabels; redraw(); }
+  else if (e.key === "p") setPanel(!panelOpen);
+  else if (e.key === "[") view(viewing - 1);
+  else if (e.key === "]") view(viewing + 1);
+  else if (e.key === "+" || e.key === "=") zoomAt(width / 2, height / 2, 1.3);
+  else if (e.key === "-") zoomAt(width / 2, height / 2, 1 / 1.3);
+  else if (e.key.startsWith("Arrow")) {
+    const d = 80;
+    animation = null;
+    if (e.key === "ArrowLeft") ox += d; else if (e.key === "ArrowRight") ox -= d; else if (e.key === "ArrowUp") oy += d; else oy -= d;
+    redraw();
+  }
+});
+
+// ---------- Graphs ----------
+// Cytoscape (and its spring and layered layouts) load only once a graph arrives, so grids work offline.
+const GRAPH_LIBS = [
+  "https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js",
+  "https://cdn.jsdelivr.net/npm/layout-base@2.0.1/layout-base.js",
+  "https://cdn.jsdelivr.net/npm/cose-base@2.2.0/cose-base.js",
+  "https://cdn.jsdelivr.net/npm/cytoscape-fcose@2.2.0/cytoscape-fcose.js",
+  "https://cdn.jsdelivr.net/npm/dagre@0.8.5/dist/dagre.min.js",
+  "https://cdn.jsdelivr.net/npm/cytoscape-dagre@2.5.0/cytoscape-dagre.js",
+];
+const SHAPES = ["ellipse", "round-rectangle", "diamond", "triangle", "hexagon", "star", "round-triangle", "vee", "rhomboid", "tag", "octagon", "barrel"];
+let cy = null, cyLoading = null, G = null;
+let graphLayout = null;                 // the layout on screen
+let layoutPicked = false;               // whether the layout was picked by hand; then it stays across steps
+let pathIds = null;                     // the elements of the path on screen, junctions and edges included
+let selectedKey = null, pathKeys = null, groupFocus = null, gquery = "", colorByPart = false, edgeLabels = true;
+const hiddenKinds = new Set();
+const kindColor = new Map();            // each kind's colour, kept across steps
+const positions = new Map();            // where each node (by key) was last drawn, so steps keep their places
+const NODE_SIZE = 18;                   // a node's dot, before its look scales it
+const EDGE_LABELS_UP_TO = 60;           // above this many edges, edge data shows only on hover, selection and paths
+let edgeLabelsPicked = false;           // whether edge data was switched by hand; then it stays across steps
+
+function loadGraphLibs() {
+  if (cyLoading) return cyLoading;
+  cyLoading = GRAPH_LIBS.reduce((done, src) => done.then(() => new Promise((ok, fail) => {
+    const script = document.createElement("script");
+    script.src = src; script.onload = ok; script.onerror = () => fail(new Error(src));
+    document.head.append(script);
+  })), Promise.resolve());
+  return cyLoading;
+}
+
+/** The graph as the page keeps it, with what is new since the last graph step. */
+function makeGraphModel(raw, previous) {
+  const keys = raw.nodes.map(n => n.key);
+  raw.hyper = raw.hyper || [];
+  const edgeKey = e => keys[e.s] + "\u0000" + keys[e.t];
+  // A hyperedge is known by its source and targets, so a step keeps its junction in place.
+  const hyperKey = h => "\u0001" + h.s.map(i => keys[i]).sort().join("\u0000") + "\u0002" + h.t.map(t => keys[t]).sort().join("\u0000");
+  const model = { ...raw, keys, keySet: new Set(keys), edgeKeys: new Set([...raw.edges.map(edgeKey), ...raw.hyper.map(hyperKey)]), hyperKey };
+  // New since the last graph step, but only when this is that graph grown or shrunk, not a different one.
+  const related = previous && keys.some(k => previous.keySet.has(k));
+  model.freshNodes = related ? new Set(keys.filter(k => !previous.keySet.has(k))) : new Set();
+  model.freshEdges = related ? new Set([...raw.edges.map(edgeKey), ...raw.hyper.map(hyperKey)].filter(k => !previous.edgeKeys.has(k))) : new Set();
+  model.edgeKey = edgeKey;
+  model.positioned = raw.nodes.length > 0 && raw.nodes.every(n => n.x !== undefined);
+  // The real edges, each with what it costs and what draws it, for finding paths the way Graph.path does:
+  // a hyperedge is one step from each source to each target, and the junction is only how it is drawn.
+  const weightOf = label => Number.isFinite(Number(label)) && String(label).trim() !== "" ? Number(label) : 1;
+  model.adj = raw.nodes.map(() => []);
+  const link = (a, b, w, ids) => { model.adj[a].push({ to: b, w, ids }); if (!raw.directed && a !== b) model.adj[b].push({ to: a, w, ids }); };
+  raw.edges.forEach((e, i) => link(e.s, e.t, weightOf(e.label), ["e" + i]));
+  raw.hyper.forEach((h, i) => h.s.forEach(a => h.t.forEach(b => link(a, b, weightOf(h.label), ["hs" + i + "_" + a, "h" + i, "hb" + i + "_" + b]))));
+  const counts = new Map();
+  for (const n of raw.nodes) counts.set(n.kind, (counts.get(n.kind) || 0) + 1);
+  model.kinds = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  return model;
+}
+
+function setMode(next) {
+  if (mode === next) return;
+  mode = next;
+  const graph = next === "graph";
+  canvas.style.display = graph ? "none" : "block";
+  $("panel").hidden = graph;
+  $("gpanel").hidden = !graph;
+  $("graph").hidden = !graph;
+  $("graph").classList.toggle("withPanel", panelOpen);
+  $("tip").style.display = "none";
+  if (graph && cy) cy.resize();
+  redraw();
+}
+
+function kindStyle(kind) {
+  const index = G.kinds.findIndex(k => k[0] === kind);
+  if (!kindColor.has(kind)) kindColor.set(kind, kindColor.size);
+  const color = G.kinds.length === 1 ? theme.spot : theme.hues[kindColor.get(kind) % theme.hues.length];
+  return { color, shape: SHAPES[Math.max(0, index) % SHAPES.length] };
+}
+
+function graphStyle() {
+  const arrows = G && G.directed;
+  return [
+    { selector: "node", style: { "background-color": "data(color)", shape: "data(shape)", width: "data(size)", height: "data(size)", label: "data(label)",
+      "font-family": '"Barlow Semi Condensed", Barlow, sans-serif', "font-weight": 500, "font-size": 12, color: theme.ink,
+      "text-valign": "bottom", "text-margin-y": 4, "text-outline-color": theme.paper, "text-outline-width": 2.5, "min-zoomed-font-size": 7 } },
+    { selector: "edge", style: { width: 1.4, "line-color": theme.dim, "line-opacity": 0.6, "curve-style": "bezier",
+      "target-arrow-shape": arrows ? "triangle" : "none", "target-arrow-color": theme.dim, "arrow-scale": 0.9,
+      label: edgeLabels ? "data(label)" : "", "font-family": "Barlow, sans-serif", "font-size": 11, color: theme.dim,
+      "text-background-color": theme.paper, "text-background-opacity": 1, "text-background-padding": 2, "text-rotation": "autorotate", "min-zoomed-font-size": 8 } },
+    // The look set in code comes before the page's own marks, so a selection or a path still stands out over it.
+    { selector: "edge[color]", style: { "line-color": "data(color)", "target-arrow-color": "data(color)", "line-opacity": 0.95 } },
+    { selector: "edge[width]", style: { width: "data(width)" } },
+    { selector: "edge.dashed", style: { "line-style": "dashed" } },
+    { selector: "edge.lit", style: { "line-color": theme.signal, "target-arrow-color": theme.signal, "line-opacity": 1, width: 3, color: theme.signal, label: "data(label)" } },
+    { selector: "edge.hover", style: { label: "data(label)", "z-index": 20 } },
+    { selector: "node.fresh", style: { "border-width": 3, "border-color": theme.ink, "border-style": "dashed" } },
+    { selector: "edge.fresh", style: { "line-color": theme.ink, "target-arrow-color": theme.ink, "line-opacity": 1, width: 2.4, "line-style": "dashed" } },
+    { selector: "node.lit", style: { "border-color": theme.signal, "border-style": "double", "border-width": 5 } },
+    { selector: "node.hit", style: { "border-width": 3, "border-color": theme.signal, "border-style": "solid" } },
+    { selector: ".faded", style: { opacity: 0.14 } },
+    { selector: "edge.near", style: { "line-color": theme.signal, "target-arrow-color": theme.signal, "line-opacity": 1, width: 2.2, color: theme.signal, label: "data(label)" } },
+    { selector: "node.sel", style: { "border-width": 4, "border-color": theme.signal, "border-style": "solid", color: theme.signal, "font-weight": 600, "z-index": 10 } },
+    { selector: "node.path", style: { "border-width": 4, "border-color": theme.signal, "border-style": "solid", color: theme.signal, "z-index": 9 } },
+    { selector: "edge.path", style: { "line-color": theme.signal, "target-arrow-color": theme.signal, "line-opacity": 1, width: 3.5, color: theme.signal, "z-index": 9, label: "data(label)" } },
+    { selector: "node.junction", style: { shape: "ellipse", "background-color": theme.ink, label: "", "border-width": 0 } },
+    { selector: "edge.stem", style: { "target-arrow-shape": "none" } },
+    { selector: ".hiddenKind", style: { display: "none" } },
+  ];
+}
+
+/** Edge data shows on every edge only while there are few enough to read; past that, on hover, selection and paths. */
+function autoEdgeLabels() {
+  if (edgeLabelsPicked) return;
+  const box = $("gedgeLabels");
+  const visibleEdges = G.edges.length + G.hyper.reduce((t, h) => t + h.s.length + h.t.length, 0);
+  box.checked = visibleEdges <= EDGE_LABELS_UP_TO;
+  edgeLabels = box.checked;
+  cy.style(graphStyle());
+}
+
+function restyleGraph() { if (cy) { recolor(); cy.style(graphStyle()); updateKinds(); } }
+
+function ensureCy() {
+  if (cy) return Promise.resolve();
+  const note = $("graphNote");
+  note.hidden = false; note.textContent = "Loading the graph drawing library…";
+  return loadGraphLibs().then(() => {
+    note.hidden = true;
+    cy = cytoscape({ container: $("graph"), style: [], wheelSensitivity: 0.25, minZoom: 0.02, maxZoom: 6, boxSelectionEnabled: false });
+    cy.on("tap", "node", e => {
+      const key = e.target.data("key");
+      if (e.originalEvent.shiftKey && selectedKey && selectedKey !== key) showPath(selectedKey, key);
+      else selectNode(key);
+    });
+    cy.on("tap", e => { if (e.target === cy) { selectNode(null); } });
+    cy.on("mouseover", "node", e => nodeTip(e));
+    cy.on("mouseover", "edge", e => edgeTip(e));
+    cy.on("mouseout", "node, edge", e => { $("tip").style.display = "none"; e.target.removeClass("hover"); });
+    cy.on("mousemove", e => { if ($("tip").style.display === "block") placeTip(e.originalEvent); });
+    cy.on("dragfree", "node", e => positions.set(e.target.data("key"), { ...e.target.position() }));
+  }).catch(() => {
+    note.hidden = false;
+    note.textContent = "The graph drawing library (Cytoscape) did not load from the internet. Check the connection, then reload this tab.";
+    throw new Error("no cytoscape");
+  });
+}
+
+/** Puts graph [model] on screen, keeping where known nodes were and placing only the new ones. */
+function showGraph(model) {
+  G = model;
+  $("tip").style.display = "none";
+  // Element ids belong to one step, so a path from an earlier step is not carried over.
+  pathKeys = null; pathIds = null;
+  ensureCy().then(() => {
+    if (G !== model) return;
+    const auto = model.positioned ? "positions" : model.directed ? "layered" : "spring";
+    if (!layoutPicked || (graphLayout === "positions" && !model.positioned)) graphLayout = auto;
+    const known = model.nodes.filter(n => positions.has(n.key)).length + model.hyper.filter(h => positions.has(model.hyperKey(h))).length;
+    const lit = new Set(model.highlight);
+    // A node's own look from the code (colour, shape, size, note) rides along as data; the style picks it up.
+    const elements = model.nodes.map((n, i) => ({ group: "nodes", data: { id: "n" + i, key: n.key, label: n.label, kind: n.kind, info: n.data, x: n.x, y: n.y,
+        size: NODE_SIZE * (n.size > 0 ? n.size : 1), ownColor: n.color, ownShape: n.shape, note: n.note },
+      position: positions.get(n.key) ? { ...positions.get(n.key) } : undefined,
+      classes: [model.freshNodes.has(n.key) ? "fresh" : "", lit.has(i) ? "lit" : ""].join(" ") }));
+    // An edge's own look: colour and width as data, highlight and dashes as classes.
+    const edgeLook = (e, extra) => ({ data: { color: e.color, width: e.width > 0 ? 1.4 * e.width : undefined },
+      classes: [extra, e.lit ? "lit" : "", e.dashed ? "dashed" : ""].join(" ") });
+    model.edges.forEach((e, i) => {
+      const look = edgeLook(e, model.freshEdges.has(model.edgeKey(e)) ? "fresh" : "");
+      elements.push({ group: "edges", data: { id: "e" + i, source: "n" + e.s, target: "n" + e.t, label: e.label, ...look.data }, classes: look.classes });
+    });
+    // A hyperedge: a stem from each source to a junction dot, then a branch to each target.
+    // Its data is written once: on the stem when there is one source, else on the branches.
+    model.hyper.forEach((h, i) => {
+      const key = model.hyperKey(h), fresh = model.freshEdges.has(key) ? "fresh" : "";
+      const stem = edgeLook(h, "stem " + fresh), branch = edgeLook(h, "branch " + fresh);
+      elements.push({ group: "nodes", data: { id: "h" + i, key, label: "", junction: true, info: h.label, size: 8 },
+        position: positions.get(key) ? { ...positions.get(key) } : undefined, classes: "junction " + fresh });
+      h.s.forEach(a => elements.push({ group: "edges", data: { id: "hs" + i + "_" + a, source: "n" + a, target: "h" + i, label: h.s.length === 1 ? h.label : "", ...stem.data }, classes: stem.classes }));
+      h.t.forEach(t => elements.push({ group: "edges", data: { id: "hb" + i + "_" + t, source: "h" + i, target: "n" + t, label: h.s.length === 1 ? "" : h.label, ...branch.data }, classes: branch.classes }));
+    });
+    cy.batch(() => { cy.elements().remove(); cy.add(elements); });
+    const total = model.nodes.length + model.hyper.length;
+    // A step that mostly adds nodes is a new picture: lay it all out again rather than squeezing it into the old one.
+    const incremental = known > 0 && known >= total / 2;
+    if (incremental) {
+      // New nodes start beside a neighbour that has a place, so a step only nudges the picture;
+      // one with no placed neighbour starts somewhere in the picture, never all on one spot.
+      const box = cy.nodes().filter(n => positions.has(n.data("key"))).boundingBox();
+      cy.nodes().forEach(node => {
+        if (positions.has(node.data("key"))) return;
+        const placed = node.neighborhood("node").filter(n => positions.has(n.data("key")));
+        const p = placed.length ? placed[0].position() : { x: box.x1 + Math.random() * box.w, y: box.y1 + Math.random() * box.h };
+        node.position({ x: p.x + (Math.random() - 0.5) * 80, y: p.y + (Math.random() - 0.5) * 80 });
+      });
+    } else positions.clear();
+    recolor();
+    cy.style(graphStyle());
+    autoEdgeLabels();
+    updateGraphPanel();
+    if (known === total && known > 0) { reapplyGraphState(); return; }
+    runLayout(incremental);
+  }).catch(() => {});
+}
+
+function runLayout(incremental) {
+  if (!cy || !G) return;
+  const count = cy.nodes().length;
+  const animate = incremental && !reduceMotion && count < 1500;
+  const big = count > 1200;
+  // Both layouts space nodes by their box with the name under them, not just the dot, so names do not run together.
+  const opts = graphLayout === "layered"
+    ? { name: "dagre", rankDir: "TB", nodeSep: 34, rankSep: 70, edgeSep: 12, nodeDimensionsIncludeLabels: true }
+    : graphLayout === "positions"
+      ? { name: "preset", positions: n => {
+          if (!n.hasClass("junction")) return { x: n.data("x") * 48, y: n.data("y") * 48 };
+          const ends = n.neighborhood("node");
+          return { x: ends.reduce((t, e) => t + e.data("x"), 0) / ends.length * 48, y: ends.reduce((t, e) => t + e.data("y"), 0) / ends.length * 48 };
+        } }
+      : { name: "fcose", quality: big ? "draft" : "proof", randomize: !incremental, nodeDimensionsIncludeLabels: true,
+          nodeRepulsion: () => 12000, idealEdgeLength: () => 90, edgeElasticity: () => 0.4, nodeSeparation: 110,
+          gravity: 0.15, gravityRange: 4, packComponents: true, tile: true, numIter: big ? 1500 : 3000 };
+  // The view is fitted once the nodes have settled, not by the layout, so a grown graph is framed whole.
+  Object.assign(opts, { animate, animationDuration: 350, fit: false, padding: 48 });
+  const layout = cy.layout(opts);
+  layout.one("layoutstop", () => {
+    // A spring layout can still leave names on top of each other; the positions layout keeps the real places.
+    if (graphLayout !== "positions") spreadOverlaps();
+    cy.nodes().forEach(n => positions.set(n.data("key"), { ...n.position() }));
+    frame(incremental);
+    reapplyGraphState();
+  });
+  layout.run();
+}
+
+/**
+ * Pushes apart nodes whose boxes (dot and name) still overlap after the layout, a few rounds at
+ * most. Boxes are found through a coarse grid, so this stays quick on big graphs.
+ */
+function spreadOverlaps() {
+  const nodes = cy.nodes(":visible").toArray();
+  if (nodes.length < 2 || nodes.length > 4000) return;
+  const gap = 6;
+  const items = nodes.map(n => {
+    const b = n.boundingBox({ includeLabels: true, includeOverlays: false });
+    const p = n.position();
+    // The box is kept as offsets from the node's centre, so moving the node moves its box.
+    return { n, x: p.x, y: p.y, l: b.x1 - p.x - gap / 2, r: b.x2 - p.x + gap / 2, t: b.y1 - p.y - gap / 2, b: b.y2 - p.y + gap / 2 };
+  });
+  const cell = Math.max(40, ...items.map(i => Math.max(i.r - i.l, i.b - i.t)));
+  for (let round = 0; round < 40; round++) {
+    const buckets = new Map();
+    for (const it of items) {
+      const k = Math.floor(it.x / cell) + "," + Math.floor(it.y / cell);
+      (buckets.get(k) || buckets.set(k, []).get(k)).push(it);
+    }
+    let moved = false;
+    for (const it of items) {
+      const cx = Math.floor(it.x / cell), cyy = Math.floor(it.y / cell);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        for (const o of buckets.get((cx + dx) + "," + (cyy + dy)) || []) {
+          if (o === it) continue;
+          const ox = Math.min(it.x + it.r, o.x + o.r) - Math.max(it.x + it.l, o.x + o.l);
+          const oy = Math.min(it.y + it.b, o.y + o.b) - Math.max(it.y + it.t, o.y + o.t);
+          if (ox <= 0 || oy <= 0) continue;
+          // Move both apart along the axis that needs the least, half each.
+          moved = true;
+          if (ox < oy) { const s = (it.x < o.x || (it.x === o.x && it.n.id() < o.n.id()) ? -1 : 1) * ox / 2; it.x += s; o.x -= s; }
+          else { const s = (it.y < o.y || (it.y === o.y && it.n.id() < o.n.id()) ? -1 : 1) * oy / 2; it.y += s; o.y -= s; }
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  cy.batch(() => items.forEach(it => it.n.position({ x: it.x, y: it.y })));
+}
+
+/** Frames the graph: always after a fresh layout, and after a step only when nodes have left the view. Never zooms in past readable. */
+function frame(incremental) {
+  const all = cy.elements(":visible");
+  if (!all.length) return;
+  if (incremental) {
+    const box = all.renderedBoundingBox(), w = cy.width(), h = cy.height();
+    if (box.x1 >= 0 && box.y1 >= 0 && box.x2 <= w && box.y2 <= h) return;
+  }
+  cy.fit(all, 48);
+  if (cy.zoom() > 1.6) { cy.zoom(1.6); cy.center(all); }
+}
+
+function recolor() {
+  if (!cy || !G) return;
+  let part = null;
+  if (colorByPart) {
+    part = new Map();
+    cy.elements().components().sort((a, b) => b.nodes().length - a.nodes().length)
+      .forEach((c, i) => c.nodes().forEach(n => part.set(n.id(), c.nodes().length === 1 ? theme.dim : theme.hues[i % theme.hues.length])));
+  }
+  cy.batch(() => cy.nodes(":not(.junction)").forEach(n => {
+    const k = kindStyle(n.data("kind"));
+    n.data("color", part ? part.get(n.id()) : n.data("ownColor") || k.color);
+    n.data("shape", n.data("ownShape") || k.shape);
+  }));
+}
+
+function reapplyGraphState() {
+  if (!cy) return;
+  cy.batch(() => {
+    cy.elements().removeClass("faded sel near path hit hiddenKind");
+    cy.nodes().forEach(n => { if (hiddenKinds.has(n.data("kind"))) n.addClass("hiddenKind"); });
+    const hits = graphHits();
+    if (hits) { cy.elements().addClass("faded"); hits.removeClass("faded").addClass("hit"); }
+    if (groupFocus) {
+      const g = G.groups.find(x => x.name === groupFocus);
+      if (g) { const members = cy.collection(g.nodes.map(i => cy.getElementById("n" + i))); cy.elements().addClass("faded"); members.removeClass("faded"); members.edgesWith(members).removeClass("faded"); }
+    }
+    const node = selectedKey !== null ? cy.nodes().filter(n => n.data("key") === selectedKey) : cy.collection();
+    if (node.length) {
+      if (!hits && !groupFocus) cy.elements().addClass("faded");
+      const around = reach(node);
+      around.removeClass("faded");
+      node.addClass("sel");
+      around.edges().filter(e => around.nodes().contains(e.source()) && around.nodes().contains(e.target())).addClass("near");
+    }
+    if (pathKeys && pathIds) cy.collection(pathIds.map(id => cy.getElementById(id))).removeClass("faded").addClass("path");
+  });
+  updateSelectionPanel();
+}
+
+function graphHits() {
+  if (!gquery) return null;
+  let test;
+  const regex = gquery.match(/^\/(.+)\/([a-z]*)$/);
+  if (regex) { try { const r = new RegExp(regex[1], regex[2].includes("i") ? "i" : ""); test = t => r.test(t); } catch { return null; } }
+  else { const q = gquery.toLowerCase(); test = t => t.toLowerCase().includes(q); }
+  return cy.nodes().filter(n => !n.hasClass("hiddenKind") && !n.hasClass("junction") && [n.data("label"), n.data("key"), n.data("kind"), n.data("info")].some(t => t !== undefined && test(String(t))));
+}
+
+/** [node] with its neighbours, looking through junctions: a hyperedge's other ends count as neighbours. */
+function reach(node) {
+  let around = node.closedNeighborhood();
+  around.nodes(".junction").forEach(j => {
+    const sources = j.incomers("node"), targets = j.outgoers("node");
+    // From a source the link reaches every target; from a target, every source.
+    const others = sources.contains(node) ? targets : sources;
+    around = around.union(others).union(j).union(j.edgesWith(others)).union(j.edgesWith(node));
+  });
+  return around;
+}
+
+function nodeByKey(key) { return cy.nodes().filter(n => n.data("key") === key); }
+
+function selectNode(key) {
+  selectedKey = key;
+  pathKeys = null;
+  reapplyGraphState();
+}
+
+function centerOn(key) {
+  const node = nodeByKey(key);
+  if (!node.length) return;
+  cy.animate({ center: { eles: node }, zoom: Math.max(cy.zoom(), 1.1) }, { duration: reduceMotion ? 0 : 300 });
+}
+
+/** The cheapest route from node index [from] to [to] over the real edges, skipping hidden kinds; null when there is none. */
+function cheapest(from, to) {
+  const n = G.nodes.length, dist = new Array(n).fill(Infinity), prev = new Array(n).fill(null);
+  const hidden = i => hiddenKinds.has(G.nodes[i].kind);
+  dist[from] = 0;
+  const heap = [[0, from]];
+  const push = item => { heap.push(item); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  while (heap.length) {
+    const [d, at] = pop();
+    if (d > dist[at]) continue;
+    if (at === to) break;
+    for (const step of G.adj[at]) {
+      if (hidden(step.to)) continue;
+      const next = d + step.w;
+      if (next < dist[step.to]) { dist[step.to] = next; prev[step.to] = { from: at, ids: step.ids }; push([next, step.to]); }
+    }
+  }
+  if (dist[to] === Infinity) return null;
+  const nodes = [to], ids = ["n" + to];
+  for (let at = to; prev[at]; at = prev[at].from) { nodes.unshift(prev[at].from); ids.push("n" + prev[at].from, ...prev[at].ids); }
+  return { nodes, ids, total: dist[to] };
+}
+
+function showPath(from, to) {
+  const route = cheapest(G.keys.indexOf(from), G.keys.indexOf(to));
+  pathKeys = route ? route.nodes.map(i => G.keys[i]) : null;
+  pathIds = route ? route.ids : null;
+  reapplyGraphState();
+  const box = $("gpathBox");
+  box.hidden = false;
+  if (!route) { $("gpathTitle").textContent = "No path from " + from + " to " + to; $("gpath").replaceChildren(); return; }
+  const steps = route.nodes.length - 1;
+  $("gpathTitle").textContent = "Path to " + to + ": " + steps + (steps === 1 ? " step" : " steps") + (route.total !== steps ? ", weight " + route.total : "");
+  $("gpath").replaceChildren(...route.nodes.map(i => graphRow(G.keys[i], G.nodes[i].label, G.nodes[i].kind)));
+}
+
+function graphRow(key, label, extra) {
+  const li = el("li"), b = el("button", "row");
+  b.append(el("span", "value", label), el("span", "where", extra));
+  b.onclick = () => { selectNode(key); centerOn(key); };
+  b.onmouseenter = () => nodeByKey(key).addClass("hit");
+  b.onmouseleave = () => { if (!graphHits()?.some(n => n.data("key") === key)) nodeByKey(key).removeClass("hit"); };
+  li.append(b);
+  return li;
+}
+
+function updateGraphPanel() {
+  $("gname").textContent = G.name;
+  document.title = G.name;
+  const parts = cy.elements().components().length;
+  const fresh = G.freshNodes.size + G.freshEdges.size;
+  $("gsummary").textContent = G.nodes.length + " nodes, " + G.edges.length + " edges, " + (G.hyper.length ? G.hyper.length + (G.hyper.length === 1 ? " hyperedge, " : " hyperedges, ") : "") + (G.directed ? "directed" : "undirected") + ". " +
+    parts + (parts === 1 ? " connected part." : " connected parts.") + (fresh ? " New since the last step: " + G.freshNodes.size + " nodes, " + G.freshEdges.size + " edges (dashed)." : "") +
+    (G.highlight.length ? " " + G.highlight.length + " highlighted (ringed)." : "");
+  for (const b of $("glayouts").children) {
+    b.setAttribute("aria-pressed", String(b.dataset.layout === graphLayout));
+    b.disabled = b.dataset.layout === "positions" && !G.positioned;
+  }
+  $("gedgeLabels").closest("label").hidden = !G.edges.some(e => e.label !== "");
+  updateKinds();
+  const groups = $("ggroups");
+  groups.replaceChildren(...G.groups.map(g => {
+    const li = el("li"), b = el("button", "row" + (groupFocus === g.name ? " lit" : ""));
+    b.append(el("span", "value", g.name), el("span", "where", g.nodes.length + " nodes"));
+    b.title = "Show only this group (click again for all)";
+    b.onclick = () => {
+      groupFocus = groupFocus === g.name ? null : g.name;
+      reapplyGraphState(); updateGraphPanel();
+      if (groupFocus) cy.animate({ fit: { eles: cy.collection(g.nodes.map(i => cy.getElementById("n" + i))), padding: 60 } }, { duration: reduceMotion ? 0 : 300 });
+    };
+    li.append(b);
+    return li;
+  }));
+  $("gpartsSummary").textContent = G.groups.length ? "" : "Name groups in code with graph.group(name, keys).";
+  runGraphFind();
+}
+
+function updateKinds() {
+  if (!G) return;
+  $("gkindsSection").hidden = G.kinds.length < 2;
+  $("gkinds").replaceChildren(...G.kinds.map(([kind, count]) => {
+    const li = el("li"), b = el("button", "row" + (hiddenKinds.has(kind) ? " off" : ""));
+    const { color, shape } = kindStyle(kind);
+    const sw = el("span", "shape");
+    sw.style.background = color;
+    sw.style.borderRadius = shape === "ellipse" ? "50%" : shape.startsWith("round") ? "3px" : "0";
+    if (shape === "diamond") sw.style.transform = "rotate(45deg) scale(.8)";
+    if (shape.includes("triangle")) sw.style.clipPath = "polygon(50% 0, 100% 100%, 0 100%)";
+    b.append(sw, el("span", "value", kind), el("span", "where", String(count)));
+    b.onclick = () => { hiddenKinds.has(kind) ? hiddenKinds.delete(kind) : hiddenKinds.add(kind); updateKinds(); reapplyGraphState(); };
+    li.append(b);
+    return li;
+  }));
+}
+
+function runGraphFind() {
+  const count = $("gfindCount"), results = $("gresults");
+  results.replaceChildren();
+  reapplyGraphState();
+  if (!gquery) { count.hidden = true; return; }
+  const hits = graphHits();
+  count.hidden = false;
+  if (!hits) { count.textContent = "That pattern is not a valid regular expression."; return; }
+  count.textContent = hits.length === 0 ? "No node matches." : hits.length === 1 ? "1 node matches." : hits.length + " nodes match.";
+  hits.slice(0, 100).forEach(n => results.append(graphRow(n.data("key"), n.data("label"), n.data("kind"))));
+  if (hits.length > 100) results.append(el("li", "quiet", "and " + (hits.length - 100) + " more on the graph"));
+}
+
+function updateSelectionPanel() {
+  const section = $("gselSection");
+  const node = selectedKey !== null && cy ? nodeByKey(selectedKey) : null;
+  if (!node || !node.length) { section.hidden = true; return; }
+  section.hidden = false;
+  $("gselName").textContent = node.data("label");
+  $("gselKind").textContent = node.data("kind") + (node.data("key") !== node.data("label") ? ", key " + node.data("key") : "");
+  $("gselData").textContent = [node.data("info") === node.data("kind") ? "" : node.data("info") || "", node.data("note") || ""].filter(Boolean).join("\n");
+  const rows = [];
+  const label = e => e.data("label") ? " (" + e.data("label") + ")" : "";
+  node.connectedEdges().forEach(e => {
+    const out = e.source().same(node), other = out ? e.target() : e.source();
+    if (other.hasClass("junction")) {
+      // Through a hyperedge: from its source to each target, or from a target back to the source.
+      const data = other.data("info") ? " (" + other.data("info") + ")" : "";
+      const ends = out ? other.outgoers("node") : other.incomers("node");
+      ends.forEach(t => rows.push(graphRow(t.data("key"), t.data("label"), [G.directed ? (out ? "to" : "from") : "", t.data("kind"), "by link"].filter(Boolean).join(" ") + data)));
+      return;
+    }
+    const arrow = !G.directed ? "" : out ? "to" : "from";
+    rows.push(graphRow(other.data("key"), other.data("label"), [arrow, other.data("kind")].filter(Boolean).join(" ") + label(e)));
+  });
+  $("gnearTitle").textContent = rows.length ? "Neighbours (" + rows.length + ")" : "No neighbours";
+  $("gnear").replaceChildren(...rows);
+  if (!pathKeys) $("gpathBox").hidden = true;
+}
+
+function nodeTip(e) {
+  const n = e.target, tip = $("tip");
+  if (n.hasClass("junction")) {
+    tip.replaceChildren(el("div", "value", "Link from " + n.incomers("node").map(t => t.data("label")).join(", ")), el("div", "where", "to " + n.outgoers("node").map(t => t.data("label")).join(", ")));
+    if (n.data("info")) tip.append(el("div", "where", n.data("info")));
+    tip.style.display = "block";
+    placeTip(e.originalEvent);
+    return;
+  }
+  tip.replaceChildren(el("div", "value", n.data("label")), el("div", "where", n.data("kind") + (n.data("key") !== n.data("label") ? ", key " + n.data("key") : "") + ", " + n.degree() + " edges"));
+  if (n.data("info") && n.data("info") !== n.data("kind")) tip.append(el("div", "where", n.data("info")));
+  if (n.data("note")) tip.append(el("div", "where", n.data("note")));
+  tip.style.display = "block";
+  placeTip(e.originalEvent);
+}
+
+function edgeTip(e) {
+  const edge = e.target, tip = $("tip");
+  edge.addClass("hover");
+  const junction = edge.source().hasClass("junction") ? edge.source() : edge.target().hasClass("junction") ? edge.target() : null;
+  if (junction) { nodeTip({ target: junction, originalEvent: e.originalEvent }); return; }
+  tip.replaceChildren(el("div", "value", edge.source().data("label") + (G.directed ? " → " : " – ") + edge.target().data("label")));
+  if (edge.data("label")) tip.append(el("div", "where", edge.data("label")));
+  tip.style.display = "block";
+  placeTip(e.originalEvent);
+}
+
+function placeTip(ev) {
+  if (!ev) return;
+  const tip = $("tip");
+  const tx = ev.clientX + 16 + tip.offsetWidth > width ? ev.clientX - 16 - tip.offsetWidth : ev.clientX + 16;
+  const ty = ev.clientY + 16 + tip.offsetHeight > height ? ev.clientY - 16 - tip.offsetHeight : ev.clientY + 16;
+  tip.style.left = tx + "px"; tip.style.top = ty + "px";
+}
+
+function graphKey(e) {
+  if (!cy) return;
+  if (e.key === "/") { e.preventDefault(); if (!panelOpen) setPanel(true); $("gfind").focus(); $("gfind").select(); }
+  else if (e.key === "Escape") { if (pathKeys) { pathKeys = null; reapplyGraphState(); } else if (selectedKey !== null) selectNode(null); else if (groupFocus) { groupFocus = null; updateGraphPanel(); } else if (gquery) { $("gfind").value = ""; gquery = ""; runGraphFind(); } }
+  else if (e.key === "f" || e.key === "0") cy.animate({ fit: { eles: cy.elements(":visible"), padding: 48 } }, { duration: reduceMotion ? 0 : 300 });
+  else if (e.key === "l") { $("gedgeLabels").checked = !$("gedgeLabels").checked; edgeLabels = $("gedgeLabels").checked; edgeLabelsPicked = true; cy.style(graphStyle()); }
+  else if (e.key === "+" || e.key === "=") cy.zoom({ level: cy.zoom() * 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+  else if (e.key === "-") cy.zoom({ level: cy.zoom() / 1.3, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+}
+
+$("gfind").addEventListener("input", e => { gquery = e.target.value.trim(); runGraphFind(); });
+$("gfind").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); const hits = graphHits(); if (hits && hits.length) { const key = hits[0].data("key"); selectNode(key); centerOn(key); } }
+  else if (e.key === "Escape") { e.target.value = ""; gquery = ""; runGraphFind(); e.target.blur(); }
+});
+for (const b of $("glayouts").children) b.onclick = () => { graphLayout = b.dataset.layout; layoutPicked = true; positions.clear(); updateGraphPanel(); runLayout(false); };
+$("gedgeLabels").addEventListener("change", e => { edgeLabels = e.target.checked; edgeLabelsPicked = true; if (cy) cy.style(graphStyle()); });
+$("gparts").addEventListener("change", e => { colorByPart = e.target.checked; restyleGraph(); });
+
+// Closing the tab lets the program go on, as Continue would.
+window.addEventListener("pagehide", () => navigator.sendBeacon("/closed?page=" + PAGE));
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  width = window.innerWidth; height = window.innerHeight;
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  redraw();
+}
+window.addEventListener("resize", resize);
+darkQuery.addEventListener("change", () => { readTheme(); contrastCache.clear(); miniCache = null; if (M) { updateValues(); updateClusters(); } if (cy) restyleGraph(); redraw(); });
+// Labels are measured in the web font, so measure again once it has loaded.
+document.fonts?.ready.then(() => { for (const h of history) if (h.type === "grid") h.model.widths.fill(-1); redraw(); });
+
+readTheme();
+resize();
+setStatus();
+follow();
+</script>
+</body>
+</html>
