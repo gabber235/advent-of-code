@@ -104,6 +104,9 @@
 	const CLINK = 4;
 	/** The ribbon's width across its line, in art pixels: three gold and one shaded. */
 	const RIBBON = 4;
+	/** How far each snapped ribbon end springs back along its arm (art px), and where it settles. */
+	const SPRING = 11;
+	const SPRUNG = 8;
 
 	const cell = (x: number, y: number, cw = 1, ch = 1) => `M${x} ${y}h${cw}v${ch}h${-cw}z`;
 	/** One path per key of a picture at (x, y), each pixel `s` art pixels square. */
@@ -324,7 +327,7 @@
 	let tagEl: HTMLElement | undefined = $state();
 	let bowEl: HTMLElement | undefined = $state();
 	let bowArtEl: SVGSVGElement | undefined = $state();
-	let flakesEl: HTMLElement | undefined = $state();
+	let flakeEls: HTMLElement[] = $state([]);
 	let puffEls: HTMLElement[] = $state([]);
 	let slabEls: HTMLElement[] = $state([]);
 	let armEls: SVGGElement[] = $state([]);
@@ -333,15 +336,29 @@
 	let coreEls: SVGPathElement[] = $state([]);
 	let rockEls: SVGGElement[] = $state([]);
 
-	/** The ash puff: a few grains thrown out on arcs from the bite, falling back to the crust. */
+	/**
+	 * The ash puff: grains thrown out on arcs from the bite (art pixels), which land on the crust and
+	 * flatten there. `light` grains are the pale ash, the rest a mix toward the crust's own tone.
+	 */
 	const GRAINS = [
-		{ dx: -12, up: 7, fall: 3, s: 1 },
-		{ dx: -7, up: 10, fall: 1, s: 2 },
-		{ dx: -3, up: 6, fall: 4, s: 1 },
-		{ dx: 4, up: 9, fall: 2, s: 1 },
-		{ dx: 8, up: 11, fall: 3, s: 2 },
-		{ dx: 13, up: 6, fall: 1, s: 1 }
+		{ dx: -21, up: 12, fall: 5, s: 2, light: true },
+		{ dx: -15, up: 17, fall: 2, s: 4, light: false },
+		{ dx: -9, up: 13, fall: 7, s: 2, light: true },
+		{ dx: -5, up: 20, fall: 3, s: 2, light: false },
+		{ dx: 6, up: 19, fall: 5, s: 2, light: true },
+		{ dx: 11, up: 14, fall: 1, s: 4, light: true },
+		{ dx: 16, up: 16, fall: 7, s: 2, light: false },
+		{ dx: 22, up: 11, fall: 3, s: 2, light: true }
 	];
+	/** The share of the puff the grains fly; they flatten on landing for the rest. */
+	const LAND = 0.85;
+	/** Ash flakes drifting down now and then: one art px wide, two tall while falling. */
+	const FLAKES = [
+		{ left: '22%', delay: '0s', run: '7.4s' },
+		{ left: '64%', delay: '-3.1s', run: '9.2s' }
+	];
+	/** How long a falling flake takes to finish its drop and flatten on the crust once the work starts. */
+	const SETTLE = 240;
 
 	/** One Web Animation from `from` to `to` ms, a keyframe every STEP ms from `pose`. */
 	function sampled(el: Element | undefined, from: number, to: number, pose: (t: number) => Keyframe) {
@@ -406,19 +423,41 @@
 			});
 		});
 
-		// The ash puff, thrown straight ahead from the bite.
+		// The ash puff, thrown straight ahead from the bite: each grain flies its arc, lands on the crust and
+		// flattens (it is soft), then lies on its slab.
 		const [p0, p1] = PUFF;
-		GRAINS.forEach((grain, i) =>
-			sampled(puffEls[i], p0, p1, (t) => {
-				const k = (t - p0) / (p1 - p0);
-				const x = grain.dx * u * easeOut(k);
-				const y = -grain.up * u * 4 * k * (1 - k) + grain.fall * u * k;
-				return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`, opacity: k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3 };
-			})
+		SIDES.forEach((_, si) =>
+			GRAINS.forEach((grain, i) =>
+				sampled(puffEls[si * GRAINS.length + i], p0, p1, (t) => {
+					const k = Math.min(1, (t - p0) / ((p1 - p0) * LAND));
+					const x = grain.dx * u * easeOut(k) - (grain.s * u) / 2;
+					const y = -grain.up * u * 4 * k * (1 - k) + grain.fall * u * k - grain.s * u;
+					const flat = Math.max(0, (t - p0) / (p1 - p0) - LAND) / (1 - LAND);
+					const sx = 1 + 0.5 * easeOut(flat);
+					const sy = 1 - 0.5 * easeOut(flat);
+					return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 1 };
+				})
+			)
 		);
 
-		// The ash flakes settle out of sight as the work starts.
-		flakesEl?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: 'both' });
+		// A flake still falling as the work starts finishes its drop and flattens on the crust where it
+		// lands, then lies on its slab and tips in with it.
+		for (const el of flakeEls) {
+			if (!el) continue;
+			const style = getComputedStyle(el);
+			const from = style.transform === 'none' ? '' : style.transform;
+			const opacity = style.opacity;
+			for (const a of el.getAnimations()) a.cancel();
+			el.style.opacity = opacity;
+			el.animate(
+				[
+					{ offset: 0, transform: `${from} translate(0px, 0px) scale(1, 1)`, easing: fall },
+					{ offset: 0.6, transform: `${from} translate(0px, ${2 * u}px) scale(1, 1)`, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+					{ offset: 1, transform: `${from} translate(0px, ${2 * u}px) scale(2, 0.5)` }
+				],
+				{ duration: SETTLE, fill: 'both' }
+			);
+		}
 
 		// The ribbon snaps at the crossing: each of its four ends springs back along its arm, past and back.
 		const [s0, s1] = SNAP;
@@ -427,7 +466,7 @@
 				const dir = g.arms[a].dir;
 				sampled(armEls[si * 4 + ai], s0, s1, (t) => {
 					const k = (t - s0) / (s1 - s0);
-					const d = k < 0.5 ? 5 * easeOut(k / 0.5) : 5 - 1.5 * easeInOut((k - 0.5) / 0.5);
+					const d = k < 0.5 ? SPRING * easeOut(k / 0.5) : SPRING - (SPRING - SPRUNG) * easeInOut((k - 0.5) / 0.5);
 					return { transform: `translate(${(dir.x * d).toFixed(2)}px, ${(dir.y * d).toFixed(2)}px)` };
 				});
 			})
@@ -564,6 +603,26 @@
 			<path class="core" bind:this={coreEls[si]} d={g.crack.core} />
 		</svg>
 	</div>
+	<!--
+		The puff of ash the blade throws up, and the ash drifting down now and then. Each slab carries its
+		own copy, clipped with it, so a grain or flake that lands lies on its slab and tips in with it.
+	-->
+	<div class="puff" style:transform="translate({g.cx * g.u}px, {g.cy * g.u}px)">
+		{#each GRAINS as grain, i (i)}
+			<span
+				class="grain"
+				class:light={grain.light}
+				bind:this={puffEls[si * GRAINS.length + i]}
+				style:width="{grain.s * g.u}px"
+				style:height="{grain.s * g.u}px"
+			></span>
+		{/each}
+	</div>
+	<div class="flakes">
+		{#each FLAKES as flake, j (j)}
+			<span bind:this={flakeEls[si * FLAKES.length + j]} class="flake" style:left={flake.left} style:--delay={flake.delay} style:--run={flake.run}></span>
+		{/each}
+	</div>
 {/snippet}
 
 <div
@@ -595,19 +654,6 @@
 			</div>
 		{/each}
 
-		<!-- Ash drifting down over the crust now and then. -->
-		<div class="flakes" bind:this={flakesEl}>
-			<span class="flake" style:left="22%" style:--delay="0s" style:--run="7.4s"></span>
-			<span class="flake" style:left="64%" style:--delay="-3.1s" style:--run="9.2s"></span>
-		</div>
-
-		<!-- The puff of ash the blade throws up. -->
-		<div class="puff" style:transform="translate({g.cx * g.u}px, {g.cy * g.u}px)">
-			{#each GRAINS as grain, i (i)}
-				<span class="grain" bind:this={puffEls[i]} style:width="{grain.s * g.u}px" style:height="{grain.s * g.u}px"></span>
-			{/each}
-		</div>
-
 		<!-- The bow, on the crossing. -->
 		<div class="bow" bind:this={bowEl} style:left="{(g.cx - (9 * BS) / 2) * g.u}px" style:top="{(g.cy - (6 * BS) / 2) * g.u}px">
 			<svg bind:this={bowArtEl} width={9 * BS * g.u} height={6 * BS * g.u} viewBox="0 0 {9 * BS} {6 * BS}">
@@ -638,12 +684,14 @@
 		</div>
 
 		{#if !compact}
-			<!-- The tag, hanging from the shovel's grip. -->
-			<div class="tag" bind:this={tagEl} style:left="{(g.tip0.x - SHOVEL_W / 2 + 1) * g.u}px" style:top="{(g.tip0.y - SHOVEL_H + 1) * g.u}px">
-				<span class="string"></span>
-				<span class="card" style:font-size="{Math.min(21.6, Math.max(15, 0.052 * Math.min(w, h)))}px">
-					<span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span>
-				</span>
+			<!-- The tag, hanging from the shovel's grip; it turns about the blade tip with the shovel's wiggle. -->
+			<div class="hang" style:left="{g.tip0.x * g.u}px" style:top="{g.tip0.y * g.u}px">
+				<div class="tag" bind:this={tagEl} style:left="{(-SHOVEL_W / 2 + 1) * g.u}px" style:top="{(-SHOVEL_H + 1) * g.u}px">
+					<span class="string"></span>
+					<span class="card" style:font-size="{Math.min(21.6, Math.max(15, 0.052 * Math.min(w, h)))}px">
+						<span class="gt-warm">unwrap the code</span><span class="dim">spoilers inside</span>
+					</span>
+				</div>
 			</div>
 		{/if}
 	{/if}
@@ -735,9 +783,10 @@
 		position: absolute;
 		top: 0;
 		width: var(--u);
-		height: var(--u);
+		height: calc(var(--u) * 2);
 		background: var(--dim);
 		opacity: 0;
+		transform-origin: 50% 100%;
 	}
 
 	.puff {
@@ -745,12 +794,17 @@
 		left: 0;
 		top: 0;
 	}
+	/* Thrown ash: paler than the crust it comes out of, so it reads against it at any size. */
 	.grain {
 		position: absolute;
 		left: 0;
 		top: 0;
-		background: var(--dim);
+		background: color-mix(in srgb, var(--text) 55%, var(--dim));
 		opacity: 0;
+		transform-origin: 50% 100%;
+	}
+	.grain.light {
+		background: var(--text);
 	}
 
 	.bow {
@@ -799,6 +853,10 @@
 		fill: var(--dim);
 	}
 
+	.hang {
+		position: absolute;
+		transform-origin: 0 0;
+	}
 	.tag {
 		position: absolute;
 		display: flex;
@@ -873,7 +931,9 @@
 
 		/* Hover: the shovel wiggles in the heap and a rock clinks aside. */
 		:global(.present:hover) .unwrap:not(.opening) .tilt,
-		:global(.present:focus-visible) .unwrap:not(.opening) .tilt {
+		:global(.present:focus-visible) .unwrap:not(.opening) .tilt,
+		:global(.present:hover) .unwrap:not(.opening) .hang,
+		:global(.present:focus-visible) .unwrap:not(.opening) .hang {
 			animation: wiggle 200ms ease-in-out;
 		}
 		@keyframes wiggle {
