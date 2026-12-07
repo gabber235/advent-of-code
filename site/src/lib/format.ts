@@ -13,3 +13,8 @@ export function formatDuration(ns: number): string {
 	const value = ns / size;
 	return unit === 'ns' ? `${Math.round(value)} ns` : `${value.toPrecision(3)} ${unit}`;
 }
+
+/** A byte count in B, KB or MB (1024 based), as the bench lab shows allocations. */
+export function formatBytes(n: number): string {
+	return n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
+}

@@ -13,6 +13,8 @@
 
 	let { data, children }: LayoutProps = $props();
 	const current = $derived(Number(page.params.year) || data.years[0]);
+	/** A link preview card (`/card/...`) is drawn on its own, for the recorder to film: no chrome, no snow. */
+	const bare = $derived(page.route.id?.startsWith('/card/') ?? false);
 
 	// Keys for every page: `?` lists them all; on a year page, `[` and `]` move between years.
 	let help = $state(false);
@@ -58,24 +60,28 @@
 <svelte:document onscrollcapture={scrolled} />
 <svelte:window onkeydown={(event) => keymap.handle(event)} />
 
-<KeyHelp bind:open={help} />
+{#if bare}
+	{@render children()}
+{:else}
+	<KeyHelp bind:open={help} />
 
-<Crt snow={!framed} />
-<TerminalTransition />
-<div class="page">
-	<header class="top">
-		<a class="home" href="/"><Icon name="tree" size={18} /> <span class="gt-cool">aoc</span><span class="dim">.gabber235.dev</span></a>
-		<nav class="years" aria-label="Years">
-			{#each data.years as year (year)}
-				<a href="/{year}" class:active={year === current} aria-current={year === current ? 'page' : undefined}>{year}</a>
-			{/each}
-		</nav>
-	</header>
-	<main>
-		{@render children()}
-	</main>
-	<footer class="dim">Puzzles by Eric Wastl at adventofcode.com · solutions and benchmarks by gabber235 · <button class="keys" onclick={() => (help = true)}><kbd>?</kbd> keys</button></footer>
-</div>
+	<Crt snow={!framed} />
+	<TerminalTransition />
+	<div class="page">
+		<header class="top">
+			<a class="home" href="/"><Icon name="tree" size={18} /> <span class="gt-cool">aoc</span><span class="dim">.gabber235.dev</span></a>
+			<nav class="years" aria-label="Years">
+				{#each data.years as year (year)}
+					<a href="/{year}" class:active={year === current} aria-current={year === current ? 'page' : undefined}>{year}</a>
+				{/each}
+			</nav>
+		</header>
+		<main>
+			{@render children()}
+		</main>
+		<footer class="dim">Puzzles by Eric Wastl at adventofcode.com · solutions and benchmarks by gabber235 · <button class="keys" onclick={() => (help = true)}><kbd>?</kbd> keys</button></footer>
+	</div>
+{/if}
 
 <style>
 	/* The footer always sits at the bottom of the window, however short the page. */

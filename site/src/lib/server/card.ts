@@ -3,9 +3,10 @@ import { createRequire } from 'node:module';
 import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
 import { iconPath, type IconName } from '#lib/icons.js';
-import { formatDuration } from '#lib/format.js';
+import { fastestVersion } from '#lib/bench.js';
+import { formatBytes, formatDuration } from '#lib/format.js';
 import { host } from '#lib/site.js';
-import type { Day, DaySummary } from './results.js';
+import type { Day, DaySummary, PartNumber } from './results.js';
 
 /**
  * The link preview card of a day (Open Graph image, as Discord and others show it), drawn at build
@@ -35,6 +36,45 @@ export function cardFacts(day: Day, summary: DaySummary): CardFacts {
 		stars: summary.stars,
 		total: summary.totalNs === null ? null : formatDuration(summary.totalNs),
 		speedup: best === null ? null : `${best.toFixed(best < 10 ? 1 : 0)}x faster than v1`,
+		languages: day.solutions.map((s) => s.language).join(' · '),
+		url: `${host}/${day.year}/${day.day}`
+	};
+}
+
+/** What the animated card (`/card/<year>/<day>`, `LinkCard.svelte`) says about a day. */
+export interface LinkCardFacts {
+	year: number;
+	day: number;
+	stars: number;
+	/** Each a short label and its value; a stat the results lack is left out. */
+	stats: { label: string; value: string }[];
+	languages: string;
+	url: string;
+}
+
+/**
+ * The animated card's facts: the stats of the version the day page opens on (the first solution's
+ * fastest), each part's median and the memory both parts allocate per run.
+ */
+export function linkCardFacts(day: Day, summary: DaySummary): LinkCardFacts {
+	const solution = day.solutions[0];
+	const version = solution?.versions.find((v) => v.version === fastestVersion(solution.versions));
+	const timed = (part: PartNumber) => {
+		const result = version?.parts.find((p) => p.part === part);
+		return result?.status === 'timed' ? result : null;
+	};
+	const stats: LinkCardFacts['stats'] = [];
+	for (const part of [1, 2] as const) {
+		const result = timed(part);
+		if (result) stats.push({ label: `part ${part}`, value: formatDuration(result.median_ns) });
+	}
+	const allocs = [timed(1)?.alloc_bytes, timed(2)?.alloc_bytes].filter((b): b is number => typeof b === 'number');
+	if (allocs.length) stats.push({ label: 'memory', value: formatBytes(allocs.reduce((a, b) => a + b, 0)) });
+	return {
+		year: day.year,
+		day: day.day,
+		stars: summary.stars,
+		stats,
 		languages: day.solutions.map((s) => s.language).join(' · '),
 		url: `${host}/${day.year}/${day.day}`
 	};

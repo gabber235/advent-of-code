@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PartNumber, VersionResult } from '#lib/server/results.js';
 	import { lightKm, partStats, rewrites, type PartStats } from '#lib/bench.js';
-	import { formatDuration } from '#lib/format.js';
+	import { formatBytes, formatDuration } from '#lib/format.js';
 
 	/**
 	 * Everything the benchmark measured for the chosen version, one column per part: the median, the
@@ -60,10 +60,6 @@
 		const light = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`;
 		const ci = s.medianCi ? `95% confidence interval ${formatDuration(s.medianCi[0])} to ${formatDuration(s.medianCi[1])}` : null;
 		return [s.runs ? `${s.runs.toLocaleString('en')} runs` : null, ci, `light travels ${light} meanwhile`, measured].filter(Boolean).join('\n');
-	}
-
-	function bytes(n: number) {
-		return n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
 	}
 </script>
 
@@ -160,7 +156,7 @@
 					</svg>
 				{/if}
 
-				{#if s?.allocBytes != null}<p class="faint">{bytes(s.allocBytes)} allocated per run</p>{/if}
+				{#if s?.allocBytes != null}<p class="faint">{formatBytes(s.allocBytes)} allocated per run</p>{/if}
 			</article>
 		{/each}
 	</div>
