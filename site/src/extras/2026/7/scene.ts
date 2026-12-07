@@ -4,15 +4,18 @@
  * to coordinates (`[P]`, `[K]`, ice) and a heap of rocks (`oOo`) sits on one of the others.
  *
  * Idle (part 1): the note is read from the shovel's line backwards. Each name on a line is asked in
- * turn: a known spot turns ice and its stake flares; an unknown one blinks red and the finger jumps up
- * to that spot's own line. When a line ends on a stake, the chain fills in forward: an arrow steps out
- * by its offset and the spot lands, the note returns down a line, until a cord stretches between two
- * spots and a plumb bead drops on its middle, onto the heap. The mitten presses the heap, the rocks
- * roll aside, the bead falls into the spot (`S`) and the mitten pulls the shovel out.
- * Hover (part 2): chasing X the same way runs in a circle (`X > Y > Z > X`). So every clue becomes a
- * cord at once, from a guess: X is a ring, and the cord's middle misses it by two rows (the red gap).
- * The cords pull tight and X slides up until all of them hold; the giant X stamps there, the mitten
- * brings the shovel from the heap, digs three times, and the barrel rises, humming.
+ * turn: a known spot turns ice and its stake flares; an unknown one blinks red and the note scrolls on
+ * to that spot's own line (the line just read stays dim on the row above). When a line ends on a
+ * stake, the chain fills in forward: an arrow steps out by its offset and the spot lands, the note
+ * scrolls back a line, until a cord stretches between two spots and a plumb bead (`*`) drops on its
+ * middle, onto the heap. The mitten presses the heap, the rocks roll aside, the bead falls into the
+ * spot (`S`) and the mitten pulls the shovel out.
+ * Hover (part 2): chasing X the same way runs in a circle; the trail `X > Y > Z > X` builds on the row
+ * above the note as each name turns up unknown, its last X red. So the mitten sets X down as a ring at
+ * a guess and every clue becomes a cord at once: the cord's middle (`*`) misses the ring by two rows
+ * (the red gap). The cords pull tight and X slides up until all of them hold; the giant X stamps there,
+ * the cords reel in, the mitten brings the shovel from the heap and digs the X out in three bites, and
+ * the barrel rises out of the pit, humming.
  *
  * The map is made up for the panel; nothing comes from a puzzle input. Map units are 6 columns by 3
  * rows; unit (u, v) sits at core cell (1 + 6u, 1 + 3v). P is (0,2), K is (3,0), the heap is on (1,1).
@@ -23,60 +26,65 @@
  * 1), the middle of the cord P to Y = (1, 1.5 + v/4). From the guess v = 3 the middle sits about two
  * rows above X (the near miss); at v = 2 they meet.
  *
- * Core: 21 by 14 cells. Rows 0 to 10 hold the map, row 11 is clear, row 12 is the note, row 13 its
- * torn edge. Around the core the volcano's flanks rise toward the middle, lava tongues creep down
- * them, a lava river runs along the bottom, ash drifts down and smoke drifts up.
+ * Core: 21 by 14 cells. Rows 0 to 10 hold the map, rows 11 and 12 the note (the line read on 12, the
+ * one before it dim on 11; in hover row 11 holds the trail), row 13 its torn edge. Around the core the
+ * volcano's flanks rise toward the middle, lava tongues creep down them beside each flank, a lava river
+ * runs along the bottom, ash drifts down and smoke drifts up.
  *
  * Tones, one job each: unit points `dim`; stakes and known names `ice`, a stake flaring in ice;
- * unknown names blink `red`; found spots `text`; arrows `mid`; the idle cord `cool`; the rocks `deep`;
- * the shovel `warm`, flaring; the mitten `text`; the hover cords `violet` (faint while slack, lit as
- * they pull, bright at the lock), the red gap `red`, the giant X `hot`, the barrel's glow `violet`;
- * lava `hot` (`)`, `=`) and `warm` (`(`, `-`), the flanks `line`, ash and smoke `dim`.
+ * unknown names blink `red`; found spots `text`; arrows, the idle cord and its bead `mid` (the
+ * measuring marks); the rocks `deep`; the shovel `warm`, flaring; the mitten `text`; the hover cords and
+ * their middle `violet` (faint while slack, lit as they pull, bright at the lock), the red gap `red`, the
+ * giant X `hot`, the barrel `violet`, its lower hoop glowing; the pit `dim`; lava `hot` at a tongue's
+ * head and `warm` behind it, the river `hot` (`=`) and `warm` (`-`), the flanks `line`, ash and smoke
+ * `dim`.
  *
  * | idle beat                                                            | ms           |
  * | rest                                                                 | 0 to 300     |
  * | two dim unrelated lines flick past                                   | 300 to 700   |
  * | `S is between P and C` types in                                      | 700 to 1300  |
  * | P known: turns ice, [P] flares                                       | 1300 to 1650 |
- * | C unknown: blinks red twice, the line scrolls up                     | 1650 to 2100 |
- * | `C is -1,-3 from D` types in; D blinks red, scrolls up               | 2100 to 3050 |
- * | `D is +0,+3 from K` types in; K known, [K] flares                    | 3050 to 3950 |
- * | arrow from [K] down 9 rows; D lands                                  | 3950 to 4710 |
- * | the note returns to C's line, D now ice                              | 4710 to 4970 |
- * | arrow from D up to C; C lands                                        | 4970 to 5730 |
- * | the note returns to S's line, C now ice                              | 5730 to 5990 |
- * | the cord P to C draws in                                             | 5990 to 6540 |
- * | the bead drops onto the heap                                         | 6540 to 6900 |
- * | the mitten's trip to the heap                                        | 6900 to 7300 |
- * | it presses: the rocks roll aside, the bead falls in, S lands         | 7300 to 7540 |
- * | the mitten pulls the shovel up                                       | 7540 to 7840 |
- * | the shovel flares, held (`STILL` 8140)                               | 7840 to 8440 |
- * | the shovel sinks back                                                | 8440 to 8740 |
- * | S steps down, the rocks roll back, the mitten heads home             | 8740 to 9040 |
- * | cord, arrows and letters step down and retract; the note wipes       | 9040 to 9940 |
- * | rest                                                                 | 9940 to 10240|
+ * | C unknown: blinks red twice                                          | 1650 to 2050 |
+ * | the note scrolls; `C is -1,-3 from D` types in; D blinks red         | 2050 to 2970 |
+ * | the note scrolls; `D is +0,+3 from K` types in; K known, [K] flares  | 2970 to 3840 |
+ * | arrow from [K] down the right edge; D lands                          | 3840 to 4600 |
+ * | the note scrolls back to C's line, D now ice                         | 4600 to 4860 |
+ * | arrow from D up to C; C lands                                        | 4860 to 5560 |
+ * | the note scrolls back to S's line, C now ice                         | 5560 to 5820 |
+ * | the cord P to C draws in                                             | 5820 to 6340 |
+ * | the bead drops onto the heap                                         | 6340 to 6700 |
+ * | the mitten's trip to the heap                                        | 6700 to 7100 |
+ * | it presses: the rocks roll aside, the bead falls in, S lands         | 7100 to 7340 |
+ * | the mitten pulls the shovel up                                       | 7340 to 7640 |
+ * | the shovel flares, held (`STILL` 7940)                               | 7640 to 8240 |
+ * | the shovel sinks back                                                | 8240 to 8490 |
+ * | S steps down, the rocks roll back, the mitten heads home             | 8490 to 8740 |
+ * | cord, arrows and letters step down and retract; the note wipes       | 8740 to 9540 |
+ * | rest                                                                 | 9540 to 9840 |
  *
  * | hover beat                                                           | ms            |
  * | rest                                                                 | 0 to 300      |
- * | `X is between P and Y`; P flares; Y blinks red                       | 300 to 1550   |
- * | `Y is +0,+1 from Z`; Z blinks red                                    | 1550 to 2410  |
- * | `Z is between X and K`; K flares; X blinks red                       | 2410 to 3660  |
- * | `X > Y > Z > X` types in, its last X blinking red: a circle          | 3660 to 4360  |
- * | the note wipes; the ring X is drawn at the guess                     | 4360 to 4560  |
- * | the cords draw in, slack: X to K (Z on it), Z to Y, P to Y           | 4560 to 5310  |
- * | near miss held: the cord's middle `+` two rows above X, a red gap    | 5310 to 5960  |
- * | the cords pull tight: X slides up, overshoots a row, settles         | 5960 to 7060  |
- * | lock: the cords flare, the giant X stamps (`HOVER_STILL` 7410)       | 7060 to 7760  |
- * | the mitten's trip to the heap, it presses, pulls the shovel up       | 7760 to 8700  |
- * | it carries the shovel down to X                                      | 8700 to 9100  |
- * | three digs, ash thrown off on arcs                                   | 9100 to 10060 |
- * | the shovel lifts; the barrel rises and hums                          | 10060 to 11210|
- * | the barrel sinks                                                     | 11210 to 11460|
- * | the X and the cords step down and retract                            | 11460 to 12160|
- * | the shovel sinks into the heap, the rocks roll back, the mitten home | 12160 to 12960|
- * | rest                                                                 | 12960 to 13260|
+ * | `X is between P and Y`; P flares; Y blinks red, trail `X > Y`        | 300 to 1390   |
+ * | `Y is +0,+1 from Z`; Z blinks red, trail `> Z`                       | 1390 to 2290  |
+ * | `Z is between X and K`; K flares; X blinks red, trail `> X`          | 2290 to 3500  |
+ * | the clue wipes; the trail's last X blinks red: a circle              | 3500 to 4000  |
+ * | the mitten carries the ring X to the guess and sets it down          | 4000 to 4620  |
+ * | the mitten goes up to wait above the heap                            | 4620 to 5070  |
+ * | the cords draw in, slack: X to K (Z on it), Z to Y, P to Y           | 5070 to 5870  |
+ * | near miss held: the cord's middle two rows above X, the red gap      | 5870 to 6770  |
+ * | the cords pull tight: X slides up, overshoots a row, settles         | 6770 to 8070  |
+ * | lock: the cords flare, the giant X stamps (`HOVER_STILL` 8420)       | 8070 to 8770  |
+ * | the cords and Z, Y step down and reel in; the trail wipes            | 8770 to 9220  |
+ * | the mitten presses the heap and pulls the shovel up                  | 9220 to 9760  |
+ * | it carries the shovel down to X                                      | 9760 to 10110 |
+ * | three digs, the X dug out, ash thrown off on arcs                    | 10110 to 10950|
+ * | the shovel lifts                                                     | 10950 to 11150|
+ * | the barrel rises out of the pit and hums                             | 11150 to 12050|
+ * | the barrel sinks, the pit fills                                      | 12050 to 12530|
+ * | the shovel sinks into the heap, the rocks roll back, the mitten home | 12530 to 13180|
+ * | rest                                                                 | 13180 to 13480|
  */
-import { Beats, Canvas, asciiLine, cellArc, cruise, cubicOut, lineShare, place, quadInOut, scroll, within, wrap, type GlowStep, type Tone } from '#lib/scene.js';
+import { Beats, Canvas, asciiLine, cellArc, cruise, lineShare, place, quadInOut, scroll, within, wrap, type GlowStep, type Tone } from '#lib/scene.js';
 
 export const core = { cols: 21, rows: 14 };
 
@@ -96,6 +104,7 @@ const D: V = { x: col(3), y: row(3) };
 const C: V = { x: col(2), y: row(0) };
 const S: V = { x: col(1), y: row(1) };
 const NOTE_ROW = 12;
+const UPPER_ROW = 11;
 const EDGE_ROW = 13;
 /** The note's torn edge (VT323 draws `~` high, like a small `N`, so the tear is zigzags). */
 const EDGE = '\\/\\_/\\/\\__/\\/\\_/\\/\\_/';
@@ -135,23 +144,24 @@ interface Mark {
 
 interface NoteLine {
 	text: string;
+	/** When it starts typing, and ms a character. */
 	start: number;
-	/** Ms a character as it types. */
 	ms: number;
+	/** Typed in parts instead: each part's first character and when it starts. */
+	parts?: [number, number][];
 	/**
-	 * When it leaves: scrolled a row up and wiped there, wiped where it stands, or typed over by the
-	 * next line, which starts then (the finger going back down the note).
+	 * Which row it sits on from each time on (`null`: scrolled out of the strip). The note scrolls a
+	 * row at a time, all its lines together, as a terminal does.
 	 */
-	out: number;
-	how: 'scroll' | 'wipe' | 'over';
+	rows: [number, number | null][];
+	/** When it wipes from its end, and ms a character. */
+	wipe?: number;
 	wipeMs?: number;
 	quiet?: boolean;
+	/** Keeps its tones on the upper row (the trail) instead of dimming there. */
+	keep?: boolean;
 	marks?: Mark[];
 }
-
-/** Ms per character while a scrolled line wipes, after a short hold on the row above. */
-const SCROLL_WIPE = 6;
-const SCROLL_HOLD = 60;
 
 function noteTone(line: NoteLine, i: number, at: number): Tone {
 	if (line.quiet || line.text[i] === '>') return 'dim';
@@ -165,27 +175,28 @@ function noteTone(line: NoteLine, i: number, at: number): Tone {
 	return tone;
 }
 
-const typedOf = (line: NoteLine, at: number) => Math.max(0, Math.min(line.text.length, Math.floor((at - line.start) / line.ms)));
+function typedOf(line: NoteLine, at: number): number {
+	const n = line.text.length;
+	if (!line.parts) return Math.max(0, Math.min(n, Math.floor((at - line.start) / line.ms)));
+	let typed = 0;
+	line.parts.forEach(([first, start], k) => {
+		const end = line.parts![k + 1]?.[0] ?? n;
+		if (at >= start) typed = Math.max(typed, Math.min(end, first + Math.floor((at - start) / line.ms)));
+	});
+	return typed;
+}
 
 function drawNote(set: SetCell, lines: NoteLine[], at: number) {
-	lines.forEach((line, k) => {
-		if (at < line.start) return;
+	for (const line of lines) {
+		if (at < line.start) continue;
+		const y = keyed(at, line.rows.map(([from, r]) => [from, r ?? -1]), -1);
+		if (y < 0) continue;
 		const n = line.text.length;
-		const typed = typedOf(line, at);
-		let y = NOTE_ROW;
-		let from = 0;
-		let shown = typed;
-		let quiet = false;
-		if (at >= line.out) {
-			if (line.how === 'over') from = typedOf(lines[k + 1], at);
-			else if (line.how === 'scroll') {
-				y = NOTE_ROW - 1;
-				quiet = true;
-				shown = Math.min(typed, n - Math.max(0, Math.floor((at - line.out - SCROLL_HOLD) / SCROLL_WIPE)));
-			} else shown = Math.min(typed, n - Math.floor((at - line.out) / (line.wipeMs ?? 7)));
-		}
-		for (let i = from; i < shown; i++) if (line.text[i] !== ' ') set(i, y, line.text[i], quiet ? 'dim' : noteTone(line, i, at));
-	});
+		let shown = typedOf(line, at);
+		if (line.wipe !== undefined && at >= line.wipe) shown = Math.min(shown, n - Math.floor((at - line.wipe) / (line.wipeMs ?? 7)));
+		const dim = y !== NOTE_ROW && !line.keep;
+		for (let i = 0; i < shown; i++) if (line.text[i] !== ' ') set(i, y, line.text[i], dim ? 'dim' : noteTone(line, i, at));
+	}
 }
 
 // ---- Shared parts ----
@@ -196,16 +207,24 @@ type Light = (x: number, y: number, ch: string, level: number, tone: Tone) => vo
 /** The inner cells of a line between two spots: the spots themselves keep their letters. */
 const inner = (a: V, b: V) => asciiLine(a, b).slice(1, -1);
 
-/** An arrow stepping out from `from` toward `to`: its first `shown` shaft cells, the last a head. */
-function drawArrow(set: SetCell, from: V, to: V, shown: number) {
-	const cells = inner(from, to).slice(0, Math.max(0, shown));
-	const head = to.y > from.y ? 'v' : '^';
-	cells.forEach((c, k) => set(c.x, c.y, k === cells.length - 1 ? head : c.ch, 'mid'));
+interface PathCell extends V {
+	ch: string;
+	/** The glyph it shows while it is the arrow's head. */
+	head: string;
+}
+
+/** An arrow along `from` to `to`'s inner cells. */
+const arrowPath = (from: V, to: V): PathCell[] => inner(from, to).map((c) => ({ ...c, head: to.y > from.y ? 'v' : '^' }));
+
+/** An arrow stepping out along its path: its first `shown` cells, the last one its head. */
+function drawArrow(set: SetCell, path: PathCell[], shown: number) {
+	const cells = path.slice(0, Math.max(0, shown));
+	cells.forEach((c, k) => set(c.x, c.y, k === cells.length - 1 ? c.head : c.ch, 'mid'));
 }
 
 /** Ms an arrow takes per cell. */
-const ARROW_CELL = 80;
-/** Shaft cells shown `u` ms into an arrow of `n`: one per `ARROW_CELL`; the spot lands a cell later. */
+const ARROW_CELL = 75;
+/** Cells shown `u` ms into an arrow of `n`: one per `ARROW_CELL`; the spot lands a cell later. */
 const arrowShown = (u: number, n: number) => Math.max(0, Math.min(n, Math.floor(u / ARROW_CELL)));
 /** And while it retracts over `ms`, from its head back. */
 const arrowBack = (u: number, n: number, ms: number) => Math.max(0, n - Math.ceil((u / ms) * n));
@@ -291,85 +310,120 @@ idle.push(300, { kind: 'rest' });
 const I_FLICK = idle.push(400, { kind: 'flick' });
 const I_TYPE_S = idle.push(20 * 30, { kind: 'type S' });
 const I_P = idle.push(350, { kind: 'P known' });
-const I_C = idle.push(450, { kind: 'C unknown' });
+const I_C = idle.push(400, { kind: 'C unknown' });
 const I_TYPE_C = idle.push(520, { kind: 'type C' });
-const I_D = idle.push(430, { kind: 'D unknown' });
+const I_D = idle.push(400, { kind: 'D unknown' });
 const I_TYPE_D = idle.push(520, { kind: 'type D' });
-const I_K = idle.push(380, { kind: 'K known' });
+const I_K = idle.push(350, { kind: 'K known' });
 const I_KD = idle.push(760, { kind: 'arrow K to D' });
 const I_FLIP_C = idle.push(260, { kind: 'back to C' });
-const I_DC = idle.push(760, { kind: 'arrow D to C' });
+const I_DC = idle.push(700, { kind: 'arrow D to C' });
 const I_FLIP_S = idle.push(260, { kind: 'back to S' });
-const I_CORD = idle.push(550, { kind: 'cord' });
+const I_CORD = idle.push(520, { kind: 'cord' });
 const I_BEAD = idle.push(360, { kind: 'bead' });
 const I_TRIP = idle.push(TRIP_MS, { kind: 'trip' });
 const I_PRESS = idle.push(240, { kind: 'press' });
 const I_RISE = idle.push(300, { kind: 'rise' });
 const I_FLARE = idle.hold(600, { kind: 'flare' });
-const I_SINK = idle.push(300, { kind: 'sink' });
-const I_ROLL = idle.push(300, { kind: 'roll back' });
-const I_RETRACT = idle.push(900, { kind: 'retract' });
+const I_SINK = idle.push(250, { kind: 'sink' });
+const I_ROLL = idle.push(250, { kind: 'roll back' });
+const I_RETRACT = idle.push(800, { kind: 'retract' });
 idle.push(300, { kind: 'rest' });
 
 export const PERIOD = idle.length;
 /** At rest: the chain found, the shovel up out of the heap, flaring. */
 export const STILL = idle.held;
 
-const KD_CELLS = inner(K, D).length;
-const DC_CELLS = inner(D, C).length;
-const D_LAND = I_KD + (KD_CELLS + 1) * ARROW_CELL;
-const C_LAND = I_DC + (DC_CELLS + 1) * ARROW_CELL;
+/**
+ * The arrow from [K] down to D runs in its own lane along the core's right edge, clear of the spots
+ * on column 19, and turns its head in to D; the arrow from D up to C leaves D's other side.
+ */
+const KD_PATH: PathCell[] = [
+	...Array.from({ length: 8 }, (_, k) => ({ x: K.x + 1, y: K.y + 1 + k, ch: '|', head: 'v' })),
+	{ x: D.x + 1, y: D.y, ch: '<', head: '<' }
+];
+const DC_PATH = arrowPath(D, C);
+const D_LAND = I_KD + (KD_PATH.length + 1) * ARROW_CELL;
+const C_LAND = I_DC + (DC_PATH.length + 1) * ARROW_CELL;
 const S_LAND = I_PRESS + 200;
 const CORD_MS = 500;
+/** The cord P to C, passing under the heap and the spot S at its middle. */
+const PC_CORD = inner(P, C).filter((c) => !(c.x === S.x && c.y === S.y));
+const I_WIPE = I_RETRACT + 550;
 
 const IDLE_NOTE: NoteLine[] = [
-	{ text: 'Q is +2,+0 from R', start: I_FLICK, ms: 10, out: I_FLICK + 200, how: 'scroll', quiet: true },
-	{ text: 'M is between N and F', start: I_FLICK + 200, ms: 9, out: I_TYPE_S, how: 'scroll', quiet: true },
+	{
+		text: 'Q is +2,+0 from R',
+		start: I_FLICK,
+		ms: 10,
+		quiet: true,
+		rows: [
+			[I_FLICK, NOTE_ROW],
+			[I_FLICK + 200, UPPER_ROW],
+			[I_TYPE_S, null]
+		]
+	},
+	{
+		text: 'M is between N and F',
+		start: I_FLICK + 200,
+		ms: 9,
+		quiet: true,
+		rows: [
+			[I_FLICK + 200, NOTE_ROW],
+			[I_TYPE_S, UPPER_ROW],
+			[I_TYPE_C, null],
+			[I_FLIP_S, UPPER_ROW]
+		],
+		wipe: I_WIPE,
+		wipeMs: 10
+	},
 	{
 		text: 'S is between P and C',
 		start: I_TYPE_S,
 		ms: 30,
-		out: I_C + 300,
-		how: 'scroll',
+		rows: [
+			[I_TYPE_S, NOTE_ROW],
+			[I_TYPE_C, UPPER_ROW],
+			[I_TYPE_D, null],
+			[I_FLIP_C, UPPER_ROW],
+			[I_FLIP_S, NOTE_ROW]
+		],
+		wipe: I_WIPE,
+		wipeMs: 10,
 		marks: [
 			{ i: 13, at: I_P, kind: 'ice' },
-			{ i: 19, at: I_C, kind: 'red' }
-		]
-	},
-	{ text: 'C is -1,-3 from D', start: I_TYPE_C, ms: 30, out: I_D + 300, how: 'scroll', marks: [{ i: 16, at: I_D, kind: 'red' }] },
-	{
-		text: 'D is +0,+3 from K',
-		start: I_TYPE_D,
-		ms: 30,
-		out: I_FLIP_C,
-		how: 'over',
-		marks: [
-			{ i: 16, at: I_K, kind: 'ice' },
-			{ i: 0, at: D_LAND, kind: 'ice' }
+			{ i: 19, at: I_C, kind: 'red' },
+			{ i: 19, at: I_FLIP_S + 100, kind: 'ice' },
+			{ i: 0, at: S_LAND, kind: 'ice' }
 		]
 	},
 	{
 		text: 'C is -1,-3 from D',
-		start: I_FLIP_C,
-		ms: 12,
-		out: I_FLIP_S,
-		how: 'over',
+		start: I_TYPE_C,
+		ms: 30,
+		rows: [
+			[I_TYPE_C, NOTE_ROW],
+			[I_TYPE_D, UPPER_ROW],
+			[I_FLIP_C, NOTE_ROW],
+			[I_FLIP_S, null]
+		],
 		marks: [
-			{ i: 16, at: 0, kind: 'ice' },
+			{ i: 16, at: I_D, kind: 'red' },
+			{ i: 16, at: I_FLIP_C + 100, kind: 'ice' },
 			{ i: 0, at: C_LAND, kind: 'ice' }
 		]
 	},
 	{
-		text: 'S is between P and C',
-		start: I_FLIP_S,
-		ms: 12,
-		out: I_RETRACT + 600,
-		how: 'wipe',
-		wipeMs: 10,
+		text: 'D is +0,+3 from K',
+		start: I_TYPE_D,
+		ms: 30,
+		rows: [
+			[I_TYPE_D, NOTE_ROW],
+			[I_FLIP_C, null]
+		],
 		marks: [
-			{ i: 13, at: 0, kind: 'ice' },
-			{ i: 19, at: 0, kind: 'ice' },
-			{ i: 0, at: S_LAND, kind: 'ice' }
+			{ i: 16, at: I_K, kind: 'ice' },
+			{ i: 0, at: D_LAND, kind: 'ice' }
 		]
 	}
 ];
@@ -393,26 +447,28 @@ function drawIdle(set: SetCell, light: Light, t: number) {
 
 	// The cord from P to C, drawn in from P, reeled back in at the reset.
 	let share = within(t, I_CORD, CORD_MS);
-	if (t >= I_RETRACT) share = 1 - within(t, I_RETRACT, 300);
-	for (const c of lineShare(inner(P, C), share)) set(c.x, c.y, c.ch, 'cool');
+	if (t >= I_RETRACT) share = 1 - within(t, I_RETRACT, 250);
+	for (const c of lineShare(PC_CORD, share)) set(c.x, c.y, c.ch, 'mid');
 
 	// The arrows, each stepping out from its known spot and back at the reset.
-	const kd = t >= I_RETRACT + 600 ? arrowBack(t - I_RETRACT - 600, KD_CELLS, 300) : t >= I_KD ? arrowShown(t - I_KD, KD_CELLS) : 0;
-	const dc = t >= I_RETRACT + 300 ? arrowBack(t - I_RETRACT - 300, DC_CELLS, 300) : t >= I_DC ? arrowShown(t - I_DC, DC_CELLS) : 0;
-	drawArrow(set, K, D, kd);
-	drawArrow(set, D, C, dc);
+	const kd = t >= I_RETRACT + 500 ? arrowBack(t - I_RETRACT - 500, KD_PATH.length, 250) : t >= I_KD ? arrowShown(t - I_KD, KD_PATH.length) : 0;
+	const dc = t >= I_RETRACT + 250 ? arrowBack(t - I_RETRACT - 250, DC_PATH.length, 250) : t >= I_DC ? arrowShown(t - I_DC, DC_PATH.length) : 0;
+	drawArrow(set, KD_PATH, kd);
+	drawArrow(set, DC_PATH, dc);
 
-	drawRocks(set, rocksAt(t, I_PRESS + 80, I_ROLL + 150));
+	const rollBack = I_ROLL + 150;
+	drawRocks(set, rocksAt(t, I_PRESS + 80, rollBack));
 
 	// The found spots land in text with a puff of ash beside them, and step down at the reset.
-	if (t >= D_LAND && t < I_RETRACT + 600) set(D.x, D.y, 'D', t >= I_RETRACT + 500 ? 'dim' : 'text');
-	if (t >= C_LAND && t < I_RETRACT + 300) set(C.x, C.y, 'C', t >= I_RETRACT + 200 ? 'dim' : 'text');
-	if (t >= S_LAND && t < I_ROLL + 120) set(S.x, S.y, 'S', t >= I_ROLL ? 'dim' : 'text');
-	if (t >= D_LAND && t < D_LAND + 150) set(D.x + 1, D.y, ',', 'dim');
+	if (t >= D_LAND && t < I_RETRACT + 500) set(D.x, D.y, 'D', t >= I_RETRACT + 450 ? 'dim' : 'text');
+	if (t >= C_LAND && t < I_RETRACT + 250) set(C.x, C.y, 'C', t >= I_RETRACT + 200 ? 'dim' : 'text');
+	// S stays, dimmed, until the big rock rolls back over it.
+	if (t >= S_LAND && t < rollBack) set(S.x, S.y, 'S', t >= I_ROLL ? 'dim' : 'text');
+	if (t >= D_LAND && t < D_LAND + 150) set(D.x, D.y - 1, "'", 'dim');
 	if (t >= C_LAND && t < C_LAND + 150) set(C.x + 1, C.y, ',', 'dim');
 
 	// The plumb bead: drops onto the heap over the cord's middle, then into the spot as the rocks part.
-	if (t >= I_BEAD && t < S_LAND) set(S.x, t < I_BEAD + 120 ? 2 : t < I_PRESS + 80 ? 3 : 4, 'v', 'mid');
+	if (t >= I_BEAD && t < S_LAND) set(S.x, t < I_BEAD + 120 ? 2 : t < I_PRESS + 80 ? 3 : 4, '*', 'mid');
 
 	drawStake(set, light, P, 'P', t >= I_P ? stakeLevel(t - I_P) : 0);
 	drawStake(set, light, K, 'K', t >= I_K ? stakeLevel(t - I_K) : 0);
@@ -426,130 +482,199 @@ function drawIdle(set: SetCell, light: Light, t: number) {
 // ---- Hover ----
 
 const hover = new Beats<{ kind: string }>();
-const H_TYPE = 25;
+const H_TYPE = 22;
+const WIPE_MS = 6;
+/** The clue before wipes in this long before the next types in. */
+const H_CLEAR = 120;
 hover.push(300, { kind: 'rest' });
 const H_TYPE_X = hover.push(20 * H_TYPE, { kind: 'type X' });
-const H_P = hover.push(300, { kind: 'P known' });
-const H_Y = hover.push(450, { kind: 'Y unknown' });
-const H_TYPE_Y = hover.push(430, { kind: 'type Y' });
-const H_Z = hover.push(430, { kind: 'Z unknown' });
-const H_TYPE_Z = hover.push(20 * H_TYPE, { kind: 'type Z' });
-const H_K = hover.push(300, { kind: 'K known' });
-const H_X = hover.push(450, { kind: 'X unknown' });
-const H_TRAIL = hover.push(700, { kind: 'circle' });
-const H_WIPE = hover.push(200, { kind: 'wipe' });
-const H_CORDS = hover.push(750, { kind: 'cords' });
-const H_NEAR = hover.push(650, { kind: 'near miss' });
-const H_SLIDE = hover.push(1100, { kind: 'slide' });
+const H_P = hover.push(250, { kind: 'P known' });
+const H_Y = hover.push(400, { kind: 'Y unknown' });
+const H_TYPE_Y = hover.push(500, { kind: 'type Y' });
+const H_Z = hover.push(400, { kind: 'Z unknown' });
+const H_TYPE_Z = hover.push(560, { kind: 'type Z' });
+const H_K = hover.push(250, { kind: 'K known' });
+const H_X = hover.push(400, { kind: 'X unknown' });
+const H_CIRCLE = hover.push(500, { kind: 'circle' });
+const RING_MS = 500;
+const H_RING = hover.push(RING_MS, { kind: 'ring carried' });
+const H_DROP = hover.push(120, { kind: 'ring set down' });
+const PARK_MS = 450;
+const H_PARK = hover.push(PARK_MS, { kind: 'mitten to the heap' });
+const H_CORDS = hover.push(800, { kind: 'cords' });
+const H_NEAR = hover.push(900, { kind: 'near miss' });
+const SLIDE_MS = 1300;
+const H_SLIDE = hover.push(SLIDE_MS, { kind: 'slide' });
 const H_LOCK = hover.hold(700, { kind: 'lock' });
-const H_TRIP = hover.push(TRIP_MS, { kind: 'trip' });
+const H_RETRACT = hover.push(450, { kind: 'cords reel in' });
 const H_PRESS = hover.push(240, { kind: 'press' });
 const H_RISE = hover.push(300, { kind: 'rise' });
-const H_DOWN = hover.push(400, { kind: 'carry down' });
-const DIG = 320;
+const H_DOWN = hover.push(350, { kind: 'carry down' });
+const DIG = 280;
 const H_DIGS = hover.push(3 * DIG, { kind: 'digs' });
-const H_LIFT = hover.push(250, { kind: 'lift' });
+const H_LIFT = hover.push(200, { kind: 'lift' });
 const H_BARREL = hover.push(900, { kind: 'barrel' });
-const H_SINK = hover.push(250, { kind: 'barrel sinks' });
-const H_UNLOCK = hover.push(700, { kind: 'unlock' });
-const H_RETURN = hover.push(800, { kind: 'shovel back' });
+const H_BSINK = hover.push(480, { kind: 'barrel sinks' });
+const H_RETURN = hover.push(650, { kind: 'shovel back' });
 hover.push(300, { kind: 'rest' });
 
 export const HOVER = hover.length;
-/** Under reduced motion, hovered: the three cords pulled tight, crossing at the giant X. */
+/** Under reduced motion, hovered: the three cords pulled tight, crossing at the giant X, the trail still on the note. */
 export const HOVER_STILL = hover.held;
 
-const RING_AT = H_WIPE + 120;
 /** The cords draw in one after another: X to K, the arrow Z to Y, P to Y. */
 const XK_AT = H_CORDS;
 const XK_MS = 250;
 const ZY_AT = H_CORDS + 250;
-const PY_AT = ZY_AT + 3 * ARROW_CELL;
+const PY_AT = ZY_AT + 3 * ARROW_CELL + 15;
 const PY_MS = 250;
 const STAMP = H_LOCK + 100;
+const ARMS_AT = STAMP + 60;
 const ARMS = [
 	{ x: 6, y: 6, ch: '\\' },
 	{ x: 8, y: 6, ch: '/' },
 	{ x: 6, y: 8, ch: '/' },
 	{ x: 8, y: 8, ch: '\\' }
 ];
+/** The digs: each bite's shovel goes in for `BITE` ms, then comes up and throws its ash. */
+const BITE = 120;
+/** When each bite's ash flies and that part of the X is gone: the middle, the upper arms, the lower arms (the pit's rim shows). */
+const biteUp = (i: number) => H_DIGS + i * DIG + BITE;
+/** The pit's rim, left to right, filling back in one cell after another as the barrel sinks. */
+const RIM = [
+	{ x: 6, y: 8, ch: '\\' },
+	{ x: 7, y: 8, ch: '_' },
+	{ x: 8, y: 8, ch: '/' }
+];
+const RIM_GONE = (i: number) => H_BSINK + 240 + 60 * i;
 
 const HOVER_NOTE: NoteLine[] = [
 	{
 		text: 'X is between P and Y',
 		start: H_TYPE_X,
 		ms: H_TYPE,
-		out: H_Y + 300,
-		how: 'scroll',
+		rows: [[H_TYPE_X, NOTE_ROW]],
+		wipe: H_TYPE_Y,
+		wipeMs: WIPE_MS,
 		marks: [
 			{ i: 13, at: H_P, kind: 'ice' },
 			{ i: 19, at: H_Y, kind: 'red' }
 		]
 	},
-	{ text: 'Y is +0,+1 from Z', start: H_TYPE_Y, ms: H_TYPE, out: H_Z + 300, how: 'scroll', marks: [{ i: 16, at: H_Z, kind: 'red' }] },
+	{
+		text: 'Y is +0,+1 from Z',
+		start: H_TYPE_Y + H_CLEAR,
+		ms: H_TYPE,
+		rows: [[H_TYPE_Y, NOTE_ROW]],
+		wipe: H_TYPE_Z,
+		wipeMs: WIPE_MS,
+		marks: [{ i: 16, at: H_Z, kind: 'red' }]
+	},
 	{
 		text: 'Z is between X and K',
-		start: H_TYPE_Z,
+		start: H_TYPE_Z + H_CLEAR,
 		ms: H_TYPE,
-		out: H_X + 300,
-		how: 'scroll',
+		rows: [[H_TYPE_Z, NOTE_ROW]],
+		wipe: H_CIRCLE,
+		wipeMs: WIPE_MS,
 		marks: [
 			{ i: 19, at: H_K, kind: 'ice' },
 			{ i: 13, at: H_X, kind: 'red' }
 		]
 	},
-	{ text: 'X > Y > Z > X', start: H_TRAIL, ms: 30, out: H_WIPE, how: 'wipe', wipeMs: 8, marks: [{ i: 12, at: H_TRAIL + 420, kind: 'stay' }] }
+	{
+		// The chase so far, one name added as each turns up unknown; it ends where it began.
+		text: 'X > Y > Z > X',
+		start: H_Y + 100,
+		ms: 30,
+		parts: [
+			[0, H_Y + 100],
+			[5, H_Z + 100],
+			[9, H_X + 100]
+		],
+		rows: [[0, UPPER_ROW]],
+		keep: true,
+		wipe: H_RETRACT,
+		wipeMs: 8,
+		marks: [{ i: 12, at: H_CIRCLE + 150, kind: 'stay' }]
+	}
 ];
 
-/** X's height in map units: the guess, then pulled up past the fit by a row and settling on it. */
+/**
+ * X's height in map units: the guess; pulled up at an even pace, easing in and out, until it just
+ * passes the fit into the row above (the overshoot, held briefly); settling back onto the fit. The pull
+ * takes about 200 ms a row; the overshoot shows for about 240 ms.
+ */
+const PULL = 1000;
+const PEAK = 1.8;
+const OVERSHOOT_HOLD = 60;
+const SETTLE_MS = 240;
 function heightAt(h: number): number {
 	if (h < H_SLIDE) return 3;
-	const s = (h - H_SLIDE) / 1100;
-	if (s >= 1) return 2;
-	if (s < 0.7) return 3 - (4 / 3) * cubicOut(s / 0.7);
-	return 5 / 3 + (1 / 3) * quadInOut((s - 0.7) / 0.3);
+	const u = h - H_SLIDE;
+	if (u < PULL) return 3 - (3 - PEAK) * cruise(u, PULL, 300);
+	if (u < PULL + OVERSHOOT_HOLD) return PEAK;
+	return PEAK + (2 - PEAK) * quadInOut(Math.min(1, (u - PULL - OVERSHOOT_HOLD) / SETTLE_MS));
 }
 
 /** The cords' glow step: faint while slack, lit as they pull, flaring at the lock, then stepping down. */
 function cordStep(h: number): GlowStep {
 	if (h < H_SLIDE) return 1;
 	if (h < H_LOCK) return 2;
-	if (h < H_UNLOCK) return keyed(h - H_LOCK, [[0, 3], [60, 4], [200, 3]]) as GlowStep;
-	return keyed(h - H_UNLOCK, [[0, 2], [150, 1]]) as GlowStep;
+	if (h < H_RETRACT) return keyed(h - H_LOCK, [[0, 3], [60, 4], [200, 3]]) as GlowStep;
+	return keyed(h - H_RETRACT, [[0, 2], [100, 1]]) as GlowStep;
 }
 
-/** A cord's share drawn in from its first end, and reeled in from its far end at the unlock. */
+const REEL = H_RETRACT + 150;
+/** A cord's share drawn in from its first end, and reeled in from its far end once the lock is over. */
 function cordShare(h: number, at: number, ms: number): number {
-	if (h >= H_UNLOCK + 250) return 1 - within(h, H_UNLOCK + 250, 350);
+	if (h >= REEL) return 1 - within(h, REEL, 300);
 	return within(h, at, ms);
 }
 
-/** The shovel and the mitten through the dig. */
+/** Where two segments cross, if they do. */
+function crossing(a: V, b: V, c: V, d: V): V | null {
+	const r = { x: b.x - a.x, y: b.y - a.y };
+	const s = { x: d.x - c.x, y: d.y - c.y };
+	const den = r.x * s.y - r.y * s.x;
+	if (den === 0) return null;
+	const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+	const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+	if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+	return { x: a.x + t * r.x, y: a.y + t * r.y };
+}
+
+/** The mitten carries the ring down to the guess, then goes up to wait above the heap. */
+const RING_PATH: V[] = [HOME, { x: 4, y: 3 }, { x: 4, y: 4 }, { x: 4, y: 5 }, { x: 4, y: 6 }, { x: 5, y: 7 }, { x: 6, y: 8 }, { x: 7, y: 9 }];
+const PARK_PATH: V[] = [{ x: 7, y: 9 }, { x: 6, y: 8 }, { x: 5, y: 7 }, { x: 4, y: 6 }, { x: 4, y: 5 }, { x: 4, y: 4 }, { x: 5, y: 3 }, { x: 6, y: 2 }, { x: 7, y: 2 }];
+
+/** The mitten, the shovel and, while carried, the ring. */
 function hoverHand(h: number): { hand: Hand; shovel: Shovel | null } {
-	const home = { hand: { at: HOME, grip: false }, shovel: null };
-	if (h < H_TRIP) return home;
-	if (h < H_PRESS) return { hand: { at: along(TO_HEAP, h - H_TRIP, TRIP_MS), grip: false }, shovel: null };
+	if (h < H_RING) return { hand: { at: HOME, grip: false }, shovel: null };
+	if (h < H_DROP) return { hand: { at: along(RING_PATH, h - H_RING, RING_MS), grip: true }, shovel: null };
+	if (h < H_PARK) return { hand: { at: RING_PATH[RING_PATH.length - 1], grip: h < H_DROP + 60 }, shovel: null };
+	if (h < H_PRESS) return { hand: { at: along(PARK_PATH, h - H_PARK, PARK_MS), grip: false }, shovel: null };
 	if (h < H_DOWN) return pressAndRise(h, H_PRESS, H_RISE, LIT)!;
 	/** The mitten's row, the handle a row below it. */
 	const at = (y: number, shaft = true, level = LIT) => ({ hand: { at: { x: 7, y }, grip: true }, shovel: { top: { x: 7, y: y + 1 }, shaft, level } });
 	if (h < H_DIGS) return at(1 + Math.min(3, Math.floor((h - H_DOWN) / 100)));
-	if (h < H_LIFT) return at((h - H_DIGS) % DIG < 130 ? 5 : 4);
-	if (h < H_RETURN) return at(h < H_LIFT + 100 ? 4 : 3);
+	if (h < H_LIFT) return at((h - H_DIGS) % DIG < BITE ? 5 : 4);
+	if (h < H_RETURN) return at(h < H_LIFT + 100 ? 3 : 2);
 	const u = h - H_RETURN;
-	if (u < 100) return at(3, false, FAINT);
-	if (u < 250) return { hand: { at: { x: 7, y: 3 }, grip: u < 120 }, shovel: null };
+	if (u < 150) return { hand: { at: { x: 7, y: 2 }, grip: true }, shovel: { top: { x: 7, y: 3 }, shaft: false, level: u < 100 ? LIT : FAINT } };
+	if (u < 250) return { hand: { at: { x: 7, y: 3 }, grip: u < 170 }, shovel: null };
 	return { hand: { at: along(FROM_HEAP, u - 250, TRIP_MS), grip: false }, shovel: null };
 }
 
-/** The ash a dig throws off: a fleck on an arc out over the left of the map, clear of the rocks, the spots and the stake. */
+/** The ash a bite throws off: a fleck on an arc over the right of the map, clear of the rocks, the spots and the stake. */
 const ASH = (() => {
-	const taken = new Set<string>([...UNITS, ...ROCKS_ROLLED, { x: P.x - 1, y: P.y }, { x: P.x + 1, y: P.y }, ...ARMS].map((c) => `${c.x},${c.y}`));
-	return cellArc({ x: 6, y: 5 }, { x: -2, y: 5 }, { mask: (x, y) => taken.has(`${x},${y}`), top: 0 });
+	const taken = new Set<string>([...UNITS, ...ROCKS_ROLLED, { x: K.x - 1, y: K.y }, { x: K.x + 1, y: K.y }, ...ARMS].map((c) => `${c.x},${c.y}`));
+	return cellArc({ x: 9, y: 7 }, { x: 18, y: 8 }, { mask: (x, y) => taken.has(`${x},${y}`), top: 0 });
 })();
 const ASH_MS = 350;
 
-/** The barrel's glow, `u` ms after it starts rising: up to bright, then breathing between bright and lit. */
-const barrelLevel = (u: number) => (u < 60 ? FAINT : u < 120 ? LIT : Math.floor((u - 120) / 400) % 2 === 0 ? BRIGHT : LIT);
+/** The barrel's lower hoop glow, `u` ms after it is out: breathing between bright and lit. */
+const hoopLevel = (u: number) => (Math.floor(u / 400) % 2 === 0 ? BRIGHT : LIT);
 
 function drawHover(set: SetCell, light: Light, h: number) {
 	drawBase(set);
@@ -560,52 +685,80 @@ function drawHover(set: SetCell, light: Light, h: number) {
 	const Y = { x: 13, y: Math.round(4 + 1.5 * v) };
 	const mid = { x: 7, y: Math.round(5.5 + 0.75 * v) };
 	const step = cordStep(h);
+	const stamped = h >= ARMS_AT && h < biteUp(2);
 
-	// The cords: X to K (Z rides at its middle), P to Y (its middle the tick), and the arrow Z to Y.
+	// The cords: X to K (Z rides at its middle), P to Y (its middle the bead), and the arrow Z to Y.
+	// Where P to Y crosses X to K away from X, P to Y passes under it (a gap), so the cords only ever
+	// read as meeting at X; once the giant X stands, X to K starts clear of its arms.
 	const xk = cordShare(h, XK_AT, XK_MS);
 	const py = cordShare(h, PY_AT, PY_MS);
-	for (const c of lineShare(inner(X, K), xk)) set(c.x, c.y, c.ch, 'violet', step);
-	for (const c of lineShare(inner(P, Y), py)) set(c.x, c.y, c.ch, 'violet', step);
-	const zyCells = inner(Z, Y).length;
-	const zy = h >= H_UNLOCK + 250 ? arrowBack(h - H_UNLOCK - 250, zyCells, 150) : h >= ZY_AT ? arrowShown(h - ZY_AT, zyCells) : 0;
-	drawArrow(set, Z, Y, zy);
+	const cross = crossing(P, Y, X, K);
+	const under = cross && Math.max(Math.abs(cross.x - X.x), Math.abs(cross.y - X.y)) > 1.5 ? cross : null;
+	for (const c of lineShare(inner(P, Y), py)) {
+		if (under && Math.abs(c.x - under.x) <= 1 && Math.abs(c.y - under.y) <= 1) continue;
+		set(c.x, c.y, c.ch, 'violet', step);
+	}
+	for (const c of lineShare(inner(X, K), xk)) {
+		if (stamped && Math.max(Math.abs(c.x - X.x), Math.abs(c.y - X.y)) <= 3) continue;
+		set(c.x, c.y, c.ch, 'violet', step);
+	}
+	const zyPath = arrowPath(Z, Y);
+	const zy = h >= H_RETRACT + 100 ? arrowBack(h - H_RETRACT - 100, zyPath.length, 150) : h >= ZY_AT ? arrowShown(h - ZY_AT, zyPath.length) : 0;
+	drawArrow(set, zyPath, zy);
 
 	drawRocks(set, rocksAt(h, H_PRESS + 80, H_RETURN + 200));
 
-	const stepDown = h >= H_UNLOCK + 250;
-	if (xk >= 0.5) set(Z.x, Z.y, 'Z', stepDown ? 'dim' : 'text');
-	if (h >= ZY_AT + (zyCells + 1) * ARROW_CELL && h < H_UNLOCK + 300) set(Y.x, Y.y, 'Y', stepDown ? 'dim' : 'text');
+	const stepDown = h >= H_RETRACT;
+	if (xk >= 0.5 && h < H_RETRACT + 300) set(Z.x, Z.y, 'Z', stepDown ? 'dim' : 'text');
+	if (h >= ZY_AT + (zyPath.length + 1) * ARROW_CELL && h < H_RETRACT + 250) set(Y.x, Y.y, 'Y', stepDown ? 'dim' : 'text');
 
-	// The near miss: the cord's middle, and the red gap down to X while they do not meet.
+	// The near miss: the cord's middle, and the red gap down to X while they do not meet; the gap
+	// blinks twice as the near miss starts, then stays.
 	if (py >= 0.5 && h < STAMP) {
-		set(mid.x, mid.y, '+', 'violet', step);
-		if (h < H_LOCK) for (let y = mid.y + 1; y < X.y; y++) set(X.x, y, ':', 'red');
+		set(mid.x, mid.y, '*', 'violet', step);
+		const g = h - H_NEAR;
+		const gap = g >= 0 && h < H_LOCK && (g < 150 || (g >= 270 && g < 420) || g >= 540);
+		if (gap) for (let y = mid.y + 1; y < X.y; y++) set(X.x, y, ':', 'red');
 	}
 
-	// X: a ring until it fits, then the giant X, stamped and stepping down arm by arm.
-	if (h >= RING_AT && h < STAMP) set(X.x, X.y, 'o', 'text');
-	if (h >= STAMP && h < H_UNLOCK + 260) set(X.x, X.y, 'X', h >= H_UNLOCK + 200 ? 'dim' : 'hot');
+	// X: a ring carried in and set down, the giant X stamped where it fits, dug out bite by bite.
+	if (h >= H_DROP && h < STAMP) set(X.x, X.y, 'o', 'text');
+	if (h >= STAMP && h < H_DIGS) set(X.x, X.y, 'X', 'hot');
 	ARMS.forEach((a, i) => {
-		if (h >= STAMP + 60 && h < H_UNLOCK + 50 * i) set(a.x, a.y, a.ch, 'hot');
+		if (h >= ARMS_AT && h < biteUp(i < 2 ? 1 : 2)) set(a.x, a.y, a.ch, 'hot');
+	});
+	RIM.forEach((r, i) => {
+		if (h >= biteUp(2) && h < RIM_GONE(i)) set(r.x, r.y, r.ch, 'dim');
 	});
 
-	// The ash thrown off each dig.
+	// The ash thrown off each bite.
 	for (let i = 0; i < 3; i++) {
-		const u = h - (H_DIGS + i * DIG + 130);
+		const u = h - biteUp(i);
 		if (u >= 0 && u < ASH_MS) {
 			const c = ASH.at(u / ASH_MS);
 			set(c.x, c.y, "'", 'dim');
 		}
 	}
 
-	// The barrel rises out of the X a row at a time, its glow breathing, and sinks back.
+	// The barrel rises out of the pit: its lid peeks, its top hoop comes up, then it stands two hoops
+	// tall, the lower one humming; it sinks back the same way.
 	const bu = h - H_BARREL;
-	const su = h - H_SINK;
-	if (bu >= 0 && su < 160) {
-		const y = su >= 80 ? 8 : su >= 0 ? 7 : bu < 120 ? 8 : 7;
-		set(6, y, '(', 'violet');
-		set(8, y, ')', 'violet');
-		light(7, y, '=', su >= 80 ? FAINT : su >= 0 ? LIT : barrelLevel(bu), 'violet');
+	const su = h - H_BSINK;
+	if (bu >= 0 && su < 200) {
+		const stage = su >= 100 ? 0 : su >= 0 ? 1 : bu < 80 ? 0 : bu < 200 ? 1 : 2;
+		if (stage === 0) light(7, 7, '=', FAINT, 'violet');
+		else if (stage === 1) {
+			set(6, 7, '(', 'violet');
+			set(8, 7, ')', 'violet');
+			light(7, 7, '=', LIT, 'violet');
+		} else {
+			for (const y of [6, 7]) {
+				set(6, y, '(', 'violet');
+				set(8, y, ')', 'violet');
+			}
+			set(7, 6, '=', 'violet');
+			light(7, 7, '=', hoopLevel(bu - 200), 'violet');
+		}
 	}
 
 	drawStake(set, light, P, 'P', h >= H_P ? stakeLevel(h - H_P) : 0);
@@ -614,21 +767,28 @@ function drawHover(set: SetCell, light: Light, h: number) {
 	const { hand, shovel } = hoverHand(h);
 	drawShovel(set, light, shovel);
 	drawHand(set, hand);
+	if (h >= H_RING && h < H_DROP) set(hand.at.x, hand.at.y + 1, 'o', 'text');
 	drawNote(set, HOVER_NOTE, h);
 }
 
 // ---- Scenery ----
 
-/** Lava down a flank, `~` hot and `-` warm; the river along the bottom; ash and smoke. */
-const LAVA = ')()) ()))( ';
+/** The river along the bottom, `=` hot and `-` warm; ash and smoke. */
 const RIVER = '=-===-==--===-= ';
 const ASH_LEN = 23;
 const SMOKE = "'  . '   .'  ";
-/** The glyphs drawn in `hot`; the rest of the lava is `warm`. */
-const HOT = new Set([')', '=']);
+/** A lava tongue's run: five cells of lava, its lowest two (the head) hot, then a gap. */
+const TONGUE_LEN = 9;
+const TONGUE_HEAD = 3;
+const TONGUE_RUN = 5;
+/** Tongues run parallel to each flank, this many cells inside it, each with its own phase. */
+const TONGUES: [number, number][] = [
+	[2, 0],
+	[6, 4]
+];
 
 function scenery(canvas: Canvas, t: number, ox: number, oy: number) {
-	const flow = scroll(t, LAVA.length, { period: PERIOD, ms: 380 });
+	const flow = scroll(t, TONGUE_LEN, { period: PERIOD, ms: 520 });
 	const sweep = scroll(t, RIVER.length, { period: PERIOD, ms: 420 });
 	const fall = scroll(t, ASH_LEN, { period: PERIOD, ms: 520 });
 	const rise = scroll(t, SMOKE.length, { period: PERIOD, ms: 600 });
@@ -639,7 +799,7 @@ function scenery(canvas: Canvas, t: number, ox: number, oy: number) {
 			if (rx >= 0 && rx < core.cols && ry >= 0 && ry < core.rows) continue;
 			if (ry >= core.rows) {
 				const ch = RIVER[wrap(x - sweep + ry * 5, RIVER.length)];
-				if (ch !== ' ') canvas.set(x, y, ch, HOT.has(ch) ? 'hot' : 'warm');
+				if (ch !== ' ') canvas.set(x, y, ch, ch === '=' ? 'hot' : 'warm');
 				continue;
 			}
 			// The flanks rise toward the core's middle; the slope is two cells out from the core's top corners.
@@ -648,12 +808,15 @@ function scenery(canvas: Canvas, t: number, ox: number, oy: number) {
 			if (rx === left) canvas.set(x, y, '/', 'line');
 			else if (rx === right) canvas.set(x, y, '\\', 'line');
 			else if (rx > left && rx < right) {
-				// On the mountain: lava tongues creeping down every sixth column out from the core.
-				const out = rx < 0 ? -rx - 1 : rx - core.cols;
-				if (out >= 0 && wrap(out, 6) === 2) {
-					const ch = LAVA[wrap(ry - flow + out * 3, LAVA.length)];
-					if (ch !== ' ') canvas.set(x, y, ch, HOT.has(ch) ? 'hot' : 'warm');
-				} else if (wrap(x * 7 + (y - fall) * 3, ASH_LEN) === 0) canvas.set(x, y, '.', 'dim');
+				// On the mountain: lava tongues creeping down beside each flank, their hot heads leading.
+				const onLeft = rx - left <= right - rx;
+				const depth = onLeft ? rx - left : right - rx;
+				// A tongue keeps a cell clear of the core's sides, so it never touches the stakes or the note.
+				const besideCore = rx === -1 || rx === core.cols;
+				const tongue = besideCore ? undefined : TONGUES.find(([d]) => d === depth);
+				const p = tongue ? wrap(ry - flow + tongue[1] + (onLeft ? 0 : 2), TONGUE_LEN) : -1;
+				if (p >= 0 && p < TONGUE_RUN) canvas.set(x, y, onLeft ? '/' : '\\', p >= TONGUE_HEAD ? 'hot' : 'warm');
+				else if (!tongue && wrap(x * 7 + (y - fall) * 3, ASH_LEN) === 0) canvas.set(x, y, '.', 'dim');
 			} else {
 				// The sky: smoke drifting up near the slope, ash drifting down.
 				const off = rx < left ? left - rx : rx - right;
