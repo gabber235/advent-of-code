@@ -9,7 +9,6 @@
 	import Stage, { type View } from '#lib/components/Stage.svelte';
 	import { fastestVersion } from '#lib/bench.js';
 	import { origin } from '#lib/site.js';
-	import { formatDuration } from '#lib/format.js';
 	import { extras } from '#lib/extras.js';
 	import { CodeLink, linksReplay, pageDeepLink } from '#lib/replay/index.js';
 	import { shortcuts } from '#lib/keys.svelte.js';
@@ -88,14 +87,6 @@
 	]);
 
 	const pageTitle = $derived(`Day ${day.day} (${day.year}) · Advent of Code · gabber235`);
-	const description = $derived(
-		[
-			`${summary.stars} of 2 stars in ${day.solutions.map((s) => s.language).join(' and ')}`,
-			summary.totalNs === null ? null : `both parts in ${formatDuration(summary.totalNs)}`
-		]
-			.filter(Boolean)
-			.join(', ')
-	);
 </script>
 
 {#snippet replay()}
@@ -110,11 +101,10 @@
 
 <svelte:head>
 	<title>{pageTitle}</title>
-	<meta name="description" content={description} />
+	<!-- No description: link previews then show only the title and the card, which carries the stats. -->
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="aoc.gabber235.dev" />
 	<meta property="og:title" content="Day {day.day} · Advent of Code {day.year}" />
-	<meta property="og:description" content={description} />
 	<meta property="og:url" content="{origin}/{day.year}/{day.day}" />
 	<!-- A day with a scene gets the animated card (site/tools/cards/ records it after the build); X does not animate, so it keeps the still. -->
 	{#if dayExtras.scene}
