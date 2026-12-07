@@ -1,4 +1,20 @@
-import { TITLE } from '#lib/replay/stage/index.js';
+import { TITLE, type ActorView, type StageStep } from '#lib/replay/stage/index.js';
+
+/** The lines a call of `position` returns on: a coordinate, a step from a spot, a midpoint. */
+export const RETURNS: readonly number[] = [65, 69, 75];
+
+/** The shortest move a returning tag flies in: under it the flight would cross the stage in a few frames, so the tag unclips and drops instead. */
+const FLIGHT_MS = 200;
+
+/** How many calls return in the move from `from` to `to` (one step, or a merged beat of several). */
+export function returnsIn(steps: readonly StageStep[], from: number, to: number): number {
+	let n = 0;
+	for (let i = Math.max(0, from + 1); i <= to; i++) if (steps[i]?.part === 1 && RETURNS.includes(steps[i].line)) n++;
+	return n;
+}
+
+/** Whether this move flies the returning call's tag from the chain down onto its pin (one return, and time to see it fly). */
+export const flies = (view: ActorView) => view.prev.index < view.now.index && view.t < 1 && view.ms >= FLIGHT_MS && returnsIn(view.steps, view.prev.index, view.now.index) === 1;
 
 /**
  * Where the chain's tags hang: on a cord across the tray's body, the first call on the left and the

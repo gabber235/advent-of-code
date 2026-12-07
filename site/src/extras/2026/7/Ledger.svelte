@@ -92,11 +92,12 @@
 	.eq.new {
 		color: var(--warm-a);
 	}
-	/* Pressed onto the ledger's empty right hand side, clear of the equations written on its left. */
+	/* Pressed onto the ledger's empty right hand side, clear of the equations written on its left, and
+	   inside the ledger's box at every size (lower, it hung past the bottom edge on a phone). */
 	.stamp {
 		position: absolute;
 		right: 14px;
-		top: 62%;
+		top: 54%;
 		transform-origin: 100% 50%;
 		font-family: var(--pixel);
 		font-size: 20px;

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { Crossing, Dot, Line, Plane, arc, easeIn, easeInOut, easeOut, glowLevel, lerp, shutOff, within } from '#lib/replay/index.js';
 	import { wave, type ActorView } from '#lib/replay/stage/index.js';
-	import { chainLayout } from './chain';
-	import { fieldBox, knotAt, knotOrder, mixBox, union, viewAround, webOf } from './field';
+	import { chainLayout, flies } from './chain';
+	import { fieldBox, knotAt, knotOrder, labelTry, mixBox, placeLabels, union, viewAround, webOf, type Box, type Offset } from './field';
+	import Icon from './Icon.svelte';
 	import { world, type Key, type Pin, type XY } from './model';
 
 	/**
@@ -30,7 +31,8 @@
 	const was = $derived(kf.at(prevIndex));
 	const step = $derived(view.steps[index]);
 	const line = $derived(step?.line ?? 0);
-	const stepping = $derived(prevIndex === index - 1 && view.t < 1);
+	/** Moving forward into this step: one step, or a merged beat of several, which plays their changes together. */
+	const stepping = $derived(prevIndex < index && view.t < 1);
 	const t = $derived(stepping ? view.t : 1);
 	const part = $derived(view.now.part ?? 1);
 
@@ -46,17 +48,44 @@
 	const hadPart1 = $derived(view.steps.some((s) => s.part === 1));
 	const opening2 = $derived(index === firstOf2 && stepping && hadPart1);
 	const vb = $derived(part === 1 ? v1 : opening2 ? mixBox(v1, v2, easeInOut(within(view.t, 0, 0.8))) : v2);
+	/** The plane's own unit (its `Dot` and `Line` marks are sized in it). */
 	const u = $derived(Math.max(vb.w, vb.h) / 64);
 	const scale = $derived(view.size.w / Math.max(1e-9, vb.w));
-	/** A pin's size, a web knot's (smaller among the developer's hundreds), and a label's type, never under 13 px on screen. */
-	const pin = $derived(u * 1.1);
-	const knot = $derived(view.mine ? u * 0.6 : u * 0.9);
-	const fs = $derived(Math.max(2.4 * u, 13 / scale));
-	const lift = $derived(fs * 0.55 + pin);
+	/** A pin's size (in the plane's unit, for its `Dot`), a web knot's (smaller among the developer's hundreds), and a label's type, never under 14 px on screen. */
+	const PIN = 1.6;
+	const pin = $derived(u * PIN);
+	const knot = $derived(view.mine ? u * 0.6 : u * 1.3);
+	const fs = $derived(Math.max(2.8 * u, 14 / scale));
+	/** The room kept between a spot and its label. */
+	const gap = $derived(pin * 0.5 + fs * 0.25);
+	/**
+	 * The same sizes on the layout the actor is headed for (`view.rect`): label places are chosen there, so
+	 * while the field glides to a new slot its labels keep their places instead of hopping as the view's
+	 * shape passes through other choices.
+	 */
+	const geoOf = (rect: { w: number; h: number }) => {
+		const a = rect.w / Math.max(1, rect.h);
+		const wb = webOf(box2, a);
+		const box = part === 1 ? viewAround(box1, a) : viewAround(union(box2, { x: wb.cx - wb.r, y: wb.cy - wb.r, w: 2 * wb.r, h: 2 * wb.r }), a, 0.06);
+		const du = Math.max(box.w, box.h) / 64;
+		const dfs = Math.max(2.8 * du, 14 / (rect.w / Math.max(1e-9, box.w)));
+		return { web: wb, vb: box, u: du, pin: du * PIN, knot: view.mine ? du * 0.6 : du * 1.3, fs: dfs, gap: du * PIN * 0.5 + dfs * 0.25 };
+	};
+	type Geo = ReturnType<typeof geoOf>;
+	/** The layout headed for, and the one the field glides from this step (the same when its box stays). */
+	const dest = $derived(geoOf(view.rect));
+	const from = $derived(view.glide ? geoOf(view.glide.from) : dest);
+	const glideK = $derived(view.glide?.k ?? 1);
 	const toPx = (p: XY) => ({ x: (p[0] - vb.x) * scale, y: (p[1] - vb.y) * scale });
 	const pt = (p: XY) => ({ x: p[0], y: p[1] });
 
-	const rects = (pts: readonly XY[], s: number) => pts.map(([x, y]) => `M${x - s / 2} ${y - s / 2}h${s}v${s}h${-s}z`).join('');
+	const rects = (pts: readonly XY[], s: number) => sized(pts.map((p) => [p, s] as const));
+	/** Squares, each of its own size (a knot growing in as it drops), in one path. */
+	const sized = (list: readonly (readonly [XY, number])[]) =>
+		list
+			.filter(([, s]) => s > 0)
+			.map(([[x, y], s]) => `M${x - s / 2} ${y - s / 2}h${s}v${s}h${-s}z`)
+			.join('');
 	const segs = (list: readonly (readonly [XY, XY])[]) => list.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('');
 	const toward = (a: XY, b: XY, k: number): XY => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
 	const mid = (a: XY, b: XY): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -65,15 +94,42 @@
 
 	const shovelKey = $derived((view.steps.find((s) => s.part === 1 && s.line === 82 && !('found' in (s.data ?? {})))?.data?.spot as Key | undefined) ?? null);
 	const pins = $derived([...w.pins.values()]);
-	/** The pin that lands on this step, while its move plays. */
-	const landing = $derived<Pin | null>(part === 1 && stepping ? (pins.find((p) => p.step === index) ?? null) : null);
-	const settled = $derived(pins.filter((p) => p !== landing));
+	/** The pins that land in this move (one, or several in a merged beat, one after another), with each one's own time. */
+	const landings = $derived.by(() => {
+		if (part !== 1 || !stepping) return [];
+		const list = pins.filter((p) => p.step > prevIndex && p.step <= index).sort((a, b) => a.step - b.step);
+		return list.map((p, j) => ({ p, t: list.length > 1 ? wave(t, j, list.length, { flight: 0.6 }) : t }));
+	});
+	const landingSet = $derived(new Set(landings.map((l) => l.p)));
+	const settled = $derived(pins.filter((p) => !landingSet.has(p)));
 	const ghosts = $derived(part === 2);
 	/** Part 1's pins dim to ghosts over part 2's first step (only the developer's input has both parts). */
 	const ghostK = $derived(!ghosts ? 0 : opening2 ? easeInOut(within(view.t, 0, 0.6)) : 1);
-	const arrows = $derived(segs(settled.filter((p) => p.how === 'from' && p.from).map((p) => [p.from!, p.at] as const)));
-	const strings = $derived(segs(settled.filter((p) => p.how === 'between' && p.a && p.b).map((p) => [p.a!, p.b!] as const)));
-	const stakes = $derived(segs(settled.filter((p) => p.how === 'at').map((p) => [[p.at[0], p.at[1] - 1.4 * u], p.at] as const)));
+	const STAKE = 1.6;
+	const arrowSegs = (list: readonly Pin[]) => list.filter((p) => p.how === 'from' && p.from).map((p) => [p.from!, p.at] as const);
+	const stringSegs = (list: readonly Pin[]) => list.filter((p) => p.how === 'between' && p.a && p.b).map((p) => [p.a!, p.b!] as const);
+	const stakeSegs = (list: readonly Pin[]) => list.filter((p) => p.how === 'at').map((p) => [[p.at[0], p.at[1] - STAKE * u] as XY, p.at] as const);
+	const arrows = $derived(segs(arrowSegs(settled)));
+	const strings = $derived(segs(stringSegs(settled)));
+	const stakes = $derived(segs(stakeSegs(settled)));
+	/**
+	 * An arrow's head: a filled wedge pointing along `from` to `to`, its tip just short of the pin it
+	 * lands on, so an arrow paced out from a known spot reads as a direction, not a string.
+	 */
+	function head(from: XY, to: XY, back = pin * 0.55): string {
+		const dx = to[0] - from[0];
+		const dy = to[1] - from[1];
+		const len = Math.hypot(dx, dy);
+		if (len < 1e-9) return '';
+		const [ux, uy] = [dx / len, dy / len];
+		const s = Math.min(1.5 * u, len * 0.45);
+		const tip: XY = [to[0] - ux * back, to[1] - uy * back];
+		const base: XY = [tip[0] - ux * s, tip[1] - uy * s];
+		const wx = -uy * s * 0.55;
+		const wy = ux * s * 0.55;
+		return `M${tip[0]} ${tip[1]}L${base[0] + wx} ${base[1] + wy}L${base[0] - wx} ${base[1] - wy}Z`;
+	}
+	const heads = $derived(arrowSegs(settled).map(([a, b]) => head(a, b)).join(''));
 
 	// The call running now, and the strings of the calls still open on the chain.
 	const top = $derived(w.chain.at(-1) ?? null);
@@ -81,21 +137,26 @@
 	const tying = $derived(part === 1 && line === 73 && stepping);
 	const pulling = $derived(part === 1 && line === 74 && stepping);
 
-	/** The returning call's tag, flying from the chain onto its pin (when the step is long enough to see it fly). */
+	/**
+	 * The returning call's tag, flying from the chain onto its pin as its label (when one call returns in
+	 * the move and it lasts long enough to see it fly; else the chain drops the tag off its cord). On the
+	 * developer's input the tag carries its clue's kind, never a name, and lands on the pin.
+	 */
 	const flight = $derived.by(() => {
-		if (!landing || view.ms < 320 || view.mine) return null;
+		const landing = landings.length === 1 ? landings[0].p : null;
+		if (!landing || !flies(view)) return null;
 		const chain = view.place('chain');
 		const field = view.place('field');
 		if (!chain || !field) return null;
 		const lay = chainLayout({ w: chain.w, h: chain.h }, was.chain.length);
 		const i = was.chain.length - 1;
 		const from = { x: chain.x + lay.x(i) - field.x, y: chain.y + lay.y - field.y };
-		const p = toPx(landing.at);
-		const to = { x: p.x, y: p.y - 2.2 * u * scale };
+		const off = view.mine ? ([0, 0] as Offset) : offsetOf(pinPlaces, landing.key, landing.name ?? '');
+		const p = toPx([landing.at[0] + off[0], landing.at[1] + off[1] - fs * 0.35]);
 		const k = within(t, 0, 0.85);
-		return { k, at: arc(from, to, easeInOut(k), 40), name: landing.name ?? '' };
+		return { pin: landing, k, at: arc(from, p, easeInOut(k), 40), name: view.mine ? null : (landing.name ?? ''), kind: landing.how };
 	});
-	const labelShown = (p: Pin) => p !== landing || !flight || flight.k >= 1;
+	const labelShown = (p: Pin) => !flight || flight.pin !== p || flight.k >= 1;
 
 	const found = $derived(part === 1 && w.found);
 	const finding = $derived(found && line === 82 && stepping);
@@ -105,9 +166,65 @@
 		[1.1, -0.2],
 		[0.1, 0.9]
 	];
+	/** Where a rock rests once it has rolled aside from the shovel's pin at `s` (in unit `uu`, the plane's by default). */
+	const rockRest = (s: XY, [dx, dy]: readonly [number, number], uu = u): XY => [s[0] + dx * uu * 3.2, s[1] + dy * uu * 2 + uu];
 	const SHOVEL = ['..##..', '..##..', '..##..', '..##..', '..##..', '.####.', '######', '######', '.####.', '..##..'];
+	/** The shovel stands beside its pin, to the right, its blade at the pin's height. */
+	const shovelAt = (s: XY, uu = u): XY => [s[0] + uu * 2.4, s[1] + uu * 1.2];
+	const shovelPx = $derived(u * 0.32);
+	const shovelBox = (s: XY, uu: number): Box => {
+		const [x, y] = shovelAt(s, uu);
+		const px = uu * 0.32;
+		return { x: x - 3 * px, y: y - 10 * px, w: 6 * px, h: 10 * px };
+	};
 	const shovelPath = (x: number, y: number, s: number) =>
 		SHOVEL.flatMap((r, j) => [...r].map((c, i) => (c === '#' ? `M${x + (i - 3) * s} ${y + (j - 10) * s}h${s}v${s}h${-s}z` : ''))).join('');
+
+	/**
+	 * Every pin's label place, from part 1's whole run (every pin, arrow, string and stake, the shovel and
+	 * its rocks), so a label stands clear of each line from the step its pin lands and never hops when a
+	 * later line is drawn.
+	 */
+	function pinPlacesOn(geo: Geo): Map<Key, number> {
+		if (view.mine || part !== 1) return new Map<Key, number>();
+		const last = view.steps.findLastIndex((s) => s.part === 1);
+		if (last < 0) return new Map<Key, number>();
+		const { u: du, pin: dp, fs: dfs, gap: dg } = geo;
+		const all = [...kf.at(last).pins.values()];
+		const boxes: Box[] = all.map((p) => ({ x: p.at[0] - dp / 2, y: p.at[1] - dp / 2, w: dp, h: dp }));
+		const shovel = shovelKey !== null ? all.find((p) => p.key === shovelKey) : undefined;
+		if (shovel) {
+			boxes.push(shovelBox(shovel.at, du));
+			for (const r of ROCKS) {
+				const [x, y] = rockRest(shovel.at, r, du);
+				boxes.push({ x: x - du * 0.6, y: y - du * 0.45, w: du * 1.2, h: du * 0.9 });
+			}
+		}
+		const stakesAt = all.filter((p) => p.how === 'at').map((p) => [[p.at[0], p.at[1] - STAKE * du] as XY, p.at] as const);
+		const lines = [...arrowSegs(all), ...stringSegs(all), ...stakesAt];
+		return placeLabels(
+			all.map((p) => ({ key: p.key, name: p.name ?? '', p: p.at })),
+			{ segs: lines, boxes },
+			dfs,
+			dg
+		);
+	}
+	const pinPlaces = $derived({ to: pinPlacesOn(dest), from: view.glide ? pinPlacesOn(from) : null });
+	type Places = { to: Map<Key, number>; from: Map<Key, number> | null };
+	/**
+	 * Where a label stands from its spot on the layout shown: at the place chosen for it on the layout
+	 * headed for, moving there from the place it had on the layout left behind as the field glides.
+	 */
+	const offsetOf = (places: Places, key: Key, name: string): Offset => {
+		const to = labelTry(name, places.to.get(key) ?? 0, fs, gap);
+		if (!places.from || glideK >= 1) return to;
+		const was = labelTry(name, places.from.get(key) ?? 0, fs, gap);
+		return [lerp(was[0], to[0], glideK), lerp(was[1], to[1], glideK)];
+	};
+	const labelAt = (p: Pin) => {
+		const o = offsetOf(pinPlaces, p.key, p.name ?? '');
+		return { x: p.at[0] + o[0], y: p.at[1] + o[1] };
+	};
 
 	// ---- Part 2 ----
 
@@ -115,15 +232,19 @@
 	const total = $derived(order.size);
 	const fixedRank = $derived(w.fixed ? new Map([...w.fixed.keys()].map((k, i) => [k, i])) : null);
 	const solving = $derived(part === 2 && line === 121 && stepping);
+	/** How far a fixed knot has glided from its home in the web to its place (0 to 1). */
+	function glideOf(k: Key): number {
+		if (!w.fixed?.has(k)) return 0;
+		return solving ? easeInOut(wave(within(view.t, 0.05, 0.8), fixedRank!.get(k) ?? 0, fixedRank!.size, { flight: 0.35 })) : 1;
+	}
 	function knotPos(k: Key): XY {
 		const home = knotAt(web, order.get(k) ?? 0, total);
 		const target = w.fixed?.get(k);
 		if (!target) return home;
-		const g = solving ? easeInOut(wave(within(view.t, 0.05, 0.8), fixedRank!.get(k) ?? 0, fixedRank!.size, { flight: 0.35 })) : 1;
-		return toward(home, target, g);
+		return toward(home, target, glideOf(k));
 	}
 	/** A knot dropping into the web on this step falls in from above and squashes a little as it lands. */
-	const dropping = $derived(part === 2 && stepping ? w.knots.filter((k) => w.knotStep.get(k) === index) : []);
+	const dropping = $derived(part === 2 && stepping ? w.knots.filter((k) => (w.knotStep.get(k) ?? -1) > prevIndex) : []);
 	function drop(k: Key): number {
 		const j = dropping.indexOf(k);
 		if (j < 0) return 1;
@@ -134,50 +255,134 @@
 	const holding = $derived(new Set(w.holding));
 	const solved = $derived(w.fixed !== null);
 
-	/** The strands, batched by look: slack (`dim`), the clue held now (`warm`), and pulled tight (their kind's tone). */
+	/** The strand the loop holds now (lit `warm`), in a world: the last one tied, while its clue's knots are held. */
+	const warmOf = (x: typeof w) => {
+		const s = x.strands.at(-1);
+		const held = new Set(x.holding);
+		return x.fixed === null && s && s.keys.length > 0 && s.keys.every((k) => held.has(k)) ? s : null;
+	};
+	const warmNow = $derived(part === 2 ? warmOf(w) : null);
+	/** The strand lit a step before, fading back to `dim` as the loop moves on (a tone change fades, never pops). */
+	const warmWas = $derived(part === 2 && stepping && was.part === 2 && warmOf(was) && warmOf(was)!.clue !== warmNow?.clue ? warmOf(was) : null);
+
+	/**
+	 * The strands, batched by look into a fixed set of paths (so none comes and goes as the looks in use
+	 * change): every strand in `dim` (dashed while only `_x` is written, faint once the web is pulled
+	 * tight and it still ties a free knot), the strands pulled tight again in their kind's tone over them,
+	 * fading in as the solve pulls, and the clue held now in `warm`.
+	 */
+	const STYLES = ['dim', 'dim:dash', 'dim:solid', 'dim:slack', 'at', 'from', 'between', 'warm', 'warm:dash', 'warm:solid', 'warm:was', 'warm:was:dash'] as const;
 	const strands = $derived.by(() => {
-		const out: Record<string, (readonly [XY, XY])[]> = {};
-		const add = (style: string, a: XY, b: XY) => (out[style] ??= []).push([a, b]);
+		const out: Record<string, (readonly [XY, XY])[]> = Object.fromEntries(STYLES.map((s) => [s, []]));
 		if (part !== 2) return out;
-		const newOnes = w.strands.filter((s) => s.step === index && stepping);
-		for (const s of w.strands) {
+		const newOnes = w.strands.filter((s) => s.step > prevIndex && s.step <= index && stepping);
+		const draw = (style: string, s: (typeof w.strands)[number], p: number) => {
 			const ps = s.keys.map((k) => posOf.get(k));
-			if (ps.some((p) => !p)) continue;
-			const fresh = newOnes.includes(s);
-			const j = newOnes.indexOf(s);
-			const p = fresh ? (newOnes.length > 1 ? wave(within(view.t, 0.2, 0.8), j, newOnes.length, { flight: 0.4 }) : within(view.t, 0.35, 0.55)) : 1;
-			if (p <= 0) continue;
-			const tight = solved && s.keys.every((k) => w.fixed!.has(k));
-			const warm = !solved && s.keys.length > 0 && s.keys.every((k) => holding.has(k)) && s === w.strands.at(-1);
-			const tone = tight ? s.kind : warm ? 'warm' : 'dim';
-			// Once the web is pulled tight, a strand still tied to a free knot hangs slack and faint.
-			const style = `${tone}${s.axes === 1 ? ':dash' : ''}${solved && !tight ? ':slack' : ''}`;
+			if (ps.some((q) => !q) || p <= 0) return;
 			const [id, ...rest] = ps as XY[];
-			if (s.kind === 'at') add(style, id, [id[0], id[1] + 1.4 * u * p]);
-			else for (const o of rest) add(style, id, toward(id, o, p));
+			if (s.kind === 'at') out[style].push([id, [id[0], id[1] + STAKE * u * p]]);
+			else for (const o of rest) out[style].push([id, toward(id, o, p)]);
+		};
+		for (const s of w.strands) {
+			const j = newOnes.indexOf(s);
+			// A strand tied in this move grows out of its clue's own knot; several in a merged beat, one after another.
+			const p = j >= 0 ? (newOnes.length > 1 ? wave(within(view.t, 0.2, 0.8), j, newOnes.length, { flight: 0.4 }) : within(view.t, 0.35, 0.55)) : 1;
+			const tight = solved && s.keys.every((k) => w.fixed!.has(k));
+			// The `_y` equation written in this move: the dashed strand stays and the solid one fades in over it.
+			const solidifying = stepping && s.axes === 2 && s === w.strands.at(-1) && [106, 111, 116].includes(line);
+			draw(solved && !tight ? 'dim:slack' : s.axes === 1 || solidifying ? 'dim:dash' : 'dim', s, p);
+			if (solidifying) draw('dim:solid', s, p);
+			if (tight) draw(s.kind, s, p);
+			if (s === warmNow) draw(s.axes === 1 || solidifying ? 'warm:dash' : 'warm', s, p);
+			if (s === warmNow && solidifying) draw('warm:solid', s, p);
 		}
+		if (warmWas) draw(warmWas.axes === 1 ? 'warm:was:dash' : 'warm:was', warmWas, 1);
 		return out;
 	});
 	const TONE: Record<string, string> = { dim: 'var(--dim)', warm: 'var(--warm-a)', at: 'var(--cool-mid)', from: 'var(--cool-b)', between: 'var(--violet-a)' };
-
-	/** Labels on an example, fanned out where several spots share a place (the X, `Q` and `R` on one pin). */
-	function fan(items: { name: string; p: XY }[]): { name: string; x: number; y: number }[] {
-		const groups = new Map<string, number>();
-		const counts = new Map<string, number>();
-		for (const it of items) {
-			const g = `${Math.round(it.p[0] / u)}:${Math.round(it.p[1] / u)}`;
-			counts.set(g, (counts.get(g) ?? 0) + 1);
-		}
-		return items.map((it) => {
-			const g = `${Math.round(it.p[0] / u)}:${Math.round(it.p[1] / u)}`;
-			const i = groups.get(g) ?? 0;
-			groups.set(g, i + 1);
-			const n = counts.get(g)!;
-			return { name: it.name, x: it.p[0] + (i - (n - 1) / 2) * fs * 1.1, y: it.p[1] - lift };
-		});
+	/** How strong each batch of strands shows now: the tight ones fade in over the pull, the slack ones fade back, the held clue fades in and its predecessor out. */
+	function strandOpacity(style: string): number {
+		const [tone, ...marks] = style.split(':');
+		if (marks.includes('slack')) return solving ? 1 - 0.75 * within(view.t, 0.3, 0.6) : 0.25;
+		if (marks.includes('was')) return 1 - within(view.t, 0, 0.35);
+		if (marks.includes('solid')) return within(view.t, 0.1, 0.5);
+		if (tone === 'warm') return stepping && warmNow && warmNow.clue !== warmOf(was)?.clue ? within(view.t, 0, 0.35) : 1;
+		if (tone !== 'dim') return solving ? within(view.t, 0.3, 0.5) : 1;
+		return 1;
 	}
-	const pinLabels = $derived(view.mine || part !== 1 ? [] : fan(settled.filter(labelShown).map((p) => ({ name: p.name ?? '', p: p.at }))));
-	const knotLabels = $derived(view.mine || part !== 2 ? [] : fan(knotsAt.filter((n) => n.d > 0).map((n) => ({ name: String(n.k), p: posOf.get(n.k)! }))));
+
+	/** The knots the loop holds now and held a step before, lit `warm`, fading in and out as the loop moves on. */
+	const holdingWas = $derived(new Set(part === 2 && stepping && was.part === 2 && was.fixed === null ? was.holding : []));
+	const holdFade = $derived(stepping ? within(view.t, 0, 0.35) : 1);
+
+	/**
+	 * The knots' label places, worked out twice from whole stretches of the run so a label never hops:
+	 * once for the slack web (every knot at home, every strand tied by the end of the loop) and once for
+	 * the web pulled tight (the fixed knots on their places, the X and its guides). Over the solve each
+	 * label glides from its slack place to its tight one with its knot, so where several knots meet on one
+	 * place (the X, `Q` and `R`) their labels fan out as they arrive instead of regrouping in jumps.
+	 */
+	function knotPlacesOn(geo: Geo): { slack: Map<Key, number>; tight: Map<Key, number> } {
+		const none = { slack: new Map<Key, number>(), tight: new Map<Key, number>() };
+		if (view.mine || part !== 2) return none;
+		const solveAt = view.steps.findIndex((s) => s.part === 2 && s.line === 121);
+		const loopEnd = solveAt > 0 ? solveAt - 1 : view.steps.findLastIndex((s) => s.part === 2);
+		if (loopEnd < 0) return none;
+		// Worked out on the layout the field is headed for (`dest`), in its sizes.
+		const { web, vb, u, knot, fs, gap } = geo;
+		const home = (k: Key) => knotAt(web, order.get(k) ?? 0, total);
+		const box = (p: XY, s: number): Box => ({ x: p[0] - s / 2, y: p[1] - s / 2, w: s, h: s });
+		const strandSegs = (list: readonly { kind: string; keys: readonly Key[] }[], at: (k: Key) => XY) =>
+			list.flatMap((s) => {
+				const [a, ...rest] = s.keys.map(at);
+				if (!a) return [];
+				return s.kind === 'at' ? [[a, [a[0], a[1] + STAKE * u] as XY] as const] : rest.map((b) => [a, b] as const);
+			});
+		const slackW = kf.at(loopEnd);
+		const slack = placeLabels(
+			slackW.knots.map((k) => ({ key: k, name: String(k), p: home(k) })),
+			{ segs: strandSegs(slackW.strands, home), boxes: slackW.knots.map((k) => box(home(k), knot * 1.3)) },
+			fs,
+			gap
+		);
+		if (solveAt < 0) return { slack, tight: slack };
+		const lastW = kf.at(view.steps.findLastIndex((s) => s.part === 2));
+		const at = (k: Key) => lastW.fixed?.get(k) ?? home(k);
+		const boxes = lastW.knots.map((k) => box(at(k), knot * 1.3));
+		const segsTight = strandSegs(lastW.strands, at);
+		if (lastW.px !== null && lastW.py !== null) {
+			const a = 2.6 * u;
+			boxes.push({ x: lastW.px - a, y: lastW.py - a, w: 2 * a, h: 2 * a });
+			segsTight.push([[lastW.px, vb.y], [lastW.px, vb.y + vb.h]] as const, [[vb.x, lastW.py], [vb.x + vb.w, lastW.py]] as const);
+		}
+		boxes.push({ x: web.cx - fs, y: web.cy - web.r - fs * 1.2, w: 2 * fs, h: fs });
+		const tight = placeLabels(
+			lastW.knots.map((k) => ({ key: k, name: String(k), p: at(k) })),
+			{ segs: segsTight, boxes },
+			fs,
+			gap
+		);
+		return { slack, tight };
+	}
+	const knotPlaces = $derived.by(() => {
+		const to = knotPlacesOn(dest);
+		const was = view.glide ? knotPlacesOn(from) : null;
+		return { slack: { to: to.slack, from: was?.slack ?? null }, tight: { to: to.tight, from: was?.tight ?? null } };
+	});
+
+	const pinLabels = $derived(view.mine || part !== 1 ? [] : settled.filter(labelShown).map((p) => ({ key: p.key, name: p.name ?? '', ...labelAt(p) })));
+	const knotLabels = $derived.by(() => {
+		if (view.mine || part !== 2) return [];
+		return knotsAt
+			.filter((n) => n.d > 0)
+			.map((n) => {
+				const p = posOf.get(n.k)!;
+				const s = offsetOf(knotPlaces.slack, n.k, String(n.k));
+				const tgt = w.fixed?.has(n.k) ? offsetOf(knotPlaces.tight, n.k, String(n.k)) : s;
+				const g = w.fixed?.has(n.k) ? glideOf(n.k) : 0;
+				return { key: n.k, name: String(n.k), x: p[0] + lerp(s[0], tgt[0], g), y: p[1] + lerp(s[1], tgt[1], g) };
+			});
+	});
 
 	const guideX = $derived(part === 2 && w.px !== null ? (line === 122 && stepping ? within(view.t, 0, 0.7) : 1) : 0);
 	const guideY = $derived(part === 2 && w.py !== null ? (line === 123 && stepping ? within(view.t, 0, 0.5) : 1) : 0);
@@ -193,12 +398,14 @@
 	<Plane view={vb} graticule={!view.mine} label="the ash field: each spot the code places">
 		<!-- Part 1: the history of every placed spot (stakes, arrows paced out, strings) under the pins, then the pins. -->
 		<g opacity={ghosts ? 1 - ghostK * 0.75 : 1}>
+			<!-- A string is a thin violet thread; an arrow a thicker ice shaft with a head at the pin it paced out to. -->
 			<path d={stakes} stroke={ghosts ? 'var(--dim)' : 'var(--cool-mid)'} stroke-width={u * 0.25} />
-			<path d={arrows} stroke="var(--cool-b)" stroke-width={u * 0.16} opacity={0.45} />
-			<path d={strings} stroke="var(--violet-a)" stroke-width={u * 0.16} opacity={0.45} />
+			<path d={strings} stroke="var(--violet-a)" stroke-width={u * 0.1} stroke-dasharray="{u * 0.5} {u * 0.35}" opacity={0.75} />
+			<path d={arrows} stroke="var(--cool-b)" stroke-width={u * 0.26} opacity={0.85} />
+			<path d={heads} fill="var(--cool-b)" opacity={0.85} />
 			<path d={rects(settled.map((p) => p.at), pin)} fill={ghostK >= 1 ? 'var(--dim)' : 'var(--cool-mid)'} />
 		</g>
-		{#each pinLabels as l, i (i)}
+		{#each pinLabels as l (l.key)}
 			<text class="label" x={l.x} y={l.y} font-size={fs}>{l.name}</text>
 		{/each}
 
@@ -217,56 +424,62 @@
 				<Line from={pt(top.a)} to={pt(top.b)} progress={within(t, 0, 0.8)} tone="violet" width={0.22} />
 			{/if}
 
-			{#if landing}
+			{#each landings as { p: landing, t: lt } (landing.key)}
 				{#if landing.how === 'at'}
-					{@const d = easeIn(within(t, 0, 0.4))}
-					<line class="stake" x1={landing.at[0]} y1={landing.at[1] - 1.4 * u - (1 - d) * 7 * u} x2={landing.at[0]} y2={landing.at[1] - (1 - d) * 7 * u} stroke-width={u * 0.25} />
-					<Dot at={pt(landing.at)} t={within(t, 0.4, 0.6)} tone="mid" size={1.1} />
+					{@const d = easeIn(within(lt, 0, 0.4))}
+					<line class="stake" x1={landing.at[0]} y1={landing.at[1] - STAKE * u - (1 - d) * 7 * u} x2={landing.at[0]} y2={landing.at[1] - (1 - d) * 7 * u} stroke-width={u * 0.25} />
+					<Dot at={pt(landing.at)} t={within(lt, 0.4, 0.6)} tone="mid" size={PIN} />
 				{:else if landing.how === 'from' && landing.from}
-					<Line from={pt(landing.from)} to={pt(landing.at)} progress={within(t, 0, 0.6)} tone="ice" width={0.2} />
-					<Dot at={pt(landing.at)} t={within(t, 0.55, 0.45)} tone="mid" size={1.1} />
+					{@const k = within(lt, 0, 0.6)}
+					<Line from={pt(landing.from)} to={pt(landing.at)} progress={k} tone="ice" width={0.26} />
+					{#if k >= 1}<path d={head(landing.from, landing.at)} fill="var(--cool-b)" opacity={0.85} />{/if}
+					<Dot at={pt(landing.at)} t={within(lt, 0.55, 0.45)} tone="mid" size={PIN} />
 				{:else if landing.a && landing.b}
 					{@const m = mid(landing.a, landing.b)}
-					{@const b = toward(landing.a, m, easeInOut(within(t, 0, 0.55)))}
-					<line class="string" x1={landing.a[0]} y1={landing.a[1]} x2={landing.b[0]} y2={landing.b[1]} stroke-width={u * 0.22} />
-					{#if within(t, 0, 0.55) < 1}<circle class="bead" cx={b[0]} cy={b[1]} r={u * 0.55} />{/if}
-					<Dot at={pt(landing.at)} t={within(t, 0.55, 0.45)} tone="mid" size={1.1} />
+					{@const b = toward(landing.a, m, easeInOut(within(lt, 0, 0.55)))}
+					<line class="string" x1={landing.a[0]} y1={landing.a[1]} x2={landing.b[0]} y2={landing.b[1]} stroke-width={u * 0.1} stroke-dasharray="{u * 0.5} {u * 0.35}" />
+					{#if within(lt, 0, 0.55) < 1}<circle class="bead" cx={b[0]} cy={b[1]} r={u * 0.55} />{/if}
+					<Dot at={pt(landing.at)} t={within(lt, 0.55, 0.45)} tone="mid" size={PIN} />
 				{/if}
 				{#if labelShown(landing) && !view.mine}
-					<text class="label" x={landing.at[0]} y={landing.at[1] - lift} font-size={fs}>{landing.name}</text>
+					{@const l = labelAt(landing)}
+					<text class="label" x={l.x} y={l.y} font-size={fs} opacity={flight?.pin === landing ? 1 : within(lt, 0.5, 0.4)}>{landing.name}</text>
 				{/if}
-			{/if}
+			{/each}
 
 			{#if found && shovelPin}
 				{@const s = shovelPin.at}
 				{@const roll = finding ? easeOut(within(t, 0, 0.5)) : 1}
 				{@const rise = finding ? easeOut(within(t, 0.3, 0.45)) : 1}
-				{#each ROCKS as [dx, dy], i (i)}
-					{@const r = arc({ x: s[0] + dx * u * 0.9, y: s[1] + dy * u * 0.9 }, { x: s[0] + dx * u * 3.2, y: s[1] + dy * u * 2 + u }, roll, u * 1.4)}
-					<rect class="rock" x={r.x - u * 0.6} y={r.y - u * 0.45} width={u * 1.2} height={u * 0.9} />
+				{@const sh = shovelAt(s)}
+				{#each ROCKS as r, i (i)}
+					{@const rest = rockRest(s, r)}
+					{@const at = arc({ x: s[0] + r[0] * u * 0.9, y: s[1] + r[1] * u * 0.9 }, { x: rest[0], y: rest[1] }, roll, u * 1.4)}
+					<rect class="rock" x={at.x - u * 0.6} y={at.y - u * 0.45} width={u * 1.2} height={u * 0.9} />
 				{/each}
-				<path d={shovelPath(s[0] + u * 1.6, s[1] - u * 0.6 + (1 - rise) * u * 2, u * 0.32)} fill="var(--warm-b)" opacity={rise} />
-				<Dot at={pt(s)} t={finding ? within(t, 0.3, 0.6) : 1} tone="hot" size={0.9} />
+				<path d={shovelPath(sh[0], sh[1] + (1 - rise) * u * 2, shovelPx)} fill="var(--warm-b)" opacity={rise} />
+				<Dot at={pt(s)} t={finding ? within(t, 0.3, 0.6) : 1} tone="hot" size={PIN * 0.85} />
 			{/if}
 		{/if}
 
 		{#if part === 2}
-			{#each Object.entries(strands) as [style, list] (style)}
+			{#each STYLES as style (style)}
 				{@const [tone, ...marks] = style.split(':')}
-				{@const slack = marks.includes('slack')}
 				<path
-					d={segs(list)}
+					d={segs(strands[style])}
 					stroke={TONE[tone]}
 					stroke-width={u * (tone === 'dim' ? 0.12 : 0.2)}
 					stroke-dasharray={marks.includes('dash') ? `${u * 0.6} ${u * 0.5}` : undefined}
-					opacity={slack ? (solving ? 1 - 0.75 * within(view.t, 0.3, 0.6) : 0.25) : 1}
+					opacity={strandOpacity(style)}
 					fill="none"
 				/>
 			{/each}
-			<path d={rects(knotsAt.filter((n) => n.d > 0 && !holding.has(n.k) && !(solved && w.fixed?.has(n.k))).map((n) => posOf.get(n.k)!), knot)} fill="var(--dim)" />
-			<path d={rects(knotsAt.filter((n) => solved && w.fixed?.has(n.k)).map((n) => posOf.get(n.k)!), knot * 1.15)} fill="var(--cool-mid)" />
-			<path d={rects(knotsAt.filter((n) => n.d > 0 && holding.has(n.k) && !solved).map((n) => posOf.get(n.k)!), knot * 1.3)} fill="var(--warm-a)" />
-			{#each knotLabels as l, i (i)}
+			<!-- Every knot in `dim`, growing in as it drops; over them the fixed ones in `mid`, fading in as they glide out, and the held ones in `warm`. -->
+			<path d={sized(knotsAt.filter((n) => n.d > 0).map((n) => [posOf.get(n.k)!, knot * easeOut(n.d)] as const))} fill="var(--dim)" />
+			<path d={rects(knotsAt.filter((n) => solved && w.fixed?.has(n.k)).map((n) => posOf.get(n.k)!), knot * 1.15)} fill="var(--cool-mid)" opacity={solving ? within(view.t, 0.05, 0.4) : 1} />
+			<path d={sized(knotsAt.filter((n) => n.d > 0 && holding.has(n.k) && !solved).map((n) => [posOf.get(n.k)!, knot * 1.3 * easeOut(n.d)] as const))} fill="var(--warm-a)" opacity={holdFade} />
+			<path d={rects(knotsAt.filter((n) => holdingWas.has(n.k) && !holding.has(n.k)).map((n) => posOf.get(n.k)!), knot * 1.3)} fill="var(--warm-a)" opacity={1 - holdFade} />
+			{#each knotLabels as l (l.key)}
 				<text class="label" x={l.x} y={l.y} font-size={fs}>{l.name}</text>
 			{/each}
 			{#if solved && (w.free?.size ?? 0) > 0}
@@ -287,8 +500,10 @@
 			{/if}
 		{/if}
 	</Plane>
-	{#if flight && flight.k > 0 && flight.k < 1}
-		<span class="tag" style:transform="translate({flight.at.x}px, {flight.at.y}px) translate(-50%, -50%)">{flight.name}</span>
+	{#if flight && flight.k < 1}
+		<span class="tag" style:transform="translate({flight.at.x}px, {flight.at.y}px) translate(-50%, -50%)">
+			{#if flight.name}{flight.name}{:else}<Icon kind={flight.kind} size={11} tone="currentColor" />{/if}
+		</span>
 	{/if}
 </div>
 

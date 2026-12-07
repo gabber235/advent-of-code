@@ -113,6 +113,114 @@ export function knotAt(web: Web, j: number, n: number): XY {
 	return [web.cx + rr * Math.cos(a), web.cy + rr * Math.sin(a)];
 }
 
+/** A label to place: its text and the spot it names. */
+export interface LabelItem {
+	key: Key;
+	name: string;
+	p: XY;
+}
+
+/** What a label must stay clear of: lines (arrows, strings, strands, guides) and boxes (pins, the shovel, the X). */
+export interface Obstacles {
+	segs: readonly (readonly [XY, XY])[];
+	boxes: readonly Box[];
+}
+
+/** Where a label stands from its spot: x and baseline y, as offsets in field units. */
+export type Offset = readonly [number, number];
+
+function overlaps(a: Box, b: Box): number {
+	const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+	const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+	return w > 0 && h > 0 ? (w * h) / Math.max(1e-9, Math.min(a.w * a.h, b.w * b.h)) : 0;
+}
+
+/** Whether segment `a`-`b` passes through box `r` (Liang-Barsky clip). */
+function crosses(a: XY, b: XY, r: Box): boolean {
+	let t0 = 0;
+	let t1 = 1;
+	const dx = b[0] - a[0];
+	const dy = b[1] - a[1];
+	const edges: [number, number][] = [
+		[-dx, a[0] - r.x],
+		[dx, r.x + r.w - a[0]],
+		[-dy, a[1] - r.y],
+		[dy, r.y + r.h - a[1]]
+	];
+	for (const [p, q] of edges) {
+		if (p === 0) {
+			if (q < 0) return false;
+		} else {
+			const t = q / p;
+			if (p < 0) t0 = Math.max(t0, t);
+			else t1 = Math.min(t1, t);
+			if (t0 > t1) return false;
+		}
+	}
+	return true;
+}
+
+const labelWidth = (name: string, fs: number) => Math.max(1, [...name].length) * fs * 0.42 + fs * 0.2;
+
+/**
+ * The places a label may stand from its spot, best first: above, below, beside, on the diagonals, and
+ * a line further up or down. `fs` is the type size and `gap` the room kept between the spot and the
+ * label, in field units.
+ */
+export function labelTry(name: string, n: number, fs: number, gap: number): Offset {
+	const h = fs * 0.8;
+	const side = gap + labelWidth(name, fs) / 2;
+	const up = -gap;
+	const down = gap + h;
+	const tries: Offset[] = [
+		[0, up],
+		[0, down],
+		[side, h * 0.4],
+		[-side, h * 0.4],
+		[side, up],
+		[-side, up],
+		[side, down],
+		[-side, down],
+		[0, up - h],
+		[0, down + h]
+	];
+	return tries[n] ?? tries[0];
+}
+const TRIES = 10;
+
+/**
+ * Which place each label takes (an index into `labelTry`) so it sits on no line and covers no mark or
+ * other label: the first place with the least in the way. The places come from the whole run's marks,
+ * so a label keeps its place from the step it lands on and never hops when a later line is drawn; a
+ * renderer works them out on the layout the actor is headed for, so a glide to a new slot never makes
+ * a label hop either, and draws each at its place on the layout shown.
+ */
+export function placeLabels(items: readonly LabelItem[], { segs, boxes }: Obstacles, fs: number, gap: number): Map<Key, number> {
+	const out = new Map<Key, number>();
+	const placed: Box[] = [];
+	const h = fs * 0.8;
+	for (const it of items) {
+		const w = labelWidth(it.name, fs);
+		const rect = (o: Offset): Box => ({ x: it.p[0] + o[0] - w / 2, y: it.p[1] + o[1] - h, w, h: h * 1.15 });
+		let best = 0;
+		let bestScore = Infinity;
+		for (let n = 0; n < TRIES; n++) {
+			const r = rect(labelTry(it.name, n, fs, gap));
+			let score = n * 0.01;
+			for (const [a, b] of segs) if (crosses(a, b, r)) score += 1;
+			for (const b of boxes) score += 2 * overlaps(r, b);
+			for (const b of placed) score += 4 * overlaps(r, b);
+			if (score < bestScore) {
+				bestScore = score;
+				best = n;
+			}
+		}
+		out.set(it.key, best);
+		placed.push(rect(labelTry(it.name, best, fs, gap)));
+	}
+	return out;
+}
+
 /** The knots of the whole run in the order they dropped in, so each keeps its place in the web from its first step. */
 export function knotOrder(steps: readonly StageStep[]): Map<Key, number> {
 	const order = new Map<Key, number>();

@@ -1,6 +1,7 @@
 import { band, enter, fill, leave, phase, slot, staging, type StageStep, type Watched } from '#lib/replay/stage/index.js';
 import { firstRounds, roundKeys } from '#lib/replay/timeline/rounds.js';
 import type { Round } from '#lib/replay/timeline/schedule.js';
+import { RETURNS } from './chain';
 
 /** The names of the two returned values, as the code writes them. */
 export const P1 = '"${point.x},${point.y}"';
@@ -16,25 +17,31 @@ export const P2 = '"$px,$py"';
  * web beside the field; `solver.check()` pulls the web tight, the fixed knots glide onto their places,
  * and the X lands where its guides cross.
  *
- * The slots: the input (and each result) on top, the note in a column on the right (a band under the
- * input on a phone), the chain or the ledger along the bottom, the field in the rest.
+ * The slots: the input on top (`deck`) and each result there too (`source`), the note in a column on
+ * the right (a band under the input on a phone), the chain or the ledger along the bottom, the field in
+ * the rest. The input gets its own slot because on a phone it needs a deeper band than a result: the
+ * field is not on stage while the note parses, so the input takes that room and every line stays
+ * readable instead of spilling over the note's title. On a wide stage both are the same band.
  */
 export default staging({
 	slots: [
+		slot('deck', band('top', 0.18, 56, 110), band('top', 0.45, 130, 150)),
 		slot('source', band('top', 0.18, 56, 110), band('top', 0.16, 52, 84)),
 		slot('side', band('right', 0.3, 150, 280), band('top', 0.24, 96, 150)),
 		slot('tray', band('bottom', 0.16, 70, 100), band('bottom', 0.16, 66, 90)),
 		fill('main')
 	],
 	phases: [
-		phase('parse', { part: 1, lines: [60] }, [enter('input', 'input', 'source', { bind: null }), enter('note', 'note', 'side', { bind: null, from: 'input' })], {
+		phase('parse', { part: 1, lines: [60] }, [enter('input', 'input', 'deck', { bind: null }), enter('note', 'note', 'side', { bind: null, from: 'input' })], {
 			watch: [watched('it'), watched('instructions.size'), watched('pushed out', true)]
 		}),
 		phase('hunt', { part: 1, lines: [82, 62, 63, 65, 69, 73, 74, 75] }, [leave('input'), enter('field', 'field', 'main', { bind: null, from: 'note' }), enter('chain', 'chain', 'tray', { bind: null, from: 'note' })], {
-			watch: [watched('id'), watched('instruction', true), watched('a', true), watched('b', true), watched('position(id)'), watched('point')]
+			// `position(id)` is the value the call returns, so it shows only on a return line: while a new call is
+			// clipped on and looked up, it has not returned yet.
+			watch: [watched('id'), watched('instruction', true), watched('a', true), watched('b', true), { name: 'position(id)', unset: (s) => !RETURNS.includes(s.line) }, watched('point')]
 		}),
 		phase('return', { part: 1, lines: [83] }, [leave('chain'), enter('result', 'result', 'source', { bind: P1, from: 'field' })], { watch: [watched(P1)] }),
-		phase('parse', { part: 2, lines: [87] }, [leave('result'), leave('note'), enter('input', 'input', 'source', { bind: null }), enter('clues', 'clues', 'side', { bind: null, from: 'input' })], {
+		phase('parse', { part: 2, lines: [87] }, [leave('result'), leave('note'), enter('input', 'input', 'deck', { bind: null }), enter('clues', 'clues', 'side', { bind: null, from: 'input' })], {
 			watch: [watched('it'), watched('rawInstructions.size')]
 		}),
 		phase('constrain', { part: 2, lines: [89, 100, 102, 105, 106, 110, 111, 115, 116] }, [leave('input'), enter('solver', 'solver', 'tray', { bind: null, from: 'clues' })], {
