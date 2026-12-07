@@ -79,17 +79,18 @@
 	}
 
 	/**
-	 * The opening: an open panel unwraps once it is in view, its bottom above the fold with a margin
-	 * of `FOLD_MARGIN` of the viewport, so the reader sees each door open as they scroll. Panels that
-	 * come into view together open in reading order, each starting `STAGGER` ms after the last.
+	 * The opening: an open panel unwraps once its bottom is `FOLD_MARGIN` of the viewport above the
+	 * bottom of the screen, so the reader sees each door open as they scroll. A panel too tall for that
+	 * opens once its top is that far from the top. Panels that pass together open in reading order,
+	 * each starting `STAGGER` ms after the last.
 	 */
 	const STAGGER = 280;
-	const FOLD_MARGIN = '10%';
+	const FOLD_MARGIN = 0.1;
 	let opening = $state(new Set<number>());
 	let unwrapped = $state(new Set<number>());
 	const solved = $derived(new Set(days.filter((d) => d.languages.length).map((d) => d.day)));
+	const waiting = new Map<number, HTMLElement>();
 	const queue: number[] = [];
-	let ready = false;
 	let pump: ReturnType<typeof setTimeout> | null = null;
 
 	function openNext() {
@@ -100,11 +101,18 @@
 		pump = setTimeout(openNext, STAGGER);
 	}
 
-	function enqueue(day: number) {
-		if (!solved.has(day) || opening.has(day) || queue.includes(day)) return;
-		queue.push(day);
+	function check() {
+		const fold = innerHeight * (1 - FOLD_MARGIN);
+		const top = innerHeight * FOLD_MARGIN;
+		const passed = [...waiting].filter(([, node]) => {
+			const box = node.getBoundingClientRect();
+			return box.bottom <= fold || (box.height > fold - top && box.top <= top);
+		});
+		if (!passed.length) return;
+		for (const [day] of passed) waiting.delete(day);
+		queue.push(...passed.map(([day]) => day));
 		queue.sort((a, b) => a - b);
-		if (ready && !pump) openNext();
+		if (!pump) openNext();
 	}
 
 	onMount(() => {
@@ -113,34 +121,22 @@
 			return;
 		}
 		const start = setTimeout(() => {
-			ready = true;
-			openNext();
+			check();
+			addEventListener('scroll', check, { passive: true });
+			addEventListener('resize', check);
 		}, 400);
 		return () => {
 			clearTimeout(start);
 			if (pump) clearTimeout(pump);
+			removeEventListener('scroll', check);
+			removeEventListener('resize', check);
 		};
 	});
 
-	/** Queues a panel's door once its bottom has passed the fold, or it fills the view when it is taller. */
+	/** Puts an open panel on the list of doors waiting for their bottom to pass the fold. */
 	function door(node: HTMLElement, day: number) {
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		const observer = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) {
-					const fold = entry.rootBounds ?? { bottom: innerHeight * 0.9, height: innerHeight * 0.9 };
-					const above = entry.boundingClientRect.bottom <= fold.bottom + 1;
-					const fills = entry.isIntersecting && entry.intersectionRect.height >= fold.height * 0.95;
-					if (above || fills) {
-						enqueue(day);
-						observer.disconnect();
-					}
-				}
-			},
-			{ rootMargin: `0px 0px -${FOLD_MARGIN} 0px`, threshold: Array.from({ length: 21 }, (_, k) => k / 20) }
-		);
-		observer.observe(node);
-		return { destroy: () => observer.disconnect() };
+		if (solved.has(day)) waiting.set(day, node);
+		return { destroy: () => waiting.delete(day) };
 	}
 
 	/**
