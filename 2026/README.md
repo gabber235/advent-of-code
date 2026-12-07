@@ -10,6 +10,7 @@ Kotlin, written by hand. 12 puzzles, December 1 to 12.
 | Paste the example | `days/day03/example.txt`, its answer in `expected.toml` |
 | Run | play button next to `fun main()`, or `aoc run 3` |
 | Examples only | `aoc run 3 -e` |
+| Real input only | `aoc run 3 -r` |
 | One part | `aoc run 3 -p 2` |
 | Several examples | put a line `---` between them in `example.txt`, answers as a list: `part1 = ["16", "11"]` |
 | Part 2 has a new example | `aoc split 3`, then paste it into `example_2.txt` |

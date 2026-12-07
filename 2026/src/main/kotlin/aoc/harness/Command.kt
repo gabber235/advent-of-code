@@ -1,12 +1,15 @@
 package aoc.harness
 
+import aoc.Input
+
 /** What one `aoc` invocation asks for, checked before anything runs. */
 sealed interface Command {
     data object Help : Command
 
     data class New(val day: Int) : Command
 
-    data class Run(val day: Int, val parts: List<Part>, val version: Int?, val examplesOnly: Boolean) : Command
+    /** [input] is [Input.All], [Input.Examples] for `-e`, or [Input.Real] for `-r`. */
+    data class Run(val day: Int, val parts: List<Part>, val version: Int?, val input: Input) : Command
 
     data class Split(val day: Int) : Command
 
@@ -41,7 +44,7 @@ sealed interface Command {
             return Args(spec, rest).run {
                 when (spec) {
                     CommandSpec.New -> New(day(today))
-                    CommandSpec.Run -> Run(day(today), parts(), version(), Flag.Examples in this)
+                    CommandSpec.Run -> Run(day(today), parts(), version(), input())
                     CommandSpec.Split -> Split(day(today))
                     CommandSpec.Version -> Version(day(today))
                     CommandSpec.Bench -> Bench(day(today), parts(), Flag.Detail in this)
@@ -61,6 +64,7 @@ enum class Flag(val names: List<String>, val value: String? = null) {
     Part(listOf("-p"), "1|2"),
     Version(listOf("-v"), "N"),
     Examples(listOf("-e")),
+    Real(listOf("-r")),
     Detail(listOf("-d", "--detail"));
 
     val usage get() = "[${names.first()}" + (value?.let { " $it" } ?: "") + "]"
@@ -69,7 +73,7 @@ enum class Flag(val names: List<String>, val value: String? = null) {
 /** Every `aoc` command: what it takes and what it does. Both parsing and `aoc help` read it. */
 enum class CommandSpec(val command: String, val positional: String, val flags: List<Flag>, val description: String) {
     New("new", "[day]", emptyList(), "create days/dayNN/ and download the input"),
-    Run("run", "[day]", listOf(Flag.Part, Flag.Version, Flag.Examples), "run a day; -e runs only the examples"),
+    Run("run", "[day]", listOf(Flag.Part, Flag.Version, Flag.Examples, Flag.Real), "run a day; -e runs only the examples, -r only the real input"),
     Split("split", "[day]", emptyList(), "give each part its own example file"),
     Version("version", "[day]", emptyList(), "copy the newest solution into a new version to rewrite"),
     Bench("bench", "[day]", listOf(Flag.Part, Flag.Detail), "time the real input; -d adds min, max, runs"),
@@ -118,6 +122,13 @@ private class Args(private val spec: CommandSpec, tokens: List<String>) {
     }
 
     fun parts(): List<Part> = values[Flag.Part]?.let { listOf(Part.of(number(it, "-p"))) } ?: Part.entries
+
+    fun input(): Input = when {
+        Flag.Examples in this && Flag.Real in this -> throw HarnessError("-e and -r leave nothing to run", "Leave both out to run the examples and the real input.")
+        Flag.Examples in this -> Input.Examples
+        Flag.Real in this -> Input.Real
+        else -> Input.All
+    }
 
     fun version(): Int? = values[Flag.Version]?.let { number(it, "-v").takeIf { v -> v >= 1 } ?: throw HarnessError("Versions start at 1") }
 
