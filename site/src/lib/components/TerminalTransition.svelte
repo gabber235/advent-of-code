@@ -18,11 +18,11 @@
 	/** Resolves the current hold early when the reader dismisses the terminal. */
 	let dismissHold: (() => void) | null = null;
 
-	const UP_MS = 380;
-	const TYPE_MS = 420;
-	const LINE_MS = 170;
-	const HOLD_MS = 3600;
-	const DOWN_MS = 420;
+	const UP_MS = 220;
+	const TYPE_MS = 240;
+	const LINE_MS = 100;
+	const HOLD_MS = 2400;
+	const DOWN_MS = 260;
 
 	const NONSENSE = [
 		'untangling the fairy lights',
@@ -56,7 +56,7 @@
 	const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 	/** How long the new page takes to power on, its last block included. */
-	const ENTER_MS = 1100;
+	const ENTER_MS = 600;
 
 	function setPage(phase: 'leaving' | 'entering' | null) {
 		if (phase) document.documentElement.dataset.page = phase;
@@ -75,7 +75,7 @@
 		shown = describe(navigation.from?.url.pathname ?? '/', to.pathname);
 		leaving = false;
 		setPage('leaving');
-		const busy = UP_MS + TYPE_MS + shown.lines.length * LINE_MS + 200;
+		const busy = UP_MS + TYPE_MS + shown.lines.length * LINE_MS + 100;
 		return new Promise<void>((resolve) => {
 			wait(busy).then(() => {
 				resolve();
