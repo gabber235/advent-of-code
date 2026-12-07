@@ -361,12 +361,12 @@
 	const SETTLE = 240;
 
 	/** One Web Animation from `from` to `to` ms, a keyframe every STEP ms from `pose`. */
-	function sampled(el: Element | undefined, from: number, to: number, pose: (t: number) => Keyframe) {
+	function sampled(el: Element | undefined, from: number, to: number, pose: (t: number) => Keyframe, fill: FillMode = 'both') {
 		if (!el) return;
 		const frames: Keyframe[] = [];
 		for (let t = from; t < to; t += STEP) frames.push({ ...pose(t), offset: (t - from) / (to - from) });
 		frames.push({ ...pose(to), offset: 1 });
-		return el.animate(frames, { delay: from, duration: to - from, fill: 'both' });
+		return el.animate(frames, { delay: from, duration: to - from, fill });
 	}
 
 	/** Starts every motion at once, on the moment the unwrap starts. */
@@ -436,7 +436,7 @@
 					const sx = 1 + 0.5 * easeOut(flat);
 					const sy = 1 - 0.5 * easeOut(flat);
 					return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 1 };
-				})
+				}, 'forwards')
 			)
 		);
 
