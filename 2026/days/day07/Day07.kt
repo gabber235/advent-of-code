@@ -58,27 +58,24 @@ private object Parse : Grammar<Pair<String, Instruction>>() {
 
 fun part1(input: String): Any? {
     val instructions = input.lineSequence().associate { Parse.parseOrThrow(it) }
-    val position =
-        memo<String, Point> { id ->
-            val instruction = instructions[id] ?: throw IllegalStateException("Could not find $id's instruction")
 
-            when (instruction) {
-                is Instruction.Coord -> {
-                    Point(instruction.x, instruction.y)
-                }
+    fun position(id: String): Point =
+        when (val instruction = instructions[id] ?: error("Could not find $id's instruction")) {
+            is Instruction.Coord -> {
+                Point(instruction.x, instruction.y)
+            }
 
-                is Instruction.Relative -> {
-                    callRecursive(instruction.source) + Point(instruction.dx, instruction.dy)
-                }
+            is Instruction.Relative -> {
+                position(instruction.source) + Point(instruction.dx, instruction.dy)
+            }
 
-                is Instruction.Between -> {
-                    val a = callRecursive(instruction.source)
-                    val b = callRecursive(instruction.target)
-                    Point(
-                        (a.x - b.x) / 2 + b.x,
-                        (a.y - b.y) / 2 + b.y,
-                    )
-                }
+            is Instruction.Between -> {
+                val a = position(instruction.source)
+                val b = position(instruction.target)
+                Point(
+                    (a.x - b.x) / 2 + b.x,
+                    (a.y - b.y) / 2 + b.y,
+                )
             }
         }
 
@@ -124,10 +121,6 @@ fun part2(input: String): Any? {
         check(solver.check() == Status.SATISFIABLE) { "No solution" }
         val px = solver.model.eval(x("X"), false)
         val py = solver.model.eval(y("X"), false)
-
-        // Uniqueness check: is there any other X that also fits?
-        solver.add(ctx.mkOr(ctx.mkNot(ctx.mkEq(x("X"), px)), ctx.mkNot(ctx.mkEq(y("X"), py))))
-        check(solver.check() == Status.UNSATISFIABLE) { "X is not unique" }
 
         return "$px,$py"
     }

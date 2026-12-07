@@ -1,0 +1,12 @@
+A is at 10412,13706
+G is +0,-0 from H
+T is -73,+41 from X
+R is between M and N
+E is at 10500,13700
+U is between V and W
+B is at 10630,13540
+Q is between N and M
+E is +88,-6 from A
+V is +1,+0 from W
+T is -73,+41 from R
+Q is between A and B

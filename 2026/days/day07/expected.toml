@@ -1,6 +1,7 @@
 # Answers to check runs and tests against. Blank answers are skipped.
 [example]
 part1 = "10185,13797"
+part2 = "10521,13623"
 
 [real]
 part1 = "16535,17531"
