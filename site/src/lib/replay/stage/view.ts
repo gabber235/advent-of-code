@@ -12,6 +12,11 @@ export interface ActorView {
 	rect: Rect;
 	size: { w: number; h: number };
 	/**
+	 * The whole stage's size in px, so a renderer can work out with `slotRects` where it would stand in
+	 * another set of slots (and keep one layout while a neighbour comes and goes).
+	 */
+	stage: { w: number; h: number };
+	/**
 	 * While it glides to a new slot or a new size this step: the box it comes from and how far it has
 	 * come (eased, 0 to 1), so a renderer can morph its own layout (a row of chips becoming two) along
 	 * with the box. Null when its box does not change.
