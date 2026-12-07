@@ -83,6 +83,7 @@
 			prev,
 			rect: leaving ? before[actor.slot] : rects[actor.slot],
 			size,
+			stage: { w, h },
 			glide: was && k < 1 ? { from: was, k } : null,
 			origin: actor.from && actor.since === now.index ? before[actor.from.slot] : null,
 			entering: actor.since === now.index,

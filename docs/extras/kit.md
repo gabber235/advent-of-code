@@ -406,6 +406,10 @@ hand:
 - `NARROW` (560 px of stage width) is the one phone breakpoint: the kit's slots and CSS use it (a test
   keeps the CSS in step), and a renderer compares `view.size.w < NARROW`. Use this instead of a
   breakpoint of its own.
+- `view.stage` is the whole stage's size in px: with `slotRects(script.slots, used, w, h)` a renderer
+  finds where it would stand in another set of slots, so it can keep one layout while a neighbour
+  comes and goes (2026 day 7's field keeps its picture, scaled, when a result takes the top). Use this
+  instead of working the stage's size out from other actors' places.
 
 Aurora tones gained `deep` (`--cool-c`), `violet` (`--violet-a`), `orchid` (`--violet-b`) and the
 white highlight `spark` (`--spark`), with a `gt-violet` gradient; `craft.md` lists every tone and its job.

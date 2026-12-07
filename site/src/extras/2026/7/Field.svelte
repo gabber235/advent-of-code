@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Crossing, Dot, Line, Plane, arc, easeIn, easeInOut, easeOut, glowLevel, lerp, shutOff, within } from '#lib/replay/index.js';
-	import { wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { slotRects, wave, type ActorView } from '#lib/replay/stage/index.js';
+	import script from './staging';
 	import { chainLayout, flies } from './chain';
 	import { fieldBox, knotAt, knotOrder, labelTry, mixBox, placeLabels, union, viewAround, webOf, type Box, type Offset } from './field';
 	import Icon from './Icon.svelte';
@@ -36,9 +37,18 @@
 	const t = $derived(stepping ? view.t : 1);
 	const part = $derived(view.now.part ?? 1);
 
+	/**
+	 * The field's home: the room it works in (beside the note, over the chain or the ledger). Its whole
+	 * layout (the view, the web's side, every knot, pin and label) is worked out there once, so when a
+	 * result takes the top of the stage, or the input comes back on the developer's input, the field
+	 * keeps the same picture and only scales with its box as the box glides, instead of laying itself
+	 * out afresh for the new box's shape.
+	 */
+	const home = $derived(slotRects(script.slots, ['side', 'tray', 'main'], view.stage.w, view.stage.h).main);
+
 	// The view: part 1's box, then part 2's with the web beside it. On the developer's input the field
 	// lives through both parts, so the view widens once, over part 2's first step.
-	const aspect = $derived(view.size.w / Math.max(1, view.size.h));
+	const aspect = $derived(home.w / Math.max(1, home.h));
 	const box1 = $derived(fieldBox(view.steps, 1));
 	const box2 = $derived(fieldBox(view.steps, 2));
 	const web = $derived(webOf(box2, aspect));
@@ -50,33 +60,27 @@
 	const vb = $derived(part === 1 ? v1 : opening2 ? mixBox(v1, v2, easeInOut(within(view.t, 0, 0.8))) : v2);
 	/** The plane's own unit (its `Dot` and `Line` marks are sized in it). */
 	const u = $derived(Math.max(vb.w, vb.h) / 64);
-	const scale = $derived(view.size.w / Math.max(1e-9, vb.w));
+	/** Screen px per field unit in the box shown (the plane fits its view into the box, centred). */
+	const scale = $derived(Math.min(view.size.w / Math.max(1e-9, vb.w), view.size.h / Math.max(1e-9, vb.h)));
+	/** The type size and label places are kept to the home's scale, so a label never resizes or hops as the box scales. */
+	const homeScale = $derived(home.w / Math.max(1e-9, vb.w));
 	/** A pin's size (in the plane's unit, for its `Dot`), a web knot's (smaller among the developer's hundreds), and a label's type, never under 14 px on screen. */
 	const PIN = 1.6;
 	const pin = $derived(u * PIN);
 	const knot = $derived(view.mine ? u * 0.6 : u * 1.3);
-	const fs = $derived(Math.max(2.8 * u, 14 / scale));
+	const fs = $derived(Math.max(2.8 * u, 14 / homeScale));
 	/** The room kept between a spot and its label. */
 	const gap = $derived(pin * 0.5 + fs * 0.25);
-	/**
-	 * The same sizes on the layout the actor is headed for (`view.rect`): label places are chosen there, so
-	 * while the field glides to a new slot its labels keep their places instead of hopping as the view's
-	 * shape passes through other choices.
-	 */
-	const geoOf = (rect: { w: number; h: number }) => {
-		const a = rect.w / Math.max(1, rect.h);
-		const wb = webOf(box2, a);
-		const box = part === 1 ? viewAround(box1, a) : viewAround(union(box2, { x: wb.cx - wb.r, y: wb.cy - wb.r, w: 2 * wb.r, h: 2 * wb.r }), a, 0.06);
-		const du = Math.max(box.w, box.h) / 64;
-		const dfs = Math.max(2.8 * du, 14 / (rect.w / Math.max(1e-9, box.w)));
-		return { web: wb, vb: box, u: du, pin: du * PIN, knot: view.mine ? du * 0.6 : du * 1.3, fs: dfs, gap: du * PIN * 0.5 + dfs * 0.25 };
-	};
-	type Geo = ReturnType<typeof geoOf>;
-	/** The layout headed for, and the one the field glides from this step (the same when its box stays). */
-	const dest = $derived(geoOf(view.rect));
-	const from = $derived(view.glide ? geoOf(view.glide.from) : dest);
-	const glideK = $derived(view.glide?.k ?? 1);
-	const toPx = (p: XY) => ({ x: (p[0] - vb.x) * scale, y: (p[1] - vb.y) * scale });
+	/** The sizes the label places are chosen in: the home's, the same on every step of the part. */
+	const geo = $derived.by(() => {
+		const box = part === 1 ? v1 : v2;
+		const gu = Math.max(box.w, box.h) / 64;
+		const gfs = Math.max(2.8 * gu, 14 / (home.w / Math.max(1e-9, box.w)));
+		return { web, vb: box, u: gu, knot: view.mine ? gu * 0.6 : gu * 1.3, fs: gfs, gap: gu * PIN * 0.5 + gfs * 0.25 };
+	});
+	type Geo = typeof geo;
+	/** A field point in px of the field's box, the plane's view fitted into it and centred. */
+	const toPx = (p: XY) => ({ x: (view.size.w - vb.w * scale) / 2 + (p[0] - vb.x) * scale, y: (view.size.h - vb.h * scale) / 2 + (p[1] - vb.y) * scale });
 	const pt = (p: XY) => ({ x: p[0], y: p[1] });
 
 	const rects = (pts: readonly XY[], s: number) => sized(pts.map((p) => [p, s] as const));
@@ -189,7 +193,8 @@
 		if (view.mine || part !== 1) return new Map<Key, number>();
 		const last = view.steps.findLastIndex((s) => s.part === 1);
 		if (last < 0) return new Map<Key, number>();
-		const { u: du, pin: dp, fs: dfs, gap: dg } = geo;
+		const { u: du, fs: dfs, gap: dg } = geo;
+		const dp = du * PIN;
 		const all = [...kf.at(last).pins.values()];
 		const boxes: Box[] = all.map((p) => ({ x: p.at[0] - dp / 2, y: p.at[1] - dp / 2, w: dp, h: dp }));
 		const shovel = shovelKey !== null ? all.find((p) => p.key === shovelKey) : undefined;
@@ -209,18 +214,9 @@
 			dg
 		);
 	}
-	const pinPlaces = $derived({ to: pinPlacesOn(dest), from: view.glide ? pinPlacesOn(from) : null });
-	type Places = { to: Map<Key, number>; from: Map<Key, number> | null };
-	/**
-	 * Where a label stands from its spot on the layout shown: at the place chosen for it on the layout
-	 * headed for, moving there from the place it had on the layout left behind as the field glides.
-	 */
-	const offsetOf = (places: Places, key: Key, name: string): Offset => {
-		const to = labelTry(name, places.to.get(key) ?? 0, fs, gap);
-		if (!places.from || glideK >= 1) return to;
-		const was = labelTry(name, places.from.get(key) ?? 0, fs, gap);
-		return [lerp(was[0], to[0], glideK), lerp(was[1], to[1], glideK)];
-	};
+	const pinPlaces = $derived(pinPlacesOn(geo));
+	/** Where a label stands from its spot: at the place chosen for it on the home layout. */
+	const offsetOf = (places: Map<Key, number>, key: Key, name: string): Offset => labelTry(name, places.get(key) ?? 0, fs, gap);
 	const labelAt = (p: Pin) => {
 		const o = offsetOf(pinPlaces, p.key, p.name ?? '');
 		return { x: p.at[0] + o[0], y: p.at[1] + o[1] };
@@ -328,7 +324,7 @@
 		const solveAt = view.steps.findIndex((s) => s.part === 2 && s.line === 121);
 		const loopEnd = solveAt > 0 ? solveAt - 1 : view.steps.findLastIndex((s) => s.part === 2);
 		if (loopEnd < 0) return none;
-		// Worked out on the layout the field is headed for (`dest`), in its sizes.
+		// Worked out on the home layout (`geo`), in its sizes.
 		const { web, vb, u, knot, fs, gap } = geo;
 		const home = (k: Key) => knotAt(web, order.get(k) ?? 0, total);
 		const box = (p: XY, s: number): Box => ({ x: p[0] - s / 2, y: p[1] - s / 2, w: s, h: s });
@@ -364,11 +360,7 @@
 		);
 		return { slack, tight };
 	}
-	const knotPlaces = $derived.by(() => {
-		const to = knotPlacesOn(dest);
-		const was = view.glide ? knotPlacesOn(from) : null;
-		return { slack: { to: to.slack, from: was?.slack ?? null }, tight: { to: to.tight, from: was?.tight ?? null } };
-	});
+	const knotPlaces = $derived(knotPlacesOn(geo));
 
 	const pinLabels = $derived(view.mine || part !== 1 ? [] : settled.filter(labelShown).map((p) => ({ key: p.key, name: p.name ?? '', ...labelAt(p) })));
 	const knotLabels = $derived.by(() => {
