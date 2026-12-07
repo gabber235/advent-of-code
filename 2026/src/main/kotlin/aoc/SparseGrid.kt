@@ -53,7 +53,10 @@ class SparseGrid<T>(
     override val values: Set<T> get() = where.keys
 
     /** The point holding [value]; when several do, the one that got it first. Fails when none does. */
-    override fun find(value: T): Point = where[value]?.first() ?: throw NoSuchElementException("$value is not in the grid")
+    override fun find(value: T): Point = findOrNull(value) ?: throw NoSuchElementException("$value is not in the grid")
+
+    /** The point holding [value]; when several do, the one that got it first. Null when none does. */
+    override fun findOrNull(value: T): Point? = where[value]?.first()
 
     /** Every point holding [value], in the order they got it. */
     override fun findAll(value: T): List<Point> = where[value]?.toList().orEmpty()

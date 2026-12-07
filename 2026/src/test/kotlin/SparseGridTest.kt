@@ -48,6 +48,8 @@ class SparseGridTest {
         assertTrue('.' in dense)
         assertFalse('x' in dense)
         assertEquals(Point(1, 1), dense.find('@'))
+        assertEquals(Point(1, 1), dense.findOrNull('@'))
+        assertNull(dense.findOrNull('x'))
         assertEquals(2, dense.count { it == '.' })
     }
 
@@ -70,6 +72,8 @@ class SparseGridTest {
         assertFalse(1 in grid)
         assertEquals(emptyList<Point>(), grid.findAll(1))
         assertThrows(NoSuchElementException::class.java) { grid.find(1) }
+        assertNull(grid.findOrNull(1))
+        assertEquals(Point(5, -2), grid.findOrNull(3))
     }
 
     @Test

@@ -141,6 +141,9 @@ interface BaseGrid<T> {
     /** The first point holding [value]; fails when none does. */
     fun find(value: T): Point = entries.first { it.second == value }.first
 
+    /** The first point holding [value], or null when none does. */
+    fun findOrNull(value: T): Point? = entries.firstOrNull { it.second == value }?.first
+
     fun findAll(value: T): List<Point> = entries.filter { it.second == value }.map { it.first }.toList()
 
     fun count(predicate: (T) -> Boolean): Int = entries.count { predicate(it.second) }

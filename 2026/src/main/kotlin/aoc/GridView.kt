@@ -40,6 +40,8 @@ class GridView<T>(
 
     override fun find(value: T): Point = transform(base.find(value))
 
+    override fun findOrNull(value: T): Point? = base.findOrNull(value)?.let { transform(it) }
+
     override fun findAll(value: T): List<Point> = base.findAll(value).map { transform(it) }
 
     override fun count(predicate: (T) -> Boolean) = base.count(predicate)

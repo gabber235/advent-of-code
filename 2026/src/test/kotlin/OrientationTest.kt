@@ -59,6 +59,8 @@ class OrientationTest {
         turned[5, 5] = 'b'
         assertEquals('b', grid[turned.transform.inverse(Point(5, 5))])
         assertEquals(Point(5, 5), turned.find('b'))
+        assertEquals(Point(5, 5), turned.findOrNull('b'))
+        assertNull(turned.findOrNull('z'))
         assertTrue('b' in turned)
         assertEquals(setOf('a', 'b'), turned.values)
     }
