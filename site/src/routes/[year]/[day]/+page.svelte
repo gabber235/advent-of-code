@@ -67,6 +67,7 @@
 
 	/** The code can take the whole width, hiding the stage, for reading long lines. */
 	let wide = $state(false);
+	let emblemPlaying = $state(false);
 
 	/** Moves the version picker by `step`, wrapping around. */
 	function versionBy(step: number) {
@@ -138,7 +139,7 @@
 			<a class="year dim" href="/{day.year}">{day.year}</a>
 			{#if next}<a href="/{day.year}/{next}" aria-label="Day {next}">›</a>{:else}<span class="dim">›</span>{/if}
 		</nav>
-		{#if dayExtras.emblem}<span class="emblem"><Emblem emblem={dayExtras.emblem} size={36} label="Day {day.day} emblem" /></span>{/if}
+		{#if dayExtras.emblem}<span class="emblem" role="presentation" onpointerenter={() => (emblemPlaying = true)} onpointerleave={() => (emblemPlaying = false)}><Emblem emblem={dayExtras.emblem} size={36} playing={emblemPlaying} label="Day {day.day} emblem" /></span>{/if}
 		<h1 class="gt-cool">Day {day.day}</h1>
 		<p class="stars" aria-label="{summary.stars} of 2 stars">
 			{#each { length: 2 } as _, i (i)}
