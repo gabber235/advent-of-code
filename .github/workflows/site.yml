@@ -59,6 +59,19 @@ jobs:
       - name: Check and build the site
         run: devenv shell -- bash -c 'site-test && site-build'
 
+      # Filming a card's scene is the slow part, so each day's recording is kept between runs in
+      # .cache/cards, under a key of everything it depends on (site/tools/cards/plan.ts). The cache is
+      # restored whole, and `--prune` drops recordings no day uses any more.
+      - name: Cache the link card recordings
+        uses: actions/cache@v4
+        with:
+          path: .cache/cards
+          key: cards-${{ hashFiles('site/src/extras/**/*.ts', 'site/src/extras/**/emblem.json', 'site/src/lib/components/LinkCard.svelte', 'site/src/lib/components/PanelScene.svelte', 'site/src/lib/components/Emblem.svelte', 'site/src/lib/replay/surface/AsciiGrid.svelte', 'site/src/routes/card/**', 'site/tools/cards/**') }}
+          restore-keys: cards-
+
+      - name: Record the animated link cards
+        run: devenv shell -- site-cards --prune
+
       - name: Deploy
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:

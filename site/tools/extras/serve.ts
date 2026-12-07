@@ -15,8 +15,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync, rmSync, createReadStream } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import { createServer as createNetServer } from 'node:net';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -273,6 +273,7 @@ const TYPES: Record<string, string> = {
 	'.json': 'application/json',
 	'.svg': 'image/svg+xml',
 	'.png': 'image/png',
+	'.gif': 'image/gif',
 	'.jpg': 'image/jpeg',
 	'.webp': 'image/webp',
 	'.ico': 'image/x-icon',
@@ -306,6 +307,32 @@ export function resolveFile(root: string, pathname: string): string | null {
 	return null;
 }
 
+/** Answers a request with the file under `root` for `pathname`, or the site's 404 page. */
+function answer(root: string, pathname: string, request: IncomingMessage, response: ServerResponse) {
+	const file = resolveFile(root, pathname);
+	const notFound = file ? null : resolveFile(root, '/404');
+	const target = file ?? notFound;
+	if (!target) {
+		response.writeHead(404, { 'content-type': 'text/plain' });
+		response.end('not found');
+		return;
+	}
+	response.writeHead(file ? 200 : 404, { 'content-type': TYPES[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+	if (request.method === 'HEAD') response.end();
+	else createReadStream(target).on('error', () => response.end()).pipe(response);
+}
+
+/**
+ * A static server over any built folder, in this process, on a free port, for a tool that films the
+ * site's own build (the link cards, site/tools/cards/) rather than the preview's.
+ */
+export async function serveFolder(root: string): Promise<{ url: string; close: () => Promise<void> }> {
+	const server = createServer((request, response) => answer(root, new URL(request.url ?? '/', 'http://localhost').pathname, request, response));
+	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	const { port } = server.address() as AddressInfo;
+	return { url: `http://127.0.0.1:${port}`, close: () => new Promise((done) => server.close(() => done())) };
+}
+
 /** The server process itself: `serve.ts child <port>`. */
 function child(port: number): Server {
 	let last = Date.now();
@@ -317,17 +344,7 @@ function child(port: number): Server {
 			response.end(JSON.stringify({ site: SITE, pid: process.pid, port }));
 			return;
 		}
-		const file = resolveFile(BUILD, pathname);
-		const notFound = file ? null : resolveFile(BUILD, '/404');
-		const target = file ?? notFound;
-		if (!target) {
-			response.writeHead(404, { 'content-type': 'text/plain' });
-			response.end('not found');
-			return;
-		}
-		response.writeHead(file ? 200 : 404, { 'content-type': TYPES[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-		if (request.method === 'HEAD') response.end();
-		else createReadStream(target).on('error', () => response.end()).pipe(response);
+		answer(BUILD, pathname, request, response);
 	});
 	server.listen(port, '127.0.0.1');
 	const done = () => {

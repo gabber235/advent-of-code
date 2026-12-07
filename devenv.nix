@@ -6,6 +6,14 @@ let
   # The main checkout: the repository root itself, or for a linked worktree the checkout that
   # holds the shared git folder.
   mainCheckout = ''"$(dirname "$(git -C "$DEVENV_ROOT" rev-parse --path-format=absolute --git-common-dir)")"'';
+  # Playwright's Chromium lives in the main checkout's devenv state folder, installed on the first
+  # run and shared by every worktree.
+  playwright = ''
+    export PLAYWRIGHT_BROWSERS_PATH=${mainCheckout}/.devenv/state/playwright
+    if ! compgen -G "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-*" > /dev/null; then
+      (cd "$DEVENV_ROOT/site" && bunx playwright install --only-shell chromium)
+    fi
+  '';
 in
 {
   # 2026 (Kotlin). Gradle itself comes from 2026/gradlew, which pins its version.
@@ -34,6 +42,8 @@ in
     pkgs.git-crypt
     # Samples running code into flame graphs for `aoc profile`.
     pkgs.async-profiler
+    # Lays the link cards' frames over their still layer and encodes the GIFs (site-cards).
+    pkgs.ffmpeg-headless
   ];
 
   scripts = {
@@ -103,17 +113,22 @@ in
       description = "Site unit tests and type check";
       exec = ''cd "$DEVENV_ROOT/site" && bunx vitest run && bunx svelte-check --tsconfig ./tsconfig.json'';
     };
+    # The animated link preview cards of the days with a panel scene, filmed from site/build into it
+    # (site/tools/cards/cards.ts); the slow recording is cached in .cache/cards.
+    site-cards = {
+      description = "Records the animated link cards into site/build (after site-build)";
+      exec = ''
+        ${playwright}
+        exec node "$DEVENV_ROOT/site/tools/cards/cards.ts" "$@"
+      '';
+    };
 
     # The extras tooling in one command: frames, scene, pace, image, serve, stop, status
-    # (`extras help`, docs/extras/tools.md). Playwright's Chromium lives in the main checkout's
-    # devenv state folder, installed on the first run and shared by every worktree.
+    # (`extras help`, docs/extras/tools.md).
     extras = {
       description = "The extras tooling: frames, scene, pace, image, serve (extras help)";
       exec = ''
-        export PLAYWRIGHT_BROWSERS_PATH=${mainCheckout}/.devenv/state/playwright
-        if ! compgen -G "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-*" > /dev/null; then
-          (cd "$DEVENV_ROOT/site" && bunx playwright install --only-shell chromium)
-        fi
+        ${playwright}
         exec node "$DEVENV_ROOT/site/tools/extras/cli.ts" "$@"
       '';
     };

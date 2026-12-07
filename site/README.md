@@ -10,6 +10,7 @@ The commands come from the devenv shell at the repository root (`devenv shell` t
 | Work on the site | `site-dev` |
 | Check | `site-test` (unit tests and type check) |
 | Build | `site-build`, output in `build/` |
+| Record the animated link cards | `site-cards`, after `site-build`; writes `og/<year>/<day>.gif` and `.png` into `build/` |
 
 The site reads only `results/` and the source files those results point at. `AOC_ROOT` overrides where the repository root is (default: the parent folder).
 
@@ -18,3 +19,4 @@ The site reads only `results/` and the source files those results point at. `AOC
 - `src/lib/server/results.ts`: reads and summarizes the results files.
 - `src/lib/components/`: the Aurora pieces (panel, pixel icon, CRT overlay) and the day blocks (bench, phases, code).
 - `src/lib/icons.ts`: pixel icons as 9x9 bitmaps, shared with the link preview cards.
+- Link preview cards: a day with a panel scene gets an animated card, `src/lib/components/LinkCard.svelte` on `/card/<year>/<day>`, which `site-cards` (`tools/cards/`) films into a GIF and its first frame as the PNG, caching the slow part in `.cache/cards/`. Days without a scene keep the still Satori card from `src/lib/server/card.ts`.

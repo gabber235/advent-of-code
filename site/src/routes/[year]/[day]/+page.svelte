@@ -116,10 +116,17 @@
 	<meta property="og:title" content="Day {day.day} · Advent of Code {day.year}" />
 	<meta property="og:description" content={description} />
 	<meta property="og:url" content="{origin}/{day.year}/{day.day}" />
-	<meta property="og:image" content="{origin}/og/{day.year}/{day.day}.png" />
+	<!-- A day with a scene gets the animated card (site/tools/cards/ records it after the build); X does not animate, so it keeps the still. -->
+	{#if dayExtras.scene}
+		<meta property="og:image" content="{origin}/og/{day.year}/{day.day}.gif" />
+		<meta property="og:image:type" content="image/gif" />
+	{:else}
+		<meta property="og:image" content="{origin}/og/{day.year}/{day.day}.png" />
+	{/if}
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
 	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:image" content="{origin}/og/{day.year}/{day.day}.png" />
 	<meta name="theme-color" content="#7dffa8" />
 </svelte:head>
 
