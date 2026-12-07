@@ -78,19 +78,70 @@
 		setTimeout(() => mine === knocks && (knocked = null), 600);
 	}
 
-	/** The opening: the open panels unwrap in reading order, each starting before the last is done. */
+	/**
+	 * The opening: an open panel unwraps once it is in view, its bottom above the fold with a margin
+	 * of `FOLD_MARGIN` of the viewport, so the reader sees each door open as they scroll. Panels that
+	 * come into view together open in reading order, each starting `STAGGER` ms after the last.
+	 */
 	const STAGGER = 280;
+	const FOLD_MARGIN = '10%';
 	let opening = $state(new Set<number>());
 	let unwrapped = $state(new Set<number>());
+	const solved = $derived(new Set(days.filter((d) => d.languages.length).map((d) => d.day)));
+	const queue: number[] = [];
+	let ready = false;
+	let pump: ReturnType<typeof setTimeout> | null = null;
+
+	function openNext() {
+		pump = null;
+		const day = queue.shift();
+		if (day === undefined) return;
+		opening = new Set([...opening, day]);
+		pump = setTimeout(openNext, STAGGER);
+	}
+
+	function enqueue(day: number) {
+		if (!solved.has(day) || opening.has(day) || queue.includes(day)) return;
+		queue.push(day);
+		queue.sort((a, b) => a - b);
+		if (ready && !pump) openNext();
+	}
+
 	onMount(() => {
-		const solved = days.filter((d) => d.languages.length).map((d) => d.day);
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
 			unwrapped = new Set(solved);
 			return;
 		}
-		const timers = solved.map((day, k) => setTimeout(() => (opening = new Set([...opening, day])), 400 + k * STAGGER));
-		return () => timers.forEach(clearTimeout);
+		const start = setTimeout(() => {
+			ready = true;
+			openNext();
+		}, 400);
+		return () => {
+			clearTimeout(start);
+			if (pump) clearTimeout(pump);
+		};
 	});
+
+	/** Queues a panel's door once its bottom has passed the fold, or it fills the view when it is taller. */
+	function door(node: HTMLElement, day: number) {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					const fold = entry.rootBounds ?? { bottom: innerHeight * 0.9, height: innerHeight * 0.9 };
+					const above = entry.boundingClientRect.bottom <= fold.bottom + 1;
+					const fills = entry.isIntersecting && entry.intersectionRect.height >= fold.height * 0.95;
+					if (above || fills) {
+						enqueue(day);
+						observer.disconnect();
+					}
+				}
+			},
+			{ rootMargin: `0px 0px -${FOLD_MARGIN} 0px`, threshold: Array.from({ length: 21 }, (_, k) => k / 20) }
+		);
+		observer.observe(node);
+		return { destroy: () => observer.disconnect() };
+	}
 
 	/**
 	 * Arrow keys move the focus between panels: left and right in reading order, up and down to the
@@ -133,6 +184,7 @@
 			{@const state = doorState(year, day.day, day.languages.length > 0, now)}
 			{@const [one, two, three] = pages.map((p) => ({ place: p.panels[i], shape: p.shapes[i] }))}
 			<li
+				use:door={day.day}
 				class="panel {state}"
 				class:scened={!!sceneRows(day.day, state)}
 				style:--scene-rows={sceneRows(day.day, state)}
