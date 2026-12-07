@@ -123,12 +123,13 @@ describe('every kit label fits its box at 390 px', () => {
 				const examples = inputs.filter((i) => i !== 'mine');
 				const choice = (text: string) => 24 + textWidth(text, PHONE_TYPE.choice, 'pixel');
 				const label = (i: string) => (examples.length > 2 ? i.slice('example-'.length) : examples.length > 1 ? i.replace('-', ' ') : 'example');
-				const longest = Math.max(...examples.map((i) => [...label(i)].length));
 				const mine = inputs.includes('mine') ? choice('mine') : 0;
-				// Folded: an arrow each side, the example shown and the developer's input; or, with two examples or
-				// fewer, the whole row, which never folds.
+				// Folded: an arrow each side, the example shown by its number and the developer's input. Any switch
+				// of two examples or more folds when its whole row does not fit the room the chapter line leaves;
+				// a single example never folds, so its whole row must fit.
 				const arrow = 16 + textWidth('‹', PHONE_TYPE.choice, 'pixel') + 2;
-				const width = examples.length > 2 ? 2 * arrow + 8 + 2 + choice(`ex ${'0'.repeat(longest)}`) + mine : 2 + examples.reduce((s, i) => s + choice(label(i)), 0) + mine;
+				const number = Math.max(...examples.map((i) => [...i.slice('example-'.length)].length));
+				const width = examples.length > 1 ? 2 * arrow + 8 + 2 + choice(`ex ${'0'.repeat(number)}`) + mine : 2 + examples.reduce((s, i) => s + choice(label(i)), 0) + mine;
 				expect(width).toBeLessThanOrEqual(PHONE.content);
 			});
 		});

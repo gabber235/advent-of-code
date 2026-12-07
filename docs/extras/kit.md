@@ -326,7 +326,9 @@ leaving entry fades before its room shuts. New names are fitted before they show
 measures their values), so an entry the fit folds away never flashes in and overflows the row. When
 even the tightest level overflows (2026 day 4's five names on a phone), the entries past the edge fold
 into a `+N` chip whose tooltip names them (`fitCount`), so no name or value is ever cut. The input
-switch folds to one example with arrows beside the developer's input when its row does not fit.
+switch folds to one example with arrows beside the developer's input when its row does not fit, with
+two examples as with more (2026 day 7's `example 1`, `example 2` and `mine` were cut beside the
+chapter line on a phone); the folded switch names the example by its number (`ex 2`).
 `PHONE` (`stage/phone.ts`) is the phone layout box: the room the kit's labels get on a 390 px phone,
 measured on the day page, with the type sizes and font advances the labels use.
 `site/src/extras/phone.test.ts` checks every day's watch rows (each entry alone, and each phase's row

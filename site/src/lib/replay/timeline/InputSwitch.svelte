@@ -8,8 +8,9 @@
 	 * Which input the replay runs on: the puzzle's examples (shown in full; every example of every part,
 	 * so each part's example plays its own chapters) or the developer's own input (raw input and
 	 * answers hidden). Hidden when there is only one input to choose. It takes the room its row leaves:
-	 * when the whole row of choices does not fit (many examples on a phone), it folds to one example,
-	 * stepped with arrows, beside the developer's input, so no choice is ever cut by the edge.
+	 * when the whole row of choices does not fit (many examples on a phone, or two beside a long chapter
+	 * line), it folds to one example, stepped with arrows, beside the developer's input, so no choice is
+	 * ever cut by the edge. A single example never folds: there is nothing to step to.
 	 */
 	let { inputs, value = $bindable() }: { inputs: readonly InputName[]; value: InputName } = $props();
 
@@ -24,7 +25,9 @@
 
 	let room = $state(0);
 	let ruler = $state(0);
-	const compact = $derived(examples.length > 2 && ruler > 0 && room > 0 && ruler > room);
+	const compact = $derived(examples.length > 1 && ruler > 0 && room > 0 && ruler > room);
+	/** The folded switch names an example by its number alone (`ex 2`), however the whole row names it. */
+	const short = (input: InputName) => input.slice('example-'.length);
 
 	/** The example the folded switch shows: the one chosen, or the last one chosen before the developer's input. */
 	let example = $state<InputName>(untrack(() => (value === 'mine' ? examples[0] : value)));
@@ -32,7 +35,7 @@
 		if (value !== 'mine') example = value;
 	});
 	const folded = $derived([
-		{ value: example, text: `ex ${text(example)}` },
+		{ value: example, text: `ex ${short(example)}` },
 		...(inputs.includes('mine') ? [{ value: 'mine' as InputName, text: 'mine' }] : [])
 	]);
 	function stepExample(by: number) {
