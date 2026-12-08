@@ -11,27 +11,33 @@ import type { Round } from '#lib/replay/timeline/schedule.js';
  * until it lands in the seed and its letter drops into the password tray. Part 2 unspools the ribbon to
  * a hundred trillion letters first.
  *
- * The slots: the input and each result on top (`source`), the `Pass` card under it (`card`), the tray
- * along the bottom (`tray`) with the lens above it (`lens`), the ribbon in the rest.
+ * The slots: the `Pass` card on top (`card`), one band under it (`source`) that holds the input while
+ * the code parses, the password tray while it traces letters and the result as it returns (they take
+ * turns, so the band never opens or closes once the ribbon is on stage and the ribbon keeps its size),
+ * the lens along the bottom (`lens`) and the ribbon in the rest. The card stays where it is from the
+ * first step to the last.
  */
 export default staging({
 	slots: [
-		slot('source', band('top', 0.24, 84, 124), band('top', 0.2, 70, 90)),
-		slot('card', band('top', 0.14, 50, 64), band('top', 0.1, 40, 46)),
-		slot('tray', band('bottom', 0.14, 54, 72), band('bottom', 0.1, 44, 48)),
-		slot('lens', band('bottom', 0.26, 96, 150), band('bottom', 0.18, 74, 86)),
+		// A phone's stage is about 300 px tall: the bands there are as small as their actors allow, so
+		// the ribbon keeps about 70 px (the lens stands its end labels beside its rows to fit).
+		slot('card', band('top', 0.14, 50, 64), band('top', 0.1, 34, 36)),
+		slot('source', band('top', 0.2, 84, 112), band('top', 0.18, 56, 58)),
+		slot('lens', band('bottom', 0.26, 96, 150), band('bottom', 0.2, 70, 72)),
 		fill('main')
 	],
 	phases: [
 		phase('parse', { part: 1, lines: [31, 32] }, [enter('input', 'input', 'source', { bind: null }), enter('pass', 'pass', 'card', { bind: null, from: 'input' })], {
 			watch: ['it', watched('seed'), 'start', 'length']
 		}),
-		phase('password', { part: 1, lines: [27, 18, 11, 12, 13, 21, 22, 19, 24] }, [leave('input'), enter('ribbon', 'ribbon', 'main', { bind: null, from: 'pass' }), enter('password', 'tray', 'tray', { bind: null, from: 'pass' }), enter('lens', 'lens', 'lens', { bind: null, from: 'ribbon' })], {
+		// The tray is born from the input it replaces in the band (the input switches off as the tray's
+		// slots rise), so no leave plays before the entrances and the step's own change starts early.
+		phase('password', { part: 1, lines: [27, 18, 11, 12, 13, 21, 22, 19, 24] }, [leave('input'), enter('ribbon', 'ribbon', 'main', { bind: null, from: 'pass' }), enter('password', 'tray', 'source', { bind: null, from: 'input' }), enter('lens', 'lens', 'lens', { bind: null, from: 'ribbon' })], {
 			watch: ['it', 'p', 'step', watched('lengthAfter(step - 1)', true), 'offset', watched('seed[(p - 1).toInt()]', true)]
 		}),
 		phase('return', { part: 1, lines: [35] }, [leave('password'), enter('result', 'result', 'source', { bind: 'result', from: 'password' })]),
 		phase('parse', { part: 2, lines: [31, 32] }, [leave('result'), enter('input', 'input', 'source', { bind: null })], { watch: ['it', watched('seed'), 'start', 'length'] }),
-		phase('shift', { part: 2, lines: [37] }, [leave('input'), enter('password', 'tray', 'tray', { bind: null, from: 'pass' })], { watch: ['shift'] }),
+		phase('shift', { part: 2, lines: [37] }, [leave('input'), enter('password', 'tray', 'source', { bind: null, from: 'input' })], { watch: ['shift'] }),
 		phase('password', { part: 2, lines: [27, 18, 11, 12, 13, 21, 22, 19, 24] }, [], {
 			watch: ['it', 'p', 'step', watched('lengthAfter(step - 1)', true), 'offset', watched('seed[(p - 1).toInt()]', true)]
 		}),
@@ -91,20 +97,24 @@ const MOVES: Partial<Record<Event, { first: number; least: number; beat?: number
 	stamp: { first: 1000, least: 600 },
 	shift: { first: 3200, least: 2600 },
 	slot: { first: 900, least: 60 },
-	drop: { first: 750, least: 70, beat: 140 },
-	aim: { first: 1000, least: 80 },
+	// The pointer flies most of the tape's width to its next position (part 2's are all near the far
+	// end): even skimmed it keeps time enough to be seen travelling, never a leap in a frame or two.
+	drop: { first: 750, least: 170, beat: 220 },
+	// The lens slides and re-divides its rows on an aim, often across scales: even skimmed it takes
+	// several frames, never three.
+	aim: { first: 1000, least: 120 },
 	right: { first: 420, least: 50 },
 	left: { first: 420, least: 50 },
 	count: { first: 800, least: 70 },
 	hop: { first: 1000, least: 90, beat: 140 },
 	land: { first: 650, least: 60 },
-	read: { first: 1000, least: 110, beat: 160 },
+	read: { first: 1000, least: 100, beat: 140 },
 	join: { first: 1000, least: 700 }
 };
 
 /** How long each finish holds, and the first landing of each part, ms. */
 const FINISH = 1600;
-const LANDING = 1200;
+const LANDING = 800;
 
 /** Each step's round (one letter, from its slot on line 27 to its read on line 24) and hop. */
 const marks = (steps: readonly StageStep[]) => {

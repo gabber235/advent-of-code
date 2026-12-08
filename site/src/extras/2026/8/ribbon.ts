@@ -43,9 +43,10 @@ export function ribbonGeometry(size: { w: number; h: number }, seed: number, max
 	const x0 = pad;
 	const seedEnd = x0 + cell * seed;
 	const right = size.w - pad;
-	const tapeH = Math.max(14, Math.min(24, cell * 0.9));
-	// A short stage keeps the pointer's number and the scale's labels close under the tape.
-	const below = size.h < 170 ? 32 : BELOW;
+	// A short stage (a phone's) keeps the tape thin and the pointer's number and the scale's labels
+	// close under it, so the caret and the arcs above it stay under the title.
+	const tapeH = size.h < 100 ? 12 : Math.max(14, Math.min(24, cell * 0.9));
+	const below = size.h < 100 ? 28 : size.h < 170 ? 32 : BELOW;
 	const top = Math.max(HEAD + 6, size.h - below - tapeH);
 	const axis = logAxis([seed, Math.max(seed + 2, max)], [seedEnd, right]);
 	const edge = (p: number) => (p <= seed ? x0 + cell * Math.max(0, p) : axis.at(p));

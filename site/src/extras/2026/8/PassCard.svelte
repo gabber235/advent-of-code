@@ -39,7 +39,7 @@
 		const il = inputLayout(box, lines);
 		const ox = box.x - view.rect.x;
 		const oy = box.y - view.rect.y;
-		return (row: number, col: number) => ({ x: ox + il.left + col * il.ch, y: oy + il.top + row * il.line });
+		return { at: (row: number, col: number) => ({ x: ox + il.left + col * il.ch, y: oy + il.top + row * il.line }), size: il.size };
 	});
 	const flights = $derived.by(() => {
 		if (!source || !pass || flyT >= 1) return [];
@@ -49,12 +49,18 @@
 			...[...startText].map((c, i) => ({ text: c, row: 1, col: i, to: { x: lay.startX + (i + 0.5) * lay.ch, y: lay.y }, cell: false })),
 			...[...lengthText].map((c, i) => ({ text: c, row: 2, col: i, to: { x: lay.lengthX + (i + 0.5) * lay.ch, y: lay.y }, cell: false }))
 		];
+		// One value after another in reading order (seed, start, length), a few characters in the air at a
+		// time, so a later line's characters never cross an earlier line's on their way up.
 		parts.forEach((p, i) => {
-			const k = wave(within(flyT, 0, 0.75), i, parts.length, { flight: 0.55, gap: 0.05 });
-			out.push({ text: p.text, from: source(p.row, p.col), to: p.to, k, cell: p.cell });
+			const k = wave(within(flyT, 0, 0.75), i, parts.length, { flight: 0.3, gap: 0.07 });
+			out.push({ text: p.text, from: source.at(p.row, p.col), to: p.to, k, cell: p.cell });
 		});
 		return out;
 	});
+	/** A flying character grows from its size in the input to its size on the card, so neighbours never overlap on the way. */
+	const flySize = (k: number) => (source ? source.size + (lay.font - source.size) * k : lay.font);
+	/** While the values fly in, the card's empty value places step aside, so nothing lands on a `·`. */
+	const waiting = $derived(stamping && !landed ? 1 - within(flyT, 0, 0.12) : null);
 	const fade = $derived(view.leaving ? 1 - within(view.t, 0, 0.6) : 1);
 </script>
 
@@ -76,15 +82,15 @@
 			</span>
 		{/each}
 		<span class="code" style:left="{lay.startName}px" style:top="{lay.y}px">, <span class="name">start</span></span>
-		<span class="code num" class:full={landed} style:left="{lay.startX}px" style:top="{lay.y}px">{landed ? startText : '·'.repeat(startText.length)}</span>
+		<span class="code num" class:full={landed} style:left="{lay.startX}px" style:top="{lay.y}px" style:opacity={waiting}>{landed ? startText : '·'.repeat(startText.length)}</span>
 		<span class="code" style:left="{lay.lengthName}px" style:top="{lay.y}px">, <span class="name">length</span></span>
-		<span class="code num" class:full={landed} style:left="{lay.lengthX}px" style:top="{lay.y}px">{landed ? lengthText : '·'.repeat(lengthText.length)}</span>
+		<span class="code num" class:full={landed} style:left="{lay.lengthX}px" style:top="{lay.y}px" style:opacity={waiting}>{landed ? lengthText : '·'.repeat(lengthText.length)}</span>
 		<span class="code" style:left="{lay.close}px" style:top="{lay.y}px">)</span>
 	</div>
 	{#each flights as f, i (i)}
 		{#if f.k > 0 && !landed}
 			{@const p = arc(f.from, f.to, f.k, 18)}
-			<span class="fly" class:cellfly={f.cell} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{lay.font}px">
+			<span class="fly" class:cellfly={f.cell} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{flySize(f.k)}px">
 				{#if f.cell && !pass?.seed}<Redact hidden width={1} />{:else}{f.text}{/if}
 			</span>
 		{/if}

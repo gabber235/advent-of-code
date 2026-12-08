@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Redact, easeIn, easeOut, within } from '#lib/replay/index.js';
-	import { TypedInput, type ActorView } from '#lib/replay/stage/index.js';
+	import { NARROW, TypedInput, type ActorView } from '#lib/replay/stage/index.js';
 	import { NAMES, inputLayout } from './card';
 
 	/**
@@ -54,9 +54,19 @@
 	const takenT = $derived(view.leaving ? 1 : taken ? within(view.t, 0, 0.5) : 0);
 	/** How far row `r`'s peel has come: 0 before it is read, then over its own step, 1 after. */
 	const peel = (r: number) => (r < row ? 1 : r > row ? 0 : now?.line === 31 && now.part === part && !view.entering ? view.t : 1);
+	/**
+	 * Leaving, it switches off from the step's first frame. The tray is born out of it in the same band,
+	 * so the stage hands it the tray's beat, which on part 1's first letter waits out a relayout in which
+	 * nothing on screen moves (the ribbon's and the lens's bands open below; the card and this band stay
+	 * put). It takes the step's own time instead (the card's, which has no beat of its own), so the step
+	 * starts moving at once; the tube is dark by the time the tray's slots and title rise in its place.
+	 */
+	const shown = $derived(view.leaving ? { ...view, t: within(view.timeOf('pass'), 0, 0.3) } : view);
+	/** On a phone the title is the name alone: the values fly up to the card past where `: String` would stand. */
+	const type = $derived(view.stage.w < NARROW ? undefined : 'String');
 </script>
 
-<TypedInput {view} count={text?.length ?? 0} {at} cell={size} hidden={view.mine || !text} type="String">
+<TypedInput view={shown} count={text?.length ?? 0} {at} cell={size} hidden={view.mine || !text} {type}>
 	{#snippet char(i)}
 		{@const c = cells[i]}
 		{#if c && c.col >= 0}

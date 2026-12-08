@@ -25,7 +25,12 @@
 	const move = $derived(copyMove(view.steps, view.prev.index, index));
 	const copies = $derived({ ...copiesAt(view.steps, index), was: move.was });
 	const aiming = $derived(move.moves && t < 1);
-	const k = $derived(aiming ? easeOut(within(t, 0, beat ? 0.75 : 1)) : 1);
+	/**
+	 * A slow re-aim lands softly (ease out). A skimmed one is a few frames long and the next follows at
+	 * once, like a tape running through a reader: it glides at an even speed over its whole move, so no
+	 * frame leaps past the frames around it.
+	 */
+	const k = $derived(!aiming ? 1 : view.ms < 300 ? t : easeOut(within(t, 0, beat ? 0.75 : 1)));
 	/** The first copy draws its rows in like a beam; later copies re-aim from the last one. */
 	const draw = $derived(aiming && !copies.was ? k : copies.now ? 1 : 0);
 
@@ -55,14 +60,21 @@
 		return { from: left + f * width, to: left + (1 - f) * width, o: 1 - within(t, 0, 0.35) };
 	});
 
-	const pad = $derived(view.size.w < 420 ? 12 : 64);
+	const bodyH = $derived(view.size.h - TITLE);
+	/**
+	 * A short lens (a phone's band) has no room for end labels above the window and below the tail and a
+	 * gap for the strands between: there the end positions stand beside their rows, left and right, and
+	 * the rows keep the strands' gap between them. The riding count is left out there (the watch shows
+	 * `offset`); the marker still runs along the tail.
+	 */
+	const side = $derived(bodyH < 60);
+	const label = $derived(Math.max(11, Math.min(15, bodyH * 0.14)));
+	const pad = $derived(side ? 34 : view.size.w < 420 ? 12 : 64);
 	const left = $derived(pad);
 	const width = $derived(Math.max(40, view.size.w - 2 * pad));
-	const bodyH = $derived(view.size.h - TITLE);
 	const rowH = $derived(Math.max(10, Math.min(18, bodyH * 0.17)));
-	const label = $derived(Math.max(11, Math.min(15, bodyH * 0.14)));
-	const winY = $derived(TITLE + label + 4);
-	const tailY = $derived(view.size.h - label - 4 - rowH);
+	const winY = $derived(side ? TITLE + 2 : TITLE + label + 4);
+	const tailY = $derived(side ? view.size.h - 6 - rowH : view.size.h - label - 4 - rowH);
 	const name = $derived(view.size.w >= 420);
 
 	/** How many cells a row of `n` letters shows (bars past `CELLS`), as a share for each divider. */
@@ -74,17 +86,24 @@
 		const b = cellsOf(now);
 		const m = Math.max(a, b);
 		const out: { x: number; o: number }[] = [];
+		// Each divider glides from its place in the old row to its place in the new one. One the new row
+		// does not have (fewer cells, or a bar) folds into the row's end as it fades; one only the new
+		// row has unfolds from there as it fades in, so crossing the 24 cell line folds the cells into
+		// the bar (or out of it) over the slide, never a cut.
 		for (let i = 1; i < m; i++) {
 			const fa = Math.min(1, i / a);
 			const fb = Math.min(1, i / b);
-			const oa = a > CELLS ? 0 : 1;
-			const ob = b > CELLS ? 0 : 1;
-			const o = lerp(oa, ob, k) * (fa >= 1 && fb >= 1 ? 0 : 1);
+			const oa = a > CELLS || i >= a ? 0 : 1;
+			const ob = b > CELLS || i >= b ? 0 : 1;
+			const o = lerp(oa, ob, k);
 			if (o > 0.02) out.push({ x: left + lerp(fa, fb, k) * width, o });
 		}
 		return out;
 	});
-	const bar = $derived(!!copies.now && copies.now.step > CELLS);
+	const isBar = (h: Hop | null) => !!h && h.step > CELLS;
+	const bar = $derived(isBar(copies.now) || (aiming && isBar(copies.was)));
+	/** The bar's `· · ·` fades in or out over the slide when the re-aim crosses the 24 cell line. */
+	const dotsO = $derived(aiming && copies.was ? lerp(isBar(copies.was) ? 1 : 0, isBar(copies.now) ? 1 : 0, k) : isBar(copies.now) ? 1 : 0);
 
 	/** A position rolling between the old copy's and the new one's, in log space so big jumps read. */
 	const roll = (a: number, b: number) => (k >= 1 || a === b ? b : Math.round(10 ** lerp(Math.log10(Math.max(1, a)), Math.log10(Math.max(1, b)), k)));
@@ -99,26 +118,41 @@
 			tr: roll(was.lb, now.lb)
 		};
 	});
-	const fmt = (v: number) => (grouped(v).length * label * 0.4 <= Math.max(48, width / 2 - 30) ? grouped(v) : compact(v));
+	const fmt = (v: number) => (grouped(v).length * label * 0.4 <= (side ? pad - 6 : Math.max(48, width / 2 - 30)) ? grouped(v) : compact(v));
 
 	/** Where the strand from tail letter `o` (1 based) lands: the `o`th window letter from the right. */
 	const share = (o: number, n: number) => (n > CELLS ? (o - 0.5) / n : (o - 0.5) / n);
+	/** A copy's mirror strands, as shares of the row: one per cell, or seven evenly spread on a bar. */
+	const strandsOf = (h: Hop) => {
+		const n = h.step;
+		const count = n > CELLS ? 7 : n;
+		return Array.from({ length: count }, (_, i) => (n > CELLS ? (i + 0.5) / count : share(i + 1, n)));
+	};
+	/**
+	 * The strands glide with the rows on a re-aim, like the dividers: each from its place in the old copy
+	 * to its place in the new one; one only the old copy has folds into the new copy's last strand as it
+	 * fades, one only the new copy unfolds out of the old copy's last strand.
+	 */
 	const strands = $derived.by(() => {
 		const now = copies.now;
 		if (!now) return [];
-		const n = now.step;
-		const count = n > CELLS ? 7 : n;
-		return Array.from({ length: count }, (_, i) => {
-			const f = n > CELLS ? (i + 0.5) / count : share(i + 1, n);
-			return { from: left + f * width, to: left + (1 - f) * width };
-		});
+		const b = strandsOf(now);
+		const a = aiming && copies.was ? strandsOf(copies.was) : b;
+		const out: { from: number; to: number; o: number }[] = [];
+		for (let i = 0; i < Math.max(a.length, b.length); i++) {
+			const f = lerp(a[i] ?? a.at(-1)!, b[i] ?? b.at(-1)!, k);
+			const o = lerp(i < a.length ? 1 : 0, i < b.length ? 1 : 0, k);
+			if (o > 0.02) out.push({ from: left + f * width, to: left + (1 - f) * width, o });
+		}
+		return out;
 	});
 	const counter = $derived.by(() => {
 		if (!hop || !copies.now) return null;
 		const n = copies.now.step;
 		const target = left + share(hop.offset, n) * width;
 		const start = left + share(1, n) * width;
-		const run = hop.lit === 'count' ? easeInOut(within(t, 0, 0.85)) : 1;
+		// Skimmed (a few frames), the marker runs at an even speed; slow, it eases in and out.
+		const run = hop.lit === 'count' ? (view.ms < 300 ? t : easeInOut(within(t, 0, 0.85))) : 1;
 		const value = hop.lit === 'count' ? Math.max(1, Math.round(lerp(1, hop.offset, run))) : hop.offset;
 		// In a merged hop the marker comes down on its cell once the lens has re-aimed.
 		const o = beat && move.moves ? within(t, 0.6, 0.15) : 1;
@@ -148,11 +182,11 @@
 					<line class="div tail" x1={d.x} x2={d.x} y1={tailY} y2={tailY + rowH} style:opacity={d.o} />
 				{/each}
 				{#each strands as s, i (i)}
-					<line class="strand" x1={s.from} y1={tailY - 1} x2={s.to} y2={winY + rowH + 1} />
+					<line class="strand" x1={s.from} y1={tailY - 1} x2={s.to} y2={winY + rowH + 1} style:opacity={0.3 * s.o} />
 				{/each}
 				{#if letGo && letGo.o > 0}
 					<line class="lit" x1={letGo.from} y1={tailY - 1} x2={letGo.to} y2={winY + rowH + 1} style:opacity={letGo.o} />
-					<rect class="count" x={letGo.from - 3} y={tailY} width="6" height={rowH} style:opacity={letGo.o} />
+					<rect class="count ghost" x={letGo.from - 3} y={tailY} width="6" height={rowH} style:opacity={letGo.o} />
 				{/if}
 				{#if strand}
 					<line
@@ -174,19 +208,26 @@
 			</g>
 		</svg>
 		{#if bar}
-			<span class="dots win" style:left="{left + width / 2}px" style:top="{winY + rowH / 2}px" style:font-size="{rowH}px">· · ·</span>
-			<span class="dots tail" style:left="{left + width / 2}px" style:top="{tailY + rowH / 2}px" style:font-size="{rowH}px">· · ·</span>
+			<span class="dots win" style:left="{left + width / 2}px" style:top="{winY + rowH / 2}px" style:font-size="{rowH}px" style:opacity={dotsO * draw}>· · ·</span>
+			<span class="dots tail" style:left="{left + width / 2}px" style:top="{tailY + rowH / 2}px" style:font-size="{rowH}px" style:opacity={dotsO * draw}>· · ·</span>
 		{/if}
 		<div class="labels" style:opacity={draw} style:font-size="{label}px">
-			<span class="end win" style:left="{left}px" style:top="{winY - label / 2 - 2}px">{fmt(ends.wl)}</span>
-			<span class="end win r" style:left="{left + width}px" style:top="{winY - label / 2 - 2}px">{fmt(ends.wr)}</span>
-			<span class="end tail" style:left="{left}px" style:top="{tailY + rowH + label / 2 + 2}px">{fmt(ends.tl)}</span>
-			<span class="end tail r" style:left="{left + width}px" style:top="{tailY + rowH + label / 2 + 2}px">{fmt(ends.tr)}</span>
+			{#if side}
+				<span class="end win r" style:left="{left - 4}px" style:top="{winY + rowH / 2}px">{fmt(ends.wl)}</span>
+				<span class="end win" style:left="{left + width + 4}px" style:top="{winY + rowH / 2}px">{fmt(ends.wr)}</span>
+				<span class="end tail r" style:left="{left - 4}px" style:top="{tailY + rowH / 2}px">{fmt(ends.tl)}</span>
+				<span class="end tail" style:left="{left + width + 4}px" style:top="{tailY + rowH / 2}px">{fmt(ends.tr)}</span>
+			{:else}
+				<span class="end win" style:left="{left}px" style:top="{winY - label / 2 - 2}px">{fmt(ends.wl)}</span>
+				<span class="end win r" style:left="{left + width}px" style:top="{winY - label / 2 - 2}px">{fmt(ends.wr)}</span>
+				<span class="end tail" style:left="{left}px" style:top="{tailY + rowH + label / 2 + 2}px">{fmt(ends.tl)}</span>
+				<span class="end tail r" style:left="{left + width}px" style:top="{tailY + rowH + label / 2 + 2}px">{fmt(ends.tr)}</span>
+			{/if}
 			{#if name}
 				<span class="name win" style:left="{left - 8}px" style:top="{winY + rowH / 2}px">window</span>
 				<span class="name tail" style:left="{left - 8}px" style:top="{tailY + rowH / 2}px">tail</span>
 			{/if}
-			{#if counter}
+			{#if counter && !side}
 				<!-- The count rides under the tail with its marker, kept clear of the tail's end positions. -->
 				{@const text = grouped(counter.value)}
 				{@const half = (text.length * label * 0.4) / 2 + 4}

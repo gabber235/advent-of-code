@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Redact, arc, compact, easeIn, easeInOut, easeOut, flareFilter, glowLevel, within } from '#lib/replay/index.js';
+	import { Redact, arc, lerp, easeIn, easeInOut, easeOut, flareFilter, glowLevel, within } from '#lib/replay/index.js';
 	import { ActorTitle, TITLE, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { grouped, lengthOf, lettersAt, seedSize } from './model';
 	import { reachAt, ribbonGeometry } from './ribbon';
@@ -41,21 +41,31 @@
 		const g = ribbonGeometry(box, seedSize(view.steps), reachAt(view.steps, view.now.index, 1));
 		const from = { x: box.x - view.rect.x + g.x0 + (current.landed - 0.5) * g.cell, y: box.y - view.rect.y + g.top + g.tapeH / 2 };
 		const to = { x: slotX(current.it), y };
-		const k = within(t, 0.15, 0.75);
+		// It lifts off at once, at the seed cell's own size, and grows to the slot's on the way.
+		const k = within(t, 0, 0.75);
 		return { p: arc(from, to, easeInOut(k), 40), k, size: g.cell };
 	});
 	const landedFlare = $derived(line === 24 && !view.leaving ? glowLevel(within(t, 0.85, 0.15)) : 1);
 
 	const note = $derived.by(() => {
 		if (!current || joined || current.letter !== undefined) return undefined;
-		return `letterAt(${current.pos < 1e7 ? grouped(current.pos) : compact(current.pos)})`;
+		// Written out whole (part 2's fifteen digits too), on the same scale as every other position.
+		return `letterAt(${grouped(current.pos)})`;
 	});
 	const enterK = (i: number) => (view.entering ? easeOut(wave(view.t, i, length, { flight: 0.5, gap: 0.06 })) : 1);
-	const rise = $derived(view.leaving ? easeIn(within(view.t, 0, 0.8)) : 0);
+	/**
+	 * Leaving at a return: the result is born in this same band, its answer growing in where the joined
+	 * word stands, so the word lifts a little and fades into it (a crossfade on one spot, never a drift
+	 * over another actor). The title goes first, so it is gone before the result's title inks in.
+	 */
+	const rise = $derived(view.leaving ? easeIn(within(view.t, 0, 0.3)) : 0);
+	// Entering where the input switches off (part 2's shift gives both one beat), the title inks in once
+	// the input's title has gone dark (the input is dark by 0.3 of the step).
+	const titleInk = $derived(view.leaving ? 1 - within(view.t, 0, 0.3) : view.entering ? within(view.timeOf('pass'), 0.3, 0.2) : 1);
 </script>
 
 <div class="tray" style:opacity={1 - rise}>
-	<ActorTitle name="password" note={note ?? (joined ? 'joinToString("")' : undefined)} noteShown={view.size.w > 240} />
+	<ActorTitle name="password" note={note ?? (joined ? 'joinToString("")' : undefined)} noteShown={(`password · ${note ?? 'joinToString("")'}`.length + 1) * 7.2 + 12 <= view.size.w} opacity={titleInk} />
 	{#each { length } as _, i (i)}
 		{@const l = letters.find((x) => x.it === i)}
 		{@const flying = flight && current?.it === i}
@@ -68,7 +78,7 @@
 			class:done
 			class:joined={joinT > 0.5}
 			style:left="{slotX(i)}px"
-			style:top="{y - (1 - k) * 18 - rise * 26}px"
+			style:top="{y - (1 - k) * 18 - rise * 10}px"
 			style:width="{cell}px"
 			style:height="{cell}px"
 			style:font-size="{cell * 0.82}px"
@@ -81,7 +91,7 @@
 		</span>
 	{/each}
 	{#if flight && current}
-		<span class="fly" style:left="{flight.p.x}px" style:top="{flight.p.y}px" style:font-size="{Math.max(11, cell * 0.82)}px" style:width="{cell}px" style:height="{cell}px">
+		<span class="fly" style:left="{flight.p.x}px" style:top="{flight.p.y}px" style:font-size="{Math.max(11, lerp(flight.size, cell, flight.k) * 0.82)}px" style:width="{lerp(flight.size, cell, flight.k)}px" style:height="{lerp(flight.size, cell, flight.k)}px">
 			{#if typeof current.letter === 'string'}{current.letter}{:else}<Redact hidden width={1} />{/if}
 		</span>
 	{/if}
