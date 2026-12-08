@@ -22,12 +22,13 @@
 	 * faster playback and the capture freeze hook reach it; `onreveal` and `onopened` come from finish
 	 * events, never a timer.
 	 *
-	 * Beats (ms): the lamp wakes 0 to 200 and the bow hops off 80 to 480 (quiet); the bracket drops onto
-	 * the first tile 160 to 560. Copy steps of 360, 320 and 260 (two in a comic panel), then fast ones
-	 * from 120 down to 60, each step's letters flying first and the bracket sliding after. As the tape is
-	 * full the bracket lifts off (160 ms) and the tape is yanked into the slot (280 ms) while the lamp
-	 * steps up to bright and flares; the gate jolts right 80 ms, rolls out of the frame to the left in
-	 * 840 ms (`onreveal` 40 ms in), and the dust it kicks up falls out of the bottom (`onopened`).
+	 * Beats (ms): the lamp wakes 0 to 200 and the bow hops off 80 to 480 (quiet); the bracket drops off
+	 * its peg rail at the top of the panel onto the first tile 100 to 560. Copy steps of 360, 320 and 260 (two in a comic panel),
+	 * then fast ones from 200 down to 90, each step's letters rising clear of the tape before they cross
+	 * and the bracket's bars hopping one seam on after. As the tape is full the bracket lifts off
+	 * (360 ms) and the tape is yanked into the slot (280 ms) while the lamp steps up to bright and
+	 * flares; the gate jolts right 120 ms, shaking the grit in its rack, and rolls out of the frame to
+	 * the left in 840 ms (`onreveal` 40 ms in, `onopened` as it is gone).
 	 */
 	let { opening, onopened, onreveal, compact = false }: UnwrapProps = $props();
 
@@ -49,7 +50,7 @@
 	// The beats, in ms.
 	const LAMP_WAKE = 100;
 	const BOW = [80, 480];
-	const DROP = [160, 560];
+	const DROP = [100, 560];
 	const COPY = 560;
 	/** The slow steps, shown one by one; a comic panel shows two. */
 	const SLOW = [360, 320, 260];
@@ -59,11 +60,18 @@
 	/** The share of a step its letters fly (slow steps, fast ones); the bracket slides in the rest. */
 	const FLY = 0.75;
 	const FLY_FAST = 0.85;
+	/** A bar starts rising this far into its step's flight, once every letter has crossed; its hop lasts up to HOP_MS. */
+	const RISE = 0.8;
+	const HOP_MS = 150;
 	/** In a slow step each letter lifts up to this long after the one outside it (a third of it in a fast step). */
 	const STAGGER = 45;
-	const LIFT = 300;
+	/** The share of a letter's flight it spends rising out of its tile before it moves sideways (and landing after). */
+	const LIFTED = 0.2;
+	const LIFT = 360;
 	const YANK = 280;
-	const JOLT = 80;
+	const JOLT = 120;
+	/** How far the gate jolts right as it unlatches, in art px: pushed past real so it reads. */
+	const JOLT_PX = 3;
 	const ROLL = 840;
 	/** `onreveal` this long into the roll, as the gate's right edge clears the panel's. */
 	const REVEAL = 40;
@@ -193,7 +201,13 @@
 		const bs = T >= 7 ? 2 : 1;
 		const bowX = Math.round(x0 + Math.round(L * 0.62) * T + (T - 1) / 2 - 4.5 * bs);
 		const bowY = Math.round(bandTop + (T + 1) / 2 - 3 * bs);
-		return { u, W, H, left, right, top, bottom, slot, L, T, x0, bandTop, ...growth, seam, edge, rivet, rail, teeth, cogX, cogY, bs, bowX, bowY };
+		/** Where the bracket hangs before it drops (art px from its place on the first tile), a little right so it lands on an arc. */
+		const parkX = Math.round(0.5 * T);
+		/** It hangs at the top of the panel, above every letter's arc, its top caps three art px down. */
+		const parkY = top + 3 - (bandTop - 2);
+		/** The peg rail it hangs from: a bar along its top caps, wider than the bracket. */
+		const rack = { x: x0 - 2 + parkX, y: top + 2, w: T + 4 };
+		return { u, W, H, left, right, top, bottom, slot, L, T, x0, bandTop, ...growth, seam, edge, rivet, rail, teeth, cogX, cogY, bs, bowX, bowY, parkX, parkY, rack };
 	});
 
 	let gateEl: HTMLElement | undefined = $state();
@@ -212,12 +226,12 @@
 
 	/** The dust kicked up from the rail as the gate rolls past: where along the panel, how high, how far. */
 	const GRAINS = [
-		{ at: 0.88, up: 5, dx: -6, s: 2 },
-		{ at: 0.74, up: 3, dx: -4, s: 1 },
-		{ at: 0.6, up: 6, dx: -7, s: 2 },
-		{ at: 0.45, up: 4, dx: -3, s: 1 },
-		{ at: 0.31, up: 5, dx: -6, s: 2 },
-		{ at: 0.17, up: 3, dx: -4, s: 1 }
+		{ at: 0.88, up: 6, dx: 5, s: 3 },
+		{ at: 0.74, up: 4, dx: 3, s: 2 },
+		{ at: 0.6, up: 7, dx: 6, s: 3 },
+		{ at: 0.45, up: 5, dx: 3, s: 2 },
+		{ at: 0.31, up: 6, dx: 5, s: 3 },
+		{ at: 0.17, up: 4, dx: 3, s: 2 }
 	];
 
 	/** One Web Animation from `from` to `to` ms, a keyframe every STEP ms from `pose`. */
@@ -242,8 +256,9 @@
 		const m = after(g.full);
 		const away = w + 4 * g.u + 16;
 		if (t <= m.jolt) return 0;
-		if (t <= m.roll) return g.u * easeOut((t - m.jolt) / JOLT);
-		return g.u - (g.u + away) * easeIn(Math.min(1, (t - m.roll) / ROLL));
+		const kick = JOLT_PX * g.u;
+		if (t <= m.roll) return kick * easeOut((t - m.jolt) / JOLT);
+		return kick - (kick + away) * easeIn(Math.min(1, (t - m.roll) / ROLL));
 	}
 
 	/** Starts every motion at once, on the moment the unwrap starts. */
@@ -253,8 +268,10 @@
 		const fall = 'cubic-bezier(0.55, 0, 1, 0.45)';
 
 		// The lamp wakes, waits faint while the word grows, then steps up as the tape goes in.
+		// It starts from the step its idle breath shows, so it never drops back before it wakes.
+		const lampNow = lampEl ? getComputedStyle(lampEl).backgroundColor : 'var(--dim)';
 		const lampAt = [
-			[0, 'var(--dim)', 'none'],
+			[0, lampNow, 'none'],
 			[LAMP_WAKE, glowColor('cool', 0.5), 'none'],
 			[m.yank + 160, 'var(--cool-a)', 'none'],
 			[m.yank + 220, 'var(--cool-a)', glowFilter('cool', 1)],
@@ -299,7 +316,7 @@
 
 		// The bracket drops from where it hangs onto the first tile on a short arc, a pixel past and back.
 		const [d0, d1] = DROP;
-		const park = { x: -0.5 * T * u, y: -2.2 * T * u };
+		const park = { x: g.parkX * u, y: g.parkY * u };
 		sampled(bracketEl, d0, d1, (t) => {
 			const k = (t - d0) / (d1 - d0);
 			const x = park.x * (1 - easeOut(k));
@@ -309,18 +326,23 @@
 
 		// Each step: the window's letters lift, cross in the air and land mirrored on the next blank tiles
 		// (the leftmost flies farthest, highest), then the bracket slides one on and grows one wider.
-		const cap = (bandTop - g.top - 2) * u;
+		/** The highest a letter's top may rise: two art px under the bracket's peg rail. */
+		const cap = (bandTop - g.rack.y - 3) * u;
+		/** A letter in the air clears the tiles and the bracket's caps by this much before it moves sideways. */
+		const clear = (T + 3) * u;
+		/** The lowest arc: one that is `clear` high when its letter starts across (LIFTED of the way in). */
+		const base = clear / (4 * LIFTED * (1 - LIFTED));
 		g.steps.forEach((step, si) => {
 			const slowStep = si < (compact ? SLOW_COMPACT : SLOW).length;
 			const fly = step.dur * (slowStep ? FLY : FLY_FAST);
 			const span = (step.d + step.n - 1 - step.s) * T * u;
 			/** Arc height per px of span: high enough to stack the letters, low enough to stay in the frame. */
-			const lift = Math.min(slowStep ? 0.65 : 0.35, cap / Math.max(1, span));
+			const lift = Math.max(0, Math.min(slowStep ? 0.65 : 0.35, (cap - base) / Math.max(1, span)));
 			for (let j = 0; j < step.n; j++) {
 				const dest = step.d + step.n - 1 - j;
 				const src = step.s + j;
 				const dx = (src - dest) * T * u;
-				const peak = Math.abs(dx) * lift + T * u * 0.4;
+				const peak = base + Math.abs(dx) * lift;
 				// The outer letters leave first and all land together, so each is up before the next lifts.
 				const launch = step.t0 + j * Math.min(slowStep ? STAGGER : STAGGER / 3, (0.3 * fly) / Math.max(1, step.n - 1));
 				const air = step.t0 + fly - launch;
@@ -332,7 +354,8 @@
 						const k = (t - launch) / air;
 						const f = Math.min(1, k / 0.85);
 						const settle = k > 0.85 ? u * Math.sin((Math.PI * (k - 0.85)) / 0.15) : 0;
-						const x = dx * (1 - (1 - (1 - f) * (1 - f)));
+						// Straight up out of its tile, across only while it is clear of the row, straight down.
+						const x = dx * (1 - easeInOut(Math.min(1, Math.max(0, (f - LIFTED) / (1 - 2 * LIFTED)))));
 						const y = -peak * 4 * f * (1 - f) + settle;
 						return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`, opacity: 1 };
 					},
@@ -340,16 +363,36 @@
 				);
 			}
 			if (si === g.steps.length - 1) return;
-			const slide = { delay: step.t0 + fly, duration: step.dur - fly, fill: 'forwards' as FillMode, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' };
-			leftBarEl?.animate([{ transform: `translateX(${si * T * u}px)` }, { transform: `translateX(${(si + 1) * T * u}px)` }], slide);
-			rightBarEl?.animate([{ transform: `translateX(${2 * si * T * u}px)` }, { transform: `translateX(${2 * (si + 1) * T * u}px)` }], slide);
+			// Each bar hops over the letters it passes: straight up off its seam once the letters are past
+			// their crossing (they only drop straight down after it), across once they have landed, and
+			// down on its new seam as the next step's letters start to rise out of the window.
+			const hop = (T + 4) * u;
+			const next = g.steps[si + 1];
+			const r0 = step.t0 + RISE * fly;
+			const e = Math.min(r0 + HOP_MS, step.t0 + step.dur + 0.4 * next.dur);
+			const ra = Math.max(step.t0 + fly, r0 + 0.3 * (e - r0));
+			const ca = ra + 0.55 * (e - ra);
+			const bar = (el: HTMLElement | undefined, from: number, to: number) =>
+				sampled(
+					el,
+					r0,
+					e,
+					(t) => {
+						const x = from + (to - from) * easeInOut((t - ra) / (ca - ra));
+						const y = -hop * (t < ra ? easeInOut((t - r0) / (ra - r0)) : t > ca ? easeInOut((e - t) / (e - ca)) : 1);
+						return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)` };
+					},
+					'forwards'
+				);
+			bar(leftBarEl, si * T * u, (si + 1) * T * u);
+			bar(rightBarEl, 2 * si * T * u, 2 * (si + 1) * T * u);
 		});
 
 		// The bracket lifts off the full tape, and the tape is yanked into the slot, its end running in.
 		const lastY = -(bandTop + T + 8) * u;
 		bracketEl?.animate(
 			[
-				{ transform: 'translate(0px, 0px)', easing: fall },
+				{ transform: 'translate(0px, 0px)', easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },
 				{ transform: `translate(0px, ${lastY}px)` }
 			],
 			{ delay: m.lift, duration: LIFT, fill: 'forwards' }
@@ -370,22 +413,19 @@
 		const r = (COG_N / 2) * u;
 		sampled(cogEl, m.jolt, m.gone, (t) => ({ rotate: `${((gateX(g, t) / r) * (180 / Math.PI)).toFixed(2)}deg` }), 'forwards');
 
-		// The dust on the rail lies under the gate; as its trailing edge passes, each puff kicks up and
-		// falls out of the bottom of the frame.
-		let end = m.gone;
+		// The grit in the rack rides with the gate: the jolt shakes it up off the teeth and, as the gate
+		// pulls away left, each grain lags behind on its arc and lands back on the rack, which carries it
+		// out of the frame. It never leaves the steel, so nothing falls over the code.
+		const end = m.gone;
 		GRAINS.forEach((grain, i) => {
-			const x = grain.at * w;
-			let t0 = m.roll;
-			while (t0 < m.gone && w + gateX(g, t0) > x) t0 += 4;
-			end = Math.max(end, t0 + DUST);
-			const drop = (h - (g.bottom - 3) * u) + 4 * u;
+			const t0 = m.jolt + grain.at * 0.5 * JOLT + i * 25;
 			sampled(
 				grainEls[i],
 				t0,
 				t0 + DUST,
 				(t) => {
 					const k = (t - t0) / DUST;
-					const y = k < 0.3 ? -grain.up * u * easeOut(k / 0.3) : -grain.up * u + (drop + grain.up * u) * easeIn((k - 0.3) / 0.7);
+					const y = -grain.up * u * 4 * k * (1 - k);
 					return { transform: `translate(${(grain.dx * u * easeOut(k)).toFixed(2)}px, ${y.toFixed(2)}px)` };
 				},
 				'forwards'
@@ -432,18 +472,6 @@
 	{#if w && h}
 		{@const g = geo}
 		{@const px = (n: number) => `${n * g.u}px`}
-		<!-- The dust on the rail, under the gate until it rolls past. -->
-		{#each GRAINS as grain, i (i)}
-			<span
-				class="grain"
-				bind:this={grainEls[i]}
-				style:left="{grain.at * w}px"
-				style:top={px(g.bottom - 3 - grain.s)}
-				style:width={px(grain.s)}
-				style:height={px(grain.s)}
-			></span>
-		{/each}
-
 		<div class="gate" bind:this={gateEl}>
 			<svg class="steel" width={g.W * g.u} height={g.H * g.u} viewBox="0 0 {g.W} {g.H}">
 				<rect class="plate" width={g.W} height={g.H} />
@@ -460,7 +488,22 @@
 				<rect class="rail" x="0" y={g.bottom - 2} width={g.W} height={g.H - g.bottom + 2} />
 				<path class="teeth" d={g.teeth} />
 				<rect class="side" x={g.W - 1} y="0" width="1" height={g.H} />
+				<!-- The peg rail the bracket hangs from until it drops. -->
+				<rect class="rim" x={g.rack.x} y={g.rack.y} width={g.rack.w} height="1" />
+				<rect class="rivet" x={g.rack.x} y={g.rack.y - 1} width="1" height="1" />
+				<rect class="rivet" x={g.rack.x + g.rack.w - 1} y={g.rack.y - 1} width="1" height="1" />
 			</svg>
+			<!-- Grit in the rack's teeth, which the jolt shakes up. -->
+			{#each GRAINS as grain, i (i)}
+				<span
+					class="grain"
+					bind:this={grainEls[i]}
+					style:left="{Math.round((grain.at * w) / g.u) * g.u}px"
+					style:top={px(g.bottom - 3 - grain.s)}
+					style:width={px(grain.s)}
+					style:height={px(grain.s)}
+				></span>
+			{/each}
 			<span class="lamp" bind:this={lampEl} style:left={px(g.slot)} style:top={px(g.bandTop - 6)} style:width={px(2)} style:height={px(2)}></span>
 			<div class="cog" bind:this={cogEl} style:left={px(g.cogX)} style:top={px(g.cogY)} style:width={px(COG_N)} style:height={px(COG_N)}>
 				<svg width={COG_N * g.u} height={COG_N * g.u} viewBox="0 0 {COG_N} {COG_N}">
@@ -479,7 +522,7 @@
 						</span>
 					{/each}
 				</div>
-				<div class="bracket" bind:this={bracketEl} style:transform="translate({-0.5 * g.T * g.u}px, {-2.2 * g.T * g.u}px)">
+				<div class="bracket" bind:this={bracketEl} style:transform="translate({g.parkX * g.u}px, {g.parkY * g.u}px)">
 					<div class="peek">
 						<span class="bar l" bind:this={leftBarEl} style:left={px(g.x0 - 1)} style:top={px(g.bandTop - 2)} style:height={px(g.T + 5)}></span>
 						<span class="bar r" bind:this={rightBarEl} style:left={px(g.x0 + g.T - 3)} style:top={px(g.bandTop - 2)} style:height={px(g.T + 5)}></span>
@@ -683,7 +726,7 @@
 		white-space: nowrap;
 		background: var(--bg);
 		border: 1px solid var(--warm-b);
-		box-shadow: 0 0 calc(var(--u) * 2) rgba(255, 159, 90, 0.25);
+		box-shadow: 0 0 calc(var(--u) * 2) color-mix(in srgb, var(--warm-b) 25%, transparent);
 	}
 	.card .dim {
 		font-size: 0.8em;
@@ -695,8 +738,10 @@
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
-		/* Idle: the lamp breathes off, faint, off; the tag sways an art pixel in the mountain wind. */
-		.unwrap:not(.opening) .lamp {
+		/* Idle: the lamp breathes off, faint, off; the tag sways an art pixel in the mountain wind. Both
+		   keep running on the click, so nothing snaps back: the scripted lamp takes over from the step it
+		   shows, and the tag sways on as it falls. */
+		.unwrap .lamp {
 			animation: breathe 3200ms step-end infinite;
 		}
 		@keyframes breathe {
@@ -709,7 +754,7 @@
 				background: var(--faint);
 			}
 		}
-		.unwrap:not(.opening) .sway {
+		.unwrap .sway {
 			animation: sway 2800ms step-end infinite;
 		}
 		@keyframes sway {
