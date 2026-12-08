@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { compact, easeInOut, easeOut, glowLevel, lerp, flareFilter, within } from '#lib/replay/index.js';
 	import { ActorTitle, TITLE, type ActorView } from '#lib/replay/stage/index.js';
+	import { carrier } from './carry';
 	import { copiesAt, copyMove, grouped, type Hop } from './model';
 
 	/**
@@ -26,11 +27,12 @@
 	const copies = $derived({ ...copiesAt(view.steps, index), was: move.was });
 	const aiming = $derived(move.moves && t < 1);
 	/**
-	 * A slow re-aim lands softly (ease out). A skimmed one is a few frames long and the next follows at
-	 * once, like a tape running through a reader: it glides at an even speed over its whole move, so no
-	 * frame leaps past the frames around it.
+	 * A re-aim leaves the copy at rest and lands softly (ease in and out). The lens rests between re-aims
+	 * (the fences, the count and the strand play between them), so a re-aim that set off at full speed,
+	 * skimmed or slow, would leap in its first frame. It lands by 85% of its step, so the step's last
+	 * frame (drawn a frame before the step ends) already shows it landed and nothing is left to catch up.
 	 */
-	const k = $derived(!aiming ? 1 : view.ms < 300 ? t : easeOut(within(t, 0, beat ? 0.75 : 1)));
+	const k = $derived(!aiming ? 1 : easeInOut(within(t, 0, beat ? 0.75 : 0.85)));
 	/** The first copy draws its rows in like a beam; later copies re-aim from the last one. */
 	const draw = $derived(aiming && !copies.was ? k : copies.now ? 1 : 0);
 
@@ -79,13 +81,14 @@
 
 	/** How many cells a row of `n` letters shows (bars past `CELLS`), as a share for each divider. */
 	const cellsOf = (h: Hop | null) => (h ? Math.min(h.step, CELLS + 1) : 1);
+	const carryDividers = carrier();
 	const dividers = $derived.by(() => {
 		const now = copies.now;
 		if (!now) return [];
 		const a = aiming && copies.was ? cellsOf(copies.was) : cellsOf(now);
 		const b = cellsOf(now);
 		const m = Math.max(a, b);
-		const out: { x: number; o: number }[] = [];
+		const pose: number[] = [];
 		// Each divider glides from its place in the old row to its place in the new one. One the new row
 		// does not have (fewer cells, or a bar) folds into the row's end as it fades; one only the new
 		// row has unfolds from there as it fades in, so crossing the 24 cell line folds the cells into
@@ -95,9 +98,12 @@
 			const fb = Math.min(1, i / b);
 			const oa = a > CELLS || i >= a ? 0 : 1;
 			const ob = b > CELLS || i >= b ? 0 : 1;
-			const o = lerp(oa, ob, k);
-			if (o > 0.02) out.push({ x: left + lerp(fa, fb, k) * width, o });
+			pose.push(lerp(fa, fb, k), lerp(oa, ob, k));
 		}
+		// A re-aim starts from the cells on screen, even when the last re-aim had not finished.
+		const shown = carryDividers(index, view.prev.index, t, pose);
+		const out: { x: number; o: number }[] = [];
+		for (let i = 0; i < shown.length; i += 2) if (shown[i + 1] > 0.02) out.push({ x: left + shown[i] * width, o: shown[i + 1] });
 		return out;
 	});
 	const isBar = (h: Hop | null) => !!h && h.step > CELLS;
@@ -131,17 +137,21 @@
 	/**
 	 * The strands glide with the rows on a re-aim, like the dividers: each from its place in the old copy
 	 * to its place in the new one; one only the old copy has folds into the new copy's last strand as it
-	 * fades, one only the new copy unfolds out of the old copy's last strand.
+	 * fades, one only the new copy unfolds out of the old copy's last strand. The move starts from the
+	 * strands on screen, even when the last re-aim had not finished.
 	 */
+	const carryStrands = carrier();
 	const strands = $derived.by(() => {
 		const now = copies.now;
 		if (!now) return [];
 		const b = strandsOf(now);
 		const a = aiming && copies.was ? strandsOf(copies.was) : b;
+		const pose: number[] = [];
+		for (let i = 0; i < Math.max(a.length, b.length); i++) pose.push(lerp(a[i] ?? a.at(-1)!, b[i] ?? b.at(-1)!, k), lerp(i < a.length ? 1 : 0, i < b.length ? 1 : 0, k));
+		const shown = carryStrands(index, view.prev.index, t, pose);
 		const out: { from: number; to: number; o: number }[] = [];
-		for (let i = 0; i < Math.max(a.length, b.length); i++) {
-			const f = lerp(a[i] ?? a.at(-1)!, b[i] ?? b.at(-1)!, k);
-			const o = lerp(i < a.length ? 1 : 0, i < b.length ? 1 : 0, k);
+		for (let i = 0; i < shown.length; i += 2) {
+			const [f, o] = [shown[i], shown[i + 1]];
 			if (o > 0.02) out.push({ from: left + f * width, to: left + (1 - f) * width, o });
 		}
 		return out;

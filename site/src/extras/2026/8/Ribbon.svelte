@@ -5,6 +5,7 @@
 	import { copyMove, grouped, lettersAt, passAt, seedSize, type Hop } from './model';
 	import { BELOW, ribbonGeometry, reachAt } from './ribbon';
 	import { pointerAt, pointerLegs } from './trail';
+	import { carrier } from './carry';
 
 	/**
 	 * The ribbon: the string the code never writes out, drawn as a paper tape running down the pass. The
@@ -26,8 +27,11 @@
 	const t = $derived(view.entering ? 1 : view.t);
 	/** The pointer's hop: the whole move, or the second half of a merged hop (after the re-aim). */
 	const hopT = $derived(view.prev.index < view.now.index - 1 && view.ms >= 300 ? within(t, 0.2, 0.8) : t);
-	/** A skimmed move (a few frames, the next right after) runs at an even speed; a slow one eases in and out. */
-	const legEase = (k: number) => (view.ms < 300 ? k : easeInOut(k));
+	/**
+	 * Every leg leaves at rest and lands at rest, skimmed or slow: a skimmed leg at an even speed set off
+	 * at full speed from a standing pointer and leapt in its first frame (its lift most of all).
+	 */
+	const legEase = easeInOut;
 
 	const reach = $derived(reachAt(view.steps, index, t));
 	const g = $derived(ribbonGeometry(view.size, n, reach));
@@ -153,24 +157,40 @@
 	function spanOf(h: Hop) {
 		return { l: g.edge(h.la), r: g.edge(h.lb), wl: g.edge(h.step - 1), wr: g.edge(2 * h.step - 1) };
 	}
+	/** A re-aim starts from the bracket on screen, even when the last re-aim had not finished. */
+	const carryBracket = carrier();
 	const bracket = $derived.by(() => {
+		const b = bracketPose();
+		if (!b) return null;
+		const [l, r, wl, wr, close] = carryBracket(index, view.prev.index, t, [b.l, b.r, b.wl, b.wr, b.close]);
+		return { l, r, wl, wr, close };
+	});
+	function bracketPose() {
 		if (!copies.now) return null;
 		const to = spanOf(copies.now);
 		const aiming = copies.moves && t < 1;
 		if (!aiming) return { ...to, close: 1 };
-		// A skimmed re-aim (a few frames, the next one right after) glides at an even speed, as the lens does.
-		const k = view.ms < 300 ? t : easeOut(within(t, 0, beat ? 0.75 : 1));
+		// The bracket leaves at rest and lands softly, in step with the lens.
+		const k = easeInOut(within(t, 0, beat ? 0.75 : 0.85));
 		if (!copies.was) return { ...to, close: k };
 		const from = spanOf(copies.was);
 		return { l: lerp(from.l, to.l, k), r: lerp(from.r, to.r, k), wl: lerp(from.wl, to.wl, k), wr: lerp(from.wr, to.wr, k), close: 1 };
-	});
+	}
 	/** The bracket is lit while the code works in its copy; between letters it rests, quieter. */
 	const active = $derived(tracing && [11, 12, 13, 21, 22].includes(line));
 	const fence = (which: 12 | 13) => (line === which ? glowLevel(t) : 0);
 
 	/** The pointer: where it stands now, riding the hop's arc or dropping in from above. */
 	const pointer = $derived(pointerAt(view.steps, index));
+	/** The caret always moves on from where it stands on screen, even when a skimmed hop had not finished. */
+	const carryCaret = carrier();
 	const caret = $derived.by(() => {
+		const c = caretPose();
+		if (!c) return null;
+		const [x, y] = carryCaret(index, view.prev.index, t, [c.x, c.y]);
+		return { x, y, value: c.value };
+	});
+	function caretPose() {
 		if (!pointer) return null;
 		const rest = { x: g.mid(pointer.to), y: g.top - 3 };
 		if (direct && hopT < 1) {
@@ -195,9 +215,9 @@
 		// Put down: lifted off where the last letter landed (or from the head of the tape), it flies to its position.
 		const from = leg.from !== null ? { x: g.mid(leg.from), y: g.top - 3 } : { x: end.x, y: Math.max(30, g.top - lift) };
 		const h = Math.min(lift, 30 + Math.abs(end.x - from.x) * 0.2);
-		const p = view.ms < 300 ? { x: lerp(from.x, end.x, k), y: lerp(from.y, end.y, k) - h * 4 * k * (1 - k) } : arc(from, end, easeInOut(k), h);
+		const p = arc(from, end, easeInOut(k), h);
 		return { ...p, value: k > 0.5 ? leg.to : (leg.from ?? leg.to) };
-	});
+	}
 	const landing = $derived(line === 19 && pointer?.how === 19 ? glowLevel(t) : line === 24 ? 1 : 0);
 	/** The seed cell the current letter landed on lights when the code reads it. */
 	const read = $derived(line === 24 && current?.landed ? { cell: current.landed, glow: glowLevel(within(t, 0, 0.6)) } : null);
@@ -245,7 +265,8 @@
 </script>
 
 <div class="ribbon">
-	<ActorTitle name="the string" type="never written" note="log scale" typeShown={view.size.w > 420} noteShown={view.size.w > 300} />
+	<!-- The title inks in once the seed cells have flown down past it, so no cell crosses it. -->
+	<ActorTitle name="the string" type="never written" note="log scale" typeShown={view.size.w > 420} noteShown={view.size.w > 300} opacity={within(enterT, 0.55, 0.2)} />
 	<svg class="art" width={view.size.w} height={view.size.h} viewBox="0 0 {view.size.w} {view.size.h}" aria-hidden="true">
 		<!-- The tape after the seed, with its sprocket holes, drawn out from the seed as the ribbon arrives. -->
 		<g style:transform="scaleX({tapeDraw})" style:transform-origin="{g.seedEnd}px 0">
