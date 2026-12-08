@@ -35,6 +35,12 @@ Elf with the shovel forgot it. A note taped inside another Elf's hat places name
 coordinates, offsets and midpoints; you follow its chain to a spare shovel, then weigh every clue
 at once to find the giant X over the barrel.
 
+**Day 8, Word Pass.** Back up in the mountain pass, the train stops at a station serving a hidden
+neutrino collector, whose warden lets in only a secret word. The Elves grow it from a seed by
+copying a widening stretch of the string backwards onto its end; you read the word off far down
+the ribbon, then, when a forgotten rule moves it a hundred trillion letters on, trace its letters
+back to the seed.
+
 ## Recurring characters and things
 
 - **You**: the traveller sent along on the train, solving each stop's riddle.
@@ -42,8 +48,11 @@ at once to find the giant X over the barrel.
 - **The Christmas train**: huge, old and festive, freshly woken, its cars filling stop by stop.
 - **The Elves**: a busy crew that cleans, sorts, loads and collects, often stuck with a stubborn
   machine (the robot's keyboard, the printer, the microwave), a scrambled system (the runway
-  lights) or a missing tool (the forgotten shovel).
+  lights), a missing tool (the forgotten shovel) or a rule they forgot to mention (the
+  password's new start).
 - **The hat Elf**: always prepared, keeping the shovel directions taped inside his hat.
+- **The pass warden**: a stern gatekeeper in a booth at the neutrino collector, who takes only the
+  one right word.
 - **The cargo**: the six kinds of part from the shed, crates of thunder, jars of petrichor,
   parabolas from the port, tanks of magic smoke, crates of pixie dust, and a buried barrel of
   quantum uncertainty.
@@ -64,6 +73,8 @@ at once to find the giant X over the barrel.
   runway waiting for a square grid of new lights.
 - **The volcano**: black ash slopes and glowing lava at its foot, where the barrel lies buried
   under a giant X.
+- **The mountain pass**: the rails' climb over the mountains, crossed on the way to the factory,
+  with a guarded station where a gate leads into the neutrino collector under the rock.
 
 ## The quest
 
@@ -74,3 +85,5 @@ the mountains, the factory runs on undisturbed, and the trouble is a gadget, not
 airfield the train meets the heart of the trouble: no planes fly, so the crew lays new
 runway lights, a first step toward the skies opening again. Past the airfield the weather gives
 way to fire: at the volcano the cargo is no longer gathered but dug up, a treasure found with a map.
+In the cold mountain pass the obstacle is a locked gate rather than a broken machine, and the key
+is a word grown from a seed into a ribbon too long to ever write out.
