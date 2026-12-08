@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Redact, arc, compact, easeIn, easeInOut, easeOut, flareFilter, glowColor, glowLevel, lerp, within } from '#lib/replay/index.js';
-	import { ActorTitle, keepIn, wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { Redact, arc, easeIn, easeInOut, easeOut, flareFilter, glowColor, glowLevel, lerp, within } from '#lib/replay/index.js';
+	import { ActorTitle, TITLE, keepIn, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { cardLayout } from './card';
 	import { copyMove, grouped, lettersAt, passAt, seedSize, type Hop } from './model';
 	import { BELOW, ribbonGeometry, reachAt } from './ribbon';
-	import { pointerAt } from './trail';
+	import { pointerAt, pointerLegs } from './trail';
 
 	/**
 	 * The ribbon: the string the code never writes out, drawn as a paper tape running down the pass. The
@@ -25,7 +25,9 @@
 	/** The move into this step, 0 to 1 (1 after a jump, a step back or under reduced motion). */
 	const t = $derived(view.entering ? 1 : view.t);
 	/** The pointer's hop: the whole move, or the second half of a merged hop (after the re-aim). */
-	const hopT = $derived(view.prev.index < view.now.index - 1 ? within(t, 0.2, 0.8) : t);
+	const hopT = $derived(view.prev.index < view.now.index - 1 && view.ms >= 300 ? within(t, 0.2, 0.8) : t);
+	/** A skimmed move (a few frames, the next right after) runs at an even speed; a slow one eases in and out. */
+	const legEase = (k: number) => (view.ms < 300 ? k : easeInOut(k));
 
 	const reach = $derived(reachAt(view.steps, index, t));
 	const g = $derived(ribbonGeometry(view.size, n, reach));
@@ -39,11 +41,19 @@
 	const retone = $derived(line === 24 ? within(t, 0.35, 0.5) : 0);
 
 	/** A hop's arc over the tape, from the cell it left to the one it went back to. */
-	const lift = $derived(Math.max(16, g.top - 30));
-	function arcPath(from: number, to: number): string {
+	/** The tallest an arc may rise: its peak stays under the title band, so the title never sits on an arc. */
+	const lift = $derived(Math.max(10, g.top - 2 - TITLE - 4));
+	/**
+	 * Part 1's arcs, once part 2 unspools the tape, lie down low (a third of their height) as they
+	 * squeeze toward the seed, so the new letter's arcs and the pointer near the seed stay clear of them.
+	 */
+	const part = $derived(view.now.part ?? 1);
+	const shiftAt = $derived(view.steps.findIndex((s) => s.part === 2 && s.line === 37 && 'shift' in s.data));
+	const flatten = $derived(shiftAt < 0 || index < shiftAt ? 1 : index === shiftAt ? lerp(1, 0.3, easeInOut(t)) : 0.3);
+	function arcPath(from: number, to: number, scale = 1): string {
 		const x1 = g.mid(from);
 		const x2 = g.mid(to);
-		const h = Math.min(lift, 14 + Math.abs(x1 - x2) * 0.45);
+		const h = Math.min(lift, 14 + Math.abs(x1 - x2) * 0.45) * scale;
 		const y = g.top - 2;
 		return `M ${x1} ${y} Q ${(x1 + x2) / 2} ${y - h * 2} ${x2} ${y}`;
 	}
@@ -53,34 +63,84 @@
 		const h = Math.min(lift, 14 + Math.abs(x1 - x2) * 0.45);
 		const y = g.top - 2;
 		// The same quadratic curve the arc is drawn with, so the pointer rides exactly on it.
-		const u = easeInOut(k);
+		const u = legEase(k);
 		const cx = (x1 + x2) / 2;
 		const cy = y - h * 2;
 		return { x: (1 - u) * (1 - u) * x1 + 2 * (1 - u) * u * cx + u * u * x2, y: (1 - u) * (1 - u) * y + 2 * (1 - u) * u * cy + u * u * y, u };
 	}
 
-	/** The hops drawn: every finished hop of every letter (the current one's in warm), and the hop playing. */
+	/**
+	 * The pointer's way through this move: every leg from where it stood one step (or one merged beat)
+	 * ago, each taking an equal share of the move. A merged beat of several hops rides them all in turn.
+	 */
+	const moving = $derived(t < 1 && view.prev.index >= 0 && view.prev.index < index);
+	const legs = $derived(moving ? pointerLegs(view.steps, view.prev.index, index) : []);
+	/**
+	 * Where each leg starts and ends in the move, as shares of it: by the leg's length on screen, so the
+	 * pointer keeps one speed along a chain (a long put down across the tape takes most of a merged
+	 * beat, a short hop near the seed a sliver) instead of leaping one leg and crawling the next.
+	 */
+	const legLengths = $derived(legs.map((l) => Math.max(24, Math.abs(g.mid(l.to) - (l.from === null ? g.mid(l.to) : g.mid(l.from))) + (l.from === null ? lift : 0))));
+	/**
+	 * A beat the kit joined from whole letters (a put down across the tape and every hop back) is too
+	 * long a way to ride in its time without leaping. There the pointer drops the ride, as a merged beat
+	 * may: it takes one arc from where it stood to where the beat leaves it, while the beat's hop arcs
+	 * draw in one after another behind it, so their result still lands.
+	 */
+	const direct = $derived(legs.length > 1 && legLengths.reduce((a, b) => a + b, 0) / Math.max(1, view.ms) > 2.5);
+	const legSpans = $derived.by(() => {
+		const len = legLengths;
+		const total = len.reduce((a, b) => a + b, 0) || 1;
+		let at = 0;
+		return len.map((v) => {
+			const span = { start: at / total, end: (at + v) / total };
+			at += v;
+			return span;
+		});
+	});
+	/** How far along leg `i` the pointer is, 0 to 1. */
+	const legK = (i: number) => {
+		const s = legSpans[i];
+		return s ? within(hopT, s.start, s.end - s.start) : 1;
+	};
+	/** The hops finished in this move, in order, each paired with its line 22 leg (one to one). */
+	const fresh = $derived.by(() => {
+		const out = new Map<string, number>();
+		if (!legs.length) return out;
+		const before = lettersAt(view.steps, view.prev.index);
+		const hopLegs = legs.flatMap((leg, i) => (leg.how === 22 ? [i] : []));
+		let j = 0;
+		letters.forEach((l, li) =>
+			l.hops.forEach((h, hi) => {
+				if (h.to !== null && before[li]?.hops[hi]?.to == null && j < hopLegs.length) out.set(`${li}:${hi}`, hopLegs[j++]);
+			})
+		);
+		return out;
+	});
+
+	/** The hops drawn: every finished hop of every letter (the current one's in warm), each drawn as the pointer rides it. */
 	const trails = $derived.by(() => {
-		const out: { d: string; tone: 'warm' | 'dim'; draw: number; key: string }[] = [];
+		const out: { d: string; tone: 'warm' | 'dim'; draw: number; key: string; old: boolean }[] = [];
 		letters.forEach((l, li) => {
 			const mine = l === current && tracing;
 			l.hops.forEach((h, hi) => {
 				if (h.to === null) return;
-				const playing = mine && line === 22 && hi === l.hops.length - 1;
-				out.push({ d: arcPath(h.from, h.to), tone: mine ? 'warm' : 'dim', draw: playing ? easeInOut(hopT) : 1, key: `${li}:${hi}` });
+				const key = `${li}:${hi}`;
+				const leg = fresh.get(key);
+				out.push({ d: arcPath(h.from, h.to, l.part < part ? flatten : 1), tone: mine ? 'warm' : 'dim', draw: leg === undefined ? 1 : legEase(legK(leg)), key, old: l.part < part });
 			});
 		});
 		return out;
 	});
-	/** The spots each letter's pointer stood on before it hopped on. */
+	/** The spots each letter's pointer stood on before it hopped on (left as the pointer sets off). */
 	const spots = $derived.by(() => {
 		const out: { x: number; tone: 'warm' | 'dim'; key: string }[] = [];
 		letters.forEach((l, li) => {
 			const mine = l === current && tracing;
 			l.hops.forEach((h, hi) => {
 				if (h.to === null) return;
-				const leaving = mine && line === 22 && hi === l.hops.length - 1;
-				if (!leaving || hopT > 0.15) out.push({ x: g.mid(h.from), tone: mine ? 'warm' : 'dim', key: `${li}:${hi}` });
+				const leg = fresh.get(`${li}:${hi}`);
+				if (leg === undefined || legK(leg) > 0.15) out.push({ x: g.mid(h.from), tone: mine ? 'warm' : 'dim', key: `${li}:${hi}` });
 			});
 		});
 		return out;
@@ -98,7 +158,8 @@
 		const to = spanOf(copies.now);
 		const aiming = copies.moves && t < 1;
 		if (!aiming) return { ...to, close: 1 };
-		const k = easeOut(within(t, 0, beat ? 0.75 : 1));
+		// A skimmed re-aim (a few frames, the next one right after) glides at an even speed, as the lens does.
+		const k = view.ms < 300 ? t : easeOut(within(t, 0, beat ? 0.75 : 1));
 		if (!copies.was) return { ...to, close: k };
 		const from = spanOf(copies.was);
 		return { l: lerp(from.l, to.l, k), r: lerp(from.r, to.r, k), wl: lerp(from.wl, to.wl, k), wr: lerp(from.wr, to.wr, k), close: 1 };
@@ -112,25 +173,39 @@
 	const caret = $derived.by(() => {
 		if (!pointer) return null;
 		const rest = { x: g.mid(pointer.to), y: g.top - 3 };
-		const moving = pointer.at === index && t < 1;
-		if (!moving) return { ...rest, value: pointer.to };
-		if (pointer.how === 22 && pointer.from !== null) {
-			const p = arcAt(pointer.from, pointer.to, hopT);
-			return { x: p.x, y: p.y - 1, value: p.u > 0.5 ? pointer.to : pointer.from };
+		if (direct && hopT < 1) {
+			const a = legs[0].from;
+			const from = a !== null ? { x: g.mid(a), y: g.top - 3 } : { x: rest.x, y: Math.max(30, g.top - lift) };
+			// An even arc (x and y on one clock), so a skimmed beat's first frame is no leap.
+			const k = legEase(hopT);
+			const h = Math.min(lift, 14 + Math.abs(rest.x - from.x) * 0.2);
+			const p = { x: lerp(from.x, rest.x, k), y: lerp(from.y, rest.y, k) - h * 4 * k * (1 - k) };
+			return { ...p, value: k > 0.5 ? pointer.to : (a ?? pointer.to) };
 		}
-		if (pointer.how === 18) {
-			// Put down: lifted off where the last letter landed (or from the head of the tape), it flies to its position.
-			const from = pointer.from !== null ? { x: g.mid(pointer.from), y: g.top - 3 } : { x: rest.x, y: Math.max(30, g.top - lift) };
-			const p = arc(from, rest, easeInOut(t), Math.min(lift, 30 + Math.abs(rest.x - from.x) * 0.2));
-			return { ...p, value: t > 0.5 ? pointer.to : (pointer.from ?? pointer.to) };
+		// The leg the pointer is on now: the first one it has not finished.
+		const i = legs.findIndex((_, j) => legK(j) < 1);
+		if (i < 0) return { ...rest, value: pointer.to };
+		const leg = legs[i];
+		const k = legK(i);
+		const end = { x: g.mid(leg.to), y: g.top - 3 };
+		if (leg.how === 22 && leg.from !== null) {
+			const p = arcAt(leg.from, leg.to, k);
+			return { x: p.x, y: p.y - 1, value: p.u > 0.5 ? leg.to : leg.from };
 		}
-		return { ...rest, value: pointer.to };
+		// Put down: lifted off where the last letter landed (or from the head of the tape), it flies to its position.
+		const from = leg.from !== null ? { x: g.mid(leg.from), y: g.top - 3 } : { x: end.x, y: Math.max(30, g.top - lift) };
+		const h = Math.min(lift, 30 + Math.abs(end.x - from.x) * 0.2);
+		const p = view.ms < 300 ? { x: lerp(from.x, end.x, k), y: lerp(from.y, end.y, k) - h * 4 * k * (1 - k) } : arc(from, end, easeInOut(k), h);
+		return { ...p, value: k > 0.5 ? leg.to : (leg.from ?? leg.to) };
 	});
 	const landing = $derived(line === 19 && pointer?.how === 19 ? glowLevel(t) : line === 24 ? 1 : 0);
 	/** The seed cell the current letter landed on lights when the code reads it. */
 	const read = $derived(line === 24 && current?.landed ? { cell: current.landed, glow: glowLevel(within(t, 0, 0.6)) } : null);
 
-	/** The scale's decade marks, with room between their labels. */
+	/**
+	 * The scale's decade marks, labelled on one scale (10 to the power, never 1G beside 1T), with room
+	 * between their labels: on a narrow tape every other decade, or every third, keeps a label.
+	 */
 	const ticks = $derived.by(() => {
 		const out: { x: number; label: string; edge: number }[] = [];
 		let lastLabel = -Infinity;
@@ -138,8 +213,8 @@
 			const v = 10 ** e;
 			if (v <= n) continue;
 			const x = g.edge(v);
-			const label = compact(v);
-			const shown = x - lastLabel > label.length * 7 + 14;
+			const label = String(e);
+			const shown = x - lastLabel > 30 + label.length * 6;
 			if (shown) lastLabel = x;
 			out.push({ x, label: shown ? label : '', edge: Math.min(1, (g.right - x) / 24) });
 		}
@@ -164,7 +239,8 @@
 		const p = arc({ x: card.x + (i + 0.5) * card.cell, y: card.y }, rest, k, 16);
 		return { ...p, s: lerp(card.cell, g.cell, easeIn(k)) };
 	}
-	const pointerLabel = $derived(caret ? (caret.value < 1e7 ? grouped(caret.value) : compact(caret.value)) : '');
+	const pointerLabel = $derived(caret ? grouped(caret.value) : '');
+	const short = $derived(g.below < BELOW);
 	const labelX = $derived(caret ? keepIn(caret.x, pointerLabel.length * 7.2 + 8, view.size.w) : 0);
 </script>
 
@@ -199,7 +275,7 @@
 				stroke-dasharray="1 1"
 				stroke-dashoffset={1 - tr.draw}
 				style:stroke={tr.tone === 'warm' ? `color-mix(in srgb, var(--dim) ${retone * 100}%, var(--warm-a))` : 'var(--dim)'}
-				style:opacity={tr.tone === 'warm' ? 0.95 : 0.4}
+				style:opacity={tr.tone === 'warm' ? 0.95 : tr.old ? lerp(0.4, 0.25, 1 - flatten) : 0.4}
 			/>
 		{/each}
 		{#each spots as s (s.key)}
@@ -234,13 +310,13 @@
 		{/if}
 	{/each}
 	<!-- The scale's labels under the tape, and the pointer's position under its caret. -->
+	<!-- The pointer's number and the scale's labels keep two rows of their own, on a short stage in
+	     smaller type, so the number never passes over a label as the pointer flies. -->
 	{#each ticks as tk (tk.x + tk.label)}
-		<!-- A scale label steps aside (fades) where the pointer's number would cover it on a short stage. -->
-		{@const clash = g.below < BELOW && caret && Math.abs(tk.x - labelX) < (pointerLabel.length * 7.2 + tk.label.length * 6) / 2 + 8}
-		{#if tk.label}<span class="label" style:left="{tk.x}px" style:top="{g.top + g.tapeH + g.below - 7}px" style:opacity={tk.edge * tapeDraw * (clash ? 0 : 1)}>{tk.label}</span>{/if}
+		{#if tk.label}<span class="label" class:short style:left="{tk.x}px" style:top="{g.top + g.tapeH + g.below - (short ? 6 : 7)}px" style:opacity={tk.edge * tapeDraw}>10<sup>{tk.label}</sup></span>{/if}
 	{/each}
 	{#if caret}
-		<span class="where" style:left="{labelX}px" style:top="{g.top + g.tapeH + (g.below < BELOW ? 10 : 14)}px" title={grouped(caret.value)}>{pointerLabel}</span>
+		<span class="where" class:short style:left="{labelX}px" style:top="{g.top + g.tapeH + (short ? 8 : 14)}px" title={grouped(caret.value)}>{pointerLabel}</span>
 	{/if}
 </div>
 
@@ -326,6 +402,11 @@
 		color: var(--dim);
 		transition: opacity 200ms var(--ease-out);
 	}
+	.label sup {
+		font-size: 0.7em;
+		vertical-align: 0.45em;
+		line-height: 0;
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.label {
 			transition: none;
@@ -334,5 +415,11 @@
 	.where {
 		color: var(--warm-a);
 		font-size: 17px;
+	}
+	.label.short {
+		font-size: 13px;
+	}
+	.where.short {
+		font-size: 15px;
 	}
 </style>
