@@ -52,7 +52,15 @@
 		// Written out whole (part 2's fifteen digits too), on the same scale as every other position.
 		return `letterAt(${grouped(current.pos)})`;
 	});
-	const enterK = (i: number) => (view.entering ? easeOut(wave(view.t, i, length, { flight: 0.5, gap: 0.06 })) : 1);
+	/**
+	 * When the ribbon arrives on the same step, its seed cells fly out of the card down through this band
+	 * (the first 55% of its entrance). The band spans the stage, slots and all, so there is no way around
+	 * it: the tray's title and slots wait until the last cell has passed, then rise. Part 2's tray enters
+	 * with the ribbon already on stage and rises at once.
+	 */
+	const withRibbon = $derived(view.entering && !view.prev.actors.some((a) => a.id === 'ribbon') && view.now.actors.some((a) => a.id === 'ribbon'));
+	const rise0 = $derived(withRibbon ? within(view.timeOf('ribbon'), 0.55, 0.45) : view.t);
+	const enterK = (i: number) => (view.entering ? easeOut(wave(rise0, i, length, { flight: 0.5, gap: 0.06 })) : 1);
 	/**
 	 * Leaving at a return: the result is born in this same band, its answer growing in where the joined
 	 * word stands, so the word lifts a little and fades into it (a crossfade on one spot, never a drift
@@ -61,7 +69,7 @@
 	const rise = $derived(view.leaving ? easeIn(within(view.t, 0, 0.3)) : 0);
 	// Entering where the input switches off (part 2's shift gives both one beat), the title inks in once
 	// the input's title has gone dark (the input is dark by 0.3 of the step).
-	const titleInk = $derived(view.leaving ? 1 - within(view.t, 0, 0.3) : view.entering ? within(view.timeOf('pass'), 0.3, 0.2) : 1);
+	const titleInk = $derived(view.leaving ? 1 - within(view.t, 0, 0.3) : withRibbon ? within(view.timeOf('ribbon'), 0.55, 0.2) : view.entering ? within(view.timeOf('pass'), 0.3, 0.2) : 1);
 </script>
 
 <div class="tray" style:opacity={1 - rise}>
