@@ -25,7 +25,7 @@
 	const move = $derived(copyMove(view.steps, view.prev.index, index));
 	const copies = $derived({ ...copiesAt(view.steps, index), was: move.was });
 	const aiming = $derived(move.moves && t < 1);
-	const k = $derived(aiming ? easeOut(within(t, 0, beat ? 0.45 : 1)) : 1);
+	const k = $derived(aiming ? easeOut(within(t, 0, beat ? 0.75 : 1)) : 1);
 	/** The first copy draws its rows in like a beam; later copies re-aim from the last one. */
 	const draw = $derived(aiming && !copies.was ? k : copies.now ? 1 : 0);
 
@@ -121,7 +121,7 @@
 		const run = hop.lit === 'count' ? easeInOut(within(t, 0, 0.85)) : 1;
 		const value = hop.lit === 'count' ? Math.max(1, Math.round(lerp(1, hop.offset, run))) : hop.offset;
 		// In a merged hop the marker comes down on its cell once the lens has re-aimed.
-		const o = beat && move.moves ? within(t, 0.42, 0.1) : 1;
+		const o = beat && move.moves ? within(t, 0.6, 0.15) : 1;
 		return { x: lerp(start, target, run), value, cell: n > CELLS ? 3 : width / n, o };
 	});
 	const strand = $derived.by(() => {

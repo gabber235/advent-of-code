@@ -25,7 +25,7 @@
 	/** The move into this step, 0 to 1 (1 after a jump, a step back or under reduced motion). */
 	const t = $derived(view.entering ? 1 : view.t);
 	/** The pointer's hop: the whole move, or the second half of a merged hop (after the re-aim). */
-	const hopT = $derived(view.prev.index < view.now.index - 1 ? within(t, 0.45, 0.55) : t);
+	const hopT = $derived(view.prev.index < view.now.index - 1 ? within(t, 0.2, 0.8) : t);
 
 	const reach = $derived(reachAt(view.steps, index, t));
 	const g = $derived(ribbonGeometry(view.size, n, reach));
@@ -98,7 +98,7 @@
 		const to = spanOf(copies.now);
 		const aiming = copies.moves && t < 1;
 		if (!aiming) return { ...to, close: 1 };
-		const k = easeOut(within(t, 0, beat ? 0.45 : 1));
+		const k = easeOut(within(t, 0, beat ? 0.75 : 1));
 		if (!copies.was) return { ...to, close: k };
 		const from = spanOf(copies.was);
 		return { l: lerp(from.l, to.l, k), r: lerp(from.r, to.r, k), wl: lerp(from.wl, to.wl, k), wr: lerp(from.wr, to.wr, k), close: 1 };
