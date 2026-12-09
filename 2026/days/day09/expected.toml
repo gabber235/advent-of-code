@@ -1,0 +1,8 @@
+# Answers to check runs and tests against. Blank answers are skipped.
+[example]
+part1 = "1853455"
+part2 = ["662985", "2663193"]
+
+[real]
+part1 = "8026956382"
+part2 = "8673738992"
