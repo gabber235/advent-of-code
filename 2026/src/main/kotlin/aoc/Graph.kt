@@ -580,7 +580,7 @@ fun String.toGraph(directed: Boolean = false): Graph<String, Unit, Unit> {
  * A graph of this grid's cells for which [open] is true: each is a node holding its value, joined
  * to its open neighbours up, down, left and right by edges of weight 1.
  */
-fun <T> BaseGrid<T>.toGraph(open: (T) -> Boolean): Graph<Point, T, Int> {
+fun <T> Grid<T>.toGraph(open: (T) -> Boolean): Graph<Point, T, Int> {
     val graph = Graph<Point, T, Int>()
     for ((point, value) in entries) if (open(value)) graph.node(point, value)
     for (point in graph.keys.toList()) for (next in point.neighbors4) if (next in graph) graph.edge(point, next, 1)

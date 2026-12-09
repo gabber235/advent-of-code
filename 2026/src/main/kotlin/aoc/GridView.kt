@@ -15,9 +15,9 @@ package aoc
  * ```
  */
 class GridView<T>(
-    val base: BaseGrid<T>,
+    val base: Grid<T>,
     val transform: Transform,
-) : BaseGrid<T> {
+) : Grid<T> {
     private val back = transform.inverse
 
     override operator fun get(point: Point): T? = back(point).let { if (it in base) base[it] else null }
@@ -30,6 +30,8 @@ class GridView<T>(
     }
 
     override operator fun contains(point: Point) = back(point) in base
+
+    override val points: Sequence<Point> get() = base.points.map { transform(it) }
 
     override val entries: Sequence<Pair<Point, T>> get() = base.entries.map { (point, value) -> transform(point) to value }
 
@@ -45,6 +47,15 @@ class GridView<T>(
     override fun findAll(value: T): List<Point> = base.findAll(value).map { transform(it) }
 
     override fun count(predicate: (T) -> Boolean) = base.count(predicate)
+
+    override val bounds: Pair<IntRange, IntRange>
+        get() {
+            val (xs, ys) = base.bounds
+            if (xs.isEmpty() || ys.isEmpty()) return IntRange.EMPTY to IntRange.EMPTY
+            val a = transform(Point(xs.first, ys.first))
+            val b = transform(Point(xs.last, ys.last))
+            return minOf(a.x, b.x)..maxOf(a.x, b.x) to minOf(a.y, b.y)..maxOf(a.y, b.y)
+        }
 
     /** The same grid through [transform], then [next]. */
     fun then(next: Transform) = GridView(base, transform then next)

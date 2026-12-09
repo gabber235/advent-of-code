@@ -3,7 +3,7 @@ package aoc
 /**
  * A grid without edges: a value can go on any point, negative coordinates included, and a point
  * with nothing on it is a hole. It grows as values are placed, and [bounds] says how far it reaches.
- * Indexing, `in`, finding and neighbours come from [BaseGrid].
+ * Indexing, `in`, finding and neighbours come from [Grid].
  *
  * It keeps a second index from each value to the points holding it, so finding a value is as quick
  * as reading a point, both ways round:
@@ -18,7 +18,7 @@ package aoc
  */
 class SparseGrid<T>(
     values: Map<Point, T> = emptyMap(),
-) : BaseGrid<T> {
+) : Grid<T> {
     private val cells = HashMap<Point, T>()
 
     /** Each value to the points holding it; kept in step with [cells] by [set] and [remove]. */
@@ -74,7 +74,7 @@ class SparseGrid<T>(
     }
 
     /** The points that hold a value, in no particular order. */
-    val points: Set<Point> get() = cells.keys
+    override val points: Sequence<Point> get() = cells.keys.asSequence()
 
     /** Each point with its value, in no particular order. */
     override val entries: Sequence<Pair<Point, T>> get() = cells.entries.asSequence().map { it.key to it.value }

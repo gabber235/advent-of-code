@@ -13,7 +13,7 @@ fun String.longs(): List<Long> = intPattern.findAll(this).map { it.value.toLong(
 fun String.blocks(): List<String> = split(Regex("""\n[ \t]*\n"""))
 
 /** The text as a grid of characters, one row per line. */
-fun String.grid(): Grid<Char> = lines().let { rows -> Grid(rows[0].length, rows.size) { (x, y) -> rows[y][x] } }
+fun String.grid(): DenseGrid<Char> = lines().let { rows -> DenseGrid(rows[0].length, rows.size) { (x, y) -> rows[y][x] } }
 
 /** The text as a [SparseGrid] of characters, one row per line, leaving every [hole] character out. */
 fun String.sparseGrid(hole: Char = '.'): SparseGrid<Char> =
