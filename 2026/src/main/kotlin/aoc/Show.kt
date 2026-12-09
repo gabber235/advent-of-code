@@ -2,15 +2,18 @@ package aoc
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import java.lang.reflect.Modifier
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.IdentityHashMap
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
  * Shows this grid in the browser and pauses until you continue. Each value is a spot that stays
- * visible at any zoom, with its value written beside it wherever there is room; hovering shows its
- * point. Scroll or pinch to zoom, drag to move, `f` to fit. The panel finds values (text,
+ * visible at any zoom, with its value written beside it wherever there is room; hovering or
+ * clicking shows its point and, for structured values, its fields ([detail] overrides that text).
+ * Scroll or pinch to zoom, drag to move, `f` to fit. The panel finds values or fields (text,
  * `/regex/` or `x,y`), shows a clicked spot's nearest neighbours, groups spots into clusters by
  * how close they are, and, when values repeat, lets you hide one (such as the `.` of a map).
  *
@@ -20,8 +23,9 @@ import kotlin.concurrent.thread
  * of the run. After a closed tab the next `show` opens a new one.
  *
  * ```
- * grid.show()                                         // pauses on the grid
+ * grid.show()                                         // pauses on the grid, inspecting fields on hover/click
  * grid.show("visited") { if (it) "#" else "." }       // [label]: what each value shows as
+ * grid.show(detail = { "custom: $it" })               // [detail]: custom hover and panel text
  * repeat(10) { step(grid); grid.show("step $it") }    // steps through, one pause each
  * ```
  *
@@ -30,26 +34,130 @@ import kotlin.concurrent.thread
  * background; unique values all alike, so finds and the selection stand out.
  * A debugging aid: it waits for the browser, so take it out before the day is tested or committed.
  */
-fun <T> BaseGrid<T>.show(
+fun <T> Grid<T>.show(
     name: String = "grid",
+    detail: (T) -> String = ::inspectValue,
     label: (T) -> String = { it.toString() },
 ) {
     if (GridPage.skipping) return
+    GridPage.pause(name, gridJson(name, detail, label))
+}
+
+/** What [show] sends to the page for this grid: deduplicated labels, optional object details, and coordinates. */
+internal fun <T> Grid<T>.gridJson(
+    name: String,
+    detail: (T) -> String = ::inspectValue,
+    label: (T) -> String = { it.toString() },
+): String {
     val labels = LinkedHashMap<String, Int>()
+    val details = LinkedHashMap<String, Int>()
     val xs = StringBuilder()
     val ys = StringBuilder()
     val vs = StringBuilder()
+    val ds = StringBuilder()
+    var hasDetail = false
     for ((point, value) in entries) {
         if (xs.isNotEmpty()) {
             xs.append(',')
             ys.append(',')
             vs.append(',')
+            ds.append(',')
         }
+        val text = label(value)
+        val info = detail(value).let { if (it == text) "" else it }
+        if (info.isNotEmpty()) hasDetail = true
         xs.append(point.x)
         ys.append(point.y)
-        vs.append(labels.getOrPut(label(value)) { labels.size })
+        vs.append(labels.getOrPut(text) { labels.size })
+        ds.append(details.getOrPut(info) { details.size })
     }
-    GridPage.pause(name, """{"type":"grid","name":${json(name)},"labels":[${labels.keys.joinToString(",", transform = ::json)}],"x":[$xs],"y":[$ys],"v":[$vs]}""")
+    val detailFields =
+        if (hasDetail) {
+            ""","details":[${details.keys.joinToString(",", transform = ::json)}],"d":[$ds]"""
+        } else {
+            ""
+        }
+    return """{"type":"grid","name":${json(name)},"labels":[${labels.keys.joinToString(",", transform = ::json)}],"x":[$xs],"y":[$ys],"v":[$vs]$detailFields}"""
+}
+
+/** Formats [value]'s type and fields for [show]'s hover tooltip and selected panel; empty for plain primitives and strings. */
+internal fun inspectValue(value: Any?): String {
+    if (value == null || isPlain(value)) return ""
+    val seen = IdentityHashMap<Any, Boolean>()
+    if (value is Collection<*> || value is Map<*, *> || value is Array<*> || value is Pair<*, *> || value is Triple<*, *, *>) {
+        return formatInline(value, depth = 0, seen = seen)
+    }
+    val fields = inspectFields(value)
+    if (fields.isEmpty()) return ""
+    seen[value] = true
+    return buildString {
+        append(typeName(value))
+        for ((fieldName, fieldVal) in fields) {
+            append('\n')
+            append(fieldName)
+            append(": ")
+            append(formatInline(fieldVal, depth = 1, seen = seen))
+        }
+    }
+}
+
+private fun isPlain(value: Any): Boolean =
+    value is CharSequence || value is Char || value is Number || value is Boolean || value === Unit
+
+private fun typeName(value: Any): String {
+    val cls = value.javaClass
+    val base = cls.enclosingClass?.simpleName?.let { "$it.${cls.simpleName}" } ?: cls.simpleName
+    return if (value is Enum<*>) "$base.${value.name}" else base
+}
+
+private fun inspectFields(value: Any): List<Pair<String, Any?>> {
+    val result = mutableListOf<Pair<String, Any?>>()
+    var cls: Class<*>? = value.javaClass
+    while (cls != null && cls != Any::class.java && cls != Enum::class.java) {
+        val own = mutableListOf<Pair<String, Any?>>()
+        for (field in cls.declaredFields) {
+            if (Modifier.isStatic(field.modifiers) || field.isSynthetic || '$' in field.name) continue
+            if (!field.trySetAccessible()) continue
+            own += field.name to field.get(value)
+        }
+        result.addAll(0, own)
+        cls = cls.superclass
+    }
+    return result
+}
+
+private fun formatInline(
+    value: Any?,
+    depth: Int,
+    seen: IdentityHashMap<Any, Boolean>,
+): String {
+    if (value == null) return "null"
+    if (isPlain(value)) return value.toString()
+    if (value is Enum<*>) {
+        if (depth >= 2) return value.name
+        val fields = inspectFields(value)
+        if (fields.isEmpty()) return value.name
+        return "${value.name} (${fields.joinToString(", ") { (k, v) -> "$k: ${formatInline(v, depth + 1, seen)}" }})"
+    }
+    if (value in seen) return "<cycle>"
+    seen[value] = true
+    try {
+        return when (value) {
+            is Collection<*> -> value.joinToString(", ", "[", "]") { formatInline(it, depth + 1, seen) }
+            is Map<*, *> -> value.entries.joinToString(", ", "{", "}") { (k, v) -> "${formatInline(k, depth + 1, seen)}: ${formatInline(v, depth + 1, seen)}" }
+            is Array<*> -> value.joinToString(", ", "[", "]") { formatInline(it, depth + 1, seen) }
+            is Pair<*, *> -> "(${formatInline(value.first, depth + 1, seen)}, ${formatInline(value.second, depth + 1, seen)})"
+            is Triple<*, *, *> -> "(${formatInline(value.first, depth + 1, seen)}, ${formatInline(value.second, depth + 1, seen)}, ${formatInline(value.third, depth + 1, seen)})"
+            else -> {
+                if (depth >= 2) return value.toString()
+                val fields = inspectFields(value)
+                if (fields.isEmpty()) value.toString()
+                else "${typeName(value)} (${fields.joinToString(", ") { (k, v) -> "$k: ${formatInline(v, depth + 1, seen)}" }})"
+            }
+        }
+    } finally {
+        seen.remove(value)
+    }
 }
 
 /**

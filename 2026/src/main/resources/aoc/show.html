@@ -91,6 +91,7 @@
   #tip .value { font: 600 16px/1.25 "Barlow Semi Condensed", Barlow, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
   #tip .where, #tip .from { color: var(--dim); font-size: 13px; }
   #tip .from { color: var(--signal); }
+  #tip .detail { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; color: var(--ink); max-height: 220px; overflow: hidden; }
   .help { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; line-height: 1.7; }
   /* The graph view: Cytoscape draws into #graph, beside the panel. */
   #graph { position: fixed; left: 0; top: 0; right: 0; bottom: 68px; }
@@ -129,7 +130,7 @@
   <div class="scroll">
     <section>
       <label for="find"><h2>Find</h2></label>
-      <input id="find" type="search" placeholder="A value, /regex/ or x,y" autocomplete="off" spellcheck="false">
+      <input id="find" type="search" placeholder="A value, field, /regex/ or x,y" autocomplete="off" spellcheck="false">
       <p id="findCount" class="quiet" hidden></p>
       <ol id="results"></ol>
     </section>
@@ -137,6 +138,7 @@
       <h2>Selected</h2>
       <div id="selValue"></div>
       <div id="selPoint"></div>
+      <div id="selData" class="data"></div>
       <h3>Nearest, in steps</h3>
       <ol id="nearest"></ol>
     </section>
@@ -285,12 +287,17 @@ function makeModel(raw) {
   const numbers = labels.map(Number);
   const numeric = labels.length > 2 && labels.every((l, i) => l.trim() !== "" && Number.isFinite(numbers[i]));
   const lower = labels.map(l => l.toLowerCase());
+  const details = raw.details || null;
+  const d = raw.d ? Int32Array.from(raw.d) : null;
+  const detailLower = details ? details.map(s => s.toLowerCase()) : null;
   // A value on most of the spots (the '.' of a map) is the background, drawn quietly so the rest stands out.
   let background = -1;
   for (let i = 0; i < labels.length; i++) if (counts[i] * 2 > n && labels.length > 1) background = i;
-  return { name: raw.name, n, labels, lower, x, y, v, minX, maxX, minY, maxY, extent, counts, at, bucket, buckets,
+  return { name: raw.name, n, labels, lower, details, detailLower, x, y, v, d, minX, maxX, minY, maxY, extent, counts, at, bucket, buckets,
     numbers, numeric, repeated: labels.length < n, background: numbers.length > 2 && labels.every((l, i) => l.trim() !== "" && Number.isFinite(numbers[i])) ? -1 : background, widths: new Float32Array(labels.length).fill(-1) };
 }
+
+function detailOf(i) { return M.details && M.d ? M.details[M.d[i]] : ""; }
 
 function isHidden(i) { return hidden.size > 0 && hidden.has(M.labels[M.v[i]]); }
 
@@ -775,18 +782,26 @@ function runFind() {
     redraw();
     return;
   }
-  let test;
+  let testLabel, testDetail;
   const regex = query.match(/^\/(.+)\/([a-z]*)$/);
   if (regex) {
-    try { const r = new RegExp(regex[1], regex[2].includes("i") ? "i" : ""); test = v => r.test(M.labels[v]); }
-    catch { count.hidden = false; count.textContent = "That pattern is not a valid regular expression."; redraw(); return; }
+    try {
+      const r = new RegExp(regex[1], regex[2].includes("i") ? "i" : "");
+      testLabel = v => r.test(M.labels[v]);
+      testDetail = d => r.test(M.details[d]);
+    } catch { count.hidden = false; count.textContent = "That pattern is not a valid regular expression."; redraw(); return; }
   } else {
     const q = query.toLowerCase();
-    test = v => M.lower[v].includes(q);
+    testLabel = v => M.lower[v].includes(q);
+    testDetail = d => M.detailLower[d].includes(q);
   }
-  const matchLabel = M.labels.map((_, v) => test(v));
+  const matchLabel = M.labels.map((_, v) => testLabel(v));
+  const matchDetail = M.details ? M.details.map((_, d) => testDetail(d)) : null;
   hits = new Uint8Array(M.n);
-  for (let i = 0; i < M.n; i++) if (matchLabel[M.v[i]] && !isHidden(i)) { hits[i] = 1; hitList.push(i); }
+  for (let i = 0; i < M.n; i++) {
+    const matched = matchLabel[M.v[i]] || (matchDetail && M.d && matchDetail[M.d[i]]);
+    if (matched && !isHidden(i)) { hits[i] = 1; hitList.push(i); }
+  }
   if (!hitList.length) hits = null;
   count.hidden = false;
   count.textContent = hitList.length === 0 ? "No spot matches." : hitList.length === 1 ? "1 spot matches." : hitList.length + " spots match.";
@@ -813,6 +828,7 @@ function updateSelection() {
   $("selValue").textContent = shown(M.labels[M.v[selected]]);
   const sameCount = M.counts[M.v[selected]] - 1;
   $("selPoint").textContent = "at " + pt(selected) + (sameCount > 0 ? ", with " + sameCount + " more spots of this value" : "");
+  $("selData").textContent = detailOf(selected);
   // Nearest by steps (Manhattan distance), straight through the data; fine for the sizes these grids reach.
   const sx = M.x[selected], sy = M.y[selected], best = [];
   for (let i = 0; i < M.n; i++) {
@@ -961,6 +977,8 @@ function showTip() {
   canvas.classList.toggle("over", i >= 0);
   if (i < 0) { tip.style.display = "none"; return; }
   tip.replaceChildren(el("div", "value", shown(M.labels[M.v[i]])), el("div", "where", pt(i)));
+  const info = detailOf(i);
+  if (info) tip.append(el("div", "detail", info));
   if (selected >= 0 && i !== selected) {
     const dx = M.x[i] - M.x[selected], dy = M.y[i] - M.y[selected];
     tip.append(el("div", "from", (Math.abs(dx) + Math.abs(dy)) + " steps from the selected spot (" + (dx >= 0 ? "+" : "") + dx + ", " + (dy >= 0 ? "+" : "") + dy + ")"));
