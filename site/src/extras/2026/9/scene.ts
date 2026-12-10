@@ -4,20 +4,21 @@
  * survived, blank burnt tiles (`·`) and pads (`[#]`). The soft serve machine stands top left, two
  * glum Elves wait at the counter top right.
  *
- * Idle (part 1): the pencil is two ticks on the sheet's margins (`v` on the binding, `>` left of the
- * sheet) that slide to a blank tile, and a bracket `[ ]` that draws in on it. Where the edges, the pads
- * and the neighbours that point in leave one shape, those constraints pulse and the shape clicks in
- * (`ice`, centre first, then its arms, flaring in its own tone); where two or more still fit, they
- * flicker in turn and the bracket gives up, red with a `?`. A miss in the middle, the corner `F`, the
+ * Idle (part 1): the pencil is two ticks on the sheet's margins (`v` on the binding, `>` on the sheet's
+ * left side) that slide to a blank tile, and a bracket `[ ]` that draws in on it. Where the edges, the
+ * pads and the neighbours that point in leave one shape, those constraints pulse and the shape clicks in
+ * (`ice`, centre first, then its arms, flaring in its own tone); where two or more still fit, their
+ * middle cells flicker in turn inside the bracket and it gives up, red with a `?`. A miss in the middle, the corner `F`, the
  * `-` over the pad, a near miss (`-` or `7`), the `J`, then three fast hits. Six tiles worked out and
  * seven blanks left, the page tears off bottom up and a fresh copy of the sketch is underneath.
  * Hover (part 2): a spark (`*`) runs the traces from the top. Laying `|` and `7` closes a small loop
  * too soon: it flares, the traces off it go dark, magic smoke puffs from the machine, the two wrong
- * tiles turn red and step out. The spark relights at the open end, an `F` lays in, and the spark runs
- * round the right side, each blank laying its shape (`violet`) just before it arrives, until it meets
- * its tail. A fast lap lights every tile; the machine shudders, drops a cone and swirls soft serve into
- * it; the Elves cheer and one carries the cone off and eats it in three bites. The page tears off; the
- * copy underneath holds the part 1 board.
+ * tiles turn red, the spark backs out down them to the open end and they step out. An `F` lays in, and
+ * the spark runs round the right side, the pencil laying each blank's shape (`violet`) just before it
+ * arrives, until it meets its tail. A fast lap lights every tile; the machine shudders, drops a cone
+ * and swirls soft serve into it; the Elves cheer and one reaches its arm out, carries the cone back and
+ * eats it in three bites. The page tears off (the Elves startled, then glum at the fresh copy); the copy
+ * underneath holds the part 1 board.
  *
  * The board is made up for the panel; nothing comes from a puzzle input. 6 by 4 tiles (`#` a pad,
  * `.` burnt):
@@ -31,16 +32,18 @@
  * loop: the hover's near miss. Only the fill on the right makes one loop.
  *
  * Core: 21 by 12 cells. Rows 0 to 2 the machine (cols 0 to 8, nozzle `Y` at col 4) and the Elves (cols
- * 11 to 20); row 3 the counter top (cols 11 to 20) and, in the hover, the swirl; row 4 the cone; row 5
+ * 11 to 20); row 3 the counter top (cols 13 to 20) and, in the hover, the swirl; row 4 the cone; row 5
  * the notepad's binding with the column tick; rows 6 to 9 the board (a tile 3 cells by 1 row, cols 2
- * to 19, `:` sides at 1 and 20), the row tick at col 0; row 10 the sheet's torn edge; row 11 the
- * counter's front. Around it the parlor goes on: shelves of tubs above, windows with snow drifting
- * down at the sides, a checkered floor below, all quiet.
+ * to 19, `:` sides at 1 and 20), the row tick standing in for the left `:` on its row; row 10 the
+ * sheet's torn edge; row 11 the counter's front. Col 0 stays clear beside the sheet. Around it the
+ * parlor goes on: shelves of tubs above, windows with snow drifting down at the sides (their frames a
+ * blank column off the core), a checkered floor below, all quiet.
  *
  * Tones, one job each: surviving traces `mid`; tiles worked out in part 1 `ice`; tiles laid in part 2
- * `violet`; blanks, smoke, cone and scenery `dim`; pads, machine and sheet `line`; pencil ticks, bracket,
- * flickering shapes and Elves `text`; misses and wrong tiles `red`; the spark `warm`, its tip `spark`;
- * the swirl `orchid`. A tile flares by its glow step in its own tone, never in `warm`.
+ * `violet`; blanks and scenery `dim`; pads, sheet and the quiet machine `line`; the machine awake (while
+ * it smokes, shudders and swirls) `cool`, through `mid`; pencil ticks, bracket, flickering shapes and
+ * Elves `text`; misses, wrong tiles and the smoke they cause `red`; the spark `warm`, its tip `spark`;
+ * the cone `hot`; the swirl `orchid`. A tile flares by its glow step in its own tone, never in `warm`.
  *
  * | idle beat                                                          | ms           |
  * | rest on the fresh sketch, ticks on (5,3)                           | 0 to 300     |
@@ -63,17 +66,19 @@
  * |   back to its tail: a small loop closes                            |               |
  * | the small loop flares                                              | 2200 to 2550  |
  * | the traces off it go dark; smoke puffs; the wrong tiles turn red   | 2550 to 3200  |
- * | the wrong tiles step out, the spark steps down, the dark traces   | 3200 to 3600  |
- * |   come back and the spark relights on (3,2)                        |               |
- * | `F` lays into (3,1)                                                | 3600 to 3900  |
- * | the spark runs round the right side, each blank laid ahead of it   | 3900 to 5500  |
+ * | the spark backs out down the red tiles to (3,2), the dark traces   | 3150 to 3550  |
+ * |   come back, the wrong tiles dim and step out                      |               |
+ * | the pencil moves to (3,1) and `F` lays in                          | 3450 to 3900  |
+ * | the spark runs round the right side, the pencil laying each blank  | 3900 to 5500  |
+ * |   ahead of it, then going home                                     |               |
  * | it meets its tail; a fast lap lights every tile and settles        | 5500 to 6100  |
- * | the machine shudders twice                                         | 6100 to 6500  |
+ * | the machine wakes and shudders twice                               | 6100 to 6500  |
  * | a cone drops, a swirl curls into it, the Elves cheer, spoons up    | 6500 to 7300  |
  * | held (`HOVER_STILL` 7650)                                          | 7300 to 8000  |
- * | an Elf's hand reaches 250, carries the cone 350, three bites 450,  | 8000 to 9200  |
- * |   the hand goes home 150                                           |               |
- * | the page tears off as in idle; the copy holds the part 1 board     | 9200 to 10400 |
+ * | an Elf's arm reaches 450, carries the cone back 550, three bites   | 8000 to 9600  |
+ * |   450, the hand goes home 150                                      |               |
+ * | the page tears off as in idle (Elves startled, then glum); the     | 9600 to 10800 |
+ * |   copy holds the part 1 board                                      |               |
  */
 import { Beats, Canvas, cellGlow, place, quadInOut, scroll, wrap, type Point, type Tone } from '#lib/scene.js';
 
@@ -95,9 +100,13 @@ const BY = 6;
 const BINDING = 5;
 const EDGE = 10;
 const FRONT = 11;
+/** The sheet's sides; col 0 stays clear, so nothing on the sheet touches the window frame. */
 const LEFT = 1;
 const RIGHT = 20;
-const LANE = 0;
+/** The row tick slides down the sheet's left side, standing in for its `:` on the row it marks. */
+const LANE = LEFT;
+/** The left Elf's first column (the right Elf stands 5 further on). */
+const ELF = 11;
 const NOZZLE: Point = { x: 4, y: 2 };
 
 /** Glow levels, one per step. */
@@ -111,6 +120,8 @@ const key = ([i, j]: Tile) => `${i},${j}`;
 const centre = ([i, j]: Tile): Point => ({ x: BX + 3 * i + 1, y: BY + j });
 
 type SetCell = (x: number, y: number, ch: string, tone: Tone, level?: number) => void;
+/** A light with its halo rings on the blank cells around it (`Canvas.light`), in core cells. */
+type Light = (x: number, y: number, ch: string, level: number, tone: Tone) => void;
 
 /** How a tile is drawn: its shape, tone and glow level; `centre` draws only its middle cell, as it draws in. */
 interface Look {
@@ -140,8 +151,8 @@ function drawTile(set: SetCell, [i, j]: Tile, look: Look) {
 	}
 }
 
-/** One row of the page: its sides and tiles, or its torn bottom edge. */
-function drawPageRow(set: SetCell, y: number, looks: Look[][], edge: Tone = 'line') {
+/** One row of the page: its sides and tiles, or its torn bottom edge; `left` tones the left side (pulsing as an edge). */
+function drawPageRow(set: SetCell, y: number, looks: Look[][], left: Tone = 'line') {
 	if (y === EDGE) {
 		set(LEFT, y, "'", 'line');
 		for (let x = LEFT + 1; x < RIGHT; x++) set(x, y, '~', 'line');
@@ -149,8 +160,8 @@ function drawPageRow(set: SetCell, y: number, looks: Look[][], edge: Tone = 'lin
 		return;
 	}
 	const j = y - BY;
-	set(LEFT, y, ':', edge);
-	set(RIGHT, y, ':', edge);
+	set(LEFT, y, ':', left);
+	set(RIGHT, y, ':', 'line');
 	for (let i = 0; i < W; i++) drawTile(set, [i, j], looks[j][i]);
 }
 
@@ -188,19 +199,21 @@ function drawTear(set: SetCell, u: number, old: Look[][], fresh: Look[][]) {
 
 const MACHINE = ['.-------.', '|[o] ~~ |', "'---Y---'"];
 
-function drawMachine(set: SetCell, dx = 0) {
-	MACHINE.forEach((row, y) => [...row].forEach((ch, x) => ch !== ' ' && set(x + dx, y, ch, 'line')));
+function drawMachine(set: SetCell, dx = 0, tone: Tone = 'line') {
+	MACHINE.forEach((row, y) => [...row].forEach((ch, x) => ch !== ' ' && set(x + dx, y, ch, tone)));
 }
 
 /** The Elves: hats, faces, arms (`'|'` glum, `\|/` spoons up). */
 function drawElves(set: SetCell, face: string, arms: string) {
-	for (const x of [11, 16]) {
+	for (const x of [ELF, ELF + 5]) {
 		set(x + 1, 0, '/', 'text');
 		set(x + 2, 0, '\\', 'text');
 		[...`(${face})`].forEach((ch, d) => set(x + d, 1, ch, 'text'));
 		[...arms].forEach((ch, d) => set(x + 1 + d, 2, ch, 'text'));
 	}
-	for (let x = 11; x <= RIGHT; x++) set(x, 3, '=', 'line');
+	// The counter top starts under the left Elf's body, leaving room for its hand and a cell of air
+	// between the hand and the counter.
+	for (let x = ELF + 2; x <= RIGHT; x++) set(x, 3, '=', 'line');
 }
 
 function drawSheet(set: SetCell) {
@@ -314,7 +327,7 @@ function drawIdle(set: SetCell, t: number) {
 	}
 
 	// The constraints pulsing: tiles step up to bright in their own tone, edges and pads to `mid`.
-	const [ti, tj] = tick;
+	const [ti] = tick;
 	for (const h of pulse)
 		if ('tile' in h) {
 			const [i, j] = h.tile;
@@ -327,25 +340,15 @@ function drawIdle(set: SetCell, t: number) {
 
 	for (const h of pulse)
 		if ('edge' in h && h.edge === 'top') for (let d = 0; d < 3; d++) set(BX + 3 * ti + d, BINDING, 'o', 'mid');
-	// With the left edge pulsing, only the side beside the tile lights.
-	if (pulse.some((h) => 'edge' in h && h.edge === 'left'))
-		for (let y = BY; y < EDGE; y++) if (y !== BY + tj) set(LEFT, y, ':', 'line');
 
 	if (bracket) {
 		const x = BX + 3 * bracket.tile[0];
 		const y = BY + bracket.tile[1];
+		// The bracket keeps its two cells; a shape being tried shows only its middle cell inside it.
 		const inside = bracket.inside;
-		if (inside && inside !== '?') {
-			const cells = GLYPH[inside];
-			for (let d = 0; d < 3; d++) {
-				const ch = cells[d] !== ' ' ? cells[d] : d === 0 ? '[' : d === 2 ? ']' : ' ';
-				if (ch !== ' ') set(x + d, y, ch, 'text');
-			}
-		} else {
-			set(x, y, '[', bracket.tone);
-			if (bracket.shown > 1) set(x + 2, y, ']', bracket.tone);
-			if (inside === '?') set(x + 1, y, '?', bracket.tone);
-		}
+		set(x, y, '[', bracket.tone);
+		if (bracket.shown > 1) set(x + 2, y, ']', bracket.tone);
+		if (inside) set(x + 1, y, inside === '?' ? '?' : GLYPH[inside][1], bracket.tone);
 	}
 
 	const cx = Math.round(centre(from).x + (centre(tick).x - centre(from).x) * slideK);
@@ -385,6 +388,8 @@ const run = (tiles: Tile[], start: number, end: number): Run => ({ tiles, cells:
 const R1 = run([[1, 0], [0, 0], [0, 1], [1, 1], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3], [2, 2], [3, 2]], 400, 1600);
 /** The wrong turn: up the `|` and the `7`, back to the tail. */
 const RW = run([[3, 2], [3, 1], [3, 0], [2, 0], [1, 0]], 1800, 2200);
+/** The current backing out of the wrong turn: from the tail down the red tiles to the open end. */
+const RB = run([[1, 0], [2, 0], [3, 0], [3, 1], [3, 2]], 3150, 3400);
 /** Round the right side and home. */
 const R2 = run([[3, 2], [3, 1], [4, 1], [4, 2], [4, 3], [5, 3], [5, 2], [5, 1], [5, 0], [4, 0], [3, 0], [2, 0], [1, 0]], 3900, 5500);
 /** The whole loop from the tail, the way the spark went: the order of the fast lap. */
@@ -406,8 +411,8 @@ interface Laid {
 	gone?: number;
 }
 const LAID: Laid[] = [
-	{ tile: [3, 1], shape: '|', at: 1600, ms: 200, red: 2750, gone: 3300 },
-	{ tile: [3, 0], shape: '7', at: 1700, ms: 200, red: 2750, gone: 3300 },
+	{ tile: [3, 1], shape: '|', at: 1600, ms: 200, red: 2750, gone: 3550 },
+	{ tile: [3, 0], shape: '7', at: 1700, ms: 200, red: 2750, gone: 3550 },
 	{ tile: [3, 1], shape: 'F', at: 3600, ms: 300 },
 	...R2.tiles
 		.filter(([i, j]) => P1[j][i] === '.' && !(i === 3 && j === 1))
@@ -422,6 +427,8 @@ const LAP_STEP = 20;
 const LAP_MS = 180;
 const DARK_AT = 2550;
 const BACK_AT = 3300;
+/** When the wrong tiles step down from red, 100 ms before they go. */
+const RED_DIM = 3450;
 
 type HoverKind = 'current' | 'shudder' | 'swirl' | 'hold' | 'eat' | 'tear';
 const hover = new Beats<{ kind: HoverKind }>();
@@ -429,7 +436,7 @@ hover.push(6100, { kind: 'current' });
 const SHUDDER = hover.push(400, { kind: 'shudder' });
 const SWIRL = hover.push(800, { kind: 'swirl' });
 hover.hold(700, { kind: 'hold' });
-const EAT = hover.push(1200, { kind: 'eat' });
+const EAT = hover.push(1600, { kind: 'eat' });
 const HOVER_TEAR = hover.push(TEAR, { kind: 'tear' });
 
 export const HOVER = hover.length;
@@ -449,9 +456,9 @@ function sparkAt(h: number): { at: Point; tone: Tone; level?: number; behind?: P
 	if (h < R1.end) return along(R1);
 	if (h < RW.start) return { at: end, tone: 'warm', level: BRIGHT };
 	if (h < RW.end) return along(RW);
-	if (h < 3200) return { at: tail, tone: 'warm', level: h >= 2350 && h < 2450 ? FLARE : BRIGHT };
-	if (h < 3400) return h < 3270 ? { at: tail, tone: 'warm', level: LIT } : h < 3340 ? { at: tail, tone: 'warm', level: FAINT } : null;
-	if (h < R2.start) return { at: end, tone: 'warm', level: ramp(h - 3400) };
+	if (h < RB.start) return { at: tail, tone: 'warm', level: h >= 2350 && h < 2450 ? FLARE : BRIGHT };
+	if (h < RB.end) return along(RB);
+	if (h < R2.start) return { at: end, tone: 'warm', level: BRIGHT };
 	if (h < R2.end) return along(R2);
 	if (h < LAP_AT + 100) return { at: tail, tone: 'warm', level: FLARE };
 	return null;
@@ -493,79 +500,140 @@ function hoverLooks(h: number): Look[][] {
 
 /** Whether a cell is still glowing from the spark passing it. */
 function trailed(h: number, p: Point): boolean {
-	for (const r of [R1, RW, R2]) {
+	for (const r of [R1, RW, RB, R2]) {
 		const k = r.cells.findIndex((c) => c.x === p.x && c.y === p.y);
 		if (k < 0) continue;
 		const at = reach(r, k);
-		// Behind the wrong turn the trace stays lit until the small loop flares.
-		const until = r === RW ? Math.max(at + TRAIL, FLARE_AT) : at + TRAIL;
+		// Behind the wrong turn the trace stays lit until the small loop flares; backing out, it goes
+		// out before the red tiles dim.
+		const until = r === RW ? Math.max(at + TRAIL, FLARE_AT) : r === RB ? Math.min(at + TRAIL, RED_DIM) : at + TRAIL;
 		if (h >= at && h < until) return true;
 	}
 	return false;
 }
 
-/** The cone: dropped from the nozzle, filled by the swirl, then carried off and eaten. */
-const SWIRL_FRAMES: [number, string][] = [
-	[200, ','],
-	[400, 'o'],
-	[600, '@']
+/** The swirl curling out of the nozzle into the cone, `u` ms into the swirl: its glyph and glow level. */
+const SWIRL_FRAMES: [number, string, number][] = [
+	[200, ',', FAINT],
+	[350, 'o', LIT],
+	[500, '@', BRIGHT],
+	[600, '@', FLARE],
+	[700, '@', BRIGHT]
 ];
-/** The hand's walk from the Elf to the cone, and back with it. */
-const REACH: Point[] = [
-	{ x: 11, y: 2 },
-	{ x: 10, y: 3 },
-	{ x: 10, y: 4 },
-	{ x: 9, y: 4 },
-	{ x: 8, y: 4 },
-	{ x: 7, y: 4 },
-	{ x: 6, y: 4 },
-	{ x: 5, y: 4 }
+/**
+ * The left Elf's reach: the hand's cells from beside the Elf down to the cone, each with the arm glyph
+ * it leaves behind once the hand has passed, so the hand stays on its arm all the way.
+ */
+const REACH: [Point, string][] = [
+	[{ x: ELF, y: 3 }, '/'],
+	[{ x: ELF - 1, y: 4 }, '/'],
+	[{ x: ELF - 2, y: 4 }, '_'],
+	[{ x: ELF - 3, y: 4 }, '_'],
+	[{ x: ELF - 4, y: 4 }, '_'],
+	[{ x: ELF - 5, y: 4 }, '_'],
+	[{ x: ELF - 6, y: 4 }, '_']
 ];
+/** The reach takes 450 ms, the carry back 550, three bites 450, the hand goes home 150. */
+const REACH_MS = 450;
+const CARRY_MS = 550;
+const BITES_MS = 450;
+/** Where the hand holds the cone to eat it (under the face, the cone a cell clear of it and of the machine). */
+const EAT_POSE = 0;
+const CONE: Tone = 'hot';
+const SMOKE: Tone = 'red';
 
-function drawCone(set: SetCell, h: number): { face: string; arms: string } {
+/** The Elves' mood: glum, cheering once the swirl lands, startled as the page tears, glum at the fresh sketch. */
+function mood(h: number): { face: string; arms: string } {
+	const glum = { face: 'u_u', arms: "'|'" };
 	const happy = { face: '^o^', arms: '\\|/' };
-	if (h < SWIRL) return { face: 'u_u', arms: "'|'" };
+	if (h >= HOVER_TEAR) {
+		const u = h - HOVER_TEAR;
+		return u < 500 ? happy : u < 1000 ? { face: 'o_o', arms: "'|'" } : glum;
+	}
+	if (h < SWIRL + 400) return glum;
+	return h < SWIRL + 500 ? { face: '^o^', arms: "'|'" } : happy;
+}
+
+/** The left Elf's arm reaching to cell `k` of `REACH`: its shoulder lowered, the arm, the hand (`c`). */
+function drawArm(set: SetCell, k: number): Point {
+	set(ELF + 1, 2, '_', 'text');
+	for (let n = 0; n < k; n++) set(REACH[n][0].x, REACH[n][0].y, REACH[n][1], 'text');
+	const p = REACH[k][0];
+	set(p.x, p.y, 'c', 'text');
+	return p;
+}
+
+/** The cone: dropped from the nozzle, filled by the swirl, then carried off by an Elf's arm and eaten. */
+function drawCone(set: SetCell, light: Light, h: number) {
+	if (h < SWIRL || h >= HOVER_TEAR) return;
 	if (h < EAT) {
 		const u = h - SWIRL;
-		set(NOZZLE.x, u < 100 ? 3 : 4, 'V', 'dim');
-		let top: string | null = null;
-		for (const [at, ch] of SWIRL_FRAMES) if (u >= at) top = ch;
-		if (top) set(NOZZLE.x, 3, top, 'orchid');
-		return u >= 400 ? (u >= 500 ? happy : { face: '^o^', arms: "'|'" }) : { face: 'u_u', arms: "'|'" };
+		set(NOZZLE.x, u < 100 ? 3 : 4, 'V', CONE);
+		let top: [string, number] | null = null;
+		for (const [at, ch, level] of SWIRL_FRAMES) if (u >= at) top = [ch, level];
+		if (top) light(NOZZLE.x, 3, top[0], top[1], 'orchid');
+		return;
 	}
-	if (h < HOVER_TEAR) {
-		const u = h - EAT;
-		if (u < 250) {
-			set(NOZZLE.x, 4, 'V', 'dim');
-			set(NOZZLE.x, 3, '@', 'orchid');
-			const p = REACH[Math.round(quadInOut(u / 250) * (REACH.length - 1))];
-			set(p.x, p.y, 'w', 'text');
-		} else if (u < 600) {
-			const p = REACH[Math.round((1 - quadInOut((u - 250) / 350)) * (REACH.length - 1))];
-			set(p.x, p.y, 'w', 'text');
-			set(p.x - 1, p.y, 'V', 'dim');
-			set(p.x - 1, p.y - 1, '@', 'orchid');
-		} else if (u < 1050) {
-			const bite = Math.floor((u - 600) / 150);
-			set(11, 2, 'w', 'text');
-			set(10, 2, bite < 2 ? 'V' : 'v', 'dim');
-			if (bite === 0) set(10, 1, 'o', 'orchid');
-			if (bite === 1) set(10, 1, '.', 'orchid');
-		} else set(11, 2, 'w', 'text');
-		return happy;
-	}
-	return { face: 'u_u', arms: "'|'" };
+	const u = h - EAT;
+	const last = REACH.length - 1;
+	if (u < REACH_MS) {
+		set(NOZZLE.x, 4, 'V', CONE);
+		light(NOZZLE.x, 3, '@', BRIGHT, 'orchid');
+		drawArm(set, Math.round(quadInOut(u / REACH_MS) * last));
+	} else if (u < REACH_MS + CARRY_MS) {
+		const k = Math.round(last - quadInOut((u - REACH_MS) / CARRY_MS) * (last - EAT_POSE));
+		const p = drawArm(set, k);
+		set(p.x - 1, p.y, 'V', CONE);
+		light(p.x - 1, p.y - 1, '@', LIT, 'orchid');
+	} else if (u < REACH_MS + CARRY_MS + BITES_MS) {
+		const bite = Math.floor((u - REACH_MS - CARRY_MS) / 150);
+		const p = drawArm(set, EAT_POSE);
+		set(p.x - 1, p.y, bite < 2 ? 'V' : 'v', CONE);
+		if (bite < 2) light(p.x - 1, p.y - 1, bite === 0 ? 'o' : '.', LIT, 'orchid');
+	} else if (u < REACH_MS + CARRY_MS + BITES_MS + 75) drawArm(set, 0);
 }
 
 /** The magic smoke: a puff rising from the machine's side while the small loop shorts it. */
 function drawSmoke(set: SetCell, h: number) {
 	const u = h - 2600;
 	if (u < 0 || u >= 600) return;
-	const puff: [number, number, string][] = u < 150 ? [[9, 2, '.']] : u < 300 ? [[9, 1, 'o']] : u < 450 ? [[9, 0, 'O'], [10, 1, '.']] : [[10, 0, '°']];
-	for (const [x, y, ch] of puff) set(x, y, ch, 'dim');
+	const puff: [number, number, string][] = u < 150 ? [[9, 2, '.']] : u < 300 ? [[9, 1, 'o']] : u < 450 ? [[9, 0, 'O']] : [[10, 0, '°']];
+	for (const [x, y, ch] of puff) set(x, y, ch, SMOKE);
 }
 
-function drawHover(set: SetCell, h: number) {
+/** The machine is quiet `line`, and wakes to `cool` (through `mid`) while it is the focus: smoke, shudder, swirl. */
+function machineTone(h: number): Tone {
+	for (const [a, b] of [
+		[2550, 3250],
+		[SHUDDER - 100, SWIRL + 800]
+	])
+		if (h >= a && h < b) return h < a + 80 || h >= b - 80 ? 'mid' : 'cool';
+	return 'line';
+}
+
+/** The pencil's stops in the hover: each tile as it lays in (arriving as it lays), then home before the lap. */
+const STOPS: { tile: Tile; at: number; ms: number }[] = [
+	...[...LAID].sort((a, b) => a.at - b.at).map((l) => ({ tile: l.tile, at: l.at, ms: 150 })),
+	{ tile: HOME, at: LAP_AT, ms: 250 }
+];
+function pencilAt(h: number): Point {
+	let pos = centre(HOME);
+	let prev = -Infinity;
+	for (const s of STOPS) {
+		const start = Math.max(prev, s.at - s.ms);
+		if (h < start) break;
+		const to = centre(s.tile);
+		if (h < s.at) {
+			const k = quadInOut((h - start) / (s.at - start));
+			return { x: Math.round(pos.x + (to.x - pos.x) * k), y: Math.round(pos.y + (to.y - pos.y) * k) };
+		}
+		pos = to;
+		prev = s.at;
+	}
+	return pos;
+}
+
+function drawHover(set: SetCell, light: Light, h: number) {
 	const looks = hoverLooks(h);
 	drawSheet(set);
 	if (h >= HOVER_TEAR) drawTear(set, h - HOVER_TEAR, looks, looksOf(P1));
@@ -588,12 +656,14 @@ function drawHover(set: SetCell, h: number) {
 		set(spark.at.x, spark.at.y, '*', spark.tone, spark.level);
 	}
 
-	drawTicks(set, centre(HOME).x, centre(HOME).y);
+	const pencil = pencilAt(h);
+	drawTicks(set, pencil.x, pencil.y);
 	const shake = h >= SHUDDER && h < SWIRL && Math.floor((h - SHUDDER) / 100) % 2 === 0 ? 1 : 0;
-	drawMachine(set, shake);
+	drawMachine(set, shake, machineTone(h));
 	drawSmoke(set, h);
-	const elves = drawCone(set, h);
-	drawElves(set, h >= HOVER_TEAR ? 'u_u' : elves.face, h >= HOVER_TEAR ? "'|'" : elves.arms);
+	const m = mood(h);
+	drawElves(set, m.face, m.arms);
+	drawCone(set, light, h);
 }
 
 // ---- Around the core ----
@@ -622,9 +692,11 @@ function scenery(canvas: Canvas, t: number, ox: number, oy: number) {
 				// A checkered floor.
 				if (wrap(Math.floor(cx / 2) + cy, 2) === 0) canvas.set(x, y, ':', 'line');
 			} else {
-				// Windows beside the core, snow drifting down behind the panes.
+				// Windows beside the core, snow drifting down behind the panes; a blank column keeps the
+				// frame off the core's edges.
 				const out = cx < 0 ? -cx : cx - core.cols + 1;
-				if (out === 1 || wrap(out - 1, 7) === 0) canvas.set(x, y, '|', 'line');
+				if (out === 1) continue;
+				if (wrap(out - 2, 7) === 0) canvas.set(x, y, '|', 'line');
 				else if (cy === 0 || cy === FRONT - 1) canvas.set(x, y, '_', 'line');
 				else if (hash(x, 0) % 2 === 0 && wrap(cy - drift - (hash(x, 1) % SNOW), SNOW) === 0) canvas.set(x, y, hash(x, 2) % 3 ? '.' : '*', 'dim');
 			}
@@ -642,7 +714,8 @@ export function frame(t: number, grid: { cols: number; rows: number }, hoverAt: 
 			canvas.set(ox + x, oy + y, ch, g.tone, g.step);
 		}
 	};
+	const light: Light = (x, y, ch, level, tone) => canvas.light(ox + x, oy + y, ch, level, tone);
 	if (hoverAt === null) drawIdle(set, t);
-	else drawHover(set, hoverAt);
+	else drawHover(set, light, hoverAt);
 	return canvas.frame();
 }
