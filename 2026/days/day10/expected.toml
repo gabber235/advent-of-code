@@ -1,0 +1,8 @@
+# Answers to check runs and tests against. Blank answers are skipped.
+[example]
+part1 = ["28","36", "48", "48384"]
+part2 = ["21","16", "34", "11424"]
+
+[real]
+part1 = "38725779456"
+part2 = "1069376000"
