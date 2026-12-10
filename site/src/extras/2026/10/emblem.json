@@ -1,6 +1,6 @@
 {
   "size": 16,
-  "palette": {"v": "--violet-a", "c": "--cool-c", "s": "--spark", "b": "--cool-b", "w": "--warm-a"},
+  "palette": {"v": "--violet-a", "c": "--dim", "s": "--spark", "b": "--cool-b", "w": "--warm-a"},
   "frames": [
     [
       "..v....v...v..v.",
