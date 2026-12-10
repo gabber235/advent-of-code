@@ -1,6 +1,6 @@
 /**
  * 2026, day 10, Icy Expanse: the comic panel. You stand on the shore of the frozen lake at a radio
- * (`[ ]`, its antenna `*` above), and under the clear ice one region of the crystal maze shows through:
+ * (`[ ]`, its antenna tip `+` above), and under the clear ice one region of the crystal maze shows through:
  * crystals `/\`, ice floor with a faint `.`, three shelters `{}` and three robots `[]`, each robot
  * walled into its own pocket. A command types onto the tape beside the radio, a crack of light runs
  * along the ice, and a robot rolls one tile.
@@ -36,26 +36,32 @@
  * unlit `dim` lamp that lights `violet` in broadcast, with its rings. Lights inside the region glow by their step alone (no halo ring), so no
  * ring glyph lands on a crystal.
  *
+ * A robot sinks into its shelter in two steps that stay inside the tile: it rests on it (80), its
+ * top drops to `==` (70) and to `__` (70), then the shelter shows lit, overshoots to bright and
+ * settles (200). Climbing out is the same played backwards: the light steps down (50), `__`, `==`,
+ * `[]` (50 each), a rest (50), then it rolls.
+ *
  * | idle beat (a command is 550: types 0, crack 100, rolls 250 to 550)   | ms           |
  * | rest: robots on their starts, tape empty                             | 0 to 300     |
- * | A: ripple 1 ring 200, glint 250, `D`, sinks in 300                   | 300 to 1600  |
- * | C: ripple 2 rings 400 (it forks), glint and path, `L U`, sinks       | 1600 to 3650 |
- * | B: ripple 3 rings 600 (dead end `x`), glint and path, `D D L`, sinks | 3650 to 6450 |
- * | harvest: the shelters flare, the crystals light left to right        | 6450 to 7650 |
- * | held (`STILL` 7950)                                                  | 7650 to 8250 |
- * | time stutters: crystals shimmer right to left, the tape erases, the  | 8250 to 9050 |
- * |   robots climb out and run their moves backwards                     |              |
+ * | A: ripple 1 ring 200, glint 250, `D`, sinks in 450                   | 300 to 1750  |
+ * | C: ripple 2 rings 400 (it forks), glint and path, `L U`, sinks       | 1750 to 3950 |
+ * | B: ripple 3 rings 600 (dead end `x`), glint and path, `D D L`, sinks | 3950 to 6900 |
+ * | harvest: the shelters flare, the crystals light left to right        | 6900 to 8100 |
+ * | held (`STILL` 8400)                                                  | 8100 to 8700 |
+ * | time stutters: crystals shimmer right to left, the tape erases; one  | 8700 to 9900 |
+ * |   at a time (B, C, A) a robot climbs out and runs its moves back     |              |
  *
  * | hover beat (a broadcast is 1200: types 0, rings and crack 150,       | ms           |
  * |   every robot lurches 450 to 750, sinks or reads to 1200)            |              |
  * | the switch flips to broadcast, the antenna tip lights violet         | 0 to 500     |
  * | `D`: A into its shelter, B rolls, C bumps                            | 500 to 1700  |
- * | `D`: A rolls back out (its light dies, A turns red), B rolls, C bumps| 1700 to 2900 |
+ * | `D`: A climbs back out (its light dies, A turns red), B rolls, C bumps| 1700 to 2900 |
  * | `L`: A bumps, B into its shelter, C rolls                            | 2900 to 4100 |
  * | `U`: A back in, B bumps the ceiling (its light flares), C in         | 4100 to 5300 |
  * | harvest, as idle                                                     | 5300 to 6800 |
  * | held (`HOVER_STILL` 7000)                                            | 6800 to 7200 |
- * | time stutters back, the tape clears, the switch flips back           | 7200 to 8000 |
+ * | time stutters back, the tape clears, the switch flips back; A, then  | 7200 to 8400 |
+ * |   C, then B climb out, and the broadcasts run backwards              |              |
  */
 import { Beats, Canvas, clamp01, place, quadInOut, scroll, wrap, type GlowStep, type Tone } from '#lib/scene.js';
 
@@ -104,16 +110,20 @@ const COMMAND = 550;
 const CRACK_AT = 100;
 const ROLL_AT = 250;
 const ROLL = 300;
-const SINK = 300;
-/** A robot on its shelter sinks in this long after it arrives. */
-const SUNK = 100;
+/** The idle beat's tail after the last roll: the robot sinks in and its shelter's light settles. */
+const SINK = 450;
+/** A robot on its shelter starts to sink this long after it arrives, and each of its two sink steps takes `SINK_STEP`. */
+const SUNK = 80;
+const SINK_STEP = 70;
+/** Climbing out: the light steps down, `__`, `==`, `[]`, a rest, `CLIMB_STEP` each; it rolls `CLIMB` after it starts. */
+const CLIMB_STEP = 50;
+const CLIMB = 4 * CLIMB_STEP;
 /** Hover timings. */
 const CAST = 1200;
 const CAST_CRACK = 150;
 const LURCH = 450;
 const JOLT = 150;
 const FLARE = 400;
-const REWIND = 800;
 
 /** A light that climbs and falls a glow step at a time: keys laid in time order, never two steps at once. */
 class Track {
@@ -183,8 +193,10 @@ interface Loop {
 	typed: Typed[];
 	cracks: Crack[];
 	searches: Search[];
-	/** Per robot, the spans it sits sunk in its shelter, and the times it rolled out of it. */
+	/** Per robot: the spans it sits sunk in its shelter (drawn as the shelter), when it starts to sink, when it starts to climb out, and when it shows outside after leaving it. */
 	sunk: [number, number][][];
+	sinks: number[][];
+	climbs: number[][];
 	exits: number[][];
 	shelters: Track[];
 	tip: Track;
@@ -224,22 +236,34 @@ function ripple(from: Vec, goal: Vec) {
 }
 
 /** The sunk spans and exits that follow from a loop's moves, and the shelters' lights for them. */
-function settle(loop: Omit<Loop, 'sunk' | 'exits'>, extra: [number, number, (tr: Track) => void][]): Pick<Loop, 'sunk' | 'exits'> {
+function settle(
+	loop: Omit<Loop, 'sunk' | 'sinks' | 'climbs' | 'exits'>,
+	extra: [number, number, (tr: Track) => void][]
+): Pick<Loop, 'sunk' | 'sinks' | 'climbs' | 'exits'> {
 	const sunk: [number, number][][] = ROBOTS.map(() => []);
+	const sinks: number[][] = ROBOTS.map(() => []);
+	const climbs: number[][] = ROBOTS.map(() => []);
 	const exits: number[][] = ROBOTS.map(() => []);
 	const events: [number, number, (tr: Track) => void][] = [...extra];
 	for (const m of loop.moves) {
-		if (m.t0 >= loop.rewind) continue;
-		if (same(m.to, SHELTERS[m.r]) && !same(m.from, SHELTERS[m.r])) {
-			const at = m.t0 + m.dur + SUNK;
-			sunk[m.r].push([at, loop.rewind]);
-			events.push([at, m.r, (tr) => tr.to(at, 2)]);
+		const open = sunk[m.r][sunk[m.r].length - 1];
+		// A robot sunk in its shelter climbs out before it rolls, in the loop and in the rewind alike.
+		if (open && open[1] === Infinity && same(m.from, SHELTERS[m.r])) {
+			const climb = m.t0 - CLIMB;
+			open[1] = climb + CLIMB_STEP;
+			climbs[m.r].push(climb);
+			if (m.t0 < loop.rewind) exits[m.r].push(m.t0);
+			events.push([climb, m.r, (tr) => tr.to(climb, 0, CLIMB_STEP)]);
 		}
-		if (same(m.from, SHELTERS[m.r]) && !same(m.to, SHELTERS[m.r])) {
-			const open = sunk[m.r][sunk[m.r].length - 1];
-			if (open) open[1] = m.t0;
-			exits[m.r].push(m.t0);
-			events.push([m.t0, m.r, (tr) => tr.to(m.t0 + ROLL / 2, 0, 100)]);
+		// Rolling through its shelter while time runs backwards, a robot does not sink.
+		if (m.t0 < loop.rewind && same(m.to, SHELTERS[m.r]) && !same(m.from, SHELTERS[m.r])) {
+			const sink = m.t0 + m.dur + SUNK;
+			const lit = sink + 2 * SINK_STEP;
+			sinks[m.r].push(sink);
+			sunk[m.r].push([lit, Infinity]);
+			events.push([lit, m.r, (tr) => tr.to(lit, 3, 60)]);
+			// The overshoot settles back to lit, unless the harvest lifts it again soon after: then it holds.
+			if (lit + 200 + 250 < loop.harvest) events.push([lit + 200, m.r, (tr) => tr.to(lit + 200, 2)]);
 		}
 	}
 	for (const b of loop.bumps)
@@ -250,19 +274,36 @@ function settle(loop: Omit<Loop, 'sunk' | 'exits'>, extra: [number, number, (tr:
 	ROBOTS.forEach((_, r) => {
 		events.push([loop.harvest, r, (tr) => tr.to(loop.harvest, 4, 80)]);
 		events.push([loop.harvest + 400, r, (tr) => tr.to(loop.harvest + 400, 3)]);
-		events.push([loop.rewind, r, (tr) => tr.to(loop.rewind, 0, 70)]);
 	});
 	events.sort((a, b) => a[0] - b[0]).forEach(([, r, fn]) => fn(loop.shelters[r]));
-	return { sunk, exits };
+	return { sunk, sinks, climbs, exits };
 }
 
-/** Plays a loop's moves backwards from `at`, `each` ms a group, the last group first. */
-function rewindMoves(groups: Move[][], at: number, each: number): Move[] {
-	return groups
-		.slice()
-		.reverse()
-		.flatMap((group, i) => group.map((m) => ({ r: m.r, from: m.to, to: m.from, t0: at + i * each, dur: each })));
+/** The rewind's lead in, and each backwards roll. */
+const REWIND_AT = 100;
+const BACK = 100;
+
+/**
+ * Plays a loop's moves backwards one robot at a time in `order`, from `at`: each robot climbs out of
+ * its shelter (`CLIMB`), then runs its moves last first, `BACK` ms each. Returns the moves and when the
+ * last one ends.
+ */
+function rewindMoves(moves: Move[], order: number[], at: number): { moves: Move[]; end: number } {
+	const out: Move[] = [];
+	let t = at;
+	for (const r of order) {
+		const back = moves.filter((m) => m.r === r).reverse();
+		if (!back.length) continue;
+		t += CLIMB;
+		for (const m of back) {
+			out.push({ r, from: m.to, to: m.from, t0: t, dur: BACK });
+			t += BACK;
+		}
+	}
+	return { moves: out, end: t };
 }
+/** How long a rewind of `moves` takes: the lead in, a climb per robot that moved, a roll per move. */
+const rewindLength = (moves: Move[]) => REWIND_AT + new Set(moves.map((m) => m.r)).size * CLIMB + moves.length * BACK;
 
 function buildIdle(): Loop {
 	const beats = new Beats<{ kind: string }>();
@@ -311,9 +352,9 @@ function buildIdle(): Loop {
 	}
 	const harvest = beats.push(1200, { kind: 'harvest' });
 	beats.hold(600, { kind: 'hold' });
-	const rewind = beats.push(REWIND, { kind: 'rewind' });
+	const rewind = beats.push(rewindLength(moves), { kind: 'rewind' });
 	typed.forEach((ty, i) => (ty.gone = rewind + 60 * (typed.length - 1 - i)));
-	moves.push(...rewindMoves(moves.map((m) => [m]), rewind + 100, 100));
+	moves.push(...rewindMoves(moves, [1, 2, 0], rewind + REWIND_AT).moves);
 	const loop = { length: beats.length, held: beats.held, broadcast: false, casts: [], moves, bumps: [], typed, cracks, searches, shelters, tip: new Track(), harvest, rewind };
 	return { ...loop, ...settle(loop, extra) };
 }
@@ -347,10 +388,11 @@ function buildHover(): Loop {
 	});
 	const harvest = beats.push(1500, { kind: 'harvest' });
 	beats.hold(400, { kind: 'hold' });
-	const rewind = beats.push(REWIND, { kind: 'rewind' });
+	const forward = groups.flat();
+	const rewind = beats.push(rewindLength(forward), { kind: 'rewind' });
 	tip.to(rewind + 200, 0, 100);
 	typed.forEach((ty, i) => (ty.gone = rewind + 60 * (typed.length - 1 - i)));
-	const moves = [...groups.flat(), ...rewindMoves(groups, rewind + 100, 150)];
+	const moves = [...forward, ...rewindMoves(forward, [0, 2, 1], rewind + REWIND_AT).moves];
 	const loop = { length: beats.length, held: beats.held, broadcast: true, casts, moves, bumps, typed, cracks, searches: [], shelters: ROBOTS.map(() => new Track()), tip, harvest, rewind };
 	return { ...loop, ...settle(loop, []) };
 }
@@ -487,15 +529,24 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 		pair(p, '{', '}', step ? 'warm' : 'dim', step);
 	});
 
-	// The robots: one that sank into its shelter is drawn as its lit shelter.
+	// The robots: one sinks into its shelter in two steps (`==`, `__`) and is then drawn as its lit
+	// shelter; it climbs out the same way backwards.
 	ROBOTS.forEach((_, r) => {
 		if (loop.sunk[r].some(([a, z]) => a <= T && T < z)) return;
 		const { x, y } = robotAt(loop, r, T);
 		const jolt = loop.bumps.some((b) => b.r === r && b.t0 <= T && T < b.t0 + JOLT);
 		const strayed = loop.broadcast && T < loop.rewind && loop.exits[r].some((e) => e <= T);
 		const tone: Tone = strayed ? 'red' : 'text';
-		c.set(ox + x, oy + y, jolt ? ']' : '[', tone);
-		c.set(ox + x + 1, oy + y, jolt ? '[' : ']', tone);
+		const sinking = loop.sinks[r].find((s) => s <= T && T < s + 2 * SINK_STEP);
+		const climbing = loop.climbs[r].find((k) => k + CLIMB_STEP <= T && T < k + 3 * CLIMB_STEP);
+		const [a, b] =
+			sinking !== undefined
+				? T < sinking + SINK_STEP ? ['=', '='] : ['_', '_']
+				: climbing !== undefined
+					? T < climbing + 2 * CLIMB_STEP ? ['_', '_'] : ['=', '=']
+					: jolt ? [']', '['] : ['[', ']'];
+		c.set(ox + x, oy + y, a, tone);
+		c.set(ox + x + 1, oy + y, b, tone);
 	});
 
 	// Cracks of light along the ice, from the radio out.
@@ -520,8 +571,9 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	const lever = !loop.broadcast ? ',' : T < 100 ? ',' : T < 200 ? '-' : T < R + 100 ? "'" : T < R + 200 ? '-' : ',';
 	c.set(ox + RADIO + 1, oy + ANTENNA, lever, 'text');
 	const tip = loop.tip.at(T);
-	if (tip > 0) c.set(ox + RADIO, oy + TIP, '*', 'violet', tip);
-	else c.set(ox + RADIO, oy + TIP, '*', 'dim', 0);
+	// A `+`, not the snow's `*`, so the unlit tip reads as part of the radio.
+	if (tip > 0) c.set(ox + RADIO, oy + TIP, '+', 'violet', tip);
+	else c.set(ox + RADIO, oy + TIP, '+', 'dim', 0);
 
 	// Broadcast rings leave the antenna.
 	for (const b of loop.casts)
