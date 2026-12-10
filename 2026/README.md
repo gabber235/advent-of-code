@@ -77,7 +77,7 @@ fun main() = solve(3, part = 1, input = Input.Example(2))
 | Arrays | `swap(i, j)`, `insertAt`, `removeAt`, `rotate(n)`, `nextPermutation()`, `indexOfMax()`, `product()`, `prefixSums()` |
 | Geometry | `Point`, `Direction` (`right`, `left`, `opposite`, `of('^')`), `Grid` (`DenseGrid`, `SparseGrid`, `GridView`, `UndoGrid`) |
 | Recursion | `memo { key -> ... callRecursive(next) }`: cached, no stack overflow, stats after each run |
-| Search | `bfs(start) { neighbors }`, `dijkstra(start) { next to cost }` |
+| Search | `bfs(start) { neighbors }`, `dijkstra(start) { next to cost }`, `aStar(start, stop, estimate) { next to cost }`; the result is the cost map plus `stoppedAt` and `stopDistance` for the state that matched `stop` |
 | Math | `gcd`, `lcm`, `product()`; stdlib `mod()` for a modulo that is never negative |
 
 ## Libraries
