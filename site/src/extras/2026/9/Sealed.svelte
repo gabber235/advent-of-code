@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { PixelCanvas, clamp01, easeOut, flareFilter, glowLevel, shutOff, within, type Painter } from '#lib/replay/index.js';
-	import { ActorTitle, NARROW, titled, type ActorView } from '#lib/replay/stage/index.js';
-	import { LINKS, TRAYS, seeded, type Shape } from './board';
-	import { eventOf } from './staging';
+	import { PixelCanvas, clamp01, easeOut, flareFilter, glowLevel, lerp, shutOff, within, type Painter } from '#lib/replay/index.js';
+	import { ActorTitle, NARROW, slotRects, titled, type ActorView } from '#lib/replay/stage/index.js';
+	import { LINKS, TRAYS, printerTime, queueFold, seeded, type Shape } from './board';
+	import script, { eventOf } from './staging';
 
 	/**
 	 * `grid` on the developer's input. Where each pad, trace and burnt tile sits is the input, so the
@@ -55,24 +55,81 @@
 		return 1;
 	});
 
-	/**
-	 * The trays stand below the board on a phone, beside it on a wider stage. Chosen by the stage, not the
-	 * box, so the layout does not flip when the stack of guesses takes room at the side; the box glides.
-	 */
+	/** Chosen by the stage, not the box, so the wide layout does not flip when the stack of guesses takes room at the side. */
 	const narrow = $derived(view.stage.w < NARROW);
-	/** The sealed board's square and the trays' room beside or below it. */
-	const lay = $derived.by(() => {
-		const b = box.body;
-		if (narrow) {
-			// The trays keep 84 px for their piles, shares and labels; the board takes all the rest.
-			const side = Math.max(40, Math.min(b.w - 16, b.h - 102));
-			return { board: { x: b.x + (b.w - side) / 2, y: b.y + 4, s: side }, trays: { x: b.x + 8, y: b.y + side + 14, w: b.w - 16, h: b.h - side - 18 } };
+
+	/** The sealed board's square, and each tray's pile: its left edge, the top of its room, its width and its pile's height. */
+	type Bar = { x: number; y: number; w: number; pile: number };
+	type Geo = { board: { x: number; y: number; s: number }; bars: Bar[] };
+	/** A tray's label under its pile, and the room over it for its share. */
+	const LABEL = 18;
+	const SHARE = 16;
+	/** `n` trays side by side in a box. */
+	function row(x: number, y: number, w: number, h: number, n: number): Bar[] {
+		const bw = Math.max(10, Math.min(34, (w - (n - 1) * 6) / n));
+		const gap = n > 1 ? (w - bw * n) / (n - 1) : 0;
+		const pile = Math.max(10, h - LABEL - SHARE - 2);
+		return Array.from({ length: n }, (_, i) => ({ x: x + i * (bw + gap), y, w: bw, pile }));
+	}
+	/** The trays' width beside the board on a phone: four piles across with room for their shares. */
+	const BESIDE = 116;
+	/**
+	 * Where the board and the trays stand in a body. On a wide stage the trays stand beside the board in
+	 * one row. On a phone they stand below it in one row, or beside it in two rows of four, whichever
+	 * leaves the board the bigger square: the board fills the room it has.
+	 */
+	function layout(b: { x: number; y: number; w: number; h: number }): Geo {
+		if (!narrow) {
+			const side = Math.max(60, Math.min(b.h - 8, b.w * 0.55));
+			const gap = 24;
+			const tw = Math.min(b.w - side - gap - 8, 360);
+			const x0 = b.x + (b.w - side - gap - tw) / 2;
+			return { board: { x: x0, y: b.y + (b.h - side) / 2, s: side }, bars: row(x0 + side + gap, b.y + 8, tw, b.h - 16, 8) };
 		}
-		const side = Math.max(60, Math.min(b.h - 8, b.w * 0.55));
-		const gap = 24;
-		const tw = Math.min(b.w - side - gap - 8, 360);
-		const x0 = b.x + (b.w - side - gap - tw) / 2;
-		return { board: { x: x0, y: b.y + (b.h - side) / 2, s: side }, trays: { x: x0 + side + gap, y: b.y + 8, w: tw, h: b.h - 16 } };
+		// Below, the trays keep 84 px for their piles, shares and labels; beside, a column of two rows.
+		const below = Math.max(40, Math.min(b.w - 16, b.h - 102));
+		const beside = b.h - 8 >= 2 * (LABEL + SHARE + 24) + 8 ? Math.min(b.h - 8, b.w - BESIDE - 24) : 0;
+		if (below >= beside)
+			return { board: { x: b.x + (b.w - below) / 2, y: b.y + 4, s: below }, bars: row(b.x + 8, b.y + below + 14, b.w - 16, Math.min(b.h - below - 18, 140), 8) };
+		const gap = 16;
+		const x0 = b.x + (b.w - beside - gap - BESIDE) / 2;
+		const y0 = b.y + (b.h - beside) / 2;
+		const half = (beside - 8) / 2;
+		const tx = x0 + beside + gap;
+		return { board: { x: x0, y: y0, s: beside }, bars: [...row(tx, y0, BESIDE, half, 4), ...row(tx, y0 + half + 8, BESIDE, half, 4)] };
+	}
+	const mixGeo = (a: Geo, b: Geo, k: number): Geo => ({
+		board: { x: lerp(a.board.x, b.board.x, k), y: lerp(a.board.y, b.board.y, k), s: lerp(a.board.s, b.board.s, k) },
+		bars: a.bars.map((p, i) => ({ x: lerp(p.x, b.bars[i].x, k), y: lerp(p.y, b.bars[i].y, k), w: lerp(p.w, b.bars[i].w, k), pile: lerp(p.pile, b.bars[i].pile, k) }))
+	});
+	/** How far the queue under the board has folded away (`queueFold`), now and at the step before. */
+	const fold = $derived(queueFold(view));
+	const foldBefore = $derived(view.prev.index >= 0 ? queueFold({ ...view, now: view.prev, prev: view.prev, t: 1 }) : 0);
+	/**
+	 * The queue's band under the board while the queue stands in it: the room the main slot gains without
+	 * it. Once the queue has folded away the board takes that room (it stays empty until the print).
+	 */
+	function band(state: ActorView['now']): number {
+		const used = state.actors.map((a) => a.slot);
+		if (!used.includes('tray')) return 0;
+		const open = slotRects(script.slots, used, view.stage.w, view.stage.h).main;
+		const shut = slotRects(
+			script.slots,
+			used.filter((s) => s !== 'tray'),
+			view.stage.w,
+			view.stage.h
+		).main;
+		return shut.h - open.h;
+	}
+	const grown = (body: { x: number; y: number; w: number; h: number }, ext: number) => ({ ...body, h: body.h + ext });
+	/**
+	 * While the box glides (the queue folding away, the stack leaving, the sum opening), the layout glides
+	 * from the one its old box had to the one its new box has, so a switch from trays below to trays
+	 * beside morphs instead of jumping.
+	 */
+	const lay = $derived.by(() => {
+		if (!view.glide) return layout(grown(box.body, band(view.now) * fold));
+		return mixGeo(layout(grown(titled(view.glide.from).body, band(view.prev) * foldBefore)), layout(grown(titled(view.rect).body, band(view.now) * fold)), view.glide.k);
 	});
 
 	/** The burn texture: a fixed seed, a burn mark per texel, lit cooler as the board's burnt share drops. */
@@ -94,13 +151,17 @@
 		p.alpha(1);
 	}
 
-	/** The printer head's row on the sealed board, 0 to 1. */
+	/**
+	 * The printer head's row on the sealed board, 0 to 1. On the step the sum opens it holds at the top
+	 * until the sum stands (`printerTime`), so the layout settles before the bar moves.
+	 */
 	const printRow = $derived.by(() => {
 		if (ev !== 'line') return -1;
 		const r = (Number(d.row ?? 0) + 1) / H;
 		const prev = view.steps[view.prev.index];
 		const p = prev && prev.line === 228 && prev.part === step?.part ? (Number(prev.data?.row ?? 0) + 1) / H : 0;
-		return p + (r - p) * t;
+		const opening = view.now.actors.some((a) => a.id === 'result' && a.since === view.now.index);
+		return p + (r - p) * printerTime(view.now.beats, opening, t);
 	});
 	/** The final current round the frame. */
 	const current = $derived(ev === 'final' ? (one ? within(view.t, 0.02, 0.9) : 1) : -1);
@@ -108,10 +169,6 @@
 	const TRAY_TONE: Record<string, string> = { '.': 'var(--dim)', '#': 'var(--cool-c)' };
 	const trayTone = (k: string) => TRAY_TONE[k] ?? (ev === 'final' || ev === 'return' || ev === 'line' ? 'var(--cool-b)' : 'var(--cool-a)');
 	const bars = $derived(TRAYS.map((k) => ({ k, v: share(k) })));
-	const barW = $derived(Math.max(10, Math.min(34, (lay.trays.w - 7 * 6) / 8)));
-	const barGap = $derived((lay.trays.w - barW * 8) / 7);
-	const label = 18;
-	const pile = $derived(Math.max(10, lay.trays.h - label - 18));
 	/** The tallest share any tray reaches in the run fills the pile's height, so the scale never changes mid run. */
 	const top = $derived.by(() => {
 		let most = 10;
@@ -157,19 +214,20 @@
 			<span class="spark" style:left="{pos[0] * 100}%" style:top="{pos[1] * 100}%"></span>
 		{/if}
 	</div>
-	<svg class="trays" style:left="{lay.trays.x}px" style:top="{lay.trays.y}px" width={lay.trays.w} height={lay.trays.h} aria-label="tile trays: each kind's share of the board">
+	<svg class="trays" width={view.size.w} height={view.size.h} aria-label="tile trays: each kind's share of the board">
 		{#each bars as b, i (b.k)}
-			{@const x = i * (barW + barGap)}
-			{@const h = (b.v / top) * pile}
-			<rect class="bar" x={x} y={pile - h + 16} width={barW} height={h} style:fill={trayTone(b.k)} />
-			<text class="pct" x={x + barW / 2} y={pile - h + 12}>{Math.round(b.v)}%</text>
-			{@const cy = pile + 16 + label / 2 + 2}
+			{@const g = lay.bars[i]}
+			{@const h = (b.v / top) * g.pile}
+			{@const mid = g.x + g.w / 2}
+			<rect class="bar" x={g.x} y={g.y + SHARE + g.pile - h} width={g.w} height={h} style:fill={trayTone(b.k)} />
+			<text class="pct" x={mid} y={g.y + SHARE + g.pile - h - 4}>{Math.round(b.v)}%</text>
+			{@const cy = g.y + SHARE + g.pile + LABEL / 2 + 2}
 			{#if b.k === '.'}
-				<circle class="dot" cx={x + barW / 2} cy={cy} r="2" />
+				<circle class="dot" cx={mid} cy={cy} r="2" />
 			{:else if b.k === '#'}
-				<rect x={x + barW / 2 - 5} y={cy - 5} width="10" height="10" style:fill="var(--cool-c)" />
+				<rect x={mid - 5} y={cy - 5} width="10" height="10" style:fill="var(--cool-c)" />
 			{:else}
-				<path class="glyph" d={glyph(b.k as Shape, x + barW / 2, cy, 7)} />
+				<path class="glyph" d={glyph(b.k as Shape, mid, cy, 7)} />
 			{/if}
 		{/each}
 	</svg>
@@ -229,6 +287,8 @@
 	}
 	.trays {
 		position: absolute;
+		left: 0;
+		top: 0;
 		overflow: visible;
 	}
 	.bar {
