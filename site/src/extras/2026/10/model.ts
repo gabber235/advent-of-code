@@ -119,6 +119,8 @@ export interface Trial {
 	robot: number;
 	nextSpot: XY | null;
 	changed: boolean;
+	/** Line 70 has made `newRobots`: an empty outline stands at each robot until the loop fills it. */
+	outlined: boolean;
 	/** 87 left a new state, 86 fizzled, null while it runs. */
 	ended: 86 | 87 | null;
 }
@@ -143,6 +145,11 @@ export interface World {
 	/** Part 2: the flood from one hatch, its rings and how many of its tiles have merged. */
 	flood: { region: number; shelter: XY | null; rings: XY[][]; tiles: number } | null;
 	floodDone: number[];
+	/** Part 2: hatches flooded so far, and the tiles their searches reached together, by region. */
+	floods: number[];
+	reached: number[];
+	/** Part 2: the tiles the finished map holds (`stepsToShelter.size`), by region. */
+	mapped: (number | null)[];
 	/** Hatches lit, by key. */
 	lit: Set<string>;
 	start: XY[][];
@@ -185,6 +192,9 @@ function empty(part: number, regions: readonly Region[]): World {
 		heat: new Map(),
 		flood: null,
 		floodDone: regions.map(() => 0),
+		floods: regions.map(() => 0),
+		reached: regions.map(() => 0),
+		mapped: regions.map(() => null),
 		lit: new Set(),
 		start: regions.map(() => []),
 		shown: robots.map((r) => r.slice()),
@@ -199,14 +209,47 @@ function empty(part: number, regions: readonly Region[]): World {
 	};
 }
 
-/** The lake after step `upto` (or before the first step, at -1): a fold over the steps of that step's part. */
+/** How far apart the kept worlds stand, in steps: a world is folded from the nearest one before it. */
+const KEY = 24;
+
+/** Per run: where each step's part starts, and the worlds kept after every `KEY`th step. */
+const kept = new WeakMap<readonly StageStep[], { starts: number[]; frames: Map<number, World> }>();
+
+function keptFor(steps: readonly StageStep[]) {
+	let c = kept.get(steps);
+	if (!c) {
+		const starts: number[] = [];
+		steps.forEach((s, i) => starts.push(i > 0 && steps[i - 1].part === s.part ? starts[i - 1] : i));
+		c = { starts, frames: new Map() };
+		kept.set(steps, c);
+	}
+	return c;
+}
+
+/** The kept world after step `j` (`j % KEY === KEY - 1`), folded once from the kept world before it. */
+function keyframe(steps: readonly StageStep[], regions: readonly Region[], j: number): World {
+	const c = keptFor(steps);
+	const have = c.frames.get(j);
+	if (have) return have;
+	const start = c.starts[j];
+	const prev = j - KEY;
+	const w = prev >= start ? structuredClone(keyframe(steps, regions, prev)) : empty(steps[j].part, regions);
+	for (let i = Math.max(start, prev + 1); i <= j; i++) apply(w, steps[i]);
+	c.frames.set(j, w);
+	return w;
+}
+
+/**
+ * The lake after step `upto` (or before the first step, at -1): a fold over the steps of that step's
+ * part, from the nearest kept world, so a step costs the same at the end of a long run as at its start.
+ */
 export function worldAt(steps: readonly StageStep[], regions: readonly Region[], upto: number): World {
 	const end = Math.min(upto, steps.length - 1);
-	const part = end >= 0 ? steps[end].part : (steps[0]?.part ?? 1);
-	let from = end;
-	while (from > 0 && steps[from - 1].part === part) from--;
-	const w = empty(part, regions);
-	for (let i = Math.max(0, from); i <= end; i++) apply(w, steps[i]);
+	if (end < 0) return empty(steps[0]?.part ?? 1, regions);
+	const start = keptFor(steps).starts[end];
+	const j = end - ((end + 1) % KEY);
+	const w = j >= start ? structuredClone(keyframe(steps, regions, j)) : empty(steps[end].part, regions);
+	for (let i = j >= start ? j + 1 : start; i <= end; i++) apply(w, steps[i]);
 	return w;
 }
 
@@ -262,12 +305,14 @@ function apply(w: World, s: StageStep) {
 		case 41:
 			if (isXY(d.shelter)) w.lit.add(tileKey(region, d.shelter));
 			w.flood = { region, shelter: isXY(d.shelter) ? d.shelter : null, rings: [], tiles: 0 };
+			w.floods[region] = (w.floods[region] ?? 0) + 1;
 			break;
 		case 42:
 			if (w.flood) {
 				w.flood.rings = Array.isArray(d.rings) ? d.rings.map(xys) : [];
 				w.flood.tiles = num(d.tiles) ?? 0;
 			}
+			w.reached[region] = (w.reached[region] ?? 0) + (num(d.tiles) ?? 0);
 			break;
 		case 43:
 			if (isXY(d.point)) {
@@ -280,6 +325,7 @@ function apply(w: World, s: StageStep) {
 			break;
 		case 50:
 			w.flood = null;
+			w.mapped[region] = num(d['stepsToShelter.size']);
 			break;
 		case 53:
 			if (Array.isArray(d['Robots(robots.toSet())'])) w.start[region] = xys(d['Robots(robots.toSet())']);
@@ -290,17 +336,21 @@ function apply(w: World, s: StageStep) {
 			if ('popped' in d) {
 				w.tried = [];
 				const states = Array.isArray(d.states) ? d.states.map(xys) : [];
+				// A popped state is a guess the search weighs, not a move: it shows as ghosts, and the robots
+				// stay where they stand until the winning broadcast plays back.
 				if (states.length) {
 					w.ghosts.push({ region, states, popped: num(d.popped) ?? 0 });
 					if (w.ghosts.length > GHOSTS) w.ghosts.shift();
-					w.shown[region] = align(w.shown[region] ?? [], states[states.length - 1]);
 				}
 				w.trial = null;
 				w.popped[region] = { cost: num(d.cost), estimate: num(d['fewestStillNeeded(state)']), level: num(d.level), popped: num(d.popped) ?? 0, home: num(d.home) ?? 0, n: num(d.n) ?? 0, share: num(d.estimate) };
 			} else {
 				const start = xys(d['state.robots']);
-				w.trial = { direction: String(d.direction ?? ''), start, placed: start.map(() => null), blocked: start.map(() => false), robot: -1, nextSpot: null, changed: false, ended: null };
+				w.trial = { direction: String(d.direction ?? ''), start, placed: start.map(() => null), blocked: start.map(() => false), robot: -1, nextSpot: null, changed: false, outlined: false, ended: null };
 			}
+			break;
+		case 70:
+			if (w.trial) w.trial.outlined = true;
 			break;
 		case 71:
 		case 84:

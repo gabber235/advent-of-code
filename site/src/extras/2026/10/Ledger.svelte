@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Counter, Redact, easeOut, glowLevel, shutOff, within } from '#lib/replay/index.js';
 	import { flareFilter } from '#lib/replay/surface/glow.js';
-	import { ActorTitle, titled, type ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, NARROW, titled, type ActorView } from '#lib/replay/stage/index.js';
 	import { regionsOf, worldAt } from './model';
 
 	/**
@@ -22,10 +22,13 @@
 	const off = $derived(shutOff(view.leaving ? view.t : 0));
 	/** The ledger draws in row by row like a beam as it enters. */
 	const drawn = $derived(view.entering ? view.t : 1);
-	/** Every region's row fits the body: rows share its height, the type shrinking to fit (never under 11 px). */
-	const rowH = $derived(Math.min(26, (box.body.h - 2) / Math.max(1, regions.length)));
-	const font = $derived(Math.max(11, Math.min(16, rowH - 3)));
-	const narrow = $derived(view.size.w < 520);
+	const narrow = $derived(view.size.w < NARROW);
+	/**
+	 * Every region's row fits the body: rows share its height and the type fills them (never under 11
+	 * px), as wide as part 2's row of numbers allows (about 24 em of letters and gaps on a wide stage).
+	 */
+	const rowH = $derived(Math.min(44, (box.body.h - 2) / Math.max(1, regions.length)));
+	const font = $derived(Math.max(11, Math.min(narrow ? 16 : 22, rowH - 4, (view.size.w - 76) / 24)));
 	/**
 	 * Chips with their numbers need about 3.4 letters each; when a region's robots do not fit the row
 	 * that way (twelve robots on a phone), its chips fold to small squares that fill as each search
@@ -63,16 +66,26 @@
 					{/if}
 				{:else}
 					{@const p = world.popped[r.id]}
+					{@const digit = Math.min(font, rowH - 6)}
+					{@const playing = !!world.moves[r.id] || world.home.has(r.id)}
 					{#if p}
-						{#if !mine}
-							<span class="pair" title="cost + fewestStillNeeded(state)"><span class="dim">≥</span> <Counter value={(p.cost ?? 0) + (p.estimate ?? 0)} size={Math.min(font, rowH - 6)} tone="ice" /></span>
-						{:else}
+						<!-- On a phone the playback's move count takes the place of the search's sum, which it ends on. -->
+						{#if !mine && !(narrow && playing)}
+							<span class="pair" title="cost of the popped state + fewestStillNeeded(state), the least moves it can still take">
+								{#if !narrow}<span class="dim">cost</span>{/if}
+								<Counter value={p.cost ?? 0} size={digit} tone="ice" />
+								<span class="dim">+{narrow ? '' : ' est'}</span>
+								<Counter value={p.estimate ?? 0} size={digit} tone="mid" />
+								<span class="dim">≥</span>
+								<Counter value={(p.cost ?? 0) + (p.estimate ?? 0)} size={digit} tone="ice" />
+							</span>
+						{:else if mine}
 							<span class="pair" title="fewestStillNeeded(state), as a share of the start's"><span class="dim">est</span> {p.share ?? 100}%</span>
 						{/if}
-						<span class="pair" title="states popped"><span class="dim">popped</span> <Counter value={p.popped} size={Math.min(font, rowH - 6)} tone="deep" /></span>
+						<span class="pair" title="states popped"><span class="dim">popped</span> <Counter value={p.popped} size={digit} tone="deep" /></span>
 						<span class="pair" title="robots home in this state"><span class="dim">home</span> <span class="home">{p.home}/{p.n}</span></span>
-						{#if world.moves[r.id] || world.home.has(r.id)}
-							<span class="pair moves" title="moves of the winning broadcast"><span class="dim">moves</span> {#if mine || world.stopDistance[r.id] === null}<Redact hidden width={2} />{:else}<Counter value={world.moves[r.id]} size={Math.min(font, rowH - 6)} tone="warm" />{/if}</span>
+						{#if playing}
+							<span class="pair moves" title="moves of the winning broadcast"><span class="dim">moves</span> {#if mine || world.stopDistance[r.id] === null}<Redact hidden width={2} />{:else}<Counter value={world.moves[r.id]} size={digit} tone="warm" />{/if}</span>
 						{/if}
 					{/if}
 				{/if}

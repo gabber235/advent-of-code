@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { Redact, redactWidth } from '#lib/replay/index.js';
-	import { TITLE, TypedInput, titled, type ActorView } from '#lib/replay/stage/index.js';
+	import { Redact, redactWidth, within } from '#lib/replay/index.js';
+	import { TITLE, TYPING, TypedInput, titled, type ActorView } from '#lib/replay/stage/index.js';
 	import { pack, regionsOf } from './model';
 
 	/**
 	 * `input`, the map: one block per region, blank lines between, laid side by side the way the lake
-	 * packs them. It types itself in; each parse reads it a row at a time (`block.grid()`), the row read
+	 * packs them (on a phone, a strip that slides the block at work into view). It types itself in;
+	 * each parse reads it a row at a time (`block.grid()`), the row read
 	 * glowing warm and the rows read before it dimming. On the developer's input it is a hidden block.
 	 */
 	let { view }: { view: ActorView } = $props();
@@ -15,23 +16,50 @@
 	const body = $derived(titled(view.size, TITLE).body);
 	/** Characters are half as wide as they are tall (VT323), so the blocks pack on a board of half-width cells. */
 	const ASPECT = 0.5;
+	/** The least a character may be drawn at; under it the blocks stand in a strip, one in view at a time. */
+	const LEAST = 10;
+	/** Half-width cells between blocks in the strip. */
+	const APART = 6;
 	const lay = $derived.by(() => {
 		const p = pack(regions, (body.w - 16) / ASPECT, body.h - 6);
-		const size = Math.max(8, Math.min(22, (body.w - 16) / (p.w * ASPECT), (body.h - 6) / p.h));
+		const size = Math.min(22, (body.w - 16) / (p.w * ASPECT), (body.h - 6) / p.h);
 		const left = (body.w - p.w * size * ASPECT) / 2 + (size * ASPECT) / 2;
 		const top = body.y + (body.h - p.h * size) / 2 + size / 2;
-		return { p, size, left, top };
+		// A phone has no room for every block at a size that reads: the blocks stand side by side in a
+		// strip that slides the block at work into view, the way the parse moves from block to block.
+		const strip = size < LEAST && regions.length > 1;
+		const widest = Math.max(1, ...regions.map((r) => r.w));
+		const tallest = Math.max(1, ...regions.map((r) => r.h));
+		const stripSize = Math.min(22, (body.w - 16) / (widest * ASPECT), (body.h - 6) / tallest);
+		const starts: number[] = [];
+		regions.forEach((r, i) => starts.push(i ? starts[i - 1] + regions[i - 1].w + APART : 0));
+		return { p, size: strip ? stripSize : size, left, top, strip, starts };
 	});
 	/** Every character: its region, row and column, in reading order. */
 	const cells = $derived(regions.flatMap((r) => (r.rows ?? []).flatMap((row, y) => [...row].map((ch, x) => ({ r: r.id, x, y, ch })))));
-	const at = (i: number) => {
-		const c = cells[i] ?? { r: 0, x: 0, y: 0 };
-		const o = lay.p.at[c.r] ?? { x: 0, y: 0 };
-		return { x: lay.left + (o.x + c.x) * lay.size * ASPECT, y: lay.top + (o.y + c.y) * lay.size };
-	};
 	/** The row the parse reads now, and the rows it has read (this part only). */
 	const step = $derived(view.steps[view.now.index]);
 	const reading = $derived(step?.line === 23 && typeof step.data.y === 'number' ? { r: Number(step.data.region), y: step.data.y } : null);
+	/** The block in view in the strip: the one being typed, then the one the parse reads, then the last one read. */
+	const current = $derived.by(() => {
+		if (reading) return reading.r;
+		if (view.entering) return cells[Math.min(cells.length - 1, Math.floor(cells.length * within(view.t, 0, TYPING)))]?.r ?? 0;
+		return Math.max(0, regions.length - 1);
+	});
+	const at = (i: number) => {
+		const c = cells[i] ?? { r: 0, x: 0, y: 0 };
+		if (lay.strip) {
+			const r = regions[c.r] ?? { w: 1, h: 1 };
+			const cur = regions[current] ?? r;
+			const centre = (lay.starts[current] ?? 0) + cur.w / 2;
+			return {
+				x: body.w / 2 + ((lay.starts[c.r] ?? 0) + c.x + 0.5 - centre) * lay.size * ASPECT,
+				y: body.y + (body.h - r.h * lay.size) / 2 + (c.y + 0.5) * lay.size
+			};
+		}
+		const o = lay.p.at[c.r] ?? { x: 0, y: 0 };
+		return { x: lay.left + (o.x + c.x) * lay.size * ASPECT, y: lay.top + (o.y + c.y) * lay.size };
+	};
 	const order = (r: number, y: number) => r * 1000 + y;
 	const done = $derived(view.entering ? -1 : reading ? order(reading.r, reading.y) : -1);
 </script>
@@ -42,7 +70,7 @@
 		{#if c}
 			{@const p = at(i)}
 			{@const k = order(c.r, c.y)}
-			<span class="ch" class:read={k === done} class:gone={k < done} class:wall={c.ch === '#'} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{lay.size}px">{c.ch}</span>
+			<span class="ch" class:read={k === done} class:gone={k < done} class:wall={c.ch === '#'} class:strip={lay.strip} class:away={lay.strip && c.r !== current} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{lay.size}px">{c.ch}</span>
 		{/if}
 	{/snippet}
 	{#snippet secret()}<span class="secret"><Redact hidden width={redactWidth(body.w, { per: 14, min: 6, max: 22 })} /></span>{/snippet}
@@ -69,6 +97,16 @@
 	}
 	.ch.gone {
 		opacity: 0.45;
+	}
+	/* In the strip, the blocks slide along together; the blocks out of view fade as they pass the edge. */
+	.ch.strip {
+		transition:
+			color 220ms var(--ease-out),
+			opacity 260ms var(--ease-out),
+			left 520ms var(--ease-out);
+	}
+	.ch.away {
+		opacity: 0;
 	}
 	.secret {
 		display: block;

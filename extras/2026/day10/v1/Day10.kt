@@ -182,7 +182,7 @@ private data class Robots(
         grid: Grid<Spot>,
         direction: Direction,
     ): Robots? {
-        if (detail) trace(line = 57) { mapOf("direction" to direction, "state.robots" to xys(robots)) } // trace
+        if (detail) trace(line = 57) { mapOf("direction" to direction, "state.robots" to xys(robots), "fewestStillNeeded(state)" to search!!.startEstimate) } // trace
         val newRobots = mutableSetOf<Point>()
         if (detail) trace(line = 70) { mapOf("direction" to direction, "newRobots" to xys(newRobots)) } // trace
         var changed = false

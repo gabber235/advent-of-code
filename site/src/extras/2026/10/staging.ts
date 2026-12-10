@@ -15,21 +15,39 @@ import type { Round } from '#lib/replay/timeline/schedule.js';
  * The slots: the input (and each result) on top, the ledger along the bottom, the lake in the rest.
  */
 export default staging({
-	slots: [slot('source', band('top', 0.28, 64, 180), band('top', 0.22, 60, 120)), slot('tray', band('bottom', 0.2, 112, 140), band('bottom', 0.22, 112, 140)), fill('main')],
+	// On a phone the input gets a deeper band (its rows must read at 10 px or more) and the ledger a
+	// shallower one (a row per region at its type's height), so the lake keeps as much room as it can.
+	slots: [slot('source', band('top', 0.28, 64, 180), band('top', 0.42, 60, 150)), slot('tray', band('bottom', 0.2, 112, 140), band('bottom', 0.28, 84, 110)), fill('main')],
 	phases: [
 		phase('parse', { part: 1, lines: [23] }, [enter('input', 'input', 'source', { bind: null }), enter('lake', 'lake', 'main', { bind: null, from: 'input' })], { watch: ['block'] }),
 		phase('search', { part: 1, lines: [25, 30, 31, 34] }, [leave('input'), enter('ledger', 'ledger', 'tray', { bind: null, from: 'lake' })], {
 			watch: [point('robot'), 'stopDistance', { name: 'sumOf', fold: true }]
 		}),
-		phase('return', { part: 1, lines: [36] }, [leave('ledger'), enter('result', 'result', 'source', { bind: 'result', from: 'ledger' })], { watch: ['result'] }),
+		// The ledger shuts off before the lake reflows into its room, and only then the result prints: a
+		// result born from the ledger would keep it on screen through the reflow, under the lake.
+		phase('return', { part: 1, lines: [36] }, [leave('ledger'), enter('result', 'result', 'source', { bind: 'result' })], { watch: ['result'] }),
 		phase('parse', { part: 2, lines: [23] }, [leave('result'), enter('input', 'input', 'source', { bind: null })], { watch: ['block'] }),
 		phase('flood', { part: 2, lines: [41, 42, 43, 50] }, [leave('input')], { watch: [point('shelter'), point('point'), 'distance'] }),
 		phase('search', { part: 2, lines: [25, 53, 57, 70, 71, 73, 74, 78, 83, 84, 86, 87, 58] }, [enter('ledger', 'ledger', 'tray', { bind: null, from: 'lake' })], {
-			watch: ['direction', { name: 'robot', fold: true }, { name: 'nextSpot', fold: true }, { name: 'changed', fold: true }, 'fewestStillNeeded(state)', 'stopDistance']
+			// `move`'s locals show while the radio's first broadcast runs through it; the search's numbers
+			// have the row to themselves after that, and `stopDistance` once the search has stopped.
+			watch: [
+				{ name: 'direction', shows: (s) => inMove(s) || (s.line === 58 && 'move' in s.data) },
+				{ name: 'robot', shows: inMove },
+				{ name: 'nextSpot', shows: inMove },
+				{ name: 'changed', shows: inMove },
+				{ name: 'fewestStillNeeded(state)', fold: true },
+				{ name: 'stopDistance', shows: (s) => s.line === 58 }
+			]
 		}),
-		phase('return', { part: 2, lines: [91] }, [leave('ledger'), enter('result', 'result', 'source', { bind: 'result', from: 'ledger' })], { watch: ['result'] })
+		phase('return', { part: 2, lines: [91] }, [leave('ledger'), enter('result', 'result', 'source', { bind: 'result' })], { watch: ['result'] })
 	]
 });
+
+/** A step of the radio's first broadcast, tried in full inside `move` (line 57's command, then 70 to 87). */
+function inMove(step: StageStep): boolean {
+	return (step.line === 57 && !('popped' in step.data)) || (step.line >= 70 && step.line <= 87);
+}
 
 /** A watched point: it folds away first on a phone, where the counts matter more. */
 function point(name: string): Watched {

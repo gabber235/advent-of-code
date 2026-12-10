@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Grid2D, Path, easeInOut, easeOut, glowLevel, shutOff, within, type CellPainter } from '#lib/replay/index.js';
+	import { Counter, Grid2D, Path, easeInOut, easeOut, glowLevel, shutOff, within, type CellPainter } from '#lib/replay/index.js';
 	import { token } from '#lib/replay/mark/tone.js';
 	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
 	import type { Camera } from '#lib/replay/space/grid.js';
-	import { ActorTitle, TITLE, Tag, slotRects, titled, type ActorView } from '#lib/replay/stage/index.js';
+	import { ActorTitle, TITLE, Tag, slotRects, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { hatchesOf, pack, regionsOf, same, tileKey, worldAt, type XY } from './model';
 	import script, { eventOf } from './staging';
 
@@ -22,13 +22,27 @@
 	const mine = $derived(view.mine || regions.some((r) => !r.rows));
 	const box = $derived(titled(view.size));
 	/**
-	 * The regions are packed once for the smallest room the lake ever has (input or result on top and
-	 * the ledger below), so the panes never reflow as neighbours come and go; the board only scales.
+	 * The regions are packed once, for the room the lake has beside the ledger, where it does most of its
+	 * work, so the panes never reflow as neighbours come and go; with the input or a result above it (it
+	 * never has both those and the ledger) the board only scales.
 	 */
-	const tight = $derived(slotRects(script.slots, ['source', 'tray', 'main'], view.stage.w, view.stage.h).main);
-	const board = $derived(pack(regions, tight.w, Math.max(1, tight.h - TITLE)));
-	/** The board's drawn size: as large as the body allows at its own shape. */
-	const cellPx = $derived(Math.max(1, Math.min(box.body.w / board.w, (box.body.h - 4) / board.h, 40)));
+	const room = $derived.by(() => {
+		const r = slotRects(script.slots, ['tray', 'main'], view.stage.w, view.stage.h).main;
+		return { w: Math.max(1, r.w), h: Math.max(1, r.h - TITLE - 4) };
+	});
+	const board = $derived(pack(regions, room.w, room.h));
+	/**
+	 * The field the camera looks at: the board centred in open ice of the room's own shape, so leaning in
+	 * on one pane fills the body at the body's shape, whether the panes stand in a row or a stack.
+	 */
+	const field = $derived.by(() => {
+		const cell = Math.min(room.w / board.w, room.h / board.h);
+		const w = Math.max(board.w, Math.floor(room.w / cell + 1e-6));
+		const h = Math.max(board.h, Math.floor(room.h / cell + 1e-6));
+		return { w, h, ox: Math.floor((w - board.w) / 2), oy: Math.floor((h - board.h) / 2) };
+	});
+	/** The field's drawn size: as large as the body allows at its own shape. */
+	const cellPx = $derived(Math.max(1, Math.min(box.body.w / field.w, (box.body.h - 4) / field.h, 40)));
 	const world = $derived(worldAt(steps, regions, view.now.index));
 	const before = $derived(worldAt(steps, regions, view.prev.index));
 	const step = $derived(steps[view.now.index]);
@@ -36,23 +50,28 @@
 	/** How far through this step's move; a merged beat plays its steps' change as one move. */
 	const t = $derived(view.entering ? within(view.t, 0.3, 1) : view.t);
 	const off = $derived(shutOff(view.leaving ? view.t : 0));
-	const at = (r: number) => board.at[r] ?? { x: 0, y: 0 };
-	/** A region's tile on the board. */
+	const forward = $derived(view.prev.index < view.now.index);
+	const at = (r: number) => {
+		const a = board.at[r] ?? { x: 0, y: 0 };
+		return { x: field.ox + a.x, y: field.oy + a.y };
+	};
+	/** A region's tile on the field. */
 	const tb = (r: number, p: XY) => ({ x: at(r).x + p[0], y: at(r).y + p[1] });
 
-	/** The camera leans in on the region at work when the lake holds several (example 4), and opens out for each parse and return. */
+	/** The camera leans in on the region at work when the lake holds several, and opens out for each parse and return. */
 	const aim = $derived.by((): Camera => {
-		const whole = { x: board.w / 2, y: board.h / 2, zoom: 1 };
-		if (mine || regions.length < 2 || !step || step.line === 23 || step.line === 36 || step.line === 91) return whole;
+		const whole = { x: field.w / 2, y: field.h / 2, zoom: 1 };
+		if (regions.length < 2 || !step || step.line === 23 || step.line === 36 || step.line === 91) return whole;
 		const r = regions[world.active];
 		if (!r) return whole;
-		const zoom = Math.max(1, Math.min(board.w / (r.w + 2), board.h / (r.h + 2)));
+		const zoom = Math.max(1, Math.min(field.w / (r.w + 2), field.h / (r.h + 2)));
 		return { x: at(r.id).x + r.w / 2, y: at(r.id).y + r.h / 2, zoom };
 	});
+	const leaning = $derived(aim.zoom > 1);
 	const glide = new CameraTween(
 		() => aim,
-		() => board.w,
-		() => board.h,
+		() => field.w,
+		() => field.h,
 		() => 800
 	);
 
@@ -151,7 +170,7 @@
 		if (s) {
 			const fresh = before.search && before.search.robot && s.robot && same(before.search.robot, s.robot) ? before.search.rings.length : 0;
 			s.rings.forEach((ring, d) => {
-				const newest = d >= fresh && view.prev.index < view.now.index;
+				const newest = d >= fresh && forward;
 				for (const q of ring) {
 					const b = tb(s.region, q);
 					if (newest) {
@@ -199,30 +218,69 @@
 		p.alpha(1);
 	}
 
-	/** The developer's input: a search glows over its pane, a flood fills it, a broadcast home flares it. */
+	/** How warm a hidden pane's heat stands once `n` of its hatches have merged their distances in. */
+	const heatOf = (n: number) => (n > 0 ? Math.min(0.42, 0.1 + 0.08 * n) : 0);
+	const FLOOD = new Set(['hatch', 'crack', 'merged', 'heat']);
+
+	/**
+	 * The developer's input: a search glows over its pane; each hatch's crack sweeps out over the pane
+	 * from its middle (where the hatch is stays hidden) and settles into heat that deepens hatch by hatch;
+	 * a broadcast home flares it.
+	 */
 	function paintMine(p: CellPainter) {
+		// The heat of every finished map stays under the ice through part 2's search.
+		if (world.part === 2)
+			for (const r of regions) {
+				if (world.mapped[r.id] === null || (r.id === world.active && FLOOD.has(ev))) continue;
+				fillPane(p, r.id, 0.14, C.mid);
+			}
 		const r = regions[world.active];
 		if (!r || !step) return;
-		const o = at(r.id);
-		let k = 0;
-		let tone = C.cool;
-		if (ev === 'probe') k = 0.45 * (1 - Math.abs(1 - 2 * t));
-		if (ev === 'hatch' || ev === 'crack' || ev === 'merged') {
-			const n = Math.max(1, world.counts[r.id] ?? 1);
-			k = Math.min(0.6, 0.15 + 0.35 * ((world.floodDone[r.id] ?? 0) / n) + (ev === 'crack' ? 0.15 * glowLevel(t) : 0));
-			tone = C.mid;
+		const now = world.floodDone[r.id] ?? 0;
+		const was = before.part === world.part ? (before.floodDone[r.id] ?? 0) : 0;
+		if (ev === 'probe') fillPane(p, r.id, 0.45 * (1 - Math.abs(1 - 2 * t)), C.cool);
+		if (ev === 'hatch') {
+			fillPane(p, r.id, heatOf(now), C.mid);
+			fillPane(p, r.id, 0.22 * Math.sin(Math.PI * t), C.hot);
 		}
-		if (ev === 'stop') {
-			k = 0.5 * flare;
-			tone = C.hot;
+		if (ev === 'crack') {
+			fillPane(p, r.id, heatOf(now), C.mid);
+			sweep(p, r.id, t * 1.25);
 		}
-		if (k <= 0) return;
+		if (ev === 'merged') {
+			fillPane(p, r.id, heatOf(was) + (heatOf(now) - heatOf(was)) * easeOut(t), C.mid);
+			fillPane(p, r.id, 0.24 * (1 - easeOut(t)), C.cool);
+		}
+		if (ev === 'heat') fillPane(p, r.id, heatOf(now) + 0.16 * Math.sin(Math.PI * t), C.mid);
+		if (ev === 'stop') fillPane(p, r.id, 0.5 * flare, C.hot);
+		p.alpha(1);
+	}
+
+	/** One pane washed in a tone, the frost's grain showing through. */
+	function fillPane(p: CellPainter, id: number, k: number, tone: string) {
+		const r = regions[id];
+		if (!r || k <= 0) return;
+		const o = at(id);
 		for (let y = 0; y < r.h; y++)
 			for (let x = 0; x < r.w; x++) {
 				p.alpha(k * (0.6 + hash(x, y) * 0.4));
 				p.cell(o.x + x, o.y + y, tone);
 			}
-		p.alpha(1);
+	}
+
+	/** A crack of light running out from a pane's middle to its edges: lit behind its front, bright on it. */
+	function sweep(p: CellPainter, id: number, front: number) {
+		const r = regions[id];
+		if (!r) return;
+		const o = at(id);
+		for (let y = 0; y < r.h; y++)
+			for (let x = 0; x < r.w; x++) {
+				const d = Math.max(Math.abs(x + 0.5 - r.w / 2) / (r.w / 2), Math.abs(y + 0.5 - r.h / 2) / (r.h / 2)) * 0.85 + hash(x, y) * 0.15;
+				if (d > front) continue;
+				const edge = front - d < 0.18;
+				p.alpha(edge ? 0.5 : 0.22);
+				p.cell(o.x + x, o.y + y, edge ? C.ice : C.cool);
+			}
 	}
 
 	/** How far a row of a region has been stamped by part 1's parse: robots and hatches unfold with their row. */
@@ -240,7 +298,7 @@
 
 	/** The robots to draw: where each stands, where it came from this step, and whether it bumps a wall. */
 	const robots = $derived.by(() => {
-		const out: { region: number; at: XY; from: XY | null; bump: XY | null; lit: boolean; ghost?: boolean }[] = [];
+		const out: { region: number; i: number; n: number; at: XY; from: XY | null; bump: XY | null; lit: boolean }[] = [];
 		if (mine) return out;
 		const dir = typeof step?.data.direction === 'string' ? DIRS[step.data.direction] : null;
 		for (const r of regions) {
@@ -253,11 +311,14 @@
 			now.forEach((q, i) => {
 				const stayed = was && was.some((w) => same(w, q));
 				const searching = world.search && world.search.region === r.id && world.search.robot && same(world.search.robot, q);
-				out.push({ region: r.id, at: q, from: from[i] && !same(from[i]!, q) ? from[i] : null, bump: stayed && dir ? dir : null, lit: !!searching });
+				out.push({ region: r.id, i, n: now.length, at: q, from: from[i] && !same(from[i]!, q) ? from[i] : null, bump: stayed && dir ? dir : null, lit: !!searching });
 			});
 		}
 		return out;
 	});
+
+	/** How far a bump leans into the wall, in tiles, at its deepest: past real, so it reads when small. */
+	const LEAN = 0.42;
 
 	/** A robot's place in cells now: gliding in from where it was, or leaning into a wall and back. */
 	function place(r: { region: number; at: XY; from: XY | null; bump: XY | null }) {
@@ -268,10 +329,20 @@
 			return { x: f.x + (a.x - f.x) * k, y: f.y + (a.y - f.y) * k, squash: 0 };
 		}
 		if (r.bump) {
-			const k = Math.sin(Math.PI * Math.min(1, t * 1.4)) * 0.28;
+			const k = Math.sin(Math.PI * Math.min(1, t * 1.4)) * LEAN;
 			return { x: a.x + r.bump[0] * k, y: a.y + r.bump[1] * k, squash: k };
 		}
 		return { x: a.x, y: a.y, squash: 0 };
+	}
+
+	/**
+	 * A robot's flash this step: the robots of a region blink in reading order as `findAll` lists them
+	 * (line 25), and gather into the start state together (line 53).
+	 */
+	function blink(r: { region: number; i: number; n: number }): number {
+		if (!step || r.region !== world.active || !forward) return 0;
+		if (ev === 'robots') return Math.sin(Math.PI * wave(t, r.i, r.n, { flight: 0.45 }));
+		return 0;
 	}
 
 	const hatches = $derived(mine ? [] : regions.flatMap((r) => hatchesOf(r).map((h) => ({ region: r.id, at: h }))));
@@ -292,10 +363,20 @@
 		if (mine || !step) return null;
 		const d = trial?.direction ?? (ev === 'herd' ? String(step.data.direction ?? '') : '');
 		if (!d) return null;
-		const r = regions[world.active];
-		return r ? { text: `${ARROW[d] ?? ''} ${d}`, x: at(r.id).x + r.w / 2, y: at(r.id).y - 0.2 } : null;
+		return `${ARROW[d] ?? ''} ${d}`;
+	});
+	/** `changed` as a lamp on the radio: off until a robot moves (line 84), lighting up and dimming as a glow does. */
+	const lamp = $derived.by(() => {
+		if (!trial) return null;
+		const on = trial.changed;
+		const was = before.trial && before.trial.direction === trial.direction ? before.trial.changed : false;
+		if (on === was) return on ? 1 : 0;
+		return on ? glowLevel(t) : 1 - easeOut(t);
 	});
 	const camera = $derived(glide.value);
+
+	/** The start state on line 53: a dashed box closes in on each robot, gathering them into one state. */
+	const gather = $derived(ev === 'start' && forward ? easeOut(t) : null);
 
 	/**
 	 * The distances the crack leaves floating over the ice, until each tile's merge sinks its number in:
@@ -318,13 +399,21 @@
 		});
 		return out;
 	});
+
+	/** On the developer's input, the flood's count for the pane at work: hatches flooded and the tiles they reached. */
+	const reach = $derived.by(() => {
+		if (!mine || world.part !== 2) return null;
+		const r = world.active;
+		if (!(world.floods[r] > 0)) return null;
+		return { region: r, hatch: world.floods[r], tiles: world.mapped[r] ?? world.reached[r] ?? 0, mapped: world.mapped[r] !== null };
+	});
 </script>
 
 <div class="lake" style:transform={off.transform} style:filter={off.filter} style:opacity={off.fade}>
 	<ActorTitle name="lake" type="List<Grid<Spot>>" note={regions.length > 1 ? `${regions.length} regions` : undefined} />
 	<div class="body" style:top="{box.body.y}px" style:height="{box.body.h}px">
-		<div class="board" style:width="{board.w * cellPx}px" style:height="{board.h * cellPx}px">
-		<Grid2D bounds={{ minX: 0, minY: 0, maxX: board.w - 1, maxY: board.h - 1 }} maxCell={40} glow {camera} {paint} overlay={sizes} label="The frozen lake: each region a maze of crystal under the ice">
+		<div class="board" style:width="{field.w * cellPx}px" style:height="{field.h * cellPx}px">
+		<Grid2D bounds={{ minX: 0, minY: 0, maxX: field.w - 1, maxY: field.h - 1 }} maxCell={40} glow {camera} {paint} overlay={sizes} label="The frozen lake: each region a maze of crystal under the ice">
 			{#each world.beams as b, i (i)}
 				{@const pts = b.path.map((q) => tb(b.region, q))}
 				{#if b === beam}
@@ -349,7 +438,7 @@
 				{#each g.states as state, si (si)}
 					{#each state as q, i (i)}
 						{@const b = tb(g.region, q)}
-						<rect class="ghost" x={b.x + 0.25} y={b.y + 0.25} width="0.5" height="0.5" opacity={newest ? (0.25 + 0.55 * ((si + 1) / g.states.length)) * (view.prev.index < view.now.index ? easeOut(t) : 1) : 0.12 + 0.12 * gi} />
+						<rect class="ghost" x={b.x + 0.25} y={b.y + 0.25} width="0.5" height="0.5" opacity={newest ? (0.25 + 0.55 * ((si + 1) / g.states.length)) * (forward ? easeOut(t) : 1) : 0.12 + 0.12 * gi} />
 					{/each}
 				{/each}
 			{/each}
@@ -359,30 +448,41 @@
 					{@const put = trial.placed[i]}
 					{#if trial.robot === i && trial.nextSpot && (ev === 'aim' || ev === 'check')}
 						{@const n = tb(0, trial.nextSpot)}
-						<line class="aim" x1={b.x + 0.5} y1={b.y + 0.5} x2={b.x + 0.5 + (n.x - b.x) * easeOut(t) * 0.8} y2={b.y + 0.5 + (n.y - b.y) * easeOut(t) * 0.8} />
+						<line class="aim" x1={b.x + 0.5} y1={b.y + 0.5} x2={b.x + 0.5 + (n.x - b.x) * (ev === 'aim' ? easeOut(t) : 1) * 0.8} y2={b.y + 0.5 + (n.y - b.y) * (ev === 'aim' ? easeOut(t) : 1) * 0.8} />
 					{/if}
-					{#if put && !trial.blocked[i]}
-						{@const p = tb(0, put)}
+					{#if trial.outlined}
+						<!-- `newRobots` as an empty outline per robot; the loop fills each one where it puts that robot. -->
+						{@const p = tb(0, put ?? q)}
 						{@const k = ev === 'glide' && trial.robot === i ? easeInOut(t) : 1}
+						{@const grow = ev === 'outline' && step?.line === 70 && forward ? easeOut(t) : 1}
 						{@const gone = trial.ended === 86 ? easeOut(t) : 0}
-						<rect class="outline" class:left={trial.ended === 87} x={b.x + (p.x - b.x) * k + 0.18 + gone * 0.32} y={b.y + (p.y - b.y) * k + 0.18 + gone * 0.32} width={0.64 * (1 - gone)} height={0.64 * (1 - gone)} />
+						{@const s = 0.64 * grow * (1 - gone)}
+						<rect class="outline" class:filled={put !== null} class:left={trial.ended === 87} x={b.x + (p.x - b.x) * k + 0.5 - s / 2} y={b.y + (p.y - b.y) * k + 0.5 - s / 2} width={s} height={s} />
 					{/if}
 				{/each}
 			{/if}
 			{#each robots as r, i (i)}
 				{@const q = place(r)}
 				{@const bumping = trial && trial.robot >= 0 && ev === 'bump' && same(trial.start[trial.robot], r.at)}
-				{@const lean = bumping && trial?.nextSpot ? Math.sin(Math.PI * t) * 0.28 : 0}
+				{@const lean = bumping && trial?.nextSpot ? Math.sin(Math.PI * t) * LEAN : 0}
 				{@const dx = bumping && trial?.nextSpot ? (trial.nextSpot[0] - r.at[0]) * lean : 0}
 				{@const dy = bumping && trial?.nextSpot ? (trial.nextSpot[1] - r.at[1]) * lean : 0}
-				{@const hit = r.bump || bumping}
+				{@const hit = Math.min(1, (q.squash + lean) / LEAN)}
 				{@const unfold = rowShown(r.region, r.at[1])}
-				<g class="robot" class:lit={r.lit} class:hit transform="translate({q.x + dx + 0.5} {q.y + dy + 0.5}) scale({(1 - (q.squash + lean) * 0.5) * unfold} {(1 + (q.squash + lean) * 0.3) * unfold})">
+				{@const flash = blink(r)}
+				<g class="robot" class:lit={r.lit} transform="translate({q.x + dx + 0.5} {q.y + dy + 0.5}) scale({(1 - (q.squash + lean) * 0.5) * unfold} {(1 + (q.squash + lean) * 0.3) * unfold})">
 					<rect class="body" x="-0.34" y="-0.3" width="0.68" height="0.6" />
+					<!-- The bump's rose rises and fades with the lean, as a glow does, never in one frame. -->
+					{#if hit > 0}<rect class="flush" x="-0.34" y="-0.3" width="0.68" height="0.6" opacity={hit} />{/if}
+					{#if flash > 0}<rect class="flash" x="-0.34" y="-0.3" width="0.68" height="0.6" opacity={flash * 0.85} />{/if}
 					<rect class="eye" x="-0.2" y="-0.12" width="0.12" height="0.12" />
 					<rect class="eye" x="0.08" y="-0.12" width="0.12" height="0.12" />
 					<rect class="tread" x="-0.38" y="0.26" width="0.76" height="0.1" />
 				</g>
+				{#if gather !== null && r.region === world.active}
+					{@const s = 0.82 + (1 - gather) * 1.4}
+					<rect class="gather" x={q.x + 0.5 - s / 2} y={q.y + 0.5 - s / 2} width={s} height={s} opacity={Math.min(1, gather * 2.5) * (1 - gather * 0.4)} />
+				{/if}
 			{/each}
 		</Grid2D>
 		</div>
@@ -394,12 +494,22 @@
 			{/each}
 			{#if mine}{#each regions as r (r.id)}
 				<span class="cellbox" style={cellBox({ x: at(r.id).x + Math.floor(r.w / 2), y: at(r.id).y + Math.floor(r.h / 2) })}>
-					<span class="size" class:active={r.id === world.active} style:font-size="{15 / scale}px">{r.w}×{r.h}</span>
+					<span class="label" style:opacity={leaning && r.id !== world.active ? 0 : 1}>
+						<span class="size" class:active={r.id === world.active} style:font-size="{15 / scale}px">{r.w}×{r.h}</span>
+						{#if reach && reach.region === r.id}
+							<span class="reach" style:font-size="{13 / scale}px" title={reach.mapped ? 'stepsToShelter.size' : 'tiles the hatches’ searches reached'}>
+								{#if !reach.mapped}<span class="dim">hatch</span> <Counter value={reach.hatch} size={13 / scale} tone="warm" />{/if}
+								<Counter value={reach.tiles} size={13 / scale} tone="ice" /> <span class="dim">{reach.mapped ? 'mapped' : 'tiles'}</span>
+							</span>
+						{/if}
+					</span>
 				</span>
 			{/each}{/if}
 		{/snippet}
 		{#if radio}
-			<Tag x={view.size.w / 2} y={14} within={{ w: view.size.w, h: box.body.h }} tone="var(--warm-a)" size={14} glow={1 + 0.5 * glowLevel(Math.min(1, t * 2)) * (ev === 'radio' || ev === 'herd' ? 1 : 0)}>{radio.text}</Tag>
+			<Tag x={view.size.w / 2} y={14} within={{ w: view.size.w, h: box.body.h }} tone="var(--warm-a)" size={14} glow={1 + 0.5 * glowLevel(Math.min(1, t * 2)) * (ev === 'radio' || ev === 'herd' ? 1 : 0)}
+				>{radio}{#if lamp !== null}<span class="lamp" style:--k={lamp} title="changed">&nbsp;changed</span>{/if}</Tag
+			>
 		{/if}
 	</div>
 </div>
@@ -439,8 +549,18 @@
 		stroke-dasharray: 0.16 0.08;
 		shape-rendering: crispEdges;
 	}
+	.outline.filled {
+		stroke-dasharray: none;
+	}
 	.outline.left {
 		stroke: var(--cool-c);
+	}
+	.gather {
+		fill: none;
+		stroke: var(--warm-a);
+		stroke-width: 0.07;
+		stroke-dasharray: 0.16 0.08;
+		shape-rendering: crispEdges;
 	}
 	.aim {
 		stroke: var(--warm-a);
@@ -450,17 +570,20 @@
 	.robot .body {
 		fill: var(--warm-a);
 	}
+	.robot .flush {
+		fill: var(--red-b);
+	}
+	.robot .flash {
+		fill: var(--warm-b);
+	}
 	.robot .eye {
-		fill: var(--bg, #000);
+		fill: var(--bg);
 	}
 	.robot .tread {
 		fill: var(--warm-b);
 	}
 	.robot.lit .body {
 		fill: var(--warm-b);
-	}
-	.robot.hit .body {
-		fill: var(--red-b);
 	}
 	.robot rect {
 		shape-rendering: crispEdges;
@@ -475,7 +598,14 @@
 		line-height: 1;
 		color: var(--cool-b);
 	}
-	.size {
+	.label {
+		display: grid;
+		justify-items: center;
+		gap: 0.2em;
+		transition: opacity 300ms var(--ease-out);
+	}
+	.size,
+	.reach {
 		font-family: var(--pixel);
 		line-height: 1;
 		white-space: nowrap;
@@ -483,7 +613,25 @@
 		background: color-mix(in srgb, var(--bg) 70%, transparent);
 		padding: 0 0.3em;
 	}
+	.reach {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		color: var(--text);
+	}
+	.reach .dim {
+		color: var(--dim);
+	}
 	.size.active {
 		color: var(--text);
+	}
+	/* `changed` on the radio: dim while false, lit warm while true, stepping between as a glow. */
+	.lamp {
+		color: color-mix(in srgb, var(--warm-a) calc(var(--k) * 100%), var(--dim));
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.label {
+			transition: none;
+		}
 	}
 </style>
