@@ -24,8 +24,9 @@
 	 * Beats (ms): the screwdriver arcs in 0 to 180 and twists twice under the knot 180 to 440; the ribbon
 	 * snaps and slips off 440 to 760, the bow hops off and falls out of the frame 440 to 820 (quiet) and
 	 * the screwdriver withdraws 440 to 640. The burnt tiles mend 600 to 1920, ring by ring, 47 ms apart
-	 * in reading order; the last tile holds dark, then snaps in 2000 to 2160. The current runs the loop
-	 * 2160 to 2760 and the loop flares to 2920. The board shudders 2920 to 3000 and drops out of the
+	 * in reading order; the last tile holds dark, then snaps in 2000 to 2160, its spark lighting in steps
+	 * from 2120. The current runs the loop 2160 to 2760, the spark steps out 2760 to 2800 and the loop
+	 * flares to 2920. The board shudders 2920 to 3000 and drops out of the
 	 * frame 3000 to 3400 (`onreveal` at 3000, `onopened` as it is gone).
 	 */
 	let { opening, onopened, onreveal, compact = false }: UnwrapProps = $props();
@@ -111,6 +112,12 @@
 	const FLARE = [2760, 2920];
 	/** How long a tile the current passed stays bright before it steps down to lit: about 8 tiles of trail. */
 	const TRAIL = 75;
+	/** How long a tile stays white hot (flare) after the head reaches it: the ground about two frames cover. */
+	const HOT = 20;
+	/** How far apart a tile's steps up (faint, lit, bright) come before the head reaches it: one tile's time. */
+	const NEAR = 9;
+	/** How long the spark holds each step as it lights on the closing tile and as it goes out: one frame or more. */
+	const SPARK_STEP = 20;
 	const SHUDDER = [2920, 3000];
 	const DROP = [3000, 3400];
 
@@ -354,7 +361,14 @@
 					fill: 'forwards'
 				});
 			}
-			sootAEls[i]?.animate([{ opacity: 1 }, { opacity: 0 }], { delay: at, duration: 1, fill: 'forwards' });
+			// The char clears in two steps with the copper's first two thirds, the specks after it.
+			sootAEls[i]?.animate(
+				[
+					{ offset: 0, opacity: 0.5, easing: 'step-end' },
+					{ offset: 1, opacity: 0 }
+				],
+				{ delay: at, duration: draw / 3, fill: 'forwards' }
+			);
 			sootBEls[i]?.animate([{ opacity: 1 }, { opacity: 0 }], { delay: at + draw * 0.6, duration: 1, fill: 'forwards' });
 			copperEls[i]?.animate(
 				[
@@ -366,9 +380,13 @@
 			);
 		});
 
-		// The current: a spark runs the loop from the last tile round to it again at a steady speed. Each
-		// tile glows faint as it nears, bright as it passes, and steps down to lit behind it; then the
-		// whole loop steps bright, flares and settles bright.
+		// The current: a spark runs the loop from the last tile round to it again at a steady speed. It
+		// covers about two tiles a frame, so the copper it crosses carries the run: each tile climbs
+		// faint, lit, bright as the head nears, flares while the head is on it and the tile behind (about
+		// two tiles of white hot streak, the ground one frame covers, so frame follows frame), steps back
+		// to bright for the trail and down to lit behind it; then the whole loop steps bright, flares and
+		// settles bright. The spark lights up in steps on the closing tile as it snaps in, and steps down
+		// where it meets its tail as the loop flares.
 		const [r0, r1] = RUN;
 		const [f0, f1] = FLARE;
 		const centre = (key: string) => {
@@ -378,25 +396,36 @@
 		if (sparkEl) {
 			const frames: Keyframe[] = [...LOOP, LOOP[0]].map((key, i) => {
 				const [x, y] = centre(key);
-				return { offset: i / LOOP.length, transform: `translate(${x}px, ${y}px)`, opacity: 1 };
+				return { offset: i / LOOP.length, transform: `translate(${x}px, ${y}px)` };
 			});
-			frames.splice(frames.length - 1, 0, { ...frames[frames.length - 1], offset: 1 - 0.2 / LOOP.length });
-			frames[frames.length - 1].opacity = 0;
-			sparkEl.animate(frames, { delay: r0, duration: r1 - r0, fill: 'forwards' });
+			sparkEl.animate(frames, { delay: r0, duration: r1 - r0, fill: 'both' });
+			stepped(sparkEl, r1 + 3 * SPARK_STEP, [
+				[0, { opacity: 0 }],
+				[r0 - 2 * SPARK_STEP, { opacity: 1 / 3 }],
+				[r0 - SPARK_STEP, { opacity: 2 / 3 }],
+				[r0, { opacity: 1 }],
+				[r1, { opacity: 2 / 3 }],
+				[r1 + SPARK_STEP, { opacity: 1 / 3 }],
+				[r1 + 2 * SPARK_STEP, { opacity: 0 }],
+				[r1 + 3 * SPARK_STEP, { opacity: 0 }]
+			]);
 		}
 		const bright = glowFilter('ice', 1);
+		const flare = flareFilter(1.35)!;
 		TILES.forEach((tile, i) => {
 			const pass = PASS.get(`${tile.r},${tile.c}`)!;
 			const steps: [number, Keyframe][] = [
 				[0, { opacity: 0, filter: 'none' }],
-				[Math.max(r0, pass - 18), { opacity: 0.5, filter: 'none' }],
-				[pass, { opacity: 1, filter: bright }]
+				[Math.max(r0, pass - 3 * NEAR), { opacity: 0.5, filter: 'none' }],
+				[Math.max(r0, pass - 2 * NEAR), { opacity: 1, filter: 'none' }],
+				[Math.max(r0, pass - NEAR), { opacity: 1, filter: bright }],
+				[pass, { opacity: 1, filter: `${flare} ${bright}` }]
 			];
+			if (pass + HOT < f0) steps.push([pass + HOT, { opacity: 1, filter: bright }]);
 			if (pass + TRAIL < f0) steps.push([pass + TRAIL, { opacity: 1, filter: 'none' }]);
 			steps.push([f0, { opacity: 1, filter: bright }], [f1, { opacity: 1, filter: bright }]);
 			stepped(lightEls[i], f1, steps);
 		});
-		const flare = flareFilter(1.35)!;
 		stepped(lightsEl, f1, [
 			[0, { filter: 'none' }],
 			[f0 + 53, { filter: flare }],
