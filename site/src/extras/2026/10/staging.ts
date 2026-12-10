@@ -15,9 +15,10 @@ import type { Round } from '#lib/replay/timeline/schedule.js';
  * The slots: the input (and each result) on top, the ledger along the bottom, the lake in the rest.
  */
 export default staging({
-	// On a phone the input gets a deeper band (its rows must read at 10 px or more) and the ledger a
-	// shallower one (a row per region at its type's height), so the lake keeps as much room as it can.
-	slots: [slot('source', band('top', 0.28, 64, 180), band('top', 0.42, 60, 150)), slot('tray', band('bottom', 0.2, 112, 140), band('bottom', 0.28, 84, 110)), fill('main')],
+	// On a phone the input gets a deeper band (a few rows at a time at a size that reads) and the ledger
+	// room for a row per region at 18 px type, five regions on the developer's input; the lake leans in
+	// on one region there, so it keeps tiles that read in the room left.
+	slots: [slot('source', band('top', 0.28, 64, 180), band('top', 0.42, 60, 150)), slot('tray', band('bottom', 0.2, 112, 140), band('bottom', 0.4, 100, 130)), fill('main')],
 	phases: [
 		phase('parse', { part: 1, lines: [23] }, [enter('input', 'input', 'source', { bind: null }), enter('lake', 'lake', 'main', { bind: null, from: 'input' })], { watch: ['block'] }),
 		phase('search', { part: 1, lines: [25, 30, 31, 34] }, [leave('input'), enter('ledger', 'ledger', 'tray', { bind: null, from: 'lake' })], {
@@ -151,7 +152,8 @@ const MOVES: Partial<Record<Event, { first: number; least: number; beat?: number
 	merge: { first: 400, least: 50, beat: 110 },
 	merged: { first: 700, least: 120 },
 	heat: { first: 800, least: 160 },
-	start: { first: 900, least: 160 },
+	// The start state's boxes close in over the whole move, so it may be short and never stands still.
+	start: { first: 600, least: 160 },
 	radio: { first: 700, least: 160 },
 	outline: { first: 400, least: 60 },
 	aim: { first: 500, least: 70 },

@@ -24,17 +24,24 @@
 	const drawn = $derived(view.entering ? view.t : 1);
 	const narrow = $derived(view.size.w < NARROW);
 	/**
-	 * Every region's row fits the body: rows share its height and the type fills them (never under 11
-	 * px), as wide as part 2's row of numbers allows (about 24 em of letters and gaps on a wide stage).
+	 * Every region's row fits the body: rows share its height and the type fills them. VT323's digits
+	 * stand 0.56 em tall, so the type is never under 18 px where the row has the height (digits 10 px
+	 * tall), and never under 14 px. On a wide stage it is as wide as part 2's row of numbers allows
+	 * (about 24 em of letters and gaps); on a phone that row drops its words for it instead.
 	 */
 	const rowH = $derived(Math.min(44, (box.body.h - 2) / Math.max(1, regions.length)));
-	const font = $derived(Math.max(11, Math.min(narrow ? 16 : 22, rowH - 4, (view.size.w - 76) / 24)));
+	const font = $derived(narrow ? Math.max(14, Math.min(18, rowH - 2)) : Math.max(18, Math.min(22, rowH - 4, (view.size.w - 76) / 24)));
 	/**
-	 * Chips with their numbers need about 3.4 letters each; when a region's robots do not fit the row
-	 * that way (twelve robots on a phone), its chips fold to small squares that fill as each search
-	 * lands, the number in the tooltip.
+	 * A chip holds its number (two letters on an example, the tiles searched on the developer's input),
+	 * 0.4 em a letter, plus its padding, border and gap; when a region's robots do not fit the row that
+	 * way (twelve robots on a phone), its chips fold to small squares that fill as each search lands, the
+	 * number in the tooltip.
 	 */
-	const compact = $derived(Math.max(1, ...regions.map((r) => world.chips[r.id]?.length ?? 0)) * font * 1.9 + font * 9 > view.size.w - 12);
+	const compact = $derived.by(() => {
+		const most = Math.max(1, ...regions.map((r) => world.chips[r.id]?.length ?? 0));
+		const chip = (mine ? 4 : 2) * 0.4 * font + 14;
+		return font * 4 + 40 + most * chip > view.size.w - 12;
+	});
 	/** A value that changed on this step lands with a flare. */
 	const flash = (changed: boolean) => (changed && view.prev.index < view.now.index ? flareFilter(glowLevel(within(view.t, 0.2, 0.9))) : null);
 </script>
@@ -66,7 +73,7 @@
 					{/if}
 				{:else}
 					{@const p = world.popped[r.id]}
-					{@const digit = Math.min(font, rowH - 6)}
+					{@const digit = font}
 					{@const playing = !!world.moves[r.id] || world.home.has(r.id)}
 					{#if p}
 						<!-- On a phone the playback's move count takes the place of the search's sum, which it ends on. -->
@@ -82,7 +89,7 @@
 						{:else if mine}
 							<span class="pair" title="fewestStillNeeded(state), as a share of the start's"><span class="dim">est</span> {p.share ?? 100}%</span>
 						{/if}
-						<span class="pair" title="states popped"><span class="dim">popped</span> <Counter value={p.popped} size={digit} tone="deep" /></span>
+						<span class="pair" title="states popped"><span class="dim">{narrow ? 'pop' : 'popped'}</span> <Counter value={p.popped} size={digit} tone="deep" /></span>
 						<span class="pair" title="robots home in this state"><span class="dim">home</span> <span class="home">{p.home}/{p.n}</span></span>
 						{#if playing}
 							<span class="pair moves" title="moves of the winning broadcast"><span class="dim">moves</span> {#if mine || world.stopDistance[r.id] === null}<Redact hidden width={2} />{:else}<Counter value={world.moves[r.id]} size={digit} tone="warm" />{/if}</span>

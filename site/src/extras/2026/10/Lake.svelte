@@ -36,13 +36,18 @@
 	 * on one pane fills the body at the body's shape, whether the panes stand in a row or a stack.
 	 */
 	const field = $derived.by(() => {
-		const cell = Math.min(room.w / board.w, room.h / board.h);
-		const w = Math.max(board.w, Math.floor(room.w / cell + 1e-6));
-		const h = Math.max(board.h, Math.floor(room.h / cell + 1e-6));
+		// A tile of open ice on every side at the least, so leaning in never cuts a pane's glow off at
+		// the edge of the lake, where the camera stops.
+		const cell = Math.min(room.w / (board.w + 2), room.h / (board.h + 2));
+		const w = Math.max(board.w + 2, Math.floor(room.w / cell + 1e-6));
+		const h = Math.max(board.h + 2, Math.floor(room.h / cell + 1e-6));
 		return { w, h, ox: Math.floor((w - board.w) / 2), oy: Math.floor((h - board.h) / 2) };
 	});
 	/** The field's drawn size: as large as the body allows at its own shape. */
-	const cellPx = $derived(Math.max(1, Math.min(box.body.w / field.w, (box.body.h - 4) / field.h, 40)));
+	const cellIn = (body: { w: number; h: number }) => Math.max(1, Math.min(body.w / field.w, (body.h - 4) / field.h, 40));
+	const cellPx = $derived(cellIn(box.body));
+	/** The whole px per tile Grid2D draws at; a scale makes up the rest. */
+	const base = $derived(Math.max(1, Math.floor(cellPx + 1e-6)));
 	const world = $derived(worldAt(steps, regions, view.now.index));
 	const before = $derived(worldAt(steps, regions, view.prev.index));
 	const step = $derived(steps[view.now.index]);
@@ -58,13 +63,23 @@
 	/** A region's tile on the field. */
 	const tb = (r: number, p: XY) => ({ x: at(r).x + p[0], y: at(r).y + p[1] });
 
-	/** The camera leans in on the region at work when the lake holds several, and opens out for each parse and return. */
+	/**
+	 * The camera leans in on the region at work when the lake holds several. For each parse and return it
+	 * opens out to the whole lake, unless that would draw the tiles under `TILE` px (a phone): then it
+	 * stays on the region the parse reads, or the one worked last, so the tiles always read.
+	 */
+	const TILE = 8;
 	const aim = $derived.by((): Camera => {
 		const whole = { x: field.w / 2, y: field.h / 2, zoom: 1 };
-		if (regions.length < 2 || !step || step.line === 23 || step.line === 36 || step.line === 91) return whole;
+		const opens = !step || step.line === 23 || step.line === 36 || step.line === 91;
+		// Judged on the box the lake is headed for this step, so a glide between slots never flips it midway.
+		if (regions.length < 2 || (opens && (mine || Math.floor(cellIn(titled(view.rect).body)) >= TILE))) return whole;
 		const r = regions[world.active];
 		if (!r) return whole;
-		const zoom = Math.max(1, Math.min(field.w / (r.w + 2), field.h / (r.h + 2)));
+		// A frosted pane (the developer's input) has no maze to read: it leans in only as far as tiles of
+		// `TILE` px, so the panes around it stay in view instead of standing cut at the window's edges.
+		const most = mine ? Math.max(1, TILE / cellPx) : Infinity;
+		const zoom = Math.max(1, Math.min(field.w / (r.w + 2), field.h / (r.h + 2), most));
 		return { x: at(r.id).x + r.w / 2, y: at(r.id).y + r.h / 2, zoom };
 	});
 	const leaning = $derived(aim.zoom > 1);
@@ -344,6 +359,16 @@
 		if (ev === 'robots') return Math.sin(Math.PI * wave(t, r.i, r.n, { flight: 0.45 }));
 		return 0;
 	}
+	/**
+	 * How far a robot's ping has spread this step (0 when none), as line 25 finds the robots: in part 2
+	 * that line opens the search chapter and holds while the ledger enters, so each robot's ring takes
+	 * its own share of the whole hold instead of one quick blink.
+	 */
+	function ping(r: { region: number; i: number; n: number }): number {
+		if (!step || ev !== 'robots' || world.part !== 2 || r.region !== world.active || !forward) return 0;
+		const k = wave(t, r.i, r.n, { flight: 0.45, gap: 1 });
+		return k > 0 && k < 1 ? easeOut(k) : 0;
+	}
 
 	const hatches = $derived(mine ? [] : regions.flatMap((r) => hatchesOf(r).map((h) => ({ region: r.id, at: h }))));
 	function hatchLit(h: { region: number; at: XY }) {
@@ -376,7 +401,7 @@
 	const camera = $derived(glide.value);
 
 	/** The start state on line 53: a dashed box closes in on each robot, gathering them into one state. */
-	const gather = $derived(ev === 'start' && forward ? easeOut(t) : null);
+	const gather = $derived(ev === 'start' && forward ? easeInOut(t) : null);
 
 	/**
 	 * The distances the crack leaves floating over the ice, until each tile's merge sinks its number in:
@@ -413,6 +438,9 @@
 	<ActorTitle name="lake" type="List<Grid<Spot>>" note={regions.length > 1 ? `${regions.length} regions` : undefined} />
 	<div class="body" style:top="{box.body.y}px" style:height="{box.body.h}px">
 		<div class="board" style:width="{field.w * cellPx}px" style:height="{field.h * cellPx}px">
+		<!-- Grid2D draws whole px per tile; the rest of the room is made up by a scale, so a lake of
+		     1.8 px tiles fills its box instead of drawing at 1 px (and leaning in at half the size). -->
+		<div class="fit" style:width="{field.w * base}px" style:height="{field.h * base}px" style:transform="scale({cellPx / base})">
 		<Grid2D bounds={{ minX: 0, minY: 0, maxX: field.w - 1, maxY: field.h - 1 }} maxCell={40} glow {camera} {paint} overlay={sizes} label="The frozen lake: each region a maze of crystal under the ice">
 			{#each world.beams as b, i (i)}
 				{@const pts = b.path.map((q) => tb(b.region, q))}
@@ -479,6 +507,12 @@
 					<rect class="eye" x="0.08" y="-0.12" width="0.12" height="0.12" />
 					<rect class="tread" x="-0.38" y="0.26" width="0.76" height="0.1" />
 				</g>
+				{#if ping(r) > 0}
+					<!-- `findAll` finding each robot: a ring pings out from it, one robot after another in reading order. -->
+					{@const k = ping(r)}
+					{@const s = 0.9 + k * 1.6}
+					<rect class="ping" x={q.x + 0.5 - s / 2} y={q.y + 0.5 - s / 2} width={s} height={s} opacity={Math.sin(Math.PI * k) * 0.9} />
+				{/if}
 				{#if gather !== null && r.region === world.active}
 					{@const s = 0.82 + (1 - gather) * 1.4}
 					<rect class="gather" x={q.x + 0.5 - s / 2} y={q.y + 0.5 - s / 2} width={s} height={s} opacity={Math.min(1, gather * 2.5) * (1 - gather * 0.4)} />
@@ -486,7 +520,10 @@
 			{/each}
 		</Grid2D>
 		</div>
-		{#snippet sizes({ cellBox, scale }: { cellBox: (p: { x: number; y: number }) => string; scale: number })}
+		</div>
+		{#snippet sizes({ cellBox, scale: zoomed }: { cellBox: (p: { x: number; y: number }) => string; scale: number })}
+			<!-- The text keeps its px size through Grid2D's own scale and the board's fit scale both. -->
+			{@const scale = (zoomed * cellPx) / base}
 			{#each floating as n (n.key)}
 				<span class="cellbox" style={cellBox(n.at)}>
 					<span class="num" style:font-size="{11 / scale}px" style:opacity={n.k} style:transform="translateY({(1 - n.k) * 30}%)">{n.d}</span>
@@ -527,10 +564,17 @@
 		display: grid;
 		place-items: center;
 	}
+	/*
+	 * A block, not a grid: as a grid item the board's Grid2D could not shrink below the width it last
+	 * drew at (an item's min-width is its content's), so a lake whose box shrinks kept its old size and
+	 * spilled out of its box.
+	 */
 	.board {
 		position: relative;
-		display: grid;
-		place-items: center;
+		display: block;
+	}
+	.fit {
+		transform-origin: 0 0;
 	}
 	.hatch {
 		fill: var(--warm-b);
@@ -560,6 +604,12 @@
 		stroke: var(--warm-a);
 		stroke-width: 0.07;
 		stroke-dasharray: 0.16 0.08;
+		shape-rendering: crispEdges;
+	}
+	.ping {
+		fill: none;
+		stroke: var(--warm-a);
+		stroke-width: 0.08;
 		shape-rendering: crispEdges;
 	}
 	.aim {
