@@ -42,29 +42,22 @@
 	const text = $derived(sketch.join('\n'));
 
 	const body = $derived(titled(view.size, TITLE).body);
-	/** The sketch as a block of rows at the largest type that fits the band, or in two or three blocks side by side when that is larger. */
+	/**
+	 * The sketch in the board's own shape: one block, a char per cell on a square pitch (as wide as it is
+	 * tall), so its rows and columns match the board's beside it and a row of the sketch is the row of
+	 * tiles it becomes. The pitch is the largest that fits the column.
+	 */
 	const lay = $derived.by(() => {
 		const rows = Math.max(1, sketch.length);
-		let best = { size: 0, cols: 1 };
-		for (const cols of [1, 2, 3]) {
-			const perCol = Math.ceil(rows / cols);
-			const byH = (body.h - 6) / perCol;
-			const byW = (body.w - 16) / (cols * (w + 2) * 0.62);
-			const size = Math.min(22, byH, byW);
-			if (size > best.size + 0.5) best = { size, cols };
-		}
-		const perCol = Math.ceil(rows / best.cols);
-		const ch = best.size * 0.62;
-		const colW = (w + 2) * ch;
-		const left = body.x + (body.w - best.cols * colW) / 2 + ch * 1.5;
-		const top = body.y + (body.h - perCol * best.size) / 2 + best.size * 0.5;
-		return { ...best, perCol, ch, colW, left, top };
+		const pitch = Math.min(26, (body.h - 8) / rows, (body.w - 8) / w);
+		const left = body.x + (body.w - w * pitch) / 2 + pitch / 2;
+		const top = body.y + (body.h - rows * pitch) / 2 + pitch / 2;
+		return { pitch, size: Math.max(10, pitch * 0.92), left, top };
 	});
 	const at = (i: number) => {
 		const y = Math.floor(i / (w + 1));
 		const x = i % (w + 1);
-		const col = Math.floor(y / lay.perCol);
-		return { x: lay.left + col * lay.colW + x * lay.ch, y: lay.top + (y % lay.perCol) * lay.size };
+		return { x: lay.left + Math.min(x, w - 1) * lay.pitch, y: lay.top + y * lay.pitch };
 	};
 	/** The row and column the parse reads now (col -1 for a whole row). */
 	const reading = $derived.by(() => {
@@ -84,7 +77,7 @@
 			<span class="ch" class:lit={lit(y, x)} class:read={read(y, x)} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{lay.size}px">{sketch[y][x]}</span>
 		{/if}
 	{/snippet}
-	{#snippet secret()}<span class="secret"><Redact hidden width={14} /></span>{/snippet}
+	{#snippet secret()}<span class="secret"><Redact hidden width={Math.max(4, Math.min(14, Math.floor((view.size.w - 24) / 10)))} /></span>{/snippet}
 </TypedInput>
 
 <style>
@@ -92,15 +85,19 @@
 		position: absolute;
 		transform: translate(-50%, -50%);
 		font-family: var(--mono);
-		line-height: 1;
+		/* A line box as tall as the glyph, so no char reads as cut by its own box. */
+		line-height: 1.2;
 		color: var(--text);
 		text-shadow: 0 0 6px var(--glow);
 		transition:
+			transform 220ms var(--ease-out),
 			color 220ms var(--ease-out),
 			text-shadow 220ms var(--ease-out);
 	}
-	/* The char or row the parse reads now glows warm, like a pencil line under the lamp. */
+	/* The char or row the parse reads now glows warm, like a pencil line under the lamp, and lifts a
+	   little off the paper as it is read across to the board. */
 	.ch.lit {
+		transform: translate(-50%, -56%);
 		color: var(--warm-a);
 		text-shadow: 0 0 8px color-mix(in srgb, var(--warm-a) 60%, transparent);
 	}

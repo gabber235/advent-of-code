@@ -13,14 +13,18 @@ import { single, snapshots, type Snap } from './board';
  * closed loop ringing red and the try rolling back, until the board is full and one current runs the
  * whole loop. On the developer's input the board is sealed and only the trays of each kind's share move.
  *
- * The slots: the sketch (and each result) on top, the queue along the bottom, the stack of guesses at
- * the right (along the bottom too on a phone), the board in the rest.
+ * The slots: the sketch in a column at the left, in the board's shape so its rows sit beside the rows
+ * they become; each result in a band on top; the queue along the bottom, the stack of guesses at the
+ * right, the board in the rest. On a phone the stage is taller than wide and the board is held by its
+ * height, so the stack keeps a narrow column at the right (not a band under the board) and the queue a
+ * thinner band: the board gets the height.
  */
 export default staging({
 	slots: [
-		slot('source', band('top', 0.2, 56, 120), band('top', 0.18, 52, 96)),
-		slot('tray', band('bottom', 0.16, 64, 92)),
-		slot('side', band('right', 0.2, 120, 190), band('bottom', 0.14, 60, 84)),
+		slot('source', band('left', 0.3, 120, 260), band('left', 0.44, 110, 130)),
+		slot('sum', band('top', 0.2, 56, 120), band('top', 0.18, 52, 96)),
+		slot('tray', band('bottom', 0.16, 64, 92), band('bottom', 0.12, 56, 64)),
+		slot('side', band('right', 0.2, 120, 190), band('right', 0.3, 90, 104)),
 		fill('main')
 	],
 	phases: [
@@ -30,7 +34,7 @@ export default staging({
 		phase('deduce', { part: 1, lines: [109, 110, 120, 126, 128, 133, 136, 139] }, [leave('input'), enter('todo', 'todo', 'tray', { bind: null, from: 'board' })], {
 			watch: [w('point', notPoint), w('direction', notDetail), w('possible', notDetail), w('newPlacement', notDetail), f('todo.size'), f('newlyPlaced.size')]
 		}),
-		phase('print', { part: 1, lines: [228] }, [leave('todo'), enter('result', 'result', 'source', { bind: null, from: 'board' })], {
+		phase('print', { part: 1, lines: [228] }, [leave('todo'), enter('result', 'result', 'sum', { bind: null, from: 'board' })], {
 			watch: [w('point', notCell), w('placement.trace?.time', notCell), w('point.positionFactor', notCell)]
 		}),
 		phase('return', { part: 1, lines: [231] }, [], { watch: ['result'] }),
@@ -44,7 +48,7 @@ export default staging({
 		phase('solve', { part: 2, lines: [235, 209, 211, 214, 215, 216, 217, 218, 223] }, [enter('stack', 'stack', 'side', { bind: null, from: 'board' })], {
 			watch: [f('totalTraces'), w('point', (s) => s.line === 235 || notPoint(s)), w('possibility', (s) => s.line === 235), w('placed.size', (s) => s.line === 235), w('loopSize', (s) => s.line === 235)]
 		}),
-		phase('print', { part: 2, lines: [228] }, [leave('todo'), leave('stack'), enter('result', 'result', 'source', { bind: null, from: 'board' })], {
+		phase('print', { part: 2, lines: [228] }, [leave('todo'), leave('stack'), enter('result', 'result', 'sum', { bind: null, from: 'board' })], {
 			watch: [w('point', notCell), w('placement.trace?.time', notCell), w('point.positionFactor', notCell)]
 		}),
 		phase('return', { part: 2, lines: [237] }, [], { watch: ['result'] })

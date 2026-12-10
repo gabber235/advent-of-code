@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Grid2D, Path, clamp01, easeIn, easeOut, glowLevel, shutOff, within, fitCells, type CellPainter } from '#lib/replay/index.js';
+	import { Grid2D, Path, clamp01, easeIn, easeInOut, easeOut, glowLevel, lerp, shutOff, within, fitCells, type CellPainter } from '#lib/replay/index.js';
 	import { ActorTitle, Tag, slotRects, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
-	import { From, LINKS, NONE, PAD, SHAPES, TIME, changes, pts, single, snapshots, type Pt, type Shape, type Snap } from './board';
+	import { From, LINKS, NONE, PAD, SHAPES, TIME, changes, price, pts, single, snapshots, type Pt, type Shape } from './board';
 	import Sealed from './Sealed.svelte';
 	import script, { eventOf } from './staging';
 
@@ -84,10 +84,18 @@
 	}
 
 	/** The board paint: the rim of edge pads, each tile's ground, the pads. */
-	const rimGlow = $derived(ev === 'rim' ? glowLevel(t) : 1);
+	/** The rim's cells clockwise from the top left corner, for the wall of edge pads lighting round on line 110. */
+	const rim = $derived.by(() => {
+		const out: Pt[] = [];
+		for (let x = -1; x <= W; x++) out.push([x, -1]);
+		for (let y = 0; y <= H; y++) out.push([W, y]);
+		for (let x = W - 1; x >= -1; x--) out.push([x, H]);
+		for (let y = H - 1; y >= 0; y--) out.push([-1, y]);
+		return out;
+	});
 	function paint(p: CellPainter) {
 		if (!now) return;
-		p.alpha(Math.min(1, 0.5 * rimGlow));
+		p.alpha(0.5);
 		for (let x = -1; x <= W; x++) {
 			p.cell(x, -1, '--line');
 			p.cell(x, H, '--line');
@@ -134,45 +142,66 @@
 	/** The printer: the row and column its head is over, and the prices flying from it into the sum. */
 	const printing = $derived(ev === 'cell' || ev === 'line');
 	const row = $derived(Number(d.row ?? 0));
-	/** A row step: the carriage returns to the row's start over `RETURN` of the move, then sweeps it. */
-	const RETURN = 0.15;
-	const SWEEP = 0.7;
+	/**
+	 * The printer's head, as a span of the row it is over (`x`, `w` in cells): on a cell step it is one
+	 * cell wide and rides to that cell; on a row step it is a line printer's bar as wide as the board,
+	 * which prints the whole row at once (its hammers strike left to right) and steps down a row. Every
+	 * move starts where the head stood at the end of the step before (`from`), so a merged beat of cell
+	 * steps glides once over the cells it prints, and the first row step widens the head into the bar
+	 * from the cell it stopped on. It fades in on the first print step, where it stood nowhere before.
+	 */
+	type Head = { x: number; w: number; y: number };
+	const headOf = (s: (typeof steps)[number] | undefined): Head | null => {
+		if (!s || s.line !== 228 || s.part !== step?.part) return null;
+		const r = Number(s.data?.row ?? 0);
+		return 'col' in (s.data ?? {}) ? { x: Number(s.data?.col ?? 0), w: 1, y: r } : { x: 0, w: W, y: r };
+	};
 	const head = $derived.by(() => {
-		if (!printing) return null;
-		const k = t;
-		if (ev === 'cell') {
-			const col = Number(d.col ?? 0);
-			const from = col === 0 ? col : col - 1;
-			return { x: from + (col - from) * easeOut(within(k, 0, 0.3)), y: row };
-		}
-		const back = easeOut(within(k, 0, RETURN));
-		if (k < RETURN) return { x: (W - 1) * (1 - back), y: row - 1 + back };
-		return { x: Math.min(W - 1, ((k - RETURN) / SWEEP) * (W - 1)), y: row };
+		const to = printing ? headOf(step) : null;
+		if (!to) return null;
+		const from = view.prev.index < view.now.index ? headOf(steps[view.prev.index]) : null;
+		const e = easeInOut(within(t, 0, ev === 'cell' ? 0.45 : 0.4));
+		const a = from ?? to;
+		return { x: lerp(a.x, to.x, e), w: lerp(a.w, to.w, e), y: lerp(a.y, to.y, e), shown: from ? 1 : within(t, 0, 0.3) };
 	});
+	/** On a row step, when each hammer strikes its cell (0 to 1 of the move), left to right after the bar arrives. */
+	const strike = (x: number) => 0.3 + (x / Math.max(1, W - 1)) * 0.2;
 	/** Where the sum stands: the result's box, or where the source slot will put it while it is still entering. */
 	const target = $derived.by(() => {
-		const r = view.place('result') ?? slotRects(script.slots, ['source', 'main'], view.stage.w, view.stage.h).source;
+		const r = view.place('result') ?? slotRects(script.slots, ['sum', 'main'], view.stage.w, view.stage.h).sum;
 		return { x: r.x - view.rect.x + r.w / 2, y: r.y - view.rect.y + r.h * 0.6 };
 	});
+	/**
+	 * The price flying from the printer into the sum: one tag per step, so tags never cross each other.
+	 * A cell step sends `time×positionFactor` from its cell; a row step sends the row's total from the
+	 * middle of the bar once its hammers have struck. It leaves and lands at rest.
+	 */
 	const flights = $derived.by(() => {
-		if (!printing || !now || !one || view.ms < 260) return [];
-		const out: { key: string; text: string; x: number; y: number; k: number }[] = [];
-		const xs = ev === 'cell' ? [Number(d.col ?? 0)] : Array.from({ length: W }, (_, x) => x);
-		for (const x of xs) {
-			const m = now.masks[row * W + x];
-			const s = single(m);
-			if (!s) continue;
-			const factor = 1 + row + x * 1000;
-			const start = ev === 'cell' ? 0.2 : RETURN + (x / Math.max(1, W - 1)) * SWEEP;
-			const k = within(t, start, ev === 'cell' ? 0.65 : Math.min(0.3, 1 - start));
-			if (k <= 0 || k >= 1) continue;
-			const sx = px(x);
-			const sy = py(row);
-			const e = easeOut(k);
-			const lift = Math.sin(Math.PI * k) * 40;
-			out.push({ key: `${row}:${x}`, text: ev === 'cell' ? `${TIME[s]}×${factor}` : String(TIME[s] * factor), x: sx + (target.x - sx) * e, y: sy + (target.y - sy) * easeIn(k) - lift, k });
+		// A trip shorter than this cannot read as travel (craft, Timing): the sum still rolls up, no tag flies.
+		if (!printing || !now || !one || view.ms < 400) return [];
+		let text = '';
+		let sx = 0;
+		let start = 0.2;
+		if (ev === 'cell') {
+			const x = Number(d.col ?? 0);
+			const s = single(now.masks[row * W + x]);
+			if (!s) return [];
+			text = `${TIME[s]}×${1 + row + x * 1000}`;
+			sx = px(x);
+		} else {
+			let total = 0;
+			for (let x = 0; x < W; x++) total += price(now.masks[row * W + x], x, row);
+			if (total === 0) return [];
+			text = String(total);
+			sx = px((W - 1) / 2);
+			start = strike(W - 1) + 0.05;
 		}
-		return out;
+		const k = within(t, start, 0.85 - start);
+		if (k <= 0 || k >= 1) return [];
+		// It rises first and drifts across later, a curve that comes up into the sum from below and never
+		// climbs past it into the result's title.
+		const sy = py(row);
+		return [{ key: `${row}:${ev}`, text, x: lerp(sx, target.x, easeInOut(k)), y: lerp(sy, target.y, 1 - (1 - k) * (1 - k)), k }];
 	});
 
 	const off = $derived(shutOff(view.leaving ? view.t : 0));
@@ -239,6 +268,14 @@
 					{/each}
 				{/if}
 
+				{#if ev === 'rim' && now}
+					<!-- `outsideSides`: the rim lights round the board as a wall of edge pads, a pad lamp running clockwise. -->
+					{#each rim as [x, y], j (j)}
+						{@const k = wave(t, j, rim.length, { flight: 0.3 })}
+						{#if k > 0 && k < 1}<rect class="rimlit" x={lx(x) + 0.06} y={ly(y) + 0.06} width="0.88" height="0.88" opacity={Math.sin(Math.PI * k) * 0.9} />{/if}
+					{/each}
+				{/if}
+
 				{#if ev === 'count' && now}
 					<!-- `totalTraces`: every tile that is not a pad ticks once as the count passes it. -->
 					{@const tiles = cells.filter((c) => c.m !== PAD)}
@@ -286,9 +323,20 @@
 				{/if}
 
 				{#if head}
-					<!-- The printer's head: a carriage riding the row it prints. -->
-					<rect class="head" x={lx(head.x) - 0.02} y={ly(head.y) - 0.12} width="1.04" height="1.24" />
-					<rect class="row" x={lx(0)} y={ly(head.y) + 0.02} width={W} height="0.96" />
+					<!-- The printer's head: a carriage riding the row, then a line printer's bar over it. -->
+					<g opacity={head.shown}>
+						<rect class="row" x={lx(0)} y={ly(head.y) + 0.02} width={W} height="0.96" />
+						{#if ev === 'line' && now}
+							<!-- Each hammer strikes its trace as the bar prints the row, left to right. -->
+							{#each Array.from({ length: W }, (_, x) => x) as x (x)}
+								{#if single(now.masks[row * W + x])}
+									{@const k = within(t, strike(x), 0.25)}
+									{#if k > 0 && k < 1}<rect class="hit" x={lx(x) + 0.1} y={ly(row) + 0.1} width="0.8" height="0.8" opacity={Math.sin(Math.PI * k) * 0.7} />{/if}
+								{/if}
+							{/each}
+						{/if}
+						<rect class="head" x={lx(head.x) - 0.02} y={ly(head.y) - 0.12} width={head.w + 0.04} height="1.24" />
+					</g>
 				{/if}
 			</Grid2D>
 			</div>
@@ -327,10 +375,12 @@
 		stroke-width: 0.24;
 		stroke-linecap: square;
 	}
+	/* The flare round a trace clicking in: blurred, so the glow fades out instead of ending at the stroke's square edge. */
 	.halo {
 		fill: none;
 		stroke-width: 0.42;
 		stroke-linecap: square;
+		filter: blur(2px);
 	}
 	.pulse {
 		fill: none;
@@ -339,6 +389,9 @@
 	}
 	.tick {
 		fill: var(--warm-a);
+	}
+	.rimlit {
+		fill: var(--cool-c);
 	}
 	.probe {
 		fill: color-mix(in srgb, var(--warm-a) 25%, transparent);
@@ -368,5 +421,8 @@
 	}
 	.row {
 		fill: color-mix(in srgb, var(--warm-a) 8%, transparent);
+	}
+	.hit {
+		fill: color-mix(in srgb, var(--warm-a) 30%, transparent);
 	}
 </style>

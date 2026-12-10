@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { easeOut, glowLevel, within } from '#lib/replay/index.js';
+	import { glowLevel, within } from '#lib/replay/index.js';
 	import { Finish, type ActorView } from '#lib/replay/stage/index.js';
 
 	/**
@@ -16,14 +16,18 @@
 	/** The sum so far: it lands late in each print step, as that step's tags arrive. */
 	const sum = $derived.by(() => {
 		if (view.mine) return null;
+		// Leaving, it keeps its own part's answer as it fades; the next part's empty sum is not its value.
+		if (view.leaving) return Number(view.prev.partVars.result ?? view.prev.partVars.sum ?? 0);
 		if (returning) return Number(view.now.partVars.result ?? 0);
 		const now = Number(view.now.partVars.sum ?? 0);
 		const was = view.prev.part === view.now.part ? Number(view.prev.partVars.sum ?? 0) : 0;
 		return view.t >= 0.85 || view.entering ? now : was;
 	});
-	const playing = $derived(view.prev.index === view.now.index - 1);
-	const land = $derived(returning && playing ? easeOut(within(view.t, 0, 0.4)) : undefined);
-	const flare = $derived(returning && playing ? glowLevel(within(view.t, 0.2, 0.7)) : undefined);
+	/**
+	 * On the return line the sum is already on the wheels (the last tag landed in it): it stays where it
+	 * stands and only flares, a step past full and back, like a price the terminal prints in bold.
+	 */
+	const flare = $derived(returning ? glowLevel(within(view.t, 0, 0.6)) : undefined);
 </script>
 
-<Finish {view} name={name.length * 7.3 + 80 <= view.size.w ? name : 'printTime()'} value={sum} grow {land} {flare} />
+<Finish {view} name={name.length * 7.3 + 80 <= view.size.w ? name : 'printTime()'} value={sum} grow {flare} />

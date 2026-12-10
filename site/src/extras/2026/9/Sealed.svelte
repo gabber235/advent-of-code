@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PixelCanvas, clamp01, easeOut, glowLevel, shutOff, within, type Painter } from '#lib/replay/index.js';
+	import { PixelCanvas, clamp01, easeOut, flareFilter, glowLevel, shutOff, within, type Painter } from '#lib/replay/index.js';
 	import { ActorTitle, NARROW, titled, type ActorView } from '#lib/replay/stage/index.js';
 	import { LINKS, TRAYS, seeded, type Shape } from './board';
 	import { eventOf } from './staging';
@@ -64,8 +64,8 @@
 	const lay = $derived.by(() => {
 		const b = box.body;
 		if (narrow) {
-			// The trays keep at least 70 px for their piles and labels; the board takes what is left.
-			const side = Math.max(40, Math.min(b.w - 16, b.h * 0.52, b.h - 88));
+			// The trays keep 84 px for their piles, shares and labels; the board takes all the rest.
+			const side = Math.max(40, Math.min(b.w - 16, b.h - 102));
 			return { board: { x: b.x + (b.w - side) / 2, y: b.y + 4, s: side }, trays: { x: b.x + 8, y: b.y + side + 14, w: b.w - 16, h: b.h - side - 18 } };
 		}
 		const side = Math.max(60, Math.min(b.h - 8, b.w * 0.55));
@@ -87,8 +87,9 @@
 		for (let y = 0; y < rows; y++)
 			for (let x = 0; x < TEX; x++) {
 				const v = marks[y * TEX + x];
+				// Only the quiet scenery tones: `deep` is the pad tone, and a texel in it would read as a pad at a real place.
 				p.alpha(0.18 + v * 0.3);
-				p.cell(x, y, v < left * 1.6 ? '--dim' : v > 0.93 ? '--cool-c' : '--line');
+				p.cell(x, y, v < left * 1.6 ? '--dim' : '--line');
 			}
 		p.alpha(1);
 	}
@@ -131,7 +132,8 @@
 	<div class="plate" style:left="{lay.board.x}px" style:top="{lay.board.y}px" style:width="{lay.board.s}px" style:height="{lay.board.s}px">
 		<PixelCanvas cols={TEX} rows={TEX} {paint} label="the sealed board: a burn texture from a fixed seed" />
 		<svg class="over" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-			<rect class="frame" x="0.5" y="0.5" width="99" height="99" style:opacity={pulse > 1 ? 1 : 0.8} />
+			<!-- Each chunk, try and the count light the frame a step past full and back (a stepped glow, never on and off). -->
+			<rect class="frame" x="0.5" y="0.5" width="99" height="99" style:opacity={0.8} style:filter={flareFilter(pulse)} />
 			{#if parsed < 1}
 				<rect class="beam" x="0" y={parsed * 100 - 0.6} width="100" height="1.2" />
 			{/if}
