@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Grid2D, Path, clamp01, easeIn, easeInOut, easeOut, glowLevel, lerp, shutOff, within, fitCells, type CellPainter } from '#lib/replay/index.js';
-	import { ActorTitle, Tag, slotRects, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
-	import { From, LINKS, NONE, PAD, SHAPES, TIME, changes, price, pts, single, snapshots, type Pt, type Shape } from './board';
+	import { ActorTitle, Tag, finishFont, slotRects, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { From, LINKS, NONE, PAD, SHAPES, TAG_LANDS, TIME, changes, price, printerTime, pts, single, snapshots, type Pt, type Shape } from './board';
 	import Sealed from './Sealed.svelte';
 	import script, { eventOf } from './staging';
 
@@ -139,6 +139,11 @@
 	const px = (x: number) => ox + (lx(x) + 0.5) * fit.cell;
 	const py = (y: number) => oy + (ly(y) + 0.5) * fit.cell;
 
+	/** Text widths for keeping a tag's way clear: a 12 px mono letter (the titles), a pixel font letter per px of size (the tags and the sum). */
+	const MONO_12 = 7.2;
+	const PIXEL_EM = 0.41;
+	const TAG_FONT = 12;
+
 	/** The printer: the row and column its head is over, and the prices flying from it into the sum. */
 	const printing = $derived(ev === 'cell' || ev === 'line');
 	const row = $derived(Number(d.row ?? 0));
@@ -156,32 +161,77 @@
 		const r = Number(s.data?.row ?? 0);
 		return 'col' in (s.data ?? {}) ? { x: Number(s.data?.col ?? 0), w: 1, y: r } : { x: 0, w: W, y: r };
 	};
+	/** The sum opens on this step: the printer waits until it stands on screen (`printerTime`). */
+	const opening = $derived(printing && view.now.actors.some((a) => a.id === 'result' && a.since === view.now.index));
+	/** The printer's own time in this step: the head, the hammers and the tags run on it. */
+	const pt = $derived(printing ? printerTime(view.now.beats, opening, t) : t);
 	const head = $derived.by(() => {
 		const to = printing ? headOf(step) : null;
 		if (!to) return null;
 		const from = view.prev.index < view.now.index ? headOf(steps[view.prev.index]) : null;
-		const e = easeInOut(within(t, 0, ev === 'cell' ? 0.45 : 0.4));
+		const e = easeInOut(within(pt, 0, ev === 'cell' ? 0.45 : 0.4));
 		const a = from ?? to;
-		return { x: lerp(a.x, to.x, e), w: lerp(a.w, to.w, e), y: lerp(a.y, to.y, e), shown: from ? 1 : within(t, 0, 0.3) };
+		return { x: lerp(a.x, to.x, e), w: lerp(a.w, to.w, e), y: lerp(a.y, to.y, e), shown: from ? 1 : within(pt, 0, 0.3) };
 	});
 	/** On a row step, when each hammer strikes its cell (0 to 1 of the move), left to right after the bar arrives. */
 	const strike = (x: number) => 0.3 + (x / Math.max(1, W - 1)) * 0.2;
-	/** Where the sum stands: the result's box, or where the source slot will put it while it is still entering. */
+	/**
+	 * Where a tag lands: on the sum's wheels, right of its `part N =`, in the result's box (or where its
+	 * slot will put it while it is still entering), in this actor's px. The answer is centred in the box,
+	 * so the wheels' centre sits half the label's width and half the gap right of the box's middle,
+	 * whatever their number.
+	 */
 	const target = $derived.by(() => {
 		const r = view.place('result') ?? slotRects(script.slots, ['sum', 'main'], view.stage.w, view.stage.h).sum;
-		return { x: r.x - view.rect.x + r.w / 2, y: r.y - view.rect.y + r.h * 0.6 };
+		const mid = titled(r).mid;
+		const font = finishFont(r);
+		const label = 'part 1 ='.length * PIXEL_EM * 0.75 * font;
+		return { x: r.x - view.rect.x + mid.x + label / 2 + 6, y: r.y - view.rect.y + mid.y };
 	});
+	/** The board's title, `grid: DenseGrid<Placement> · W×H`, as wide as `ActorTitle` sets it (12 px mono). */
+	const titleWidth = $derived(8 + ((view.size.w > 380 ? 'grid: DenseGrid<Placement> · ' : 'grid · ') + `${W}×${H}`).length * MONO_12);
+	/**
+	 * A tag's way from its cell to the sum, clear of every other mark: across the board to the top of
+	 * its rim, in a lane right of the board's title, up through the gap over the board, and into the
+	 * wheels from below (or from the right, when the title pushes the lane past them), never over the
+	 * board's title or the sum's label.
+	 */
+	function way(sx: number, sy: number, half: number): { x: number; y: number }[] {
+		const lane = Math.max(target.x, Math.min(titleWidth + half + 10, view.size.w - half));
+		const top = oy + fit.cell * 0.5;
+		const out = [
+			{ x: sx, y: sy },
+			{ x: lane, y: top }
+		];
+		if (lane - target.x > 1) out.push({ x: lane, y: target.y });
+		out.push({ x: target.x, y: target.y });
+		return out;
+	}
+	/** The point a share `e` of the way along a path of straight legs. */
+	function along(points: { x: number; y: number }[], e: number): { x: number; y: number } {
+		const legs = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+		let left = e * legs.reduce((a, b) => a + b, 0);
+		for (let i = 0; i < legs.length; i++) {
+			if (left <= legs[i] || i === legs.length - 1) {
+				const f = legs[i] > 0 ? Math.min(1, left / legs[i]) : 1;
+				return { x: lerp(points[i].x, points[i + 1].x, f), y: lerp(points[i].y, points[i + 1].y, f) };
+			}
+			left -= legs[i];
+		}
+		return points[points.length - 1];
+	}
 	/**
 	 * The price flying from the printer into the sum: one tag per step, so tags never cross each other.
 	 * A cell step sends `time×positionFactor` from its cell; a row step sends the row's total from the
-	 * middle of the bar once its hammers have struck. It leaves and lands at rest.
+	 * middle of the bar once its hammers have struck. It leaves and lands at rest, on the printer's time,
+	 * so on the step the sum opens it waits for the sum and lands on it as the sum takes its value.
 	 */
 	const flights = $derived.by(() => {
 		// A trip shorter than this cannot read as travel (craft, Timing): the sum still rolls up, no tag flies.
 		if (!printing || !now || !one || view.ms < 400) return [];
 		let text = '';
 		let sx = 0;
-		let start = 0.2;
+		let start = opening ? 0 : 0.2;
 		if (ev === 'cell') {
 			const x = Number(d.col ?? 0);
 			const s = single(now.masks[row * W + x]);
@@ -196,12 +246,10 @@
 			sx = px((W - 1) / 2);
 			start = strike(W - 1) + 0.05;
 		}
-		const k = within(t, start, 0.85 - start);
+		const k = within(pt, start, TAG_LANDS - start);
 		if (k <= 0 || k >= 1) return [];
-		// It rises first and drifts across later, a curve that comes up into the sum from below and never
-		// climbs past it into the result's title.
-		const sy = py(row);
-		return [{ key: `${row}:${ev}`, text, x: lerp(sx, target.x, easeInOut(k)), y: lerp(sy, target.y, 1 - (1 - k) * (1 - k)), k }];
+		const at = along(way(sx, py(row), (text.length * PIXEL_EM * TAG_FONT + 8) / 2), easeInOut(k));
+		return [{ key: `${row}:${ev}`, text, x: at.x, y: at.y, k }];
 	});
 
 	const off = $derived(shutOff(view.leaving ? view.t : 0));
@@ -291,7 +339,8 @@
 					<rect class="probe" x={lx(x) + 0.08} y={ly(y) + 0.08} width="0.84" height="0.84" opacity={Math.sin(Math.PI * k) * 0.8} />
 				{/each}
 
-				{#if ring.length > 2 && (ev === 'probe' || ev === 'loop')}
+				<!-- A probe that closes the whole circuit (the last try) draws no ring of its own: the final check's current lights it as it passes, so the loop is never lit whole before the spark runs. -->
+				{#if ring.length > 2 && ((ev === 'probe' && ring.length < Number(view.now.partVars.totalTraces ?? Infinity)) || ev === 'loop')}
 					{@const closed = [...ring, ring[0]].map(([x, y]) => ({ x, y }))}
 					{#if ev === 'probe'}
 						<Path points={closed} progress={easeOut(within(t, 0.2, 0.75))} tone="warm" width={0.22} />
@@ -330,7 +379,7 @@
 							<!-- Each hammer strikes its trace as the bar prints the row, left to right. -->
 							{#each Array.from({ length: W }, (_, x) => x) as x (x)}
 								{#if single(now.masks[row * W + x])}
-									{@const k = within(t, strike(x), 0.25)}
+									{@const k = within(pt, strike(x), 0.25)}
 									{#if k > 0 && k < 1}<rect class="hit" x={lx(x) + 0.1} y={ly(row) + 0.1} width="0.8" height="0.8" opacity={Math.sin(Math.PI * k) * 0.7} />{/if}
 								{/if}
 							{/each}
@@ -346,7 +395,7 @@
 			<Tag x={px(neighbor[0]) + (neighbor[0] - (point?.[0] ?? 0)) * fit.cell * 0.9} y={py(neighbor[1]) + (neighbor[1] - (point?.[1] ?? 0)) * fit.cell * 0.9 - (neighbor[1] === point?.[1] ? fit.cell * 0.9 : 0)} within={view.size} opacity={within(t, 0.3, 0.3)} size={14}>{possible === 'all' ? 'all' : [...possible].join(' ')}</Tag>
 		{/if}
 		{#each flights as f (f.key)}
-			<Tag x={f.x} y={f.y} size={12} look="chip" opacity={Math.min(1, f.k * 4, (1 - f.k) * 6)} z={4}>{f.text}</Tag>
+			<Tag x={f.x} y={f.y} size={TAG_FONT} look="chip" opacity={Math.min(1, f.k * 4, (1 - f.k) * 6)} z={4}>{f.text}</Tag>
 		{/each}
 	</div>
 {/if}

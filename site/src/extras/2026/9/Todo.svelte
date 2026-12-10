@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Tape, shutOff } from '#lib/replay/index.js';
 	import { ActorTitle, titled, type ActorView } from '#lib/replay/stage/index.js';
+	import { queueFold } from './board';
 
 	/**
 	 * `todo`, the queue of tiles still to look at, as a strip of chips along the bottom, front on the
@@ -21,9 +22,17 @@
 	const cell = $derived(Math.max(18, Math.min(32, box.body.h - 22)));
 	const off = $derived(shutOff(view.leaving ? view.t : 0));
 	const rise = $derived(view.entering ? 1 - view.t : 0);
+	/** On the developer's input the empty queue folds shut once `solve` samples its tries (`queueFold`): it sinks and fades as the board takes its band. */
+	const fold = $derived(queueFold(view));
 </script>
 
-<div class="todo" style:transform="{off.transform} translateY({rise * 24}px)" style:filter={off.filter} style:opacity={view.entering ? Math.min(1, view.t * 2) : off.fade}>
+<div
+	class="todo"
+	style:transform="{off.transform} translateY({rise * 24 + fold * 16}px)"
+	style:filter={off.filter}
+	style:opacity={(view.entering ? Math.min(1, view.t * 2) : off.fade) * (1 - Math.min(1, fold * 2.5))}
+	style:visibility={fold >= 1 ? 'hidden' : null}
+>
 	<ActorTitle name="todo" type="ArrayDeque<Point>" note={size} typeShown={view.size.w > 340} />
 	<div class="strip" style:top="{box.body.y}px" style:height="{box.body.h}px">
 		<Tape label="the queue of tiles to look at" {cells} text={() => '·'} tone={(_, i) => (i === 0 ? 'warm' : 'cool')} {cell} numbers={false} />

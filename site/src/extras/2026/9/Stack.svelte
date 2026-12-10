@@ -77,12 +77,15 @@
 			const at = wasLo + k;
 			if (overlap && at >= lo && at < first) return;
 			const lifts = at >= first;
-			out.push({ key: `o${at}`, chip, pos: at - (lifts ? wasFloor : oldFloor), drop: 1, lift: lifts ? easeIn(within(t, 0, 0.6)) : 0 });
+			// Every old chip rides the sliding floor, lifting or not, so a chip lifting off never stands still
+			// while the chips that stay slide through its place (two sets on top of each other).
+			out.push({ key: `o${at}`, chip, pos: at - oldFloor, drop: 1, lift: lifts ? easeIn(within(t, 0, 0.5)) : 0 });
 		});
 		now.forEach((chip, k) => {
 			const at = nowLo + k;
 			const drops = at >= first;
-			out.push({ key: `n${at}`, chip, pos: at - (drops ? nowFloor : newFloor), drop: drops ? easeOut(within(t, 0.35, 0.65)) : 1, lift: 0 });
+			// A new chip drops onto its level once the old chip there has lifted off, riding the floor too.
+			out.push({ key: `n${at}`, chip, pos: at - newFloor, drop: drops ? easeOut(within(t, 0.5, 0.5)) : 1, lift: 0 });
 		});
 		return out.filter((c) => c.lift < 1 && c.pos > -1 && c.pos < room + 1);
 	});

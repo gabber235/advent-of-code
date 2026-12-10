@@ -30,7 +30,7 @@
 
 {#snippet value({ name, value, mine }: stage.WatchEntry)}
 	<span class="slot" style:min-width={SLOT[name] ? `${SLOT[name]}ch` : null}>
-		{#if isHidden(value) || (mine && value === null && (name === 'point' || name === 'char'))}
+		{#if isHidden(value) || (mine && value === null && (name === 'point' || name === 'char' || name === 'result'))}
 			<Redact hidden width={3} />
 		{:else if typeof value === 'number' || value === undefined}
 			<stage.WatchValue {value} {mine} />

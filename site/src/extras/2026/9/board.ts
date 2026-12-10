@@ -1,4 +1,5 @@
-import type { StageStep } from '#lib/replay/stage/index.js';
+import { easeInOut } from '#lib/replay/index.js';
+import type { ActorView, StageStep } from '#lib/replay/stage/index.js';
 
 /**
  * The mainboard as the trace gives it, and what each step does to it. On an example every step that
@@ -175,6 +176,42 @@ export function seeded(seed: number) {
 		s ^= s << 5;
 		return ((s >>> 0) % 10_000) / 10_000;
 	};
+}
+
+/**
+ * The share of the sum's own entrance by which it has landed (`Finish`'s `land`), when it opens on the
+ * printer's first step: the printer waits for it.
+ */
+export const SUM_LANDS = 0.3;
+/** The share of the printer's time by which a tag lands in the sum and the sum takes its value. */
+export const TAG_LANDS = 0.85;
+
+/**
+ * The printer's own time in a step, 0 to 1, from the step's time `t` (the whole move). On the step the
+ * sum opens (the queue leaves, the board glides, the sum enters last), the printer holds until the sum
+ * stands on screen at its starting value, then runs in the rest of the move, so the first tag has a sum
+ * to land on and the bar never moves while the layout does. On any other step it is `t`.
+ */
+export function printerTime(beats: Readonly<Record<string, { start: number; end: number }>>, entering: boolean, t: number): number {
+	const b = beats.result;
+	if (!entering || !b) return t;
+	const from = b.start + (b.end - b.start) * SUM_LANDS;
+	return Math.max(0, Math.min(1, (t - from) / Math.max(1e-6, 1 - from)));
+}
+
+/**
+ * How far the queue has folded away on the developer's input, 0 to 1. There `solve` samples its tries
+ * (a step per 20, on line 211) and `todo` stays empty from the first sample to the print, so the queue's
+ * strip folds shut on that step and the sealed board takes its band. The examples fill and empty the
+ * queue in every try, so it stays open there. (A chapter of its own would fold it on the stage, but a
+ * tenth chapter does not fit the chapter line on a phone.)
+ */
+export function queueFold(view: Pick<ActorView, 'mine' | 'steps' | 'now' | 'prev' | 't'>): number {
+	if (!view.mine) return 0;
+	const at = view.steps.findIndex((s) => s.part === 2 && s.line === 211);
+	if (at < 0 || view.now.index < at) return 0;
+	// The move onto the first sample (or a beat that merges it with the next ones) folds it; `t` is 1 after a jump.
+	return view.prev.index < at ? easeInOut(view.t) : 1;
 }
 
 /** The tray kinds on the developer's input, as the trace keys them, and their names. */
