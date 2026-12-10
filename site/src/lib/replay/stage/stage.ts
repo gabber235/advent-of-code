@@ -81,9 +81,13 @@ export const move = (id: string, slot: string): Cue => ({ op: 'move', id, slot }
  *   then the watch keeps the value from before the step. A merged beat plays its steps in equal sub
  *   beats, and each step's value lands at that share of its own sub beat;
  * - `unset(step)`, true on a step where the variable holds no one value (a chunk of many values runs
- *   at once), so the watch shows it unset instead of the last value it held.
+ *   at once), so the watch shows it unset instead of the last value it held;
+ * - `shows(step)`, false on a step where the variable is out of scope (a loop's variables while the
+ *   code runs outside the loop), so the watch leaves it out there and the row has room for the rest.
  */
-export type Watched = string | { name: string; fold?: boolean; lands?: (step: StageStep) => number; unset?: (step: StageStep) => boolean };
+export type Watched =
+	| string
+	| { name: string; fold?: boolean; lands?: (step: StageStep) => number; unset?: (step: StageStep) => boolean; shows?: (step: StageStep) => boolean };
 
 export function phase(title: string, at: { part: number; lines: readonly number[] }, cues: readonly Cue[] = [], options: { watch?: readonly Watched[] } = {}): PhaseDef {
 	return { title, part: at.part, lines: at.lines, cues, watch: options.watch ?? [] };
@@ -333,7 +337,8 @@ export function watchOf(
 		return watchOf(script, state, { steps: motion.steps, before: beat.at(sub - 1), t: motion.t * n - k });
 	}
 	const step = motion?.steps[state.index];
-	return p.watch.map((w) => {
+	const inScope = (w: Watched) => typeof w === 'string' || !w.shows || !step || w.shows(step);
+	return p.watch.filter(inScope).map((w) => {
 		const { name, fold, lands, unset } = typeof w === 'string' ? { name: w, fold: false, lands: undefined, unset: undefined } : w;
 		let value = state.partVars[name];
 		if (step && unset?.(step)) value = undefined;
