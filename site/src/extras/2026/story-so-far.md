@@ -46,6 +46,11 @@ to load; the Elves just want ice cream, but the soft serve machine is broken. Yo
 grid mainboard with its traces burnt away, deduce every tile that can only take one shape for the
 parlor's circuit printer, then fill in the rest so every trace joins one single closed loop.
 
+**Day 10, Icy Expanse.** At a frozen lake the train loads time crystals, mined from the lakebed for
+reasons nobody can name. Groups of robots must all sit in shielded shelters before a harvest; you
+steer each robot home through its crystal maze in the fewest moves, then, in broadcast mode, herd a
+whole group with one shared string of commands.
+
 ## Recurring characters and things
 
 - **You**: the traveller sent along on the train, solving each stop's riddle.
@@ -62,9 +67,11 @@ parlor's circuit printer, then fill in the rest so every trace joins one single 
   screwdriver and their circuit printer.
 - **Printers**: the port's pay per colour printer and the parlor's circuit printer, which prices
   each trace by its shape and its place on the board.
+- **The robots**: machines that do exactly what they are told, from the thunder farm's field robot
+  to the lake's crystal miners, herded home by radio.
 - **The cargo**: the six kinds of part from the shed, crates of thunder, jars of petrichor,
-  parabolas from the port, tanks of magic smoke, crates of pixie dust, and a buried barrel of
-  quantum uncertainty.
+  parabolas from the port, tanks of magic smoke, crates of pixie dust, a buried barrel of
+  quantum uncertainty, and time crystals from under the ice.
 - **Six colours**: the robot's rainbow path and the barcodes' stripes share red, orange, yellow,
   green, blue and violet.
 
@@ -86,6 +93,8 @@ parlor's circuit printer, then fill in the rest so every trace joins one single 
   with a guarded station where a gate leads into the neutrino collector under the rock.
 - **The ice cream parlor**: a warm, pastel café below the mountains with a glass counter of tubs, a
   broken chrome soft serve machine and a little circuit printer in the back.
+- **The icy expanse**: a wide frozen lake under pale light, its clear ice showing the robots'
+  crystal mazes on the lakebed below.
 
 ## The quest
 
@@ -99,4 +108,6 @@ way to fire: at the volcano the cargo is no longer gathered but dug up, a treasu
 In the cold mountain pass the obstacle is a locked gate rather than a broken machine, and the key
 is a word grown from a seed into a ribbon too long to ever write out. Below the pass comes the first
 stop with no cargo at all: a quiet ice cream break, three days before the twelfth, where the only
-job is to mend a dessert machine by closing one loop of circuit.
+job is to mend a dessert machine by closing one loop of circuit. On the frozen lake the cargo
+is the strangest yet, time crystals nobody can explain, and the riddle is one of command: a whole
+crowd of robots answering a single voice.
