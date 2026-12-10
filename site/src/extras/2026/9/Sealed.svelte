@@ -73,12 +73,18 @@
 	}
 	/** The trays' width beside the board on a phone: four piles across with room for their shares. */
 	const BESIDE = 116;
+	type Body = { x: number; y: number; w: number; h: number };
+	/** Below, the trays keep 84 px for their piles, shares and labels; beside, a column of two rows. */
+	const belowSide = (b: Body) => Math.max(40, Math.min(b.w - 16, b.h - 102));
+	const besideSide = (b: Body) => (b.h - 8 >= 2 * (LABEL + SHARE + 24) + 8 ? Math.min(b.h - 8, b.w - BESIDE - 24) : 0);
+	/** Where the trays stand in a body: beside on a wide stage; on a phone, whichever leaves the board the bigger square. */
+	const modeOf = (b: Body): 'below' | 'beside' => (!narrow || besideSide(b) > belowSide(b) ? 'beside' : 'below');
 	/**
 	 * Where the board and the trays stand in a body. On a wide stage the trays stand beside the board in
 	 * one row. On a phone they stand below it in one row, or beside it in two rows of four, whichever
 	 * leaves the board the bigger square: the board fills the room it has.
 	 */
-	function layout(b: { x: number; y: number; w: number; h: number }): Geo {
+	function layout(b: Body): Geo {
 		if (!narrow) {
 			const side = Math.max(60, Math.min(b.h - 8, b.w * 0.55));
 			const gap = 24;
@@ -86,10 +92,9 @@
 			const x0 = b.x + (b.w - side - gap - tw) / 2;
 			return { board: { x: x0, y: b.y + (b.h - side) / 2, s: side }, bars: row(x0 + side + gap, b.y + 8, tw, b.h - 16, 8) };
 		}
-		// Below, the trays keep 84 px for their piles, shares and labels; beside, a column of two rows.
-		const below = Math.max(40, Math.min(b.w - 16, b.h - 102));
-		const beside = b.h - 8 >= 2 * (LABEL + SHARE + 24) + 8 ? Math.min(b.h - 8, b.w - BESIDE - 24) : 0;
-		if (below >= beside)
+		const below = belowSide(b);
+		const beside = besideSide(b);
+		if (modeOf(b) === 'below')
 			return { board: { x: b.x + (b.w - below) / 2, y: b.y + 4, s: below }, bars: row(b.x + 8, b.y + below + 14, b.w - 16, Math.min(b.h - below - 18, 140), 8) };
 		const gap = 16;
 		const x0 = b.x + (b.w - beside - gap - BESIDE) / 2;
@@ -123,13 +128,32 @@
 	}
 	const grown = (body: { x: number; y: number; w: number; h: number }, ext: number) => ({ ...body, h: body.h + ext });
 	/**
-	 * While the box glides (the queue folding away, the stack leaving, the sum opening), the layout glides
-	 * from the one its old box had to the one its new box has, so a switch from trays below to trays
-	 * beside morphs instead of jumping.
+	 * While the box glides (the queue folding away, the stack leaving, the sum opening), the board glides
+	 * from the square its old box had to the one its new box has. Where the trays stand is picked once per
+	 * box, so it changes only on these glides, at a phase's opening: when it stays, the trays glide with
+	 * the board; when it changes (below to beside), their piles never slide across each other. The trays
+	 * switch off to a line where they stood, like a picture tube, and switch back on in their new place
+	 * (`switching`, 0 to 1 off, then 1 to 0 on).
 	 */
-	const lay = $derived.by(() => {
-		if (!view.glide) return layout(grown(box.body, band(view.now) * fold));
-		return mixGeo(layout(grown(titled(view.glide.from).body, band(view.prev) * foldBefore)), layout(grown(titled(view.rect).body, band(view.now) * fold)), view.glide.k);
+	const glided = $derived.by(() => {
+		const to = grown(box.body, band(view.now) * fold);
+		if (!view.glide) return { geo: layout(to), switching: 0 };
+		const fromBody = grown(titled(view.glide.from).body, band(view.prev) * foldBefore);
+		const toBody = grown(titled(view.rect).body, band(view.now) * fold);
+		const a = layout(fromBody);
+		const b = layout(toBody);
+		const k = view.glide.k;
+		if (modeOf(fromBody) === modeOf(toBody)) return { geo: mixGeo(a, b, k), switching: 0 };
+		const board = mixGeo(a, b, k).board;
+		return { geo: { board, bars: k < 0.5 ? a.bars : b.bars }, switching: k < 0.5 ? within(k, 0, 0.5) : 1 - within(k, 0.5, 0.5) };
+	});
+	const lay = $derived(glided.geo);
+	/** The trays switching off and on: the picture tube's squeeze, round the middle of the trays. */
+	const tube = $derived(shutOff(glided.switching));
+	const trayMid = $derived.by(() => {
+		const xs = lay.bars.flatMap((g) => [g.x, g.x + g.w]);
+		const ys = lay.bars.flatMap((g) => [g.y, g.y + SHARE + g.pile + LABEL + 4]);
+		return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 	});
 
 	/** The burn texture: a fixed seed, a burn mark per texel, lit cooler as the board's burnt share drops. */
@@ -215,6 +239,7 @@
 		{/if}
 	</div>
 	<svg class="trays" width={view.size.w} height={view.size.h} aria-label="tile trays: each kind's share of the board">
+		<g style:transform-origin="{trayMid.x}px {trayMid.y}px" style:transform={glided.switching > 0 ? tube.transform : null} style:filter={glided.switching > 0 ? tube.filter : null} opacity={tube.fade}>
 		{#each bars as b, i (b.k)}
 			{@const g = lay.bars[i]}
 			{@const h = (b.v / top) * g.pile}
@@ -230,6 +255,7 @@
 				<path class="glyph" d={glyph(b.k as Shape, mid, cy, 7)} />
 			{/if}
 		{/each}
+		</g>
 	</svg>
 </div>
 

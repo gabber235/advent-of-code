@@ -191,16 +191,17 @@
 	/** The board's title, `grid: DenseGrid<Placement> · W×H`, as wide as `ActorTitle` sets it (12 px mono). */
 	const titleWidth = $derived(8 + ((view.size.w > 380 ? 'grid: DenseGrid<Placement> · ' : 'grid · ') + `${W}×${H}`).length * MONO_12);
 	/**
-	 * A tag's way from its cell to the sum, clear of every other mark: across the board to the top of
-	 * its rim, in a lane right of the board's title, up through the gap over the board, and into the
-	 * wheels from below (or from the right, when the title pushes the lane past them), never over the
-	 * board's title or the sum's label.
+	 * A tag's way from its cell to the sum, clear of every other mark: straight up its own column to the
+	 * board's rim (so it never rises out of a pad it passes on a slant), along the rim to a lane right of
+	 * the board's title, up through the gap over the board, and into the wheels from below (or from the
+	 * right, when the title pushes the lane past them), never over the board's title or the sum's label.
 	 */
 	function way(sx: number, sy: number, half: number): { x: number; y: number }[] {
 		const lane = Math.max(target.x, Math.min(titleWidth + half + 10, view.size.w - half));
 		const top = oy + fit.cell * 0.5;
 		const out = [
 			{ x: sx, y: sy },
+			{ x: sx, y: top },
 			{ x: lane, y: top }
 		];
 		if (lane - target.x > 1) out.push({ x: lane, y: target.y });
@@ -240,10 +241,19 @@
 			sx = px(x);
 		} else {
 			let total = 0;
-			for (let x = 0; x < W; x++) total += price(now.masks[row * W + x], x, row);
+			// The total leaves from the priced tile nearest the bar's middle, in a column with no pad above it where
+			// one has none: a pad prints 0 and stays quiet, so no tag rises from or through one.
+			const clear = (x: number) => !Array.from({ length: row }, (_, y) => now.masks[y * W + x]).includes(PAD);
+			const rank = (x: number) => Math.abs(x - (W - 1) / 2) + (clear(x) ? 0 : W);
+			let from = -1;
+			for (let x = 0; x < W; x++) {
+				const p = price(now.masks[row * W + x], x, row);
+				total += p;
+				if (p > 0 && (from < 0 || rank(x) < rank(from))) from = x;
+			}
 			if (total === 0) return [];
 			text = String(total);
-			sx = px((W - 1) / 2);
+			sx = px(from);
 			start = strike(W - 1) + 0.05;
 		}
 		const k = within(pt, start, TAG_LANDS - start);
