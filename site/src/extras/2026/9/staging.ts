@@ -46,7 +46,8 @@ export default staging({
 		}),
 		// The count opens `solve`: the number the final loop must reach is the first thing the search holds.
 		phase('solve', { part: 2, lines: [235, 209, 211, 214, 215, 216, 217, 218, 223] }, [enter('stack', 'stack', 'side', { bind: null, from: 'board' })], {
-			watch: [f('totalTraces'), w('point', (s) => s.line === 235 || notPoint(s)), w('possibility', (s) => s.line === 235), w('placed.size', (s) => s.line === 235), w('loopSize', (s) => s.line === 235)]
+			// `totalTraces` never folds away, so the row keeps the same five columns on every step of the search.
+		watch: [w('totalTraces'), w('point', (s) => s.line === 235 || notPoint(s)), w('possibility', (s) => s.line === 235), w('placed.size', (s) => s.line === 235), w('loopSize', (s) => s.line === 235)]
 		}),
 		phase('print', { part: 2, lines: [228] }, [leave('todo'), leave('stack'), enter('result', 'result', 'sum', { bind: null, from: 'board' })], {
 			watch: [w('point', notCell), w('placement.trace?.time', notCell), w('point.positionFactor', notCell)]

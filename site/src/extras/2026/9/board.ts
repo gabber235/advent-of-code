@@ -200,17 +200,19 @@ export function printerTime(beats: Readonly<Record<string, { start: number; end:
 }
 
 /**
- * How far the queue has folded away on the developer's input, 0 to 1. There `solve` samples its tries
- * (a step per 20, on line 211) and `todo` stays empty from the first sample to the print, so the queue's
- * strip folds shut on that step and the sealed board takes its band. The examples fill and empty the
- * queue in every try, so it stays open there. (A chapter of its own would fold it on the stage, but a
- * tenth chapter does not fit the chapter line on a phone.)
+ * How far the queue has folded away on the developer's input, 0 to 1. There `todo` is empty when
+ * `solve` opens and holds at most the one tile each of the first few tries pushes (popped on the next
+ * step), so the queue's strip folds shut on solve's first step (the count, line 235), as the stack of
+ * guesses enters, and the sealed board takes its band for the whole search: one layout for the phase,
+ * not a band opening and shutting round a single chip. The examples fill and empty the queue in every
+ * try, so it stays open there. (A chapter of its own would fold it on the stage, but a tenth chapter
+ * does not fit the chapter line on a phone.)
  */
 export function queueFold(view: Pick<ActorView, 'mine' | 'steps' | 'now' | 'prev' | 't'>): number {
 	if (!view.mine) return 0;
-	const at = view.steps.findIndex((s) => s.part === 2 && s.line === 211);
+	const at = view.steps.findIndex((s) => s.part === 2 && s.line === 235);
 	if (at < 0 || view.now.index < at) return 0;
-	// The move onto the first sample (or a beat that merges it with the next ones) folds it; `t` is 1 after a jump.
+	// The move onto the count (or a beat that merges it with the next ones) folds it; `t` is 1 after a jump.
 	return view.prev.index < at ? easeInOut(view.t) : 1;
 }
 

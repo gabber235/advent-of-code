@@ -15,7 +15,8 @@
 		if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number')) return `(${v[0]}, ${v[1]})`;
 		if (name === 'possible' && typeof v === 'string') return v === 'all' ? 'all' : `{${[...v].join(' ')}}`;
 		if (name === 'direction' && typeof v === 'string') return v;
-		if (name === 'loopSize' && v === null) return 'null';
+		// An open path closes no loop: a dash, not a bare `null` that reads like a bug.
+		if (name === 'loopSize' && v === null) return '-';
 		return String(v);
 	}
 	/** The widest value each watched name takes, in letters: its slot keeps that width, so the row never shifts as the value changes. */

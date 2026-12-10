@@ -22,7 +22,7 @@
 	const cell = $derived(Math.max(18, Math.min(32, box.body.h - 22)));
 	const off = $derived(shutOff(view.leaving ? view.t : 0));
 	const rise = $derived(view.entering ? 1 - view.t : 0);
-	/** On the developer's input the empty queue folds shut once `solve` samples its tries (`queueFold`): it sinks and fades as the board takes its band. */
+	/** On the developer's input the empty queue folds shut as `solve` opens (`queueFold`): it sinks and fades as the board takes its band. */
 	const fold = $derived(queueFold(view));
 </script>
 
