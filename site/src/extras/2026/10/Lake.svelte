@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { Counter, Grid2D, Path, easeInOut, easeOut, glowLevel, shutOff, within, type CellPainter } from '#lib/replay/index.js';
 	import { token } from '#lib/replay/mark/tone.js';
+	import { SizeTween } from '#lib/replay/motion/size.svelte.js';
 	import { CameraTween } from '#lib/replay/space/camera.svelte.js';
-	import type { Camera } from '#lib/replay/space/grid.js';
+	import { viewRect, type Camera } from '#lib/replay/space/grid.js';
 	import { ActorTitle, TITLE, Tag, slotRects, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
 	import { hatchesOf, pack, regionsOf, same, tileKey, worldAt, type XY } from './model';
 	import script, { eventOf } from './staging';
@@ -36,11 +37,11 @@
 	 * on one pane fills the body at the body's shape, whether the panes stand in a row or a stack.
 	 */
 	const field = $derived.by(() => {
-		// A tile of open ice on every side at the least, so leaning in never cuts a pane's glow off at
-		// the edge of the lake, where the camera stops.
-		const cell = Math.min(room.w / (board.w + 2), room.h / (board.h + 2));
-		const w = Math.max(board.w + 2, Math.floor(room.w / cell + 1e-6));
-		const h = Math.max(board.h + 2, Math.floor(room.h / cell + 1e-6));
+		// Two tiles of open ice on every side at the least, so leaning in on a pane by the lake's edge
+		// (where the camera stops) leaves room for its glow and the margin's fade, never a cut.
+		const cell = Math.min(room.w / (board.w + 4), room.h / (board.h + 4));
+		const w = Math.max(board.w + 4, Math.floor(room.w / cell + 1e-6));
+		const h = Math.max(board.h + 4, Math.floor(room.h / cell + 1e-6));
 		return { w, h, ox: Math.floor((w - board.w) / 2), oy: Math.floor((h - board.h) / 2) };
 	});
 	/** The field's drawn size: as large as the body allows at its own shape. */
@@ -89,6 +90,24 @@
 		() => field.h,
 		() => 800
 	);
+	/**
+	 * Leaned in, the open ice beside the pane at work fades out toward the lake's edges, so the panes
+	 * around it melt into the margin instead of standing as hard slices cut by the window. Per axis, in
+	 * screen px: the free room between the pane and each side of the view the camera heads for (clamped
+	 * to the lake, so a pane by the lake's edge has less on that side), less a little so the pane itself
+	 * stays whole. Each side glides, never jumping when the work moves on: it opens faster than the
+	 * camera closes in (so it is there before the window cuts a neighbour) and closes at the camera's pace.
+	 */
+	const margins = $derived.by(() => {
+		const r = regions[world.active];
+		if (!leaning || !r) return [0, 0, 0, 0];
+		const v = viewRect(aim, field.w, field.h);
+		const px = cellPx / v.span;
+		const o = at(r.id);
+		const room = [o.x - v.left, v.left + field.w * v.span - (o.x + r.w), o.y - v.top, v.top + field.h * v.span - (o.y + r.h)];
+		return room.map((c) => Math.max(0, (c - 0.35) * px));
+	});
+	const fade: SizeTween[] = [0, 1, 2, 3].map((i) => new SizeTween(() => margins[i], () => (margins[i] > (fade[i]?.value ?? 0) ? 300 : 800)));
 
 	const C = {
 		floor: token('line'),
@@ -254,9 +273,15 @@
 		const now = world.floodDone[r.id] ?? 0;
 		const was = before.part === world.part ? (before.floodDone[r.id] ?? 0) : 0;
 		if (ev === 'probe') fillPane(p, r.id, 0.45 * (1 - Math.abs(1 - 2 * t)), C.cool);
+		// `findAll` reading the pane for robots (line 25): a warm band runs down it row by row, as the
+		// code reads it, and leaves the rows it read faintly warm. No robot's place shows.
+		if (ev === 'robots' && forward) scan(p, r.id, t);
 		if (ev === 'hatch') {
 			fillPane(p, r.id, heatOf(now), C.mid);
 			fillPane(p, r.id, 0.22 * Math.sin(Math.PI * t), C.hot);
+			// A hatch found: a beacon rings out from the pane's middle, twice over the hold (where the
+			// hatch really is stays hidden, as with the crack).
+			if (forward) for (const k of [t * 1.6, t * 1.6 - 0.6]) beacon(p, r.id, k);
 		}
 		if (ev === 'crack') {
 			fillPane(p, r.id, heatOf(now), C.mid);
@@ -280,6 +305,45 @@
 			for (let x = 0; x < r.w; x++) {
 				p.alpha(k * (0.6 + hash(x, y) * 0.4));
 				p.cell(o.x + x, o.y + y, tone);
+			}
+	}
+
+	/** A reading band `k` (0 to 1) of the way down a pane: bright on the row read, the rows above it warm and settling. */
+	function scan(p: CellPainter, id: number, k: number) {
+		const r = regions[id];
+		if (!r) return;
+		const o = at(id);
+		const row = easeInOut(k) * (r.h + 2) - 1;
+		// The band brightens in as it starts and fades as it ends, so it never stands full strength on
+		// the pane's top or bottom edge (a glow cut off by a straight line).
+		const band = Math.max(0, Math.min(1, row / 3, (r.h - 1 - row) / 3));
+		for (let y = 0; y < r.h; y++) {
+			const d = row - y;
+			if (d < -1) continue;
+			const a = d < 1 ? (0.5 * (1 - Math.abs(d)) + 0.1) * band + 0.04 : 0.12 * Math.max(0.4, 1 - d / r.h);
+			for (let x = 0; x < r.w; x++) {
+				p.alpha(a * (0.7 + hash(x, y) * 0.3));
+				p.cell(o.x + x, o.y + y, d < 1 ? C.warm : C.hot);
+			}
+		}
+	}
+
+	/** A square ring of warm light `k` (0 to 1) of the way out from a pane's middle to its edge, fading as it goes. */
+	function beacon(p: CellPainter, id: number, k: number) {
+		const r = regions[id];
+		if (!r || k <= 0 || k >= 1) return;
+		const o = at(id);
+		const cx = (r.w - 1) / 2;
+		const cy = (r.h - 1) / 2;
+		const reach = easeOut(k) * Math.max(cx, cy) + 0.5;
+		for (let y = 0; y < r.h; y++)
+			for (let x = 0; x < r.w; x++) {
+				// Square rings, stretched to the pane's shape, so the light reaches every edge together.
+				const d = Math.max((Math.abs(x - cx) / Math.max(cx, 1)) * Math.max(cx, cy), (Math.abs(y - cy) / Math.max(cy, 1)) * Math.max(cx, cy));
+				const off = Math.abs(d - reach);
+				if (off > 1.2) continue;
+				p.alpha((1 - off / 1.2) * 0.6 * (1 - k));
+				p.cell(o.x + x, o.y + y, C.warm);
 			}
 	}
 
@@ -399,6 +463,8 @@
 		return on ? glowLevel(t) : 1 - easeOut(t);
 	});
 	const camera = $derived(glide.value);
+	/** The ping ring's line in tiles: a tenth of one, and never under 2 px on screen (a phone's tiles are small). */
+	const pingStroke = $derived(Math.max(0.1, 2 / Math.max(1, cellPx * camera.zoom)));
 
 	/** The start state on line 53: a dashed box closes in on each robot, gathering them into one state. */
 	const gather = $derived(ev === 'start' && forward ? easeInOut(t) : null);
@@ -437,7 +503,7 @@
 <div class="lake" style:transform={off.transform} style:filter={off.filter} style:opacity={off.fade}>
 	<ActorTitle name="lake" type="List<Grid<Spot>>" note={regions.length > 1 ? `${regions.length} regions` : undefined} />
 	<div class="body" style:top="{box.body.y}px" style:height="{box.body.h}px">
-		<div class="board" style:width="{field.w * cellPx}px" style:height="{field.h * cellPx}px">
+		<div class="board" class:zoomed={camera.zoom > 1} style:width="{field.w * cellPx}px" style:height="{field.h * cellPx}px" style:--fl="{fade[0].value}px" style:--fr="{fade[1].value}px" style:--ft="{fade[2].value}px" style:--fb="{fade[3].value}px">
 		<!-- Grid2D draws whole px per tile; the rest of the room is made up by a scale, so a lake of
 		     1.8 px tiles fills its box instead of drawing at 1 px (and leaning in at half the size). -->
 		<div class="fit" style:width="{field.w * base}px" style:height="{field.h * base}px" style:transform="scale({cellPx / base})">
@@ -511,7 +577,7 @@
 					<!-- `findAll` finding each robot: a ring pings out from it, one robot after another in reading order. -->
 					{@const k = ping(r)}
 					{@const s = 0.9 + k * 1.6}
-					<rect class="ping" x={q.x + 0.5 - s / 2} y={q.y + 0.5 - s / 2} width={s} height={s} opacity={Math.sin(Math.PI * k) * 0.9} />
+					<rect class="ping" x={q.x + 0.5 - s / 2} y={q.y + 0.5 - s / 2} width={s} height={s} opacity={Math.sin(Math.PI * k) * 0.9} style:stroke-width={pingStroke} />
 				{/if}
 				{#if gather !== null && r.region === world.active}
 					{@const s = 0.82 + (1 - gather) * 1.4}
@@ -573,6 +639,16 @@
 		position: relative;
 		display: block;
 	}
+	/*
+	 * The open ice margin while leaned in (`--fl`, `--fr`, `--ft`, `--fb`). Only while zoomed, when
+	 * Grid2D clips its window to this box anyway, so the mask never cuts a glow past the board at rest.
+	 */
+	.board.zoomed {
+		mask-image:
+			linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent),
+			linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+		mask-composite: intersect;
+	}
 	.fit {
 		transform-origin: 0 0;
 	}
@@ -606,11 +682,12 @@
 		stroke-dasharray: 0.16 0.08;
 		shape-rendering: crispEdges;
 	}
+	/* A ring of light: it glows in its own warm, so its light fades off instead of stopping at its straight sides. */
 	.ping {
 		fill: none;
 		stroke: var(--warm-a);
-		stroke-width: 0.08;
 		shape-rendering: crispEdges;
+		filter: drop-shadow(0 0 2px color-mix(in srgb, var(--warm-a) 60%, transparent)) drop-shadow(0 0 6px color-mix(in srgb, var(--warm-a) 45%, transparent));
 	}
 	.aim {
 		stroke: var(--warm-a);

@@ -87,24 +87,63 @@
 	};
 	const order = (r: number, y: number) => r * 1000 + y;
 	const done = $derived(view.entering ? -1 : reading ? order(reading.r, reading.y) : -1);
+	/**
+	 * In the strip each block slides as one box (its first character's corner at 0, 0), not character by
+	 * character: hundreds of characters each gliding on their own repainted every frame and stalled the
+	 * page, so the lake's camera beside it moved in leaps. The box carries the block along the strip and
+	 * scrolls its rows; its characters stand still inside it.
+	 */
+	const slide = (r: number) => {
+		const reg = regions[r] ?? { w: 1, h: 1 };
+		const cur = regions[current] ?? reg;
+		const centre = (lay.starts[current] ?? 0) + cur.w / 2;
+		return {
+			x: body.w / 2 + ((lay.starts[r] ?? 0) - centre) * lay.size * ASPECT,
+			y: body.y + (body.h - Math.min(reg.h, lay.rows) * lay.size) / 2 - firstRow(r) * lay.size
+		};
+	};
+	/** The characters of each block, by their index in reading order. */
+	const byBlock = $derived(regions.map((r) => cells.flatMap((c, i) => (c.r === r.id ? [i] : []))));
 </script>
 
 <TypedInput {view} count={cells.length} {at} cell={lay.size} {hidden} type="String">
 	{#snippet char(i)}
 		{@const c = cells[i]}
-		{#if c}
+		{#if c && !lay.strip}
 			{@const p = at(i)}
 			{@const k = order(c.r, c.y)}
-			<span class="ch" class:read={k === done} class:gone={k < done} class:wall={c.ch === '#'} class:strip={lay.strip} class:away={away(c)} style:left="{p.x}px" style:top="{p.y}px" style:font-size="{lay.size}px">{c.ch}</span>
+			<span class="ch" class:read={k === done} class:gone={k < done} class:wall={c.ch === '#'} style:transform="translate({p.x}px, {p.y}px) translate(-50%, -50%)" style:font-size="{lay.size}px">{c.ch}</span>
+		{/if}
+	{/snippet}
+	{#snippet over(shown)}
+		{#if lay.strip}
+			{#each byBlock as ids, r (r)}
+				{@const s = slide(r)}
+				<!-- A block out of view fades as one; only the rows of the block in view that are scrolled out of the band turn away one by one. -->
+				<div class="block" class:away={r !== current} style:transform="translate({s.x}px, {s.y}px)">
+					{#each ids as i (i)}
+						{#if i < shown}
+							{@const c = cells[i]}
+							{@const k = order(c.r, c.y)}
+							<!-- A row out of view waits, turned away, on the edge row it will scroll in past, so nothing stands outside the band. -->
+							{@const top = firstRow(r)}
+							{@const y = Math.max(top, Math.min(top + Math.min(regions[r].h, lay.rows) - 1, c.y))}
+							<span class="ch" class:read={k === done} class:gone={k < done} class:wall={c.ch === '#'} class:away={r === current && away(c)} style:transform="translate({(c.x + 0.5) * lay.size * ASPECT}px, {(y + 0.5) * lay.size}px) translate(-50%, -50%)" style:font-size="{lay.size}px">{c.ch}</span>
+						{/if}
+					{/each}
+				</div>
+			{/each}
 		{/if}
 	{/snippet}
 	{#snippet secret()}<span class="secret"><Redact hidden width={redactWidth(body.w, { per: 14, min: 6, max: 22 })} /></span>{/snippet}
 </TypedInput>
 
 <style>
+	/* Placed by `transform` (set inline), not `left` and `top`: the strip slides hundreds of these at once, and a transform glides without a layout per frame. */
 	.ch {
 		position: absolute;
-		transform: translate(-50%, -50%);
+		left: 0;
+		top: 0;
 		font-family: var(--pixel);
 		line-height: 1;
 		color: var(--text);
@@ -123,13 +162,23 @@
 	.ch.gone {
 		opacity: 0.45;
 	}
-	/* In the strip, the blocks slide along together; the blocks out of view fade as they pass the edge. */
-	.ch.strip {
+	/* In the strip, the blocks slide along together, each one box on its own layer; the blocks out of view fade as they pass the edge. */
+	.block {
+		position: absolute;
+		left: 0;
+		top: 0;
+		will-change: transform, opacity;
+		transition:
+			transform 520ms var(--ease-out),
+			opacity 260ms var(--ease-out);
+	}
+	.block.away {
+		opacity: 0;
+	}
+	.block .ch {
 		transition:
 			color 220ms var(--ease-out),
-			opacity 260ms var(--ease-out),
-			left 520ms var(--ease-out),
-			top 260ms var(--ease-out);
+			opacity 260ms var(--ease-out);
 	}
 	.ch.away {
 		opacity: 0;
@@ -139,7 +188,9 @@
 		font-size: 24px;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.ch {
+		.ch,
+		.block,
+		.block .ch {
 			transition: none;
 		}
 	}

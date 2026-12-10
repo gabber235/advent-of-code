@@ -32,7 +32,20 @@ export const same = (a: XY, b: XY) => a[0] === b[0] && a[1] === b[1];
 export const tileKey = (region: number, p: XY) => `${region}:${p[0]},${p[1]}`;
 
 /** The regions as the first parse read them (both parts parse the same input). */
+/**
+ * Kept per run, so every step hands the same regions back: a renderer's layout and its hundreds of
+ * characters derived from them then stay put, instead of being rebuilt (and every character redrawn)
+ * on each step, which stalled the page long enough for the camera to move in leaps.
+ */
+const regionsKept = new WeakMap<readonly StageStep[], Region[]>();
+
 export function regionsOf(steps: readonly StageStep[]): Region[] {
+	let out = regionsKept.get(steps);
+	if (!out) regionsKept.set(steps, (out = readRegions(steps)));
+	return out;
+}
+
+function readRegions(steps: readonly StageStep[]): Region[] {
 	const out: Region[] = [];
 	for (const s of steps) {
 		if (s.line !== 23) continue;
