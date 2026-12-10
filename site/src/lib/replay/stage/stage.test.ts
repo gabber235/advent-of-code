@@ -109,6 +109,22 @@ describe('stage', () => {
 		]);
 	});
 
+	it('leaves a watched variable out on the steps where it is out of scope', () => {
+		const scoped = staging({
+			phases: [phase('one', { part: 1, lines: [1, 2] }, [], { watch: ['n', { name: 'v', shows: (s) => s.line === 2 }] })]
+		});
+		const run: StageStep[] = [
+			{ part: 1, line: 1, data: { n: 1, v: 9 } },
+			{ part: 1, line: 2, data: { n: 2 } }
+		];
+		const at = (i: number) => watchOf(scoped, stageAt(scoped, run, i), { steps: run, before: stageAt(scoped, run, i - 1), t: 1 });
+		expect(at(0)).toEqual([{ name: 'n', value: 1 }]);
+		expect(at(1)).toEqual([
+			{ name: 'n', value: 2 },
+			{ name: 'v', value: 9 }
+		]);
+	});
+
 	it('lands each step of a merged beat at its own sub beat', () => {
 		const script = staging({
 			phases: [phase('one', { part: 1, lines: [1, 2] }, [], { watch: ['v', { name: 'n', lands: () => 0.5 }] })]
