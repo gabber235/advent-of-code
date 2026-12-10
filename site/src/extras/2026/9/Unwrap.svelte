@@ -158,7 +158,10 @@
 
 	/** The bow: `a` gold, `b` its darker folds. */
 	const BOW_ART = ['.aa...aa.', 'abba.abba', '.aabbbaa.', '..abbba..', '.aa.b.aa.', 'aa..b..aa'];
-	/** The screwdriver, tip at the top left: `s` its steel shaft, `f` the ferrule, `h` the handle, `g` its lit edge. */
+	/**
+	 * The screwdriver, tip at the top left: `s` its steel shaft, `f` the ferrule, `h` the handle, `g` its
+	 * edge. On screen it is flipped upside down (`.sd-rot`), tip at the bottom left and `g` lit on top.
+	 */
 	const SD_N = 24;
 	const SD_ART = Array.from({ length: SD_N }, (_, y) =>
 		Array.from({ length: SD_N }, (_, x) => {
@@ -204,11 +207,14 @@
 		/** The knot, where the ribbons cross: on the seam right of the middle, through row 3's middle. */
 		const kx = x0 + 6 * T;
 		const ky = y0 + 3 * T + 5;
-		/** The screwdriver's tip under the knot, and where it rests off the frame at the lower right. */
+		/**
+		 * The screwdriver's tip under the knot, and where it rests off the frame at the upper right. Its
+		 * shaft runs up and right from the tip, so it never crosses the tag hanging below the knot.
+		 */
 		const tipX = kx + 1;
 		const tipY = ky + 2;
 		const restX = W + 1 - tipX;
-		const restY = H + 1 - tipY;
+		const restY = -1 - tipY;
 		const holes = [
 			[left + 3, top + 3],
 			[right - 7, top + 3],
@@ -269,7 +275,7 @@
 			]);
 		}
 
-		// The screwdriver arcs in from the lower right (x eases out, y on its own element), twists twice
+		// The screwdriver arcs in from the upper right (x eases out, y on its own element), twists twice
 		// on its tip under the knot, and withdraws the way it came while the ribbon lets go.
 		const [i0, i1] = SD_IN;
 		const [o0, o1] = SD_OUT;
@@ -361,15 +367,26 @@
 					fill: 'forwards'
 				});
 			}
-			// The char clears in two steps with the copper's first two thirds, the specks after it.
+			// The char clears in two steps with the copper's first two thirds, the specks after it. Each
+			// soot layer reaches its last step before its animation ends and holds it: on the real clock
+			// an animation can finish with its time a hair short of its end, where a `step-end` last
+			// interval still shows the step before (tile (2,0) kept its half char and specks).
 			sootAEls[i]?.animate(
 				[
 					{ offset: 0, opacity: 0.5, easing: 'step-end' },
+					{ offset: 1 / 3, opacity: 0 },
 					{ offset: 1, opacity: 0 }
 				],
-				{ delay: at, duration: draw / 3, fill: 'forwards' }
+				{ delay: at, duration: draw, fill: 'forwards' }
 			);
-			sootBEls[i]?.animate([{ opacity: 1 }, { opacity: 0 }], { delay: at + draw * 0.6, duration: 1, fill: 'forwards' });
+			sootBEls[i]?.animate(
+				[
+					{ offset: 0, opacity: 1, easing: 'step-end' },
+					{ offset: 0.6, opacity: 0 },
+					{ offset: 1, opacity: 0 }
+				],
+				{ delay: at, duration: draw, fill: 'forwards' }
+			);
 			copperEls[i]?.animate(
 				[
 					{ offset: 0, transform: `translateY(${-u}px)`, filter: 'none', easing: 'step-end' },
@@ -416,9 +433,10 @@
 			const pass = PASS.get(`${tile.r},${tile.c}`)!;
 			const steps: [number, Keyframe][] = [
 				[0, { opacity: 0, filter: 'none' }],
-				[Math.max(r0, pass - 3 * NEAR), { opacity: 0.5, filter: 'none' }],
-				[Math.max(r0, pass - 2 * NEAR), { opacity: 1, filter: 'none' }],
-				[Math.max(r0, pass - NEAR), { opacity: 1, filter: bright }],
+				// The first tiles of the loop climb before the run starts, while the spark lights on them.
+				[pass - 3 * NEAR, { opacity: 0.5, filter: 'none' }],
+				[pass - 2 * NEAR, { opacity: 1, filter: 'none' }],
+				[pass - NEAR, { opacity: 1, filter: bright }],
 				[pass, { opacity: 1, filter: `${flare} ${bright}` }]
 			];
 			if (pass + HOT < f0) steps.push([pass + HOT, { opacity: 1, filter: bright }]);
@@ -578,7 +596,7 @@
 			{/if}
 		</div>
 
-		<!-- The borrowed screwdriver, resting off the frame at the lower right, its tip toward the knot. -->
+		<!-- The borrowed screwdriver, resting off the frame at the upper right, its tip toward the knot. -->
 		<div class="sd" style:left={px(g.tipX)} style:top={px(g.tipY)}>
 			<div class="peek">
 				<div class="sd-x" bind:this={sdXEl} style:transform="translateX({px(g.restX)})">
@@ -767,8 +785,10 @@
 		width: 0;
 		height: 0;
 	}
+	/* Flipped about the tip so the shaft points up and right; the twist (`rotate`) turns it after. */
 	.sd-rot {
 		transform-origin: 0 0;
+		transform: scaleY(-1);
 	}
 	.sd-s {
 		fill: var(--text);
@@ -800,7 +820,7 @@
 			}
 		}
 
-		/* Hover: the screwdriver's tip peeks in from the lower right and back, "start here". */
+		/* Hover: the screwdriver's tip peeks in from the upper right and back, "start here". */
 		:global(.present:hover) .unwrap:not(.opening) .peek,
 		:global(.present:focus-visible) .unwrap:not(.opening) .peek {
 			animation: peek 200ms ease-in-out;
@@ -811,7 +831,7 @@
 				translate: 0 0;
 			}
 			50% {
-				translate: calc(var(--u) * -4) calc(var(--u) * -4);
+				translate: calc(var(--u) * -4) calc(var(--u) * 4);
 			}
 		}
 	}
