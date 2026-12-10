@@ -22,9 +22,11 @@
 	 *
 	 * Beats (ms): the radio clicks on 0 to 160 and the bow hops off 80 to 540 while the bands slip away
 	 * (anticipation). Broadcasts at 540, 960 and 1380, 420 each: the arrow steps onto the display, three
-	 * rings leave the antenna, the robots act 150 to 390 into it. All lit 1840 to 2080: lamps bright,
-	 * flare, bright; crystals lit. The thaw runs from 2080: each cell's front glints and its ice steps
-	 * clear in 240 ms, the farthest cell starting at 2700 (`onreveal` 60 ms in, `onopened` at 2940).
+	 * rings leave the antenna, the robots act 150 to 390 into it; a lamp steps faint the moment its
+	 * robot is home and lit 60 ms later. All lit 1900 to 2140: lamps bright, flare, bright; crystals lit.
+	 * The thaw runs from 2140: at each cell's front the ice frosts pale and what lies under it goes,
+	 * then the bare ice steps clear, 240 ms a cell, the farthest cell starting at 2760 (`onreveal` 60 ms
+	 * in, `onopened` at 3000). No mark is left in a cell by the time the code shows through it.
 	 */
 	let { opening, onopened, onreveal, compact = false }: UnwrapProps = $props();
 
@@ -82,8 +84,11 @@
 	const ACT = [150, 390];
 	/** When a bump hits, as a share of the robot's act. */
 	const HIT = 0.5;
-	const ALL_LIT = 1840;
-	const THAW = 2080;
+	/** A lamp holds each step this long: faint the moment its robot is home, then lit. */
+	const LAMP_STEP = 60;
+	/** The last robots are home at 1770 (the third act's end); their lamps step faint, lit, then all go bright. */
+	const ALL_LIT = 1900;
+	const THAW = 2140;
 	/** The front reaches the farthest cell this long after THAW; each cell takes CLEAR to go clear. */
 	const SPREAD = 620;
 	const CLEAR = 240;
@@ -143,13 +148,15 @@
 	const geo = $derived.by(() => {
 		const ins = compact ? clip : NO_INSETS;
 		const aw = w - ins.l - ins.r;
-		// A tall code panel keeps the maze near its top, where the reader is looking.
-		const ah = Math.min(h - ins.t - ins.b, compact ? Infinity : Math.max(340, 1.1 * aw));
+		// The maze and radio sit in the middle of the panel; only a panel far taller than wide (more
+		// than 1.5 times) keeps them in its upper part, where the reader is looking.
+		const ah = Math.min(h - ins.t - ins.b, compact ? Infinity : Math.max(340, 1.5 * aw));
 		/** One art pixel in screen pixels; a tile is 8 of them. */
 		const u = Math.max(compact ? 1 : 2, Math.min(5, Math.floor(Math.min(aw / 11, ah / 8) / 8)));
 		const T = 8 * u;
 		/** The radio's box under the maze, in art px. */
-		const radio = { w: 14, h: 14, gap: 2 };
+		// The gap keeps the widest broadcast ring (radius 9 above the antenna's tip) clear of the maze.
+		const radio = { w: 14, h: 14, gap: RING_R[RING_R.length - 1] + 1 };
 		const groupH = ROWS * T + (radio.gap + radio.h) * u;
 		// The maze's top left corner, on whole art pixels.
 		const ox = Math.round((ins.l + (aw - COLS * T) / 2) / u) * u;
@@ -176,6 +183,7 @@
 	const thawAt = (g: typeof geo, d: number) => THAW + Math.round((SPREAD * d) / g.far);
 
 	let cellEls: HTMLElement[] = $state([]);
+	let underEls: HTMLElement[] = $state([]);
 	let crystalEls: Record<string, SVGSVGElement> = $state({});
 	let lampEls: HTMLElement[] = $state([]);
 	let robotEls: HTMLElement[] = $state([]);
@@ -206,21 +214,35 @@
 		return el.animate(frames, { duration: end, fill: 'both' });
 	}
 
-	/** The ice over a thing going clear: at the front it frosts pale for a step, then steps down to nothing. */
-	function thaw(el: Element | undefined, t0: number, frost = true) {
+	/** A cell's ice going clear: at the front it frosts pale, still whole, then the bare ice steps down to nothing. */
+	function thaw(el: Element | undefined, t0: number) {
 		if (!el) return;
 		const ice = 'color-mix(in srgb, var(--cool-c) 9%, var(--bg))';
-		const pale = frost ? 'color-mix(in srgb, var(--cool-b) 20%, var(--bg))' : ice;
-		const frames: Keyframe[] = [
-			{ offset: 0, opacity: 1, backgroundColor: ice, easing: 'step-end' },
-			{ offset: 0.2, opacity: 1, backgroundColor: pale, easing: 'step-end' },
-			{ offset: 0.45, opacity: 0.6, backgroundColor: pale, easing: 'step-end' },
-			{ offset: 0.7, opacity: 0.3, backgroundColor: ice, easing: 'step-end' },
-			{ offset: 1, opacity: 0, backgroundColor: ice }
-		];
-		// The robots and the radio have no ice of their own: they only step down with their cell.
+		const pale = 'color-mix(in srgb, var(--cool-b) 20%, var(--bg))';
 		el.animate(
-			frost ? frames : frames.map(({ backgroundColor: _, ...k }) => k),
+			[
+				{ offset: 0, opacity: 1, backgroundColor: ice, easing: 'step-end' },
+				{ offset: 0.2, opacity: 1, backgroundColor: pale, easing: 'step-end' },
+				{ offset: 0.45, opacity: 0.6, backgroundColor: pale, easing: 'step-end' },
+				{ offset: 0.7, opacity: 0.3, backgroundColor: ice, easing: 'step-end' },
+				{ offset: 1, opacity: 0, backgroundColor: ice }
+			],
+			{ delay: t0, duration: CLEAR, fill: 'both' }
+		);
+	}
+	/**
+	 * What lies under a cell's ice (its tile, a robot, the radio) going as the front frosts it: dim
+	 * through the pale frost, then gone before the ice turns clear, so nothing is left over the code.
+	 */
+	function sink(el: Element | undefined, t0: number) {
+		if (!el) return;
+		el.animate(
+			[
+				{ offset: 0, opacity: 1, easing: 'step-end' },
+				{ offset: 0.2, opacity: 0.3, easing: 'step-end' },
+				{ offset: 0.45, opacity: 0 },
+				{ offset: 1, opacity: 0 }
+			],
 			{ delay: t0, duration: CLEAR, fill: 'both' }
 		);
 	}
@@ -347,9 +369,10 @@
 		lampEls.forEach((el, i) =>
 			held(el, END, [
 				[0, { background: 'var(--dim)', filter: 'none' }],
-				// Every shelter gets its robot on the fixed maze; one that did not would light with the rest.
-				[Math.min(lampOn[i], ALL_LIT - 120) - 60, { background: glowColor('warm', 0.5), filter: 'none' }],
-				[Math.min(lampOn[i], ALL_LIT - 120), { background: 'var(--warm-a)', filter: 'none' }],
+				// A lamp steps up only once its robot is home; every shelter gets its robot on the fixed maze,
+				// and one that did not would light with the rest.
+				[Math.min(lampOn[i], ALL_LIT - 2 * LAMP_STEP), { background: glowColor('warm', 0.5), filter: 'none' }],
+				[Math.min(lampOn[i], ALL_LIT - 2 * LAMP_STEP) + LAMP_STEP, { background: 'var(--warm-a)', filter: 'none' }],
 				[ALL_LIT, { background: 'var(--warm-a)', filter: bright }],
 				[ALL_LIT + 80, { background: 'var(--warm-a)', filter: flare }],
 				[ALL_LIT + 160, { background: 'var(--warm-a)', filter: bright }],
@@ -357,14 +380,17 @@
 			])
 		);
 
-		// The thaw: from the lit shelters outward, every cell's ice glints at its front and goes clear,
-		// taking what lies in it along; the robots and the radio go with the cell they sit in.
-		g.cells.forEach((k, i) => thaw(cellEls[i], thawAt(g, k.d)));
+		// The thaw: from the lit shelters outward, every cell's ice frosts pale at its front, what lies
+		// under it goes, and the bare ice steps clear; the robots and the radio go with the cell they sit in.
+		g.cells.forEach((k, i) => {
+			thaw(cellEls[i], thawAt(g, k.d));
+			sink(underEls[i], thawAt(g, k.d));
+		});
 		MOVES.forEach((moves, i) => {
 			const end = moves[moves.length - 1].to;
-			thaw(robotEls[i], thawAt(g, fromShelters(end.x, end.y)), false);
+			sink(robotEls[i], thawAt(g, fromShelters(end.x, end.y)));
 		});
-		thaw(radioEl, thawAt(g, fromShelters(g.radioTile.x, g.radioTile.y)), false);
+		sink(radioEl, thawAt(g, fromShelters(g.radioTile.x, g.radioTile.y)));
 
 		// The two hand overs, from finish events on the same clock as everything above.
 		if (root) {
@@ -414,25 +440,28 @@
 		<!-- The ice, whole tiles from edge to edge; the maze's tiles show through it. -->
 		{#each g.cells as k, i (`${k.c},${k.r}`)}
 			<div class="ice" bind:this={cellEls[i]} style:left="{g.ox + k.c * g.T}px" style:top="{g.oy + k.r * g.T}px" style:width="{g.T}px" style:height="{g.T}px">
-				{#if k.ch !== null && k.ch !== '#'}
-					<svg width={g.T} height={g.T} viewBox="0 0 8 8"><path class="grid" d="M0 0h8v1h-8zM0 1h1v7h-1z" /></svg>
-				{/if}
-				{#if k.ch === '#'}
-					{@const key = `${k.c},${k.r}`}
-					<svg class="crystal" bind:this={crystalEls[key]} width={g.T} height={g.T} viewBox="0 0 8 8">
-						<path class="cr-a" d={crystalArt.a} />
-						<path class="cr-b" d={crystalArt.b} />
-					</svg>
-					{#if GLINTS.includes(key)}
-						<span class="glint" style:--i={GLINTS.indexOf(key)} style:left={px(5)} style:top={px(1)}></span>
+				<!-- What lies under this cell's ice; it goes at the thaw front, before the ice clears. -->
+				<div class="under" bind:this={underEls[i]}>
+					{#if k.ch !== null && k.ch !== '#'}
+						<svg width={g.T} height={g.T} viewBox="0 0 8 8"><path class="grid" d="M0 0h8v1h-8zM0 1h1v7h-1z" /></svg>
 					{/if}
-				{:else if k.ch === 'S'}
-					{@const s = SHELTERS.findIndex((p) => p.x === k.c && p.y === k.r)}
-					<svg width={g.T} height={g.T} viewBox="0 0 8 8"><path class="hatch" d={shelterArt.d} /></svg>
-					<span class="lamp" bind:this={lampEls[s]} style:left={px(3)} style:top="0" style:width={px(2)} style:height={px(2)}></span>
-				{:else if k.frost >= 0}
-					<svg width={g.T} height={g.T} viewBox="0 0 8 8"><path class="frost" d={k.frost ? 'M1 5h1v1h-1zM2 4h1v1h-1zM3 3h1v1h-1z' : 'M4 2h1v1h-1zM5 1h1v1h-1zM5 6h2v1h-2z'} /></svg>
-				{/if}
+					{#if k.ch === '#'}
+						{@const key = `${k.c},${k.r}`}
+						<svg class="crystal" bind:this={crystalEls[key]} width={g.T} height={g.T} viewBox="0 0 8 8">
+							<path class="cr-a" d={crystalArt.a} />
+							<path class="cr-b" d={crystalArt.b} />
+						</svg>
+						{#if GLINTS.includes(key)}
+							<span class="glint" style:--i={GLINTS.indexOf(key)} style:left={px(5)} style:top={px(1)}></span>
+						{/if}
+					{:else if k.ch === 'S'}
+						{@const s = SHELTERS.findIndex((p) => p.x === k.c && p.y === k.r)}
+						<svg width={g.T} height={g.T} viewBox="0 0 8 8"><path class="hatch" d={shelterArt.d} /></svg>
+						<span class="lamp" bind:this={lampEls[s]} style:left={px(3)} style:top="0" style:width={px(2)} style:height={px(2)}></span>
+					{:else if k.frost >= 0}
+						<svg width={g.T} height={g.T} viewBox="0 0 8 8"><path class="frost" d={k.frost ? 'M1 5h1v1h-1zM2 4h1v1h-1zM3 3h1v1h-1z' : 'M4 2h1v1h-1zM5 1h1v1h-1zM5 6h2v1h-2z'} /></svg>
+					{/if}
+				</div>
 			</div>
 		{/each}
 
@@ -511,8 +540,12 @@
 	.grid {
 		fill: color-mix(in srgb, var(--line) 80%, var(--bg));
 	}
-	.ice > svg,
-	.ice > span {
+	.under {
+		position: absolute;
+		inset: 0;
+	}
+	.under > svg,
+	.under > span {
 		position: absolute;
 		left: 0;
 		top: 0;
@@ -660,9 +693,9 @@
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
-		/* Idle: one crystal at a time glints, walking round the maze; the tag sways an art pixel in the
-		   thin wind. */
-		.unwrap .glint {
+		/* Idle: one crystal at a time glints, walking round the maze, only while wrapped (the click stops
+		   it, so it never competes with the broadcasts); the tag sways an art pixel in the thin wind. */
+		.unwrap:not(.opening) .glint {
 			animation: glint 3200ms step-end infinite;
 			animation-delay: calc(var(--i) * -320ms);
 		}
