@@ -165,7 +165,7 @@ Each maps a data position to a screen position and knows its own bounds, zoom, a
 | `Voxels` | 3D cubes in an isometric view |
 | `Tape` | a 1D list, a stream with a sliding window, a disk |
 | `Ring` | a circular list, a dial |
-| `NumberLine` | ranges, splits, merges, huge numbers on a log axis |
+| `NumberLine` | ranges, splits, merges, huge numbers on a log axis; `focusAxis` (linear inside a focus, log tails out to both domain ends, negatives included) for a lamp lit stretch of a huge line (2026 day 11) |
 | `Stacks` | columns of crates, queues |
 | `Tree` | directory trees, expression trees, call trees (tidy layout) |
 | `Graph` | nodes and edges with a seeded, stable layout (layered or force) |

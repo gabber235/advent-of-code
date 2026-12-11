@@ -4,7 +4,7 @@ import type { Tone } from '../surface/ascii';
 export interface Axis {
 	readonly domain: readonly [number, number];
 	readonly range: readonly [number, number];
-	readonly kind: 'linear' | 'log';
+	readonly kind: 'linear' | 'log' | 'focus';
 	/** The screen position of a value. */
 	at(value: number): number;
 	/** The value at a screen position. */
@@ -64,6 +64,46 @@ export function logAxis(domain: readonly [number, number], range: readonly [numb
 			const out: number[] = [];
 			for (let e = lo; e <= hi; e += step) out.push(e === 0 && d0 < 1 ? 0 : 10 ** e);
 			return out;
+		}
+	};
+}
+
+/**
+ * A lamp lit stretch with log tails into the dark: linear inside `focus`, which takes the middle of the
+ * range (all but `share` of it at each end), and log from each edge of `focus` out to that end of
+ * `domain`, negatives included (`logAxis` clamps them to 0). A value past the domain stays at its end.
+ * Ticks are round values inside the focus, then the domain's ends. With a focus of `[-1, 1]` and
+ * `share` near 0.5 it is a symmetric log axis, for values of every size and both signs.
+ */
+export function focusAxis(domain: readonly [number, number], focus: readonly [number, number], range: readonly [number, number], { share = 0.1 }: { share?: number } = {}): Axis {
+	const [d0, d1] = domain;
+	const f0 = Math.max(d0, Math.min(focus[0], focus[1]));
+	const f1 = Math.min(d1, Math.max(focus[0], focus[1], f0 + 1e-9));
+	const [r0, r1] = range;
+	const width = r1 - r0;
+	const tail = width * Math.max(0, Math.min(0.5, share));
+	const i0 = r0 + tail;
+	const i1 = r1 - tail;
+	const left = Math.log1p(Math.max(0, f0 - d0)) || 1;
+	const right = Math.log1p(Math.max(0, d1 - f1)) || 1;
+	const span = f1 - f0;
+	return {
+		domain,
+		range,
+		kind: 'focus',
+		at(v) {
+			if (v < f0) return i0 - tail * Math.min(1, Math.log1p(f0 - v) / left);
+			if (v > f1) return i1 + tail * Math.min(1, Math.log1p(v - f1) / right);
+			return i0 + ((v - f0) / span) * (i1 - i0);
+		},
+		invert(p) {
+			if (p < i0) return f0 - Math.expm1((Math.min(tail, i0 - p) / (tail || 1)) * left);
+			if (p > i1) return f1 + Math.expm1((Math.min(tail, p - i1) / (tail || 1)) * right);
+			return f0 + ((p - i0) / (i1 - i0 || 1)) * span;
+		},
+		ticks(count) {
+			const inner = linearAxis([f0, f1], [i0, i1]).ticks(count).filter((v) => v >= f0 && v <= f1);
+			return [...(d0 < f0 ? [d0] : []), ...inner, ...(d1 > f1 ? [d1] : [])];
 		}
 	};
 }
