@@ -48,8 +48,21 @@
 
 	const axNow = $derived(axisOf(now, X0, X1));
 	const axWas = $derived(axisOf(was, X0, X1));
+	/**
+	 * The camera between the two steps: its window's edges glide in value space at the pace of the move,
+	 * so a thing moving on this step (framed where it starts and where it lands) stays inside the window
+	 * instead of falling into a tail of the old axis. Only the step that opens the hall (a new domain)
+	 * blends the two axes.
+	 */
+	const axMid = $derived.by(() => {
+		if (was.domain[0] !== now.domain[0] || was.domain[1] !== now.domain[1] || was.share !== now.share) return null;
+		const [a0, a1] = was.focus;
+		const [b0, b1] = now.focus;
+		if (a0 === b0 && a1 === b1) return axNow;
+		return axisOf({ ...now, focus: [lerp(a0, b0, e), lerp(a1, b1, e)] }, X0, X1);
+	});
 	/** A value's x, gliding with the camera from the axis before the step to the one after it. */
-	const x = (v: number) => lerp(axWas.at(v), axNow.at(v), e);
+	const x = (v: number) => (axMid ? axMid.at(v) : lerp(axWas.at(v), axNow.at(v), e));
 	const clampX = (p: number) => Math.max(X0 - 2, Math.min(X1 + 2, p));
 
 	/** The bay labels: round values in the pool, the domain's ends, and decades in the tails, kept apart. */
@@ -83,7 +96,15 @@
 		const out = new Map<number, number>();
 		for (const v of b) out.set(v, 1 - e);
 		for (const v of a) out.set(v, out.has(v) ? 1 : e);
-		return [...out].map(([v, o]) => ({ v, o }));
+		// While the camera glides, an old label and a new one can pass each other: the fainter fades out
+		// as it nears the stronger, so two labels never sit on top of each other.
+		const kept: { v: number; o: number; p: number }[] = [];
+		for (const [v, o] of [...out].sort((m, n) => n[1] - m[1])) {
+			const p = Math.max(X0 + 10, Math.min(X1 - 10, x(v)));
+			const gap = Math.min(Infinity, ...kept.filter((k) => k.o > 0).map((k) => Math.abs(k.p - p)));
+			kept.push({ v, p, o: o * Math.max(0, Math.min(1, (gap - 30) / 14)) });
+		}
+		return kept.map(({ v, o }) => ({ v, o }));
 	});
 
 	// ---- Fixtures ----
@@ -121,9 +142,30 @@
 	});
 
 	// ---- Part 2 ----
-	/** A stack's storeys: one per doubling of its count; on the developer's input every stack stands two storeys, whatever its count. */
-	const storeys = (b: { count: number }) => (view.mine ? 2 : 1 + Math.floor(Math.log2(Math.max(1, b.count))));
+	/** A stack's storeys: one per doubling of its count; on the developer's input every stack stands four storeys, whatever its count. */
+	const storeys = (b: { count: number }) => (view.mine ? 4 : 1 + Math.floor(Math.log2(Math.max(1, b.count))));
 	const opened = $derived(now.part === 2 && now.opened);
+	/**
+	 * The tails' decade marks, 10, 100, 1000 ... out to the hall's ends, once part 2 opens the hall. On the
+	 * step that opens it they roll out from the lamp's pool to both ends one after another, like a tape
+	 * measure paying out, and stay.
+	 */
+	const decades = $derived.by(() => {
+		if (!opened) return [];
+		const [f0, f1] = now.focus;
+		const top = Math.floor(Math.log10(now.domain[1]));
+		const left: number[] = [];
+		const right: number[] = [];
+		for (let k = 1; k <= top; k++) {
+			const v = 10 ** k;
+			if (v > f1) right.push(v);
+			if (-v < f0) left.push(-v);
+		}
+		const n = Math.max(left.length, right.length, 1);
+		const rolling = now.ev === 'open';
+		const mark = (v: number, i: number) => ({ v, x: x(v), k: rolling ? easeOut(within(t, 0.1 + (0.7 * i) / n, 0.2)) : 1 });
+		return [...left.map(mark), ...right.map(mark)];
+	});
 	/** The band draws in under the beam, left to right. */
 	const beam = $derived(now.ev === 'band' ? X0 + (X1 - X0) * easeOut(t) : X1 + 4);
 	/** Where a piece starts this step: where it was, or its parent, or the block it lifted from. */
@@ -169,26 +211,42 @@
 			return { key: q.key, x: xa, w: Math.max(1.5, xb - xa), y: lerp(laneY(q.lane), AXIS - sh, easeOut(within(t, 0, 0.6))), o: 1 - within(t, 0.5, 0.5) };
 		});
 	});
+	/** The least width a stack the filter keeps is drawn at, so a stack a hairline wide still lights where the needle lands. */
+	const HIT_W = 12;
 	const blocks = $derived.by(() => {
 		if (now.part !== 2 || !opened) return [];
 		const old = new Map(was.skyline.map((b) => [b.key, b]));
-		return now.skyline.map((b) => {
+		// The filter: the kept stack lights storey by storey once the needle lands, and every other block steps down.
+		const filtering = now.ev === 'filter';
+		const down = now.hits ? (filtering ? within(t, 0.45, 0.4) : 1) : 0;
+		const out = now.skyline.map((b) => {
 			const o = old.get(b.key);
 			const from = o ? lerp(o.from, b.from, e) : b.from;
 			const to = o ? lerp(o.to, b.to, e) : b.to;
 			const n = storeys(b);
 			const grow = o ? 1 : now.ev === 'settle' ? easeOut(within(t, 0.45, 0.55)) : now.ev === 'band' ? 1 : easeOut(t);
-			const xa = clampX(x(from));
-			const xb = Math.min(beam, clampX(x(to + 1)));
+			let xa = clampX(x(from));
+			let xb = Math.min(beam, clampX(x(to + 1)));
 			const hit = now.hits?.includes(b.key) ?? false;
-			const lit = hit ? (now.ev === 'filter' ? Math.ceil(n * within(t, 0.45, 0.55)) : n) : 0;
-			const tone = hit ? 'warm' : now.hits ? 'dim' : view.mine ? (b.count > 1 ? 'cool' : 'dim') : 'cool';
-			return { key: b.key, x: xa, w: Math.max(1, xb - xa), n, grow, lit, tone, built: now.built === b.key, count: b.count };
+			if (hit && xb - xa < HIT_W) {
+				// Widen it about the needle (on the developer's input its ends are coarse bins around 2026 anyway).
+				const c = x(2026);
+				const k = filtering ? easeOut(within(t, 0.3, 0.3)) : 1;
+				xa = lerp(xa, c - HIT_W / 2, k);
+				xb = lerp(xb, c + HIT_W / 2, k);
+			}
+			const lit = hit ? (filtering ? Math.ceil(n * within(t, 0.45, 0.5)) : n) : 0;
+			const tone = view.mine ? (b.count > 1 ? 'cool' : 'dim') : 'cool';
+			return { key: b.key, x: xa, w: Math.max(1, xb - xa), n, grow, lit, tone, dim: hit ? 1 : 1 - 0.65 * down, hit, built: now.built === b.key, count: b.count };
 		});
+		// The kept stack is drawn last, over its neighbours.
+		return [...out.filter((b) => !b.hit), ...out.filter((b) => b.hit)];
 	});
 	/** Blocks of the skyline before that no piece carried away and no block took over (a beat over several passes). */
 	const sinking = $derived.by(() => {
-		if (now.part !== 2 || now.air.length || now.ev === 'skyline' || now.ev === 'settle') return [];
+		// A pass traced in one step lifts every block at once: the blocks fold down into the pieces that rise from them.
+		// A settle that is a merged beat over whole passes (no pieces in the air before it) sinks the old skyline as the new one rises.
+		if (now.part !== 2 || (now.air.length && now.ev !== 'move') || now.ev === 'skyline' || (now.ev === 'settle' && was.air.length)) return [];
 		const keys = new Set(now.skyline.map((b) => b.key));
 		return was.skyline.filter((b) => !keys.has(b.key) && now.ev !== 'stretch' && now.ev !== 'rise').map((b) => ({ key: b.key, x: clampX(x(b.from)), w: Math.max(1, clampX(x(b.to + 1)) - clampX(x(b.from))), n: storeys(b), off: shutOff(t) }));
 	});
@@ -218,7 +276,8 @@
 		const c = Math.cos(Math.PI * k);
 		return c >= 0 ? xm + (x(v0) - xm) * c : xm + (x(2 * m - v0) - xm) * -c;
 	};
-	const cursor = $derived(now.cursor !== null ? { x: x(was.cursor !== null && now.ev === 'sweep' ? lerp(was.cursor, now.cursor, e) : now.cursor), count: now.count } : null);
+	/** The sweep cursor steps along the rail on the screen, so a step out of a tail (the band's far end) glides instead of waiting there and snapping. */
+	const cursor = $derived(now.cursor !== null ? { x: was.cursor !== null && now.ev === 'sweep' ? lerp(x(was.cursor), x(now.cursor), e) : x(now.cursor), count: now.count } : null);
 	/** The filter's needle at 2026, dropping from the top of the hall. */
 	const pin = $derived(now.hits ? { x: x(2026), y: lerp(TOP - 10, AXIS, now.ev === 'filter' ? easeOut(within(t, 0, 0.45)) : 1) } : null);
 	const startMark = $derived(now.part === 1 || !opened ? x(2026) : null);
@@ -235,7 +294,8 @@
 		if (now.part === 1 && slideV !== null) return { a: x(now.ev === 'pointer' ? now.acc : now.from), b: x((now.ev === 'pointer' ? now.acc : now.from) + slideV) };
 		const mid = (X0 + X1) / 2;
 		if (slideV !== null && !view.mine) {
-			const c = (now.focus[0] + now.focus[1]) / 2;
+			// Centred on the camera as it glides, so the arrow follows it instead of snapping when it re-frames.
+			const c = lerp((was.focus[0] + was.focus[1]) / 2, (now.focus[0] + now.focus[1]) / 2, e);
 			return { a: x(c - slideV / 2), b: x(c + slideV / 2) };
 		}
 		return { a: mid - 24 * slideDir, b: mid + 24 * slideDir };
@@ -276,10 +336,17 @@
 				</g>
 			{/each}
 
+			<!-- Part 2: the tails' decade marks, paying out to the hall's ends as it opens. -->
+			{#each decades as m (m.v)}
+				{#if m.k > 0}
+					<line class="decade" x1={m.x} x2={m.x} y1={AXIS - 5 * m.k} y2={AXIS + 5 * m.k} opacity={m.k} />
+				{/if}
+			{/each}
+
 			<!-- Height labels for the skyline (examples only): a storey per doubling. -->
 			{#if now.part === 2 && opened && !view.mine}
 				{#each [0, 1, 2, 3, 4, 5].filter((k) => k % labelEvery === 0) as k (k)}
-					<text class="storey-label" x={X0 - 4} y={yStorey(k) + sh * 0.5 + 3} text-anchor="end">×{2 ** k}</text>
+					<text class="storey-label" opacity={now.ev === 'open' ? within(t, 0.6, 0.4) : 1} x={X0 - 4} y={yStorey(k) + sh * 0.5 + 3} text-anchor="end">×{2 ** k}</text>
 				{/each}
 			{/if}
 
@@ -336,10 +403,10 @@
 				</g>
 			{/each}
 			{#each blocks as b (b.key)}
-				<g class="tone-{b.tone}">
+				<g opacity={b.dim}>
 					{#each { length: b.n } as _, k (k)}
 						{@const hgt = (sh - 1) * b.grow}
-						<rect class="block" class:lit={k < b.lit} class:built={b.built} x={b.x} y={AXIS - (k * sh + 1) * b.grow - hgt} width={b.w} height={Math.max(0, hgt)} />
+						<rect class="block tone-{k < b.lit ? 'warm' : b.tone}" class:lit={k < b.lit} class:built={b.built} x={b.x} y={AXIS - (k * sh + 1) * b.grow - hgt} width={b.w} height={Math.max(0, hgt)} />
 					{/each}
 				</g>
 			{/each}
@@ -380,7 +447,7 @@
 			{/if}
 		</g>
 		<!-- The tails fade into the dark. -->
-		<rect x={X0 - 2} y={TOP - 14} width={X1 - X0 + 4} height={AXIS - TOP + 20} fill="url(#d11-dark)" pointer-events="none" />
+		<rect x={X0 - 4} y={TOP - 14} width={X1 - X0 + 8} height={AXIS - TOP + 20} fill="url(#d11-dark)" pointer-events="none" />
 	</svg>
 
 	<!-- Labels over the picture, as tags. -->
@@ -425,6 +492,10 @@
 	}
 	.bay {
 		stroke: var(--dim);
+	}
+	.decade {
+		stroke: var(--cool-mid);
+		stroke-width: 1.5;
 	}
 	.bay-label,
 	.storey-label {
