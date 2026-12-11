@@ -42,8 +42,8 @@ wooowoooowooooo.
 ................
 ................
 .......mm.......
-.bb....mm.......
-.bb....mm.......
+.......mm.bb....
+.......mm.bb....
 dddddddmmddddddd
 ```
 
@@ -63,20 +63,22 @@ still.
 
 | Frame | Bead columns | Line it shows |
 | --- | --- | --- |
-| 0 (the still) | 1 to 2 | the start: pi's item number |
-| 1 | 4 to 5 | add |
-| 2 | 10 to 11 | flip around the post (mirror of 4 to 5) |
-| 3 | 12 to 13 | add |
+| 0 (the still) | 10 to 11 | the start, right of the post |
+| 1 | 12 to 13 | add |
+| 2 | 2 to 3 | flip around the post (mirror of 12 to 13) |
+| 3 | 4 to 5 | add |
+| 0 again | 10 to 11 | flip around the post (mirror of 4 to 5) |
 
-4 frames at 3 fps, as days 6, 8, 9 and 10, so each step is seen. Frame 3 back to frame 0 is the one
-jump in the loop (the next item number starting over). Under reduced motion the seal shows frame 0.
+4 frames at 3 fps, as days 6, 8, 9 and 10, so each step is seen. Every move, the loop seam included,
+is a small step right (an add) or a jump across the post (a flip), so the flip reads as the turn
+and the loop has no restart jump. Under reduced motion the seal shows frame 0.
 
 ## Checks when building
 
 Render at 1x, 2x and as the 36, 40 and 48 px seals beside days 1 to 10 with
 `extras frames frozen '/kit/emblem?year=2026&day=11' --crop .emblem-2026-11 --at 0`, and the loop
 with `extras frames real '/kit/emblem?year=2026&day=11' --crop .emblem-2026-11 --for 2000`. At 40
-px, in both themes, confirm that the pi reads as pi (not a table or a gate), that `w` and `o` read as
+px (the site has only the dark theme), confirm that the pi reads as pi (not a table or a gate), that `w` and `o` read as
 one gold object lit from the top left, and that the bead and post stay apart from the line. If the
 right foot makes the pi look lopsided, the builder may drop its third pixel.
 
