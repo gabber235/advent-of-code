@@ -97,8 +97,53 @@
 		);
 		return paths;
 	}
+	/**
+	 * The forklift from the side, facing right, wheels on the floor: `o` its yellow body, `s` the
+	 * body's shade and the overhead guard, `t` tyres, `b` hubs, `k` the dark under the arches, an elf
+	 * at the wheel (`r` hat, `f` face, `e` coat). Its mast (`m`) stands at the nose, taller than the
+	 * guard; the beacon sits on the guard's roof.
+	 */
+	const TRUCK_ART = [
+		'......................m.m',
+		'......................mmm',
+		'......................m.m',
+		'......................m.m',
+		'......................m.m',
+		'......................m.m',
+		'......................m.m',
+		'......................m.m',
+		'.ssssssssssssssssss...m.m',
+		'..s..............s....m.m',
+		'..s......r.......s....m.m',
+		'..s.....rr.......s....m.m',
+		'..s....rrrr......s....m.m',
+		'..s....ffff......s....m.m',
+		'..s....ffff..k...s....m.m',
+		'..s....eeee.kkk..s....m.m',
+		'..s...eeeeeee.k..s....m.m',
+		'..s...seeee...k..s....m.m',
+		'..s...seeee...k..s....m.m',
+		'..s...ssssss..k..s....m.m',
+		'..s...........k..s....m.m',
+		'sooooooooooooooooooooommm',
+		'ssoooooooooooooooooooom.m',
+		'sssooooooooooooooooooom.m',
+		'sssooooooooooooooooooom.m',
+		'sssooooooooooooooooooommm',
+		'ssssssssssoooosssssssso..',
+		'sssktttttkssssktttttks...',
+		'ssstttttttsssstttttttss..',
+		'ssstttbtttsssstttbttts...',
+		'...ttbbbtt....ttbbbtt....',
+		'...tttbttt....tttbttt....',
+		'...ttttttt....ttttttt....',
+		'....ttttt......ttttt.....'
+	];
+	const TRUCK_W = TRUCK_ART[0].length;
+	const TRUCK_H = TRUCK_ART.length;
 	const bowArt = sprite(BOW_ART);
 	const needleArt = sprite(NEEDLE_ART).a;
+	const truckArt = sprite(TRUCK_ART);
 
 	/** How high the needle leaps over the mirror line, how tall the line is, and how long a gate's bar is, in art px. */
 	const RISE = 8;
@@ -148,23 +193,27 @@
 		const cx = snap(lx + LW / 2);
 		const bandY = ly + LH + 4 * u;
 
-		// The pallet: the forks slide into the first slot from the left, up to the middle block.
+		// The pallet: the forks slide into the first slot from the left, up to the middle block. The
+		// truck stands on the floor in front of the pallet's left end, its mast at its nose.
 		const mid = snap(ins.l + 0.46 * aw);
 		const tineY = floor - P + deck + 2 * u;
 		const truckX = ins.l + u;
-		const carriageX = truckX + 5 * u;
+		/** The truck's own art pixel: bigger than the label's in a big panel, so it reads at its size. */
+		/** Its mast stays below the label, so it never crosses it. */
+		const tu = Math.max(u, Math.min(Math.round(w / 72), Math.round(h / (TRUCK_H * 2.6)), Math.floor((floor - ly - LH - 2 * u) / TRUCK_H)));
+		const truckTop = floor - TRUCK_H * tu;
+		const carriageX = truckX + TRUCK_W * tu + u;
 		const tineX = carriageX + 2 * u;
-		const tineEnd = mid - u;
-		const mastTop = floor - P - 22 * u;
-		/** Where the forklift waits, out of frame to the left, until its forks slide in. */
-		const inFrom = -(tineEnd - truckX + u);
+		const tineEnd = Math.max(mid - u, tineX + 6 * u);
+		/** Where the forklift waits, wholly out of frame to the left, until it drives its forks in. */
+		const inFrom = -(tineEnd + u);
 
 		// The dust on the carton's top edge and on the label's top edge.
 		const dust: { x: number; y: number; s: number }[] = [];
 		for (let i = 0; i < 9; i++) dust.push({ x: snap(ins.l + aw * (0.06 + 0.11 * i + (i % 3) * 0.013)), y: ins.t + ((i * 5) % 4) * u + u, s: i % 4 === 1 ? 2 : 1 });
 		for (const f of [0.16, 0.41, 0.63, 0.86]) dust.push({ x: snap(lx + LW * f), y: ly - u, s: f === 0.41 ? 2 : 1 });
 
-		return { u, P, deck, slot, floor, LW, LH, IW, border, pad, hdrFs, listFs, tickFs, hdrH, listY, baseY, tickY, scaleL, scaleW, sx, lx, ly, cx, bandY, mid, tineY, truckX, carriageX, tineX, tineEnd, mastTop, inFrom, dust };
+		return { u, P, deck, slot, floor, LW, LH, IW, border, pad, hdrFs, listFs, tickFs, hdrH, listY, baseY, tickY, scaleL, scaleW, sx, lx, ly, cx, bandY, mid, tineY, truckX, tu, truckTop, carriageX, tineX, tineEnd, inFrom, dust };
 	});
 
 	let rigEl: HTMLElement | undefined = $state();
@@ -177,8 +226,9 @@
 	let bayEl: HTMLElement | undefined = $state();
 	let drumEls: HTMLElement[] = $state([]);
 	let rowEls: HTMLElement[] = $state([]);
-	let typedEls: HTMLElement[] = $state([]);
-	let cursorEls: HTMLElement[] = $state([]);
+	/** Each line's character cells (and one past the end, for the cursor), and the glyphs in them. */
+	let cellEls: HTMLElement[][] = $state(LINES.map(() => []));
+	let glyphEls: HTMLElement[][] = $state(LINES.map(() => []));
 	let needleEl: HTMLElement | undefined = $state();
 	let mirrorEl: SVGSVGElement | undefined = $state();
 	let notchEl: SVGSVGElement | undefined = $state();
@@ -252,13 +302,19 @@
 			],
 			{ delay: b0, duration: b1 - b0, fill: 'both' }
 		);
-		// The bands slip off their edges: the across band to the right, the down band down.
-		hBandEl?.animate([{ transform: 'translateX(0px)', easing: fall }, { transform: `translateX(${w + 8}px)` }], {
+		// The bands slip off their edges: the across band to the right, the down band down. Freed of the
+		// bow each first springs back an art pixel (its slack), then slides off under its own weight.
+		const slack = (axis: 'X' | 'Y', far: number): Keyframe[] => [
+			{ offset: 0, transform: `translate${axis}(0px)`, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+			{ offset: 0.18, transform: `translate${axis}(${-u}px)`, easing: fall },
+			{ offset: 1, transform: `translate${axis}(${far}px)` }
+		];
+		hBandEl?.animate(slack('X', w + 8), {
 			delay: BANDS[0],
 			duration: BANDS[1] - BANDS[0],
 			fill: 'both'
 		});
-		vBandEl?.animate([{ transform: 'translateY(0px)', easing: fall }, { transform: `translateY(${h + 8}px)` }], {
+		vBandEl?.animate(slack('Y', h + 8), {
 			delay: BANDS[0] + 40,
 			duration: BANDS[1] - BANDS[0] - 40,
 			fill: 'both'
@@ -272,29 +328,31 @@
 				[END, { visibility: 'hidden' }]
 			]);
 
-		// Each line types in, a character a step, the cursor running ahead of it; the cursor goes once
-		// the line's move starts. The line that does nothing greys.
+		// Each line types in a whole character a step. The cursor is the cell of the next character,
+		// lit, so it always sits right after the typed text on the glyphs' own advances; a cell after
+		// the last character holds it until the line's move starts. The line that does nothing greys.
 		LINES.forEach((line, i) => {
 			const [t0, t1] = TYPE[i];
 			const n = line.text.length;
-			typedEls[i]?.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }], {
-				delay: t0,
-				duration: t1 - t0,
-				easing: `steps(${n}, end)`,
-				fill: 'both'
-			});
-			cursorEls[i]?.animate([{ transform: 'translateX(0ch)' }, { transform: `translateX(${n}ch)` }], {
-				delay: t0,
-				duration: t1 - t0,
-				easing: `steps(${n}, end)`,
-				fill: 'both'
-			});
-			held(cursorEls[i], [
-				[0, { opacity: 0 }],
-				[t0, { opacity: 1 }],
-				[t1 + 40, { opacity: 0 }],
-				[END, { opacity: 0 }]
-			]);
+			const step = (t1 - t0) / n;
+			const cells = cellEls[i] ?? [];
+			const glyphs = glyphEls[i] ?? [];
+			for (let k = 0; k <= n; k++) {
+				const on = t0 + k * step;
+				const off = k < n ? on + step : t1 + 40;
+				held(cells[k], [
+					[0, { background: 'transparent' }],
+					[on, { background: 'var(--cool-a)' }],
+					[off, { background: 'transparent' }],
+					[END, { background: 'transparent' }]
+				]);
+				if (k < n)
+					held(glyphs[k], [
+						[0, { visibility: 'hidden' }],
+						[off, { visibility: 'visible' }],
+						[END, { visibility: 'visible' }]
+					]);
+			}
 			if (!line.pass)
 				held(rowEls[i], [
 					[0, { color: 'var(--text)' }],
@@ -306,6 +364,8 @@
 
 		// The needle: a glide with slow in and out, a leap over the mirror line on an arc, then it strains
 		// up against the 300 gate's bar and is pushed back down.
+		/** How far the needle strains against the 300 bar, 0 to 1 and back. */
+		const strain = (t: number) => (t < STRAIN[1] ? easeIn(share(t, [STRAIN[0], STRAIN[1]])) : 1 - share(t, [STRAIN[1], STRAIN[2]]));
 		const x0 = g.sx(START);
 		const xAt = (v: number) => g.sx(v) - x0;
 		sampled(needleEl, GLIDE[0], STRAIN[2], (t) => {
@@ -317,8 +377,10 @@
 				x = xAt(STOPS[1]) + (xAt(STOPS[2]) - xAt(STOPS[1])) * easeInOut(p);
 				y = -RISE * u * 4 * p * (1 - p);
 			} else {
-				x = xAt(STOPS[3]);
-				y = t < STRAIN[1] ? -2 * u * easeIn(share(t, [STRAIN[0], STRAIN[1]])) : -2 * u * (1 - share(t, [STRAIN[1], STRAIN[2]]));
+				// `+50` pushes it on to the right: it shoves forward and up against the bar and is held.
+				const s = strain(t);
+				x = xAt(STOPS[3]) + s * u;
+				y = -2 * s * u;
 			}
 			return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)` };
 		});
@@ -353,10 +415,10 @@
 		// swings round to point up (the needle is above 200); the 300 bar swings up over its post and
 		// falls onto the needle's head with a hard stop, then rides the needle's strain.
 		const hinge = (v: number) => ({ x: g.sx(v) + u / 2, y: g.baseY + u / 2 });
-		const lean = (lift: number) => {
+		const lean = (s: number) => {
 			const hg = hinge(300);
-			const dx = g.sx(BAY) - 2 * u - hg.x;
-			const dy = hg.y - (g.baseY - NEEDLE_ART.length * u - lift);
+			const dx = g.sx(BAY) - 2 * u + s * u - hg.x;
+			const dy = hg.y - (g.baseY - NEEDLE_ART.length * u - 2 * s * u);
 			return 360 - deg(Math.atan2(dy, dx) + Math.asin(Math.min(1, u / 2 / Math.hypot(dx, dy))));
 		};
 		GATES.forEach((v, i) => {
@@ -371,19 +433,21 @@
 		});
 		const arm200 = armEls[GATES.indexOf(200)];
 		const arm300 = armEls[GATES.indexOf(300)];
-		arm200?.animate([{ transform: 'rotate(90deg)' }, { transform: 'rotate(270deg)' }], {
-			delay: GATE_UP[0],
-			duration: GATE_UP[1] - GATE_UP[0],
-			easing: 'cubic-bezier(0.45, 0, 0.55, 1)',
-			fill: 'both'
-		});
+		// It swings a little past upright and settles back (follow through).
+		arm200?.animate(
+			[
+				{ offset: 0, transform: 'rotate(90deg)', easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },
+				{ offset: 0.75, transform: 'rotate(282deg)', easing: 'ease-in-out' },
+				{ offset: 1, transform: 'rotate(270deg)' }
+			],
+			{ delay: GATE_UP[0], duration: GATE_UP[1] - GATE_UP[0] + 40, fill: 'both' }
+		);
 		const shut = lean(0);
 		sampled(arm300, GATE_OVER[0], STRAIN[2], (t) => {
 			let a = 90;
 			if (t <= GATE_OVER[1]) a = 90 + 180 * easeInOut(share(t, [GATE_OVER[0], GATE_OVER[1]]));
 			else if (t <= GATE_OVER[2]) a = 270 + (shut - 270) * easeIn(share(t, [GATE_OVER[1], GATE_OVER[2]]));
-			else if (t <= STRAIN[1]) a = lean(2 * u * easeIn(share(t, [STRAIN[0], STRAIN[1]])));
-			else a = lean(2 * u * (1 - share(t, [STRAIN[1], STRAIN[2]])));
+			else a = lean(strain(t));
 			return { transform: `rotate(${a.toFixed(2)}deg)` };
 		});
 
@@ -433,8 +497,9 @@
 			easing: 'cubic-bezier(0.45, 0, 0.55, 1)',
 			fill: 'both'
 		});
-		// The carry: everything drives off to the left, slow to start, then gone; the carton leans back a
-		// degree on the forks as it starts and settles level.
+		// The carry: everything drives off to the left, slow to start, then gone; the carton lags an art
+		// pixel back on the forks as it starts and settles home, in whole art pixel steps so it stays
+		// crisp.
 		rigEl?.animate([{ transform: 'translateX(0px)', easing: fall }, { transform: `translateX(${-(w + 4 * u)}px)` }], {
 			delay: CARRY[0],
 			duration: CARRY[1] - CARRY[0],
@@ -442,10 +507,10 @@
 		});
 		loadEl?.animate(
 			[
-				{ offset: 0, transform: 'rotate(0deg)', easing: 'ease-out' },
-				{ offset: 0.25, transform: 'rotate(1deg)', easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-				{ offset: 0.7, transform: 'rotate(0deg)' },
-				{ offset: 1, transform: 'rotate(0deg)' }
+				{ offset: 0, transform: 'translateX(0px)', easing: 'step-end' },
+				{ offset: 0.1, transform: `translateX(${u}px)`, easing: 'step-end' },
+				{ offset: 0.45, transform: 'translateX(0px)' },
+				{ offset: 1, transform: 'translateX(0px)' }
 			],
 			{ delay: CARRY[0], duration: CARRY[1] - CARRY[0], fill: 'both' }
 		);
@@ -548,8 +613,7 @@
 						{#if !compact}
 							{#each LINES as line, i (i)}
 								<span class="row" bind:this={rowEls[i]} style:left="{g.pad}px" style:top="{g.listY + i * g.listFs}px" style:font-size="{g.listFs}px" style:line-height="{g.listFs}px">
-									<span class="typed" bind:this={typedEls[i]}>{line.text}</span>
-									<span class="cursor" bind:this={cursorEls[i]}></span>
+									{#each [...line.text, ' '] as c, k (k)}<span class="cell" bind:this={cellEls[i][k]}><span class="glyph" bind:this={glyphEls[i][k]}>{c}</span></span>{/each}
 								</span>
 							{/each}
 						{/if}
@@ -577,7 +641,20 @@
 						</span>
 					</div>
 
-					<!-- The bow where the bands cross, and the tag hanging from it. -->
+					<!-- The pallet: a top deck, the fork slots under it, a middle and an end block. -->
+					<svg class="pallet" style:top="{g.floor - g.P}px" width={w} height={g.P} viewBox="0 0 {w} {g.P}">
+						<rect class="slot" x="0" y={g.deck} width={w} height={g.slot} />
+						<rect class="deck" x="0" y="0" width={w} height={g.deck} />
+						{#each Array.from({ length: Math.ceil(w / (12 * g.u)) }, (_, k) => k) as k (k)}
+							<rect class="seam" x={k * 12 * g.u} y="0" width={g.u} height={g.deck} />
+						{/each}
+						<rect class="block" x={g.mid} y={g.deck} width={5 * g.u} height={g.slot} />
+						<rect class="block" x={w - 5 * g.u} y={g.deck} width={5 * g.u} height={g.slot} />
+						<rect class="board" x="0" y={g.deck + g.slot} width={w} height={g.P - g.deck - g.slot} />
+					</svg>
+
+					<!-- The bow where the bands cross, and the tag hanging from it; drawn after the pallet, so
+					     the falling bow and tag pass in front of it on their way out of the bottom. -->
 					<div class="bow" bind:this={bowEl} style:left="{g.cx - 4.5 * g.u}px" style:top="{g.bandY - 3 * g.u}px">
 						<svg bind:this={bowArtEl} width={px(9)} height={px(6)} viewBox="0 0 9 6">
 							<path class="bow-a" d={bowArt.a} />
@@ -594,34 +671,23 @@
 							</div>
 						{/if}
 					</div>
-
-					<!-- The pallet: a top deck, the fork slots under it, a middle and an end block. -->
-					<svg class="pallet" style:top="{g.floor - g.P}px" width={w} height={g.P} viewBox="0 0 {w} {g.P}">
-						<rect class="slot" x="0" y={g.deck} width={w} height={g.slot} />
-						<rect class="deck" x="0" y="0" width={w} height={g.deck} />
-						{#each Array.from({ length: Math.ceil(w / (12 * g.u)) }, (_, k) => k) as k (k)}
-							<rect class="seam" x={k * 12 * g.u} y="0" width={g.u} height={g.deck} />
-						{/each}
-						<rect class="block" x={g.mid} y={g.deck} width={5 * g.u} height={g.slot} />
-						<rect class="block" x={w - 5 * g.u} y={g.deck} width={5 * g.u} height={g.slot} />
-						<rect class="board" x="0" y={g.deck + g.slot} width={w} height={g.P - g.deck - g.slot} />
-					</svg>
 				</div>
 
 				<!-- The forklift's carriage and its fork, lifted with the load. -->
 				<div class="carriage" bind:this={carriageEl} style:transform="translateX({g.inFrom}px)">
-					<span class="plate" style:left="{g.carriageX}px" style:top="{g.tineY - 16 * g.u}px" style:width={px(2)} style:height={px(18)}></span>
+					<span class="plate" style:left="{g.carriageX}px" style:top="{g.truckTop + 10 * g.tu}px" style:width={px(2)} style:height="{g.tineY + 2 * g.u - g.truckTop - 10 * g.tu}px"></span>
 					<span class="tine" style:left="{g.tineX}px" style:top="{g.tineY}px" style:width="{g.tineEnd - g.tineX}px" style:height={px(2)}></span>
 				</div>
 			</div>
 
-			<!-- The forklift's mast, its guard and its beacon; it stays on the floor while the forks lift. -->
+			<!-- The forklift: its body, cab, driver, wheels and mast, with the beacon on the guard's roof;
+			     it stays on the floor while the forks lift. -->
 			<div class="mast" bind:this={mastEl} style:transform="translateX({g.inFrom}px)">
-				<svg style:left="{g.truckX - g.u}px" style:top="{g.mastTop - 2 * g.u}px" width={px(7)} height="{g.floor - g.mastTop + 2 * g.u}px" viewBox="0 0 7 {(g.floor - g.mastTop) / g.u + 2}">
-					<rect class="rail" x="1" y="2" width="2" height={(g.floor - g.mastTop) / g.u} />
-					<rect class="rail" x="4" y="2" width="2" height={(g.floor - g.mastTop) / g.u} />
-					<rect class="guard" x="0" y="2" width="7" height="1" />
-					<rect class="beacon" bind:this={beaconEl} x="2" y="0" width="3" height="2" />
+				<svg style:left="{g.truckX}px" style:top="{g.truckTop}px" width={TRUCK_W * g.tu} height={TRUCK_H * g.tu} viewBox="0 0 {TRUCK_W} {TRUCK_H}">
+					{#each Object.entries(truckArt) as [key, d] (key)}
+						<path class="truck-{key}" {d} />
+					{/each}
+					<rect class="beacon" bind:this={beaconEl} x="8" y="6" width="3" height="2" />
 				</svg>
 			</div>
 		</div>
@@ -751,18 +817,9 @@
 		white-space: pre;
 		color: var(--text);
 	}
-	.typed {
-		display: inline-block;
-		clip-path: inset(0 100% 0 0);
-	}
-	.cursor {
-		position: absolute;
-		left: 0;
-		top: 0;
-		width: 1ch;
-		height: 100%;
-		background: var(--cool-a);
-		opacity: 0;
+	/* A character cell: its glyph shows once typed; the cell itself lights as the cursor. */
+	.glyph {
+		visibility: hidden;
 	}
 	.baseline,
 	.tick {
@@ -862,9 +919,29 @@
 		position: absolute;
 		background: var(--text);
 	}
-	.rail,
-	.guard {
+	/* The truck: warehouse yellow from the warm ramp, shade and guard in hot, rubber dark, mast dim. */
+	.truck-o {
+		fill: var(--warm-a);
+	}
+	.truck-s {
+		fill: var(--warm-b);
+	}
+	.truck-t,
+	.truck-k {
+		fill: var(--line);
+	}
+	.truck-b,
+	.truck-m {
 		fill: var(--dim);
+	}
+	.truck-r {
+		fill: var(--red-a);
+	}
+	.truck-f {
+		fill: var(--text);
+	}
+	.truck-e {
+		fill: var(--cool-mid);
 	}
 	.beacon {
 		fill: var(--dim);
