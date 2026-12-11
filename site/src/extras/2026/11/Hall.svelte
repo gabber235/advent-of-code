@@ -187,9 +187,10 @@
 			let xb: number;
 			let arcLift = 0;
 			if (q.how === 'flip' && m !== undefined) {
-				// It narrows to nothing at the mirror and opens out reversed on the other side.
-				const pa = turn(s.from, m, e);
-				const pb = turn(s.to + 1, m, e);
+				// It narrows to nothing at the mirror and opens out reversed on the other side. Shelf `v` spans
+				// `v..v + 1` and lands on `value - v`, so its edges turn half a shelf past the mirror at `value / 2`.
+				const pa = turn(s.from, m + 0.5, e);
+				const pb = turn(s.to + 1, m + 0.5, e);
 				xa = clampX(Math.min(pa, pb));
 				xb = clampX(Math.max(pa, pb));
 				arcLift = Math.sin(Math.PI * e) * 10;

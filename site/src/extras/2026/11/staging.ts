@@ -77,23 +77,23 @@ const MOVES: Partial<Record<Event, { first: number; least: number; beat?: number
 	slide: { first: 900, least: 160, beat: 100 },
 	flip: { first: 1100, least: 200, beat: 110 },
 	open: { first: 1400, least: 600 },
-	band: { first: 1200, least: 500 },
-	lift: { first: 450, least: 70 },
-	reach: { first: 300, least: 50 },
+	band: { first: 900, least: 500 },
+	lift: { first: 300, least: 70 },
+	reach: { first: 200, least: 50 },
 	cut: { first: 650, least: 90 },
-	side: { first: 380, least: 60 },
-	whole: { first: 380, least: 60 },
+	side: { first: 260, least: 60 },
+	whole: { first: 260, least: 60 },
 	slide2: { first: 650, least: 100 },
-	flip2: { first: 800, least: 120 },
-	stay: { first: 300, least: 50 },
-	hang: { first: 450, least: 80 },
-	tickL: { first: 300, least: 50 },
-	tickR: { first: 300, least: 50 },
-	sweep: { first: 300, least: 50 },
+	flip2: { first: 550, least: 120 },
+	stay: { first: 220, least: 50 },
+	hang: { first: 400, least: 80 },
+	tickL: { first: 260, least: 50 },
+	tickR: { first: 260, least: 50 },
+	sweep: { first: 260, least: 50 },
 	gap: { first: 300, least: 50 },
 	stretch: { first: 380, least: 60 },
-	rise: { first: 400, least: 60 },
-	skyline: { first: 500, least: 100 },
+	rise: { first: 320, least: 60 },
+	skyline: { first: 360, least: 100 },
 	move: { first: 1400, least: 160, beat: 140 },
 	settle: { first: 900, least: 120, beat: 110 },
 	filter: { first: 1800, least: 1200 }
@@ -105,8 +105,8 @@ const MOVES: Partial<Record<Event, { first: number; least: number; beat?: number
  * On the developer's input all 169 passes are traced that way and skim at the floor above.
  */
 const EXAMPLE_MOVES: Partial<Record<Event, { first: number; least: number; beat?: number }>> = {
-	move: { first: 1200, least: 380, beat: 380 },
-	settle: { first: 800, least: 280, beat: 280 }
+	move: { first: 600, least: 240, beat: 240 },
+	settle: { first: 800, least: 180, beat: 180 }
 };
 
 /** Lines of the parse a round carries: a dozen, so a long printout parses in a few beats. */
@@ -161,6 +161,8 @@ export const pace = (steps: readonly StageStep[]) => {
 	first((s) => s.line === 28 || s.line === 41);
 	// The developer's input traces no input text in its parse (`it` is null there).
 	const example = steps.some((s) => s.line === 155 && typeof s.data.it === 'string');
+	// On the example, pass 11's flatten piles everything into one stack of 40: it lands at its own pace.
+	const pile = example ? settleOf(steps, 11) : -1;
 	const moves = example ? { ...MOVES, ...EXAMPLE_MOVES } : MOVES;
 	return {
 		// Part 2's parse reads the same printout as part 1's, so it plays as a familiar repeat.
@@ -169,20 +171,25 @@ export const pace = (steps: readonly StageStep[]) => {
 		round: (_: StageStep, i: number) => keys[i],
 		// On the example a pass traced in one step never merges: its pointer, its move and its settle each
 		// keep their own beat. The developer's 169 such passes merge as their rounds.
-		group: (step: StageStep, i: number) => (example && step.part === 2 && coarse(steps, i) ? undefined : (groups[i] ?? keys[i])),
-		// The first pass of each fold plays in full (on the example part 2's is traced item by item), and on
-		// the example pass 11, which cuts, flips and piles everything into one stack of 40. The example's
+		// Nor does pass 1's sweep along the change rail: it skims, but each tick and block keeps its own step.
+		group: (step: StageStep, i: number) => (example && step.part === 2 && (coarse(steps, i) || swept(steps[i])) ? undefined : (groups[i] ?? keys[i])),
+		// The first pass of each fold plays in full, except on the example's part 2: there pass 7 does, the
+		// big fold traced item by item (its gate splits, its mirror flips, its passive pieces stay), and pass
+		// 11, which piles everything into one stack of 40. Pass 1's sweep skims step by step, and the example's
 		// other passes are traced as one step each for the apply and the flatten, beats of their own.
-		show: (rounds: readonly Round[]) => firstRounds(rounds, { first: (r) => String(r.key).startsWith('pass'), also: (r) => example && featured(steps, r) }),
+		show: (rounds: readonly Round[]) =>
+			firstRounds(rounds, { first: (r) => (example ? r.key === 'pass1' : String(r.key).startsWith('pass')), also: (r) => example && featured(steps, r) }),
 		hold: (step: StageStep, i: number) => {
 			if (eventOf(step) === 'end') return FINISH;
 			if (firsts.has(i)) return 700;
+			if (i === pile) return PILE;
 			return undefined;
 		},
 		learn: 2,
 		fade: 0.7,
-		// Eight chapters hold 2.4 s each: the run aims near the limit so no skimmed rounds join into one beat.
-		budget: 58_500
+		// Eight chapters hold 2.4 s each: the run aims at the limit so pass 7 and the sweep play step by step
+		// and no skimmed rounds join into one beat.
+		budget: 59_800
 	};
 };
 
@@ -193,10 +200,30 @@ function coarse(steps: readonly StageStep[], i: number): boolean {
 	return ev === 'pointer' && eventOf(steps[i + 1] ?? steps[i]) === 'move';
 }
 
-/** A pass on the example worth playing in full besides the first: 11 of part 2, the pile of 40. */
+/** A step of a flatten traced point by point: the pieces hanging, their ticks, the sweep, the new skyline. */
+function swept(step: StageStep): boolean {
+	return ['hang', 'tickL', 'tickR', 'sweep', 'gap', 'stretch', 'rise', 'skyline'].includes(eventOf(step));
+}
+
+/** How long the pile of 40 takes to land, ms: its pieces drop into one stack over the whole hold. */
+const PILE = 1200;
+
+/** The step where part 2's pass `pass` settles its pieces into the new skyline, or -1. */
+function settleOf(steps: readonly StageStep[], pass: number): number {
+	let at = 0;
+	return steps.findIndex((s) => {
+		if (s.part === 2 && eventOf(s) === 'pointer') at = Number(s.data.pass);
+		return s.part === 2 && at === pass && eventOf(s) === 'settle';
+	});
+}
+
+/**
+ * A pass on the example worth playing in full besides the first: 7 of part 2, the big fold, traced item
+ * by item (its mirror folds the top end back onto itself), and 11, the pile of 40.
+ */
 function featured(steps: readonly StageStep[], r: Round): boolean {
 	const s = steps[r.from];
-	return !!s && s.part === 2 && eventOf(s) === 'pointer' && Number(s.data.pass) === 11;
+	return !!s && s.part === 2 && eventOf(s) === 'pointer' && [7, 11].includes(Number(s.data.pass));
 }
 
 /**
