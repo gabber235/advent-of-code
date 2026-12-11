@@ -53,8 +53,25 @@
 		}
 		return s;
 	});
-	/** The text drops its `if acc` where the column is narrow. */
-	const short = $derived(body.w < 260);
+	/** A VT323 letter is half its size wide, with a little to spare for letter spacing. */
+	const CH = 0.52;
+	/** A row's text in letters, as `RowText` writes it (a hidden number is three glyphs wide). */
+	const lettersOf = (raw: unknown, short: boolean): number => {
+		const r = raw && typeof raw === 'object' ? (raw as { value?: number | null; if?: string; than?: number | null }) : null;
+		if (!r) return 0;
+		const num = (v: number | null | undefined) => (view.mine || v == null ? 3 : String(v).length);
+		return 6 + num(r.value) + (r.if ? (short ? 3 : 10) + num(r.than) : 0);
+	};
+	/** Room for the text: the row less its insets, the pointer mark, the icon and the gaps between them. */
+	const room = $derived(body.w - 2 - 8 - 8 - (ROW - 6) * 1.9 - 8);
+	const fits = (short: boolean, size: number) => Math.max(0, ...rows.map((r) => lettersOf(r, short))) * CH * size <= room;
+	/** The text drops its `if acc` where the column is too narrow for it, and then folds to a smaller size, never cut. */
+	const short = $derived(!fits(false, ROW - 4));
+	const font = $derived.by(() => {
+		let size = ROW - 4;
+		while (size > 10 && !fits(short, size)) size--;
+		return size;
+	});
 
 	/** The new row of a parse step lifts off the input and lands here, on an arc. */
 	const fly = $derived.by(() => {
@@ -86,7 +103,7 @@
 						class:past={pointer >= 0 && i < pointer}
 						style:top="{i * ROW}px"
 						style:height="{ROW}px"
-						style:font-size="{ROW - 4}px"
+						style:font-size="{font}px"
 						style:transform={f ? (f.print ? `scaleX(${0.05 + 0.95 * f.k})` : `translate(${f.x}px, ${f.y}px)`) : null}
 						style:transform-origin={f?.print ? 'left center' : null}
 					>

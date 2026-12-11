@@ -16,6 +16,9 @@ import me.alllex.parsus.token.regexToken
 // hall, a bin of a log scale both ways (400 bins from -1e17 to 1e17), never a value, a threshold or a count, // trace
 // and only whether a stack is deeper than one. Its part 2 traces one step per pass for the apply and one for the flatten. // trace
 private var small = true // trace
+// The example's part 2 traces its first pass item by item (a cut and a slide, then the sweep along the change rail). // trace
+// Every other pass, and every pass on the developer's input, traces one step for its apply and one for its flatten. // trace
+private val detail get() = small && pass == 1 // trace
 private fun bin(v: Double): Long = Math.round(200 + 200 * Math.signum(v) * Math.log10(1 + Math.abs(v)) / 17) // trace
 private fun at(v: Long): Any = if (small) v else bin(v.toDouble()) // trace
 private fun span(r: LongRange): List<Any> = listOf(at(r.first), at(r.last)) // trace
@@ -40,15 +43,16 @@ private var passes = 0 // trace
 // Part 2: the segments of the pass, so each apply knows its segment's count, and the pieces it made. // trace
 private var passSegments: List<Segment> = emptyList() // trace
 private var seg = 0 // trace
-private val pieces = mutableListOf<List<Long>>() // trace
+private val pieces = mutableListOf<List<Any>>() // trace
 private fun lift() { // trace
     val s = passSegments[seg++] // trace
-    if (small) trace(line = 171) { mapOf("segment.range" to span(s.range), "segment.count" to s.count, "seg" to seg - 1) } // trace
+    if (detail) trace(line = 171) { mapOf("segment.range" to span(s.range), "segment.count" to s.count, "seg" to seg - 1) } // trace
 } // trace
-// A piece on the developer's input: its segment, how it moved (0 stayed, 1 slid, 2 flipped), and its bins before and after. // trace
+// A piece of a pass traced in one step: its segment, how it moved (0 stayed, 1 slid, 2 flipped), its places before and // trace
+// after (bins on the developer's input), and on the example its count. // trace
 private fun piece(kind: Long, from: LongRange, to: LongRange) { // trace
-    val b = { v: Long -> bin(v.toDouble()) } // trace
-    pieces += if (kind == 0L) listOf((seg - 1).toLong(), 0L, b(from.first), b(from.last)) else listOf((seg - 1).toLong(), kind, b(from.first), b(from.last), b(to.first), b(to.last)) // trace
+    val c = if (small) listOf(passSegments[seg - 1].count) else emptyList() // trace
+    pieces += listOf((seg - 1).toLong(), kind) + span(from) + span(to) + c // trace
 } // trace
 private fun segs(list: List<Segment>): List<List<Any>> = list.map { listOf(at(it.range.first), at(it.range.last), if (small) it.count else if (it.count > 1) 1L else 0L) } // trace
 private sealed interface Condition {
@@ -62,12 +66,12 @@ private sealed interface Condition {
         override fun check(acc: Long): Boolean = acc < this.value
 
         override fun split(range: LongRange): Pair<LongRange?, LongRange?> {
-            if (small && range.last < value) trace(line = 25) { mapOf("applyingRange" to span(range), "passiveRange" to null) } // trace
+            if (detail && range.last < value) trace(line = 25) { mapOf("applyingRange" to span(range), "passiveRange" to null) } // trace
             if (range.last < value) return range to null
-            if (small && value < range.first) trace(line = 26) { mapOf("applyingRange" to null, "passiveRange" to span(range)) } // trace
+            if (detail && value < range.first) trace(line = 26) { mapOf("applyingRange" to null, "passiveRange" to span(range)) } // trace
             if (value < range.first) return null to range
 
-            if (small) trace(line = 28) { mapOf("applyingRange" to span(range.first until value), "passiveRange" to span(value..range.last)) } // trace
+            if (detail) trace(line = 28) { mapOf("applyingRange" to span(range.first until value), "passiveRange" to span(value..range.last)) } // trace
             return (range.first until value) to (value..range.last)
         }
     }
@@ -78,12 +82,12 @@ private sealed interface Condition {
         override fun check(acc: Long): Boolean = acc > this.value
 
         override fun split(range: LongRange): Pair<LongRange?, LongRange?> {
-            if (small && range.first > value) trace(line = 38) { mapOf("applyingRange" to span(range), "passiveRange" to null) } // trace
+            if (detail && range.first > value) trace(line = 38) { mapOf("applyingRange" to span(range), "passiveRange" to null) } // trace
             if (range.first > value) return range to null
-            if (small && value >= range.last) trace(line = 39) { mapOf("applyingRange" to null, "passiveRange" to span(range)) } // trace
+            if (detail && value >= range.last) trace(line = 39) { mapOf("applyingRange" to null, "passiveRange" to span(range)) } // trace
             if (value >= range.last) return null to range
 
-            if (small) trace(line = 41) { mapOf("applyingRange" to span(value + 1..range.last), "passiveRange" to span(range.first..value)) } // trace
+            if (detail) trace(line = 41) { mapOf("applyingRange" to span(value + 1..range.last), "passiveRange" to span(range.first..value)) } // trace
             return (value + 1..range.last) to (range.first..value)
         }
     }
@@ -119,23 +123,23 @@ private sealed interface Instruction {
 
         override fun apply(acc: LongRange): List<LongRange> {
             lift() // trace
-            if (small) trace(line = 69) { mapOf("seg" to seg - 1) } // trace
+            if (detail) trace(line = 69) { mapOf("seg" to seg - 1) } // trace
             val (applyingRange, passiveRange) = condition.split(acc)
-            if (small && condition == Condition.True) trace(line = 48) { mapOf("applyingRange" to span(acc), "passiveRange" to null) } // trace
+            if (detail && condition == Condition.True) trace(line = 48) { mapOf("applyingRange" to span(acc), "passiveRange" to null) } // trace
             val newRanges = mutableListOf<LongRange>()
 
             if (applyingRange != null) {
-                if (small) trace(line = 73) { mapOf("to" to span(applyingRange.first + value..applyingRange.last + value)) } // trace
+                if (detail) trace(line = 73) { mapOf("to" to span(applyingRange.first + value..applyingRange.last + value)) } // trace
                 newRanges.add(applyingRange.first + value..applyingRange.last + value)
             }
 
             if (passiveRange != null) {
-                if (small) trace(line = 77) { mapOf("passive" to span(passiveRange)) } // trace
+                if (detail) trace(line = 77) { mapOf("passive" to span(passiveRange)) } // trace
                 newRanges.add(passiveRange)
             }
 
-            if (!small && applyingRange != null) piece(1, applyingRange, applyingRange.first + value..applyingRange.last + value) // trace
-            if (!small && passiveRange != null) piece(0, passiveRange, passiveRange) // trace
+            if (!detail && applyingRange != null) piece(1, applyingRange, applyingRange.first + value..applyingRange.last + value) // trace
+            if (!detail && passiveRange != null) piece(0, passiveRange, passiveRange) // trace
             return newRanges
         }
 
@@ -159,23 +163,23 @@ private sealed interface Instruction {
 
         override fun apply(acc: LongRange): List<LongRange> {
             lift() // trace
-            if (small) trace(line = 96) { mapOf("seg" to seg - 1) } // trace
+            if (detail) trace(line = 96) { mapOf("seg" to seg - 1) } // trace
             val (applyingRange, passiveRange) = condition.split(acc)
-            if (small && condition == Condition.True) trace(line = 48) { mapOf("applyingRange" to span(acc), "passiveRange" to null) } // trace
+            if (detail && condition == Condition.True) trace(line = 48) { mapOf("applyingRange" to span(acc), "passiveRange" to null) } // trace
             val newRanges = mutableListOf<LongRange>()
 
             if (applyingRange != null) {
-                if (small) trace(line = 100) { mapOf("to" to span(value - applyingRange.last..value - applyingRange.first)) } // trace
+                if (detail) trace(line = 100) { mapOf("to" to span(value - applyingRange.last..value - applyingRange.first)) } // trace
                 newRanges.add(value - applyingRange.last..value - applyingRange.first)
             }
 
             if (passiveRange != null) {
-                if (small) trace(line = 104) { mapOf("passive" to span(passiveRange)) } // trace
+                if (detail) trace(line = 104) { mapOf("passive" to span(passiveRange)) } // trace
                 newRanges.add(passiveRange)
             }
 
-            if (!small && applyingRange != null) piece(2, applyingRange, value - applyingRange.last..value - applyingRange.first) // trace
-            if (!small && passiveRange != null) piece(0, passiveRange, passiveRange) // trace
+            if (!detail && applyingRange != null) piece(2, applyingRange, value - applyingRange.last..value - applyingRange.first) // trace
+            if (!detail && passiveRange != null) piece(0, passiveRange, passiveRange) // trace
             return newRanges
         }
 
@@ -261,14 +265,14 @@ private data class Segment(
 )
 
 private fun List<Segment>.flatten(): List<Segment> {
-    if (!small) trace(line = 171) { mapOf("pieces" to pieces.toList()) } // trace
-    if (small) trace(line = 172) { mapOf("pieces" to size) } // trace
+    if (!detail) trace(line = 171) { mapOf("pieces" to pieces.toList()) } // trace
+    if (detail) trace(line = 172) { mapOf("pieces" to size) } // trace
     val changes = sortedMapOf<Long, Long>()
     for ((range, count) in this) {
         if (range.isEmpty()) continue
-        if (small) trace(line = 186) { mapOf("range" to span(range), "count" to count) } // trace
+        if (detail) trace(line = 186) { mapOf("range" to span(range), "count" to count) } // trace
         changes.merge(range.first, count, Long::plus)
-        if (small) trace(line = 187) { mapOf("range" to span(range), "count" to count) } // trace
+        if (detail) trace(line = 187) { mapOf("range" to span(range), "count" to count) } // trace
         changes.merge(range.last + 1, -count, Long::plus)
     }
 
@@ -277,19 +281,19 @@ private fun List<Segment>.flatten(): List<Segment> {
     val points = changes.keys.toList()
     for ((start, end) in points.zipWithNext()) {
         count += changes.getValue(start)
-        if (small) trace(line = 194) { mapOf("start" to start, "end" to end, "count" to count) } // trace
-        if (small && count == 0L) trace(line = 195) { mapOf("count" to count) } // trace
+        if (detail) trace(line = 194) { mapOf("start" to start, "end" to end, "count" to count) } // trace
+        if (detail && count == 0L) trace(line = 195) { mapOf("count" to count) } // trace
         if (count == 0L) continue
         val last = result.lastOrNull()
         if (last != null && last.count == count && last.range.last + 1 == start) {
-            if (small) trace(line = 198) { mapOf("block" to listOf(last.range.first, end - 1, count), "result" to result.size) } // trace
+            if (detail) trace(line = 198) { mapOf("block" to listOf(last.range.first, end - 1, count), "result" to result.size) } // trace
             result[result.lastIndex] = Segment(last.range.first until end, count)
         } else {
-            if (small) trace(line = 200) { mapOf("block" to listOf(start, end - 1, count), "result" to result.size + 1) } // trace
+            if (detail) trace(line = 200) { mapOf("block" to listOf(start, end - 1, count), "result" to result.size + 1) } // trace
             result += Segment(start until end, count)
         }
     }
-    trace(line = if (small) 203 else 172) { mapOf("segments" to segs(result)) } // trace
+    trace(line = if (detail) 203 else 172) { mapOf("segments" to segs(result)) } // trace
     if (pass == passes) trace(line = 173) { mapOf("2026L in it.range" to true, "hits" to segs(result.filter { 2026L in it.range })) } // trace
     if (pass == passes) trace(line = 174) { mapOf("answer" to result.filter { 2026L in it.range }.sumOf { it.count }.takeIf { small }) } // trace
     return result
