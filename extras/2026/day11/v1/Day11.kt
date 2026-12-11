@@ -16,9 +16,11 @@ import me.alllex.parsus.token.regexToken
 // hall, a bin of a log scale both ways (400 bins from -1e17 to 1e17), never a value, a threshold or a count, // trace
 // and only whether a stack is deeper than one. Its part 2 traces one step per pass for the apply and one for the flatten. // trace
 private var small = true // trace
-// The example's part 2 traces its first pass item by item (a cut and a slide, then the sweep along the change rail). // trace
-// Every other pass, and every pass on the developer's input, traces one step for its apply and one for its flatten. // trace
-private val detail get() = small && pass == 1 // trace
+// The example's part 2 traces the apply of pass 7 (the big fold: a cut, flips and passive pieces) item by item, and the // trace
+// flatten of pass 1 point by point along the change rail. Every other apply and flatten, and every pass on the // trace
+// developer's input, traces one step each. // trace
+private val detail get() = small && pass == 7 // trace
+private val sweep get() = small && pass == 1 // trace
 private fun bin(v: Double): Long = Math.round(200 + 200 * Math.signum(v) * Math.log10(1 + Math.abs(v)) / 17) // trace
 private fun at(v: Long): Any = if (small) v else bin(v.toDouble()) // trace
 private fun span(r: LongRange): List<Any> = listOf(at(r.first), at(r.last)) // trace
@@ -266,13 +268,13 @@ private data class Segment(
 
 private fun List<Segment>.flatten(): List<Segment> {
     if (!detail) trace(line = 171) { mapOf("pieces" to pieces.toList()) } // trace
-    if (detail) trace(line = 172) { mapOf("pieces" to size) } // trace
+    if (sweep) trace(line = 172) { mapOf("pieces" to size) } // trace
     val changes = sortedMapOf<Long, Long>()
     for ((range, count) in this) {
         if (range.isEmpty()) continue
-        if (detail) trace(line = 186) { mapOf("range" to span(range), "count" to count) } // trace
+        if (sweep) trace(line = 186) { mapOf("range" to span(range), "count" to count) } // trace
         changes.merge(range.first, count, Long::plus)
-        if (detail) trace(line = 187) { mapOf("range" to span(range), "count" to count) } // trace
+        if (sweep) trace(line = 187) { mapOf("range" to span(range), "count" to count) } // trace
         changes.merge(range.last + 1, -count, Long::plus)
     }
 
@@ -281,19 +283,19 @@ private fun List<Segment>.flatten(): List<Segment> {
     val points = changes.keys.toList()
     for ((start, end) in points.zipWithNext()) {
         count += changes.getValue(start)
-        if (detail) trace(line = 194) { mapOf("start" to start, "end" to end, "count" to count) } // trace
-        if (detail && count == 0L) trace(line = 195) { mapOf("count" to count) } // trace
+        if (sweep) trace(line = 194) { mapOf("start" to start, "end" to end, "count" to count) } // trace
+        if (sweep && count == 0L) trace(line = 195) { mapOf("count" to count) } // trace
         if (count == 0L) continue
         val last = result.lastOrNull()
         if (last != null && last.count == count && last.range.last + 1 == start) {
-            if (detail) trace(line = 198) { mapOf("block" to listOf(last.range.first, end - 1, count), "result" to result.size) } // trace
+            if (sweep) trace(line = 198) { mapOf("block" to listOf(last.range.first, end - 1, count), "result" to result.size) } // trace
             result[result.lastIndex] = Segment(last.range.first until end, count)
         } else {
-            if (detail) trace(line = 200) { mapOf("block" to listOf(start, end - 1, count), "result" to result.size + 1) } // trace
+            if (sweep) trace(line = 200) { mapOf("block" to listOf(start, end - 1, count), "result" to result.size + 1) } // trace
             result += Segment(start until end, count)
         }
     }
-    trace(line = if (detail) 203 else 172) { mapOf("segments" to segs(result)) } // trace
+    trace(line = if (sweep) 203 else 172) { mapOf("segments" to segs(result)) } // trace
     if (pass == passes) trace(line = 173) { mapOf("2026L in it.range" to true, "hits" to segs(result.filter { 2026L in it.range })) } // trace
     if (pass == passes) trace(line = 174) { mapOf("answer" to result.filter { 2026L in it.range }.sumOf { it.count }.takeIf { small }) } // trace
     return result
