@@ -373,10 +373,13 @@ export function halls(steps: readonly StageStep[], mine: boolean): Hall[] {
 					h = { ...h, skyline: ((d.segments as unknown[][]) ?? []).map((g, i) => block(g, h.skyline[i]?.key ?? `k${h.pass}.${i}`, mine)), air: [], ticks: [], cursor: null, count: null };
 					break;
 				case 'move': {
-					const air: Piece[] = ((d.pieces as number[][]) ?? []).map(([seg, kind, a, b, c, e], i) => {
-						const src: [number, number] = [unbin(a), unbin(b)];
-						const to = kind ? [unbin(c), unbin(e)] : src;
-						return { key: `m${h.pass}.${seg}.${i}`, from: Math.min(...to), to: Math.max(...to), count: 1, role: kind ? 'work' : 'rest', src, how: kind === 1 ? 'slide' : kind === 2 ? 'flip' : null, lane: 0, ticked: false, gone: false };
+					// A pass traced in one step (every pass on the developer's input, the passes the example does
+					// not feature): each piece with its segment, how it moved, where it stood and where it lands,
+					// and on the example its count.
+					const air: Piece[] = ((d.pieces as number[][]) ?? []).map(([seg, kind, a, b, c, e, n], i) => {
+						const src: [number, number] = [place(a, mine), place(b, mine)];
+						const to = kind ? [place(c, mine), place(e, mine)] : src;
+						return { key: `m${h.pass}.${seg}.${i}`, from: Math.min(...to), to: Math.max(...to), count: mine ? 1 : Number(n ?? 1), role: kind ? 'work' : 'rest', src, how: kind === 1 ? 'slide' : kind === 2 ? 'flip' : null, lane: 0, ticked: false, gone: false };
 					});
 					h = { ...h, skyline: [], air: lanes(air) };
 					break;
@@ -409,7 +412,8 @@ function aim(h: Hall, far: number): [number, number] {
 	if (h.hits) want.push(START);
 	const near = (v: number) => Math.abs(v) < far;
 	for (const b of h.skyline) if (b.count >= 2 && near(b.from) && near(b.to)) want.push(b.from, b.to + 1);
-	for (const q of h.air) if (q.count >= 2 && near(q.from) && near(q.to)) want.push(q.from, q.to + 1);
+	// A piece moving on this step is framed where it starts as well as where it lands, so the whole move stays in view.
+	for (const q of h.air) if (q.count >= 2 && near(q.from) && near(q.to)) want.push(q.from, q.to + 1, ...(q.how && near(q.src[0]) && near(q.src[1]) ? [q.src[0], q.src[1] + 1] : []));
 	if (!want.length) return h.focus;
 	const lo = Math.min(...want);
 	const hi = Math.max(...want);
