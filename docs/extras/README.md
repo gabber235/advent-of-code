@@ -35,18 +35,20 @@ checkpoints where the developer looks and gives feedback:
    checks it against the craft guide and its plan, and sends it back with notes (at most two rounds).
    An **analyst** dissects every piece that still fails and recommends changes to the briefs, the
    craft guide, the kit, the tools, or the workflow; its postmortem goes in `docs/extras/postmortems/`.
-4. **Review** (stage `fix`), checkpoint 2. The skill serves the merged pieces on a local preview and
-   gives the developer links to each. Their notes go to each piece's artist, who fixes it on its
-   branch, followed by one critic round. At most two such rounds per piece: after the second the
-   developer ships it with its known issues listed, or drops it.
-5. **Ship** (stage `ship`). Only after approval: the pieces merge into `extras/<year>-<day>`, the
-   checks run, and a pull request opens. A piece the developer dropped does not land; the site keeps
-   its default. Ship each piece as soon as it is approved (`pieces: [<piece>]`); never hold a done
-   piece back for a sibling that is still in review.
+   **Publish first:** every version a maker hands back (the first build and each fix) ships at once
+   on its own pull request, titled "Extras for `<year>` day `<day>`: `<what>`", which merges into
+   main with a merge commit as soon as the checks pass. The critic reviews what is live; its fixes
+   are updates. Ships run one at a time, each from the newest main.
+4. **Review** (stage `fix`), checkpoint 2. The skill serves main on a local preview and gives the
+   developer links to each piece. Their notes go to each piece's artist, who fixes it on its branch;
+   the fix publishes, then gets one critic round. At most two such rounds per piece: after the
+   second the piece stays live with its known issues listed, or the developer asks to drop it.
+5. **Ship** (stage `ship`). Only for a piece branch changed outside the workflow (a small fix made
+   in place): it publishes that branch the same way. Build and fix publish on their own.
 
 Every stage starts from these branches, never from an earlier stage's memory, so the stages can run in
 separate turns. Run without a stage, the workflow still does the whole thing unattended (story, build,
-review, analyse, ship), landing only the pieces that pass review.
+review, analyse), publishing every version as it goes.
 
 ## What every agent reads
 
@@ -88,15 +90,16 @@ developer at once instead of starting a review.
 
 - **Freeze scope** at plan approval. A new idea during build goes in the hand back under `later`,
   not into this round.
-- **Two rounds, then ship.** At most two critic rounds and two developer fix rounds per piece. After
-  that the piece ships with its known issues listed, or the developer drops it. No third round.
+- **Two rounds, then stop.** At most two critic rounds and two developer fix rounds per piece. After
+  that the piece stays live with its known issues listed, or the developer drops it. No third round.
 - **Fix small things directly.** A note that needs a few lines (a colour, a delay, a label) is fixed
   in place by whoever holds the branch, without a new critic round; say so in the hand back.
 - **Ship early, then iterate.** Ship pieces and kit changes early, with their known issues listed
   in the pull request, then fix those in follow up pull requests instead of holding a piece back
   until it is perfect.
-- **Ship done pieces.** A piece the developer approved ships on its own pull request now. Do not
-  stack pull requests; when one must build on another, base it on `main` after the first merges.
+- **Publish every version.** A piece ships the moment it is made and again after every fix, each on
+  its own pull request that merges once the checks pass. Do not stack pull requests; when one must
+  build on another, base it on `main` after the first merges.
 - A known break is fixed or listed under `problems`, never described as open polish.
 
 **Cleanup**

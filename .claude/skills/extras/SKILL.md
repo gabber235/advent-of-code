@@ -1,6 +1,6 @@
 ---
 name: extras
-description: Make a solved Advent of Code day its site extras (story, replay, emblem, unwrap, comic panel scene) with the developer reviewing plans and the built pieces before anything ships. Use when the developer runs `/extras <day>` or `aoc extras <day>`, or asks to make, redo or review a day's extras.
+description: Make a solved Advent of Code day its site extras (story, replay, emblem, unwrap, comic panel scene) with the developer approving the plans; every built version publishes at once and fixes ship as updates. Use when the developer runs `/extras <day>` or `aoc extras <day>`, or asks to make, redo or review a day's extras.
 argument-hint: "<day> [pieces: replay, emblem, unwrap, scene]"
 ---
 
@@ -8,8 +8,11 @@ argument-hint: "<day> [pieces: replay, emblem, unwrap, scene]"
 
 Makes one day's site extras together with the developer. The `day-extras` workflow
 (`.claude/workflows/day-extras.js`) does the agent work, one **stage** per call; this skill runs the
-stages and stops at two checkpoints where the developer looks and gives feedback. Nothing ships until
-they approve. The flow and the briefs are in `docs/extras/README.md`.
+stages and stops at two checkpoints where the developer looks and gives feedback. The plans wait for
+their approval; built pieces do not: **publish first, then iterate**. Every version a maker hands back
+(the first build, each critic fix, each developer fix) ships on its own pull request and merges into
+main as soon as the checks pass, so the site always shows the newest version and every fix is an
+update to it. The flow and the briefs are in `docs/extras/README.md`.
 
 ## Args
 
@@ -36,9 +39,9 @@ Call the Workflow tool with `name: "day-extras"` and `args`:
 | story | `{ year, day, stage: "story" }` | `story` (branch, idea) |
 | plan | `{ year, day, stage: "plan", pieces? }` | `plans`: per piece its branch, path, idea, questions |
 | plan, revise | `{ year, day, stage: "plan", feedback: { <piece>: notes } }` | the revised plans |
-| build | `{ year, day, stage: "build", plans: { <piece>: path } }` | `pieces`: branch, commit, idea, critic verdict, evidence, postmortem |
-| fix | `{ year, day, stage: "fix", feedback: { <piece>: notes } }` | `pieces`, after one critic round |
-| ship | `{ year, day, stage: "ship", pieces?, summary? }` | `shipped`: PR URL, branch, checks |
+| build | `{ year, day, stage: "build", plans: { <piece>: path } }` | `pieces`: branch, commit, idea, critic verdict, evidence, postmortem; `shipped`: every merged PR |
+| fix | `{ year, day, stage: "fix", feedback: { <piece>: notes } }` | `pieces`, after one critic round; `shipped` |
+| ship | `{ year, day, stage: "ship", pieces?, summary? }` | `shipped`: PR URL, branch, checks, merged. Only for a piece branch changed outside the workflow |
 
 Each stage reads only branches, so any stage can run in a later turn or session. The workflow runs in
 the background; wait for its notification, then continue here.
@@ -103,31 +106,30 @@ Delete the plan branches once the commit is in (`git branch -D <base>-<piece>-pl
 
 ### 3. Build
 
-Run the **build** stage with `plans` mapping each approved piece to its path. Critics review each piece
-up to two rounds; a piece that still fails gets an analyst's postmortem. Nothing ships yet.
+Run the **build** stage with `plans` mapping each approved piece to its path. Each piece publishes the
+moment its maker hands it back (pull request, checks, merge into main), then critics review the live
+version up to two rounds, and each critic fix publishes the same way. A piece that still fails stays
+live with its known issues and gets an analyst's postmortem, which publishes too. A blocked maker
+publishes nothing. When the stage ends, hand the developer the merged PR links from `shipped`; a ship
+that did not merge (failing check, refused merge) goes to the developer right away.
 
 ### 4. Checkpoint 2: review
 
-Merge the story branch and the built piece branches into one throwaway commit, again without a checkout,
-and serve it from the session scratchpad:
+The pieces are already on main. Serve main from the session scratchpad (quicker than waiting for the
+site deploy), without touching the developer's checkout:
 
 ```sh
-review=$(git rev-parse <base>-story)
-for b in <piece branches>; do
-  tree=$(git merge-tree --write-tree "$review" "$b") || { echo "conflict with $b"; break; }
-  review=$(git commit-tree "$tree" -p "$review" -p "$b" -m review)
-done
+git fetch origin
 dir=<scratchpad>/extras-review-<DD>; trash "$dir" 2>/dev/null; mkdir -p "$dir"
-git archive "$review" | tar -x -C "$dir"
+git archive origin/main | tar -x -C "$dir"
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
 cd "$dir/site" && bun install && bun run build && bunx vite preview --port "$port"
 ```
 
-Run the preview in the background and never on port 4179 (the makers' and critics' default). On a merge
-conflict, stop and show it to the developer.
+Run the preview in the background and never on port 4179 (the makers' and critics' default).
 
-Render a page with, per piece: the critic's verdict and notes, any postmortem's top recommendations, and
-links:
+Render a page with, per piece: the critic's verdict and notes, any postmortem's top recommendations,
+the PRs that published it, and links:
 
 - day page: `http://localhost:<port>/<year>/<day>`
 - replay playing from the start: `http://localhost:<port>/<year>/<day>?input=example-1`, one link per
@@ -138,21 +140,19 @@ links:
   phone panel size), and the day's panel on the comic page `http://localhost:<port>/<year>`
 - emblem: the seal on the day's panel on `http://localhost:<port>/<year>`
 
-Ask for feedback per piece. Run **fix** with `feedback: { <piece>: notes }` for the pieces with notes,
-rebuild the review commit, restart the preview, and show the result. At most two fix rounds per piece:
-after the second, ask the developer to ship it with its known issues listed or to drop it. A note of a
-few lines (a colour, a delay, a label) you fix yourself on the piece branch instead of running **fix**.
-A piece the developer drops stays out of the ship. Ship each approved piece right away (step 5 with
-`pieces: [<piece>]`); never hold it back for a piece still in review.
+Ask for feedback per piece. Run **fix** with `feedback: { <piece>: notes }` for the pieces with notes;
+each fix publishes on its own, then gets one critic round. Re-serve main and show the result. At most
+two fix rounds per piece: after the second, the piece stays live with its known issues listed, unless
+the developer asks to drop it; then ask before publishing a pull request that removes it. A note of a
+few lines (a colour, a delay, a label) you fix yourself on the piece branch, then run **ship** with
+`pieces: [<piece>]` to publish it.
 
-### 5. Ship
+### 5. Done
 
-Only after the developer approves. Stop the preview and delete its scratch folder. Run **ship** with
-`pieces` set to the approved pieces and `summary` holding, per piece, its idea, the critic's verdict and
-the developer's approval. Hand the developer the PR link. The workflow pushes `<base>` and opens the PR;
-it never merges.
+When the developer has no more notes, stop the preview and delete its scratch folder. Nothing is left
+to ship.
 
 ## Redoing one piece later
 
-`/extras <day> replay` runs the same flow for that piece only: reuse the story branch, plan, build,
-review, then ship with `pieces: ["replay"]`.
+`/extras <day> replay` runs the same flow for that piece only: reuse the story branch, plan, build
+(which publishes), review.

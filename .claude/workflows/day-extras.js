@@ -9,7 +9,7 @@ export const meta = {
     { title: 'Make', detail: 'replay, emblem, unwrap and scene artists, each in its own worktree' },
     { title: 'Review', detail: 'a critic per piece, at most two rounds of fixes' },
     { title: 'Analyse', detail: 'an analyst dissects every piece that still fails, with recommendations' },
-    { title: 'Ship', detail: 'merge the pieces, run the checks, open the pull request' },
+    { title: 'Ship', detail: 'publish every version: run the checks, open the pull request, merge it' },
   ],
 }
 
@@ -22,10 +22,13 @@ export const meta = {
 //   plan   each artist writes plan-<piece>.md on extras/<year>-<dd>-<piece>-plan and hands back its
 //          path. With feedback ({ <piece>: notes }) the named artists revise their plan instead.
 //   build  each artist builds from its approved plan (plans: { <piece>: path } on the story branch)
-//          on extras/<year>-<dd>-<piece>, then critic rounds and an analyst for failures. No ship.
-//   fix    feedback ({ <piece>: notes }): each named artist fixes its piece branch, then one critic round.
-//   ship   merges the story branch and the piece branches into extras/<year>-<dd> and opens the PR.
-// Without a stage the whole run goes unattended: story (or the story arg), make, review, analyse, ship.
+//          on extras/<year>-<dd>-<piece>, then critic rounds and an analyst for failures. Every
+//          version publishes as soon as it is made (see publish below).
+//   fix    feedback ({ <piece>: notes }): each named artist fixes its piece branch, the fix
+//          publishes, then one critic round.
+//   ship   publishes the piece branches as they stand; build and fix already publish on their own.
+// Without a stage the whole run goes unattended: story (or the story arg), make, review, analyse,
+// publishing every version as it goes.
 
 const { year, day, stage = 'all', pieces: only, story: storyArg, plans, feedback, summary } = args ?? {}
 if (!year || !day) throw new Error('day-extras needs args { year, day }')
@@ -154,6 +157,8 @@ You are the critic for the ${piece.key}, round ${round} of ${rounds}. Follow doc
     const fixed = await fix(piece, current, verdict.notes, verdict.also ?? [], `fix:${piece.key}:${round}`)
     if (!fixed) return { piece: piece.key, made: current, verdict, trail }
     if (fixed.blocked) return { piece: piece.key, made: fixed, verdict, trail: [...trail, { made: fixed }] }
+    // The fix goes live now; the next critic round reviews it while it ships.
+    publish([{ piece: piece.key, commit: fixed.commit }], `${piece.key}, critic fix ${round}`, [shipBody(piece, fixed, `critic round ${round} asked for: ${verdict.notes.join(' | ')}`)])
     current = fixed
     trail.push({ made: fixed })
   }
@@ -178,6 +183,12 @@ You are the analyst for the ${piece.key}, which failed review. Follow docs/extra
 ${JSON.stringify(reviewed.trail)}`,
     { label: `analyse:${piece.key}`, phase: 'Analyse', schema: POSTMORTEM, isolation: 'worktree' },
   )
+  // The piece is already live with its known issues; the postmortem follows it to main.
+  if (postmortem?.commit) {
+    publish([{ piece: piece.key, commit: postmortem.commit }], `${piece.key}, postmortem`, [
+      { piece: piece.key, idea: reviewed.made.idea, review: `still fails review; postmortem at ${postmortem.path}`, top: postmortem.top },
+    ])
+  }
   return { ...reviewed, postmortem }
 }
 
@@ -192,10 +203,13 @@ Start from ${story} (it holds today's story.md${stage === 'all' ? '' : ' and the
         { label: `make:${piece.key}`, phase: 'Make', schema: HANDBACK, isolation: 'worktree' },
       ),
     // A blocked maker goes straight back to the developer: reviewing half built work wastes a round.
-    (made, piece) =>
-      !made ? { piece: piece.key, made: null, verdict: null, trail: [] }
-      : made.blocked ? { piece: piece.key, made, verdict: null, trail: [{ made }] }
-      : review(piece, made, ROUNDS),
+    // Anything else goes live at once, then the critic reviews the live version.
+    (made, piece) => {
+      if (!made) return { piece: piece.key, made: null, verdict: null, trail: [] }
+      if (made.blocked) return { piece: piece.key, made, verdict: null, trail: [{ made }] }
+      publish([{ piece: piece.key, commit: made.commit }], piece.key, [shipBody(piece, made, 'none yet; the critic reviews it now')])
+      return review(piece, made, ROUNDS)
+    },
     (reviewed, piece) => analyse(piece, reviewed),
   )
   const done = results.filter(Boolean)
@@ -220,32 +234,50 @@ const report = (r) => ({
   top: r.postmortem?.top ?? [],
 })
 
-async function ship(story, landing, postmortems, body) {
-  phase('Ship')
-  // Pieces ship one by one as the developer approves them, so each ship needs its own branch.
-  const shipBranch = PIECES.length === ALL.length ? base : `${base}-${PIECES.map((p) => p.key).join('-')}-ship`
+// Publish first, then iterate: every version of a piece that a maker hands back (the first build,
+// each critic fix, each developer fix, the postmortem) ships at once and merges into main when the
+// checks pass, so the site always shows the newest version. Reviews run on what is live.
+// Ships run one at a time: each starts from the newest main, so two never race to merge.
+let shipQueue = Promise.resolve()
+const shipments = []
+
+// landing: [{ piece, commit }] to merge, at those exact commits (a piece branch keeps moving under fixes).
+// what: a few words for the branch and the title, like "replay" or "replay, critic fix 1".
+function publish(landing, what, body) {
+  const run = shipQueue.then(() => ship(storyBranch, landing, what, body))
+  shipQueue = run.catch(() => null)
+  shipments.push(run.then((shipped) => ({ what, ...(shipped ?? { pr: '', branch: '', checks: 'the ship agent did not finish', merged: false }) })))
+  return run
+}
+
+async function ship(story, landing, what, body) {
+  const keys = [...new Set(landing.map((l) => l.piece))].join('-') || 'story'
+  const slug = what.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()
   return agent(
     `${common}
-You ship the day's extras. Fetch origin and create branch ${shipBranch} from origin's default branch (the story may already be there from an earlier ship; merging it again is then a no op), then merge: ${story}${landing.map((b) => `, ${b}`).join('')}. ${
-      postmortems.length
-        ? `Pieces that failed review do not land; from their branches take only the postmortem files: ${postmortems.join('; ')}.`
-        : ''
-    } The approved plan-*.md files land with the story as the record of what the developer approved. Resolve conflicts only in shared kit files (README lines, barrels), keeping every side. From site/ run \`devenv shell -- site-test\` and \`devenv shell -- site-build\`; from ${year}/ run \`devenv shell -- aoc test\` when the year has that harness. Stop and report on a failing check; never weaken a check.
-Push ${shipBranch} and open a pull request against origin's default branch titled "Extras for ${year} day ${day}${PIECES.length === ALL.length ? '' : `: ${PIECES.map((p) => p.key).join(', ')}`}". Its body: one short section per piece with its idea, the review it got, and links to the evidence; say plainly which pieces did not land, that they keep the site's default for now, and link their postmortems with the top recommendations. If the push fails, stop and report; never switch remotes or protocols. No agent attribution.
+You publish a version of the day's extras. Fetch origin and create a branch ${base}-${keys}-ship-N from origin's default branch, where N is the smallest number from 1 up that exists neither locally nor on origin. Merge ${story} into it (it may already be on the default branch; merging it again is then a no op), then merge each of these commits: ${landing.map((l) => `${l.commit} (${l.piece})`).join(', ') || 'none'}. The approved plan-*.md files land with the story as the record of what the developer approved. Resolve conflicts only in shared kit files (README lines, barrels), keeping every side; in a day folder file the commit being merged wins, since it is the newer version of that piece. From site/ run \`devenv shell -- site-test\` and \`devenv shell -- site-build\`; from ${year}/ run \`devenv shell -- aoc test\` when the year has that harness. Stop and report on a failing check; never weaken a check.
+Push the branch and open a pull request against origin's default branch titled "Extras for ${year} day ${day}: ${what}". Its body: one short section per piece with its idea, the review it has had so far (none yet is fine: reviews follow and ship as their own pull requests), its known problems, and links to the evidence. Then merge it at once with \`gh pr merge <number> --merge --delete-branch\` (a merge commit, never squash: later versions of the same piece merge cleanly only when its history is on main). If GitHub refuses because the default branch moved, merge origin's default branch into yours, rerun the checks, push, and try once more. If the push or the merge still fails, stop and report; never switch remotes or protocols, never force push the default branch. No agent attribution.
 What to say about each piece: ${JSON.stringify(body)}`,
     {
-      label: 'ship',
+      label: `ship:${slug}`,
       // Its own worktree: it creates and checks out the ship branch, which the shared main checkout must never do.
       isolation: 'worktree',
       phase: 'Ship',
       schema: {
         type: 'object',
-        properties: { pr: { type: 'string' }, branch: { type: 'string' }, checks: { type: 'string' } },
-        required: ['pr', 'branch', 'checks'],
+        properties: {
+          pr: { type: 'string' },
+          branch: { type: 'string' },
+          checks: { type: 'string' },
+          merged: { type: 'boolean', description: 'true once the pull request is merged into the default branch' },
+        },
+        required: ['pr', 'branch', 'checks', 'merged'],
       },
     },
   )
 }
+
+const shipBody = (piece, made, review) => ({ piece: piece.key, idea: made.idea, problems: made.problems, evidence: made.evidence, review })
 
 const requireFeedback = () => {
   if (!feedback || !Object.keys(feedback).length) throw new Error(`stage ${stage} needs feedback { <piece>: notes }`)
@@ -262,7 +294,8 @@ if (stage === 'plan') {
 }
 
 if (stage === 'build') {
-  return { pieces: (await build(storyBranch)).map(report) }
+  const pieces = (await build(storyBranch)).map(report)
+  return { pieces, shipped: await Promise.all(shipments) }
 }
 
 if (stage === 'fix') {
@@ -274,29 +307,31 @@ if (stage === 'fix') {
       const fixed = await fix(piece, current, notes, [], `fix:${piece.key}:developer`, 'developer')
       if (!fixed) return { piece: piece.key, made: null, verdict: null, trail: [] }
       if (fixed.blocked) return { piece: piece.key, made: fixed, verdict: null, trail: [{ made: fixed }] }
+      publish([{ piece: piece.key, commit: fixed.commit }], `${piece.key}, developer notes`, [shipBody(piece, fixed, `the developer asked for: ${notes.join(' | ')}`)])
       return review(piece, fixed, 1, { from: 'developer', notes })
     }),
   )
-  return { pieces: results.filter(Boolean).map(report) }
+  return { pieces: results.filter(Boolean).map(report), shipped: await Promise.all(shipments) }
 }
 
 if (stage === 'ship') {
-  // The developer approved these pieces; land each one's branch as it stands.
-  const landing = PIECES.map(pieceBranch)
-  return { shipped: await ship(storyBranch, landing, [], summary ?? PIECES.map((p) => ({ piece: p.key, branch: pieceBranch(p) }))) }
+  // A manual ship, for a piece branch that changed outside the workflow; build and fix already publish.
+  publish(
+    PIECES.map((p) => ({ piece: p.key, commit: pieceBranch(p) })),
+    PIECES.map((p) => p.key).join(', '),
+    summary ?? PIECES.map((p) => ({ piece: p.key, branch: pieceBranch(p) })),
+  )
+  return { shipped: await Promise.all(shipments) }
 }
 
-// stage 'all': the unattended run. Only passing pieces land; a failing one keeps the site's default
-// until it is redone. Its postmortem lands either way, so the lesson is not lost.
+// stage 'all': the unattended run. Every version publishes as it is made, like the staged run.
 const story = storyArg
   ? { branch: storyArg, commit: storyArg, idea: `reused from ${storyArg}`, evidence: [], problems: '' }
   : await writeStory()
 if (!story) throw new Error('the storyteller did not finish; nothing else can start without the story')
 log(`story: ${story.idea}`)
 const done = await build(story.branch)
-const landing = done.filter((r) => r.verdict?.pass).map((r) => r.made.branch)
-const postmortems = done.filter((r) => r.postmortem).map((r) => `${r.postmortem.path} from ${r.made.branch}`)
-const shipped = await ship(story.branch, landing, postmortems, done.map(report))
+const shipped = await Promise.all(shipments)
 
 return {
   story: story.idea,
