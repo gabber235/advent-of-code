@@ -7,7 +7,7 @@ export { default as Ring } from './Ring.svelte';
 export { wrap, angleOf, pointAt, nearestTurn, turnTo, angleBetween } from './ring';
 
 export { default as NumberLine } from './NumberLine.svelte';
-export { linearAxis, logAxis, compact, splitSpan, mergeSpans, shiftSpan } from './numberLine';
+export { linearAxis, logAxis, focusAxis, compact, splitSpan, mergeSpans, shiftSpan } from './numberLine';
 export type { Axis, Span as SpanData, LineSpan, LinePoint } from './numberLine';
 
 export { default as Stacks } from './Stacks.svelte';

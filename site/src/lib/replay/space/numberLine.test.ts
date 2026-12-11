@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compact, linearAxis, logAxis, mergeSpans, shiftSpan, splitSpan } from './numberLine';
+import { compact, focusAxis, linearAxis, logAxis, mergeSpans, shiftSpan, splitSpan } from './numberLine';
 
 describe('axes', () => {
 	it('maps a linear domain onto the screen and back', () => {
@@ -23,6 +23,31 @@ describe('axes', () => {
 		const ticks = logAxis([1, 1e12], [0, 100]).ticks(5);
 		expect(ticks.length).toBeLessThanOrEqual(6);
 		for (const t of ticks) expect(Math.log10(t) % 1).toBe(0);
+	});
+
+	it('keeps the focus linear and rolls both tails out on a log scale to the domain ends', () => {
+		const axis = focusAxis([-1e17, 1e17], [0, 1000], [0, 1000]);
+		expect(axis.kind).toBe('focus');
+		expect(axis.at(0)).toBeCloseTo(100);
+		expect(axis.at(500)).toBeCloseTo(500);
+		expect(axis.at(1000)).toBeCloseTo(900);
+		expect(axis.at(-1e17)).toBeCloseTo(0);
+		expect(axis.at(1e17)).toBeCloseTo(1000);
+		expect(axis.at(-5e17)).toBeCloseTo(0);
+		// Negatives get their own tail instead of being clamped to zero.
+		expect(axis.at(-1e8)).toBeGreaterThan(0);
+		expect(axis.at(-1e8)).toBeLessThan(axis.at(-10));
+		for (const v of [-3e16, -12345, -1, 0, 250, 999, 5000, 7e15]) expect(axis.invert(axis.at(v)) / (v || 1)).toBeCloseTo(v === 0 ? 0 : 1, 4);
+		expect(axis.ticks(5)).toEqual([-1e17, 0, 200, 400, 600, 800, 1000, 1e17]);
+	});
+
+	it('is monotonic through both seams, and a tiny focus makes it a symmetric log axis', () => {
+		const axis = focusAxis([-1e17, 1e17], [-1, 1], [0, 400], { share: 0.495 });
+		const values = [-1e17, -1e10, -1e3, -2, -1, 0, 1, 2, 1e3, 1e10, 1e17];
+		const at = values.map((v) => axis.at(v));
+		for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThan(at[i - 1]);
+		expect(axis.at(0)).toBeCloseTo(200);
+		expect(axis.at(1e10) - 200).toBeCloseTo(200 - axis.at(-1e10));
 	});
 
 	it('writes huge numbers short', () => {
