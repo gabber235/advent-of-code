@@ -51,6 +51,12 @@ reasons nobody can name. Groups of robots must all sit in shielded shelters befo
 steer each robot home through its crystal maze in the fewest moves, then, in broadcast mode, herd a
 whole group with one shared string of commands.
 
+**Day 11, Sprawling Warehouse.** Near the North Pole the train stops at an endless storage hall for
+the official printed copy of pi. A storm felled tree, a blackout, a cool rock and a spilled coffee
+have killed the only computer that can run the logistics program, so you run its one register by
+hand from pi's item number; at the shelf it names you find only the manual, which says the program
+runs from shelf to item, and you count every shelf whose number comes out as pi.
+
 ## Recurring characters and things
 
 - **You**: the traveller sent along on the train, solving each stop's riddle.
@@ -59,7 +65,8 @@ whole group with one shared string of commands.
 - **The Elves**: a busy crew that cleans, sorts, loads and collects, often stuck with a stubborn
   machine (the robot's keyboard, the printer, the microwave), a scrambled system (the runway
   lights), a missing tool (the forgotten shovel) or a rule they forgot to mention (the
-  password's new start). Now and then they just want a treat (the ice cream).
+  password's new start). Now and then they just want a treat (the ice cream), and now and then
+  they cause the trouble themselves (the rock, the excitement and the coffee at the warehouse).
 - **The hat Elf**: always prepared, keeping the shovel directions taped inside his hat.
 - **The pass warden**: a stern gatekeeper in a booth at the neutrino collector, who takes only the
   one right word.
@@ -67,11 +74,16 @@ whole group with one shared string of commands.
   screwdriver and their circuit printer.
 - **Printers**: the port's pay per colour printer and the parlor's circuit printer, which prices
   each trace by its shape and its place on the board.
+- **The warehouse manager**: tired and apologetic, keeper of a hall he cannot search, who remembers
+  only pi's item number.
+- **Old computers**: the warehouse's last machine able to run its logistics program, drowned in
+  coffee, so you stand in for it with a single number register.
 - **The robots**: machines that do exactly what they are told, from the thunder farm's field robot
   to the lake's crystal miners, herded home by radio.
 - **The cargo**: the six kinds of part from the shed, crates of thunder, jars of petrichor,
   parabolas from the port, tanks of magic smoke, crates of pixie dust, a buried barrel of
-  quantum uncertainty, and time crystals from under the ice.
+  quantum uncertainty, time crystals from under the ice, and the official hard copy of pi, split
+  across many shelves.
 - **Six colours**: the robot's rainbow path and the barcodes' stripes share red, orange, yellow,
   green, blue and violet.
 
@@ -95,6 +107,8 @@ whole group with one shared string of commands.
   broken chrome soft serve machine and a little circuit printer in the back.
 - **The icy expanse**: a wide frozen lake under pale light, its clear ice showing the robots'
   crystal mazes on the lakebed below.
+- **The sprawling warehouse**: a storage hall near the North Pole complex whose aisles of numbered
+  steel shelves run off into the gloom, lights buzzing back after a blackout.
 
 ## The quest
 
@@ -110,4 +124,7 @@ is a word grown from a seed into a ribbon too long to ever write out. Below the 
 stop with no cargo at all: a quiet ice cream break, three days before the twelfth, where the only
 job is to mend a dessert machine by closing one loop of circuit. On the frozen lake the cargo
 is the strangest yet, time crystals nobody can explain, and the riddle is one of command: a whole
-crowd of robots answering a single voice.
+crowd of robots answering a single voice. On the eve of the deadline the line runs back toward the
+North Pole, to a warehouse where the storm's blackout and a run of Elf mishaps have drowned the
+only computer, so you become the machine; the cargo is pure number, a printed pi, and the program
+must be run backwards to gather every piece of it.
