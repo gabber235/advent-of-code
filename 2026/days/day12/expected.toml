@@ -1,0 +1,6 @@
+# Answers to check runs and tests against. Blank answers are skipped.
+[example]
+part1 = "19472200"
+
+[real]
+part1 = "877580941424508"
