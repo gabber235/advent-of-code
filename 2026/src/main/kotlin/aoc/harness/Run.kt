@@ -11,7 +11,8 @@ private const val MAX_FRAMES = 24
 /**
  * Runs a solution: for each part, the inputs [input] picks (by default every example and then the
  * real input), each checked against expected.toml and timed once, cold. An example without an
- * answer in expected.toml is skipped, unless it was asked for by number. A part that still calls
+ * answer in expected.toml is skipped, unless it was asked for by number. A part the day's file does
+ * not define yet, such as a `part2` before part 1 is solved, is skipped too. A part that still calls
  * `TODO()`, or that crashes, ends the run; a crash shows the stack trace of the day's code. Returns
  * true when every part's real answer matched expected.toml.
  */
@@ -29,6 +30,10 @@ fun runSolution(
             Input.Real -> listOf(InputKind.Real)
         }
     for (part in parts) {
+        if (!solution.has(part)) {
+            println("    " + part.label.dim().padEndVisible(9) + "skipped, no part${part.number} in ${solution.puzzle.fileName}".dim())
+            continue
+        }
         var partShown = false
         for (kind in kinds) {
             val cases =

@@ -15,12 +15,12 @@ class SourceTest {
 
     @Test
     fun aPartThatTakesOnlyTheInputIsCalledWithIt() {
-        assertEquals(3, callPart(partFunction(parts, Part.One), "abc", Source.Real))
+        assertEquals(3, callPart(partFunction(parts, Part.One)!!, "abc", Source.Real))
     }
 
     @Test
     fun aPartThatAsksIsToldWhichInputItSolves() {
-        val part2 = partFunction(parts, Part.Two)
+        val part2 = partFunction(parts, Part.Two)!!
         assertEquals("abc on Example(number=2)", callPart(part2, "abc", Source.Example(2)))
         assertEquals("abc on Real", callPart(part2, "abc", Source.Real))
     }
