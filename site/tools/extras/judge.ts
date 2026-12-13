@@ -44,7 +44,9 @@ export function judge(pass: Pass, limits: Limits, scope: string, seekShots: Seek
 		const k = ink(picture, area);
 		const changed = before ? difference(before, picture, 24) : undefined;
 		before = picture;
-		return { t: shot.t, occupied: k.occupied, columns: k.columns, rows: k.rows, painted: k.painted, edges: hardEdges(picture, area).length, digest: digest(shot.png), changed };
+		const hard = hardEdges(picture, area);
+		const edge = hard.edges.reduce<(typeof hard.edges)[number] | undefined>((a, b) => (!a || b.length > a.length ? b : a), undefined);
+		return { t: shot.t, occupied: k.occupied, columns: k.columns, rows: k.rows, painted: k.painted, edges: hard.length, ...(edge ? { edge } : {}), digest: digest(shot.png), changed };
 	});
 	const stills = stats.map((s) => ({ t: s.t, digest: s.digest }));
 	const findings = pass.reduced

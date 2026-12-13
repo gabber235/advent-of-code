@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Redact, easeOut, redactWidth, within } from '#lib/replay/index.js';
-	import { TYPING, TypedInput, titled, type ActorView } from '#lib/replay/stage/index.js';
-	import { inputBlockTop, inputLayout, worldAt } from './model';
+	import { NARROW, TYPING, TypedInput, titled, type ActorView } from '#lib/replay/stage/index.js';
+	import { inputBlockAt, inputLayout, worldAt } from './model';
 
 	/**
 	 * `input`, the schematic as the terminal printed it: per room a header, a square of letters and a
@@ -24,8 +24,11 @@
 	const now = $derived(step?.line === 79 ? world.titled - 1 : step?.line === 84 ? world.carded - 1 : -1);
 
 	const body = $derived(titled(view.size).body);
-	/** Lines of one room's column: its header, its letters and its walls, with a gap row between blocks. */
-	const lay = $derived(inputLayout(body, rooms.length));
+	/**
+	 * Lines of one room's column: its header, its letters and its walls, with a gap row between blocks;
+	 * on a phone the two squares stand side by side, so the type stays readable in the short band.
+	 */
+	const lay = $derived(inputLayout(body, rooms.length, view.stage.w < NARROW));
 	/** Every printed character, room by room in the order the text has them. */
 	const cells = $derived.by(() => {
 		const out: { room: number; block: number; row: number; col: number; ch: string }[] = [];
@@ -37,12 +40,12 @@
 		});
 		return out;
 	});
-	/** A block's first row in its column: the gap rows between blocks widen as the blocks come apart. */
-	const blockTop = (block: number) => inputBlockTop(block, apart);
+	/** A block's first row and column in its column: the gaps between blocks widen as the blocks come apart. */
+	const blockAt = (block: number) => inputBlockAt(lay.beside, block, apart);
 	const at = (i: number) => {
 		const c = cells[i] ?? { room: 0, block: 0, row: 0, col: 0 };
-		const indent = c.block === 0 ? 0 : 1.5;
-		return { x: lay.left + c.room * lay.colW + (c.col + indent) * lay.ch, y: lay.top + (blockTop(c.block) + c.row) * lay.size };
+		const b = blockAt(c.block);
+		return { x: lay.left + c.room * lay.colW + (c.col + b.col) * lay.ch, y: lay.top + (b.row + c.row) * lay.size };
 	};
 	/** The header shrinking to its letter as the regex reads it. */
 	const shrink = (room: number, col: number) => {
@@ -81,7 +84,7 @@
 					style:left="{lay.left + ri * lay.colW - lay.ch * 0.8}px"
 					style:top="{lay.top - lay.size * 0.7}px"
 					style:width="{lay.colW - lay.ch * 0.4}px"
-					style:height="{(blockTop(2) + 5.4) * lay.size}px"
+					style:height="{(blockAt(2).row + 5.4) * lay.size}px"
 					style:clip-path="inset(0 0 {100 - clipped * 100}% 0)"
 				></span>
 			{/each}

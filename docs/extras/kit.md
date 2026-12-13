@@ -326,7 +326,11 @@ marks `{ name, fold: true }` fold away (the rest keep their whole names), then n
 leaving entry fades before its room shuts. New names are fitted before they show (a hidden row
 measures their values), so an entry the fit folds away never flashes in and overflows the row. When
 even the tightest level overflows (2026 day 4's five names on a phone), the entries past the edge fold
-into a `+N` chip whose tooltip names them (`fitCount`), so no name or value is ever cut. The input
+into a `+N` chip whose tooltip names them (`fitCount`), so no name or value is ever cut. An entry
+marked `{ name, full: true }` is never shortened: where its row has no room it folds into that chip
+whole (2026 day 12, whose `table[spot.side, to]` and `steps[…]` read alike once cut), and
+`StageReplay`'s `stacked` stands every name over its value at every width, as on a phone, so a row
+of long names holds more of them whole (its row is a little taller on a wide stage). The input
 switch folds to one example with arrows beside the developer's input when its row does not fit, with
 two examples as with more (2026 day 7's `example 1`, `example 2` and `mine` were cut beside the
 chapter line on a phone); the folded switch names the example by its number (`ex 2`).

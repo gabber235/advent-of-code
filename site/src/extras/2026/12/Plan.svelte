@@ -44,8 +44,11 @@
 	const zoom = $derived(forward && step?.line === 136 && t < 1);
 	/** A new room's plan draws in over the last one, row by row. */
 	const redraw = $derived(forward && !zoom && t < 1 && !sameBoard(board, old) && before.level >= 0);
-	/** The plan's own entrance: it draws in row by row. */
-	const drawIn = $derived(view.entering ? easeOut(view.t) : 1);
+	/**
+	 * The plan's own entrance: it draws in row by row, once the schematic it is born from has switched
+	 * off to a line (their beat is shared), so the beam never writes over the dying picture.
+	 */
+	const drawIn = $derived(view.entering ? easeOut(within(view.t, 0.6, 0.4)) : 1);
 
 	/** Where the old plan lands on the new board: the block of the room it showed (an example), else the middle. */
 	const target = $derived.by(() => {

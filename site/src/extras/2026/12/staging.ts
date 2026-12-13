@@ -24,7 +24,9 @@ export default staging({
 		// On a phone the result stands in a column at the left: a band on top would take the height the
 		// plan's board needs while the walker crosses it.
 		slot('source', band('top', 0.2, 56, 110), band('left', 0.38, 116, 122)),
-		slot('side', band('left', 0.32, 180, 280), band('top', 0.26, 100, 118)),
+		// On a phone the ledger keeps the foot of the stage from the parse on: the squares drop into it
+		// from the schematic above, and it never moves when the schematic leaves and the plan takes its place.
+		slot('side', band('left', 0.32, 180, 280), band('bottom', 0.26, 100, 118)),
 		fill('main')
 	],
 	phases: [
@@ -38,8 +40,10 @@ export default staging({
 			]
 		}),
 		// `levelZero` opening (127 with its level) holds none of the flood's variables yet: the row stays
-		// empty there and the whole set comes in together on the first room.
-		phase('level 0', { part: 1, lines: [127, 92, 93, 96] }, [leave('input'), enter('plan', 'plan', 'main', { bind: null, from: 'ledger' })], {
+		// empty there and the whole set comes in together on the first room. The plan is born from the
+		// schematic, so the schematic switches off as the plan draws in where it stood, with no stretch
+		// of the stage left to the ledger alone in between.
+		phase('level 0', { part: 1, lines: [127, 92, 93, 96] }, [leave('input'), enter('plan', 'plan', 'main', { bind: null, from: 'input' })], {
 			watch: [
 				{ name: 'room.name', shows: notOpening },
 				{ name: 'from', shows: notOpening, unset: (s) => s.line === 127 },
@@ -47,14 +51,17 @@ export default staging({
 				{ name: 'steps[room.door(to)]', shows: notOpening, unset: (s) => s.line !== 96 }
 			]
 		}),
-		// `room.name` stands in the plan's title and on the lit card, and `next` is the plan's `+1` hop:
-		// the row keeps the four a reader cannot see elsewhere, so it fits a phone without folding.
+		// The plan's six names, each whole in a slot of its own width (`full`): where the row has no room
+		// for the last of them (a phone, and `steps[…]` on a wide stage), they fold whole into the `+N`
+		// chip for the phase, never cut and never shortened.
 		phase('levels 1 to 9', { part: 1, lines: [136, 132, 119, 106, 110, 112, 121] }, [], {
 			watch: [
-				{ name: 'from', unset: (s) => s.line === 132 || s.line === 136 },
-				{ name: 'spot', unset: (s) => !inNeighbors(s) },
-				{ name: 'table[spot.side, to]', unset: (s) => s.line !== 110 && s.line !== 112 },
-				{ name: 'steps[Spot.Door(room.outerBlock(to), to)]', unset: (s) => s.line !== 121 }
+				{ name: 'room.name', full: true, unset: (s) => s.line === 136 },
+				{ name: 'from', full: true, unset: (s) => s.line === 132 || s.line === 136 },
+				{ name: 'spot', full: true, unset: (s) => !inNeighbors(s) },
+				{ name: 'table[spot.side, to]', full: true, unset: (s) => s.line !== 110 && s.line !== 112 },
+				{ name: 'next', full: true, unset: (s) => s.line !== 112 },
+				{ name: 'steps[Spot.Door(room.outerBlock(to), to)]', full: true, unset: (s) => s.line !== 121 }
 			]
 		}),
 		phase('return', { part: 1, lines: [137] }, [enter('result', 'result', 'source', { bind: "level['T']!![Direction.Left, Direction.Right]" })], {
@@ -120,19 +127,19 @@ export function eventOf(s: StageStep): Event {
  */
 const MOVES: Record<Event, { first: number; least: number; beat?: number }> = {
 	blocks: { first: 1800, least: 1500 },
-	chunks: { first: 900, least: 700 },
-	header: { first: 550, least: 60, beat: 100 },
-	card: { first: 650, least: 60, beat: 100 },
-	keyed: { first: 800, least: 600 },
+	chunks: { first: 750, least: 600 },
+	header: { first: 480, least: 60, beat: 100 },
+	card: { first: 600, least: 60, beat: 100 },
+	keyed: { first: 650, least: 500 },
 	level: { first: 1900, least: 900 },
-	room: { first: 1000, least: 90, beat: 120 },
+	room: { first: 850, least: 90, beat: 120 },
 	table: { first: 700, least: 60, beat: 100 },
-	flood: { first: 1200, least: 120, beat: 140 },
-	tile: { first: 520, least: 60, beat: 100 },
-	row: { first: 1000, least: 90, beat: 120 },
-	search: { first: 1300, least: 120, beat: 140 },
-	settle: { first: 700, least: 60, beat: 100 },
-	arcs: { first: 900, least: 70, beat: 100 },
+	flood: { first: 1000, least: 120, beat: 140 },
+	tile: { first: 420, least: 60, beat: 100 },
+	row: { first: 850, least: 90, beat: 120 },
+	search: { first: 1100, least: 120, beat: 140 },
+	settle: { first: 600, least: 60, beat: 100 },
+	arcs: { first: 800, least: 70, beat: 100 },
 	hop: { first: 600, least: 60, beat: 100 },
 	walk: { first: 4200, least: 4200 }
 };
@@ -218,7 +225,7 @@ export const pace = (steps: readonly StageStep[]) => {
 		// enough to see the plan become one block, the later ones a little shorter.
 		hold: (s: StageStep, i: number) => {
 			const ev = eventOf(s);
-			if (ev === 'walk') return 4800;
+			if (ev === 'walk') return 4300;
 			if (s.line === 136) return i === firstPull ? 1900 : 850;
 			return undefined;
 		},
