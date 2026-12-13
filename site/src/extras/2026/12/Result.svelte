@@ -26,5 +26,24 @@
 	const flare = $derived(glowLevel(within(T, LAND, 1 - LAND)));
 </script>
 
-<!-- In a phone's narrow column the answer stands alone (its title names it), at a size the column holds. -->
-<Finish {view} name={narrow ? 'level' : name} value={typeof value === 'number' ? value : null} arrow={!narrow} font={narrow ? RESULT_NARROW : undefined} {land} {flare} {draw} {ink} grow />
+<!--
+	In a phone's narrow column `part 1 =` stands over the answer instead of beside it, so the column
+	still says what the number is, at a size the column holds.
+-->
+<Finish {view} name={narrow ? 'level' : name} value={typeof value === 'number' ? value : null} arrow={!narrow} font={narrow ? RESULT_NARROW : undefined} {land} {flare} {draw} {ink} grow>
+	{#snippet over({ mid, font })}
+		{#if narrow}
+			<span class="label" style:left="{mid.x}px" style:top="{mid.y - font * 1.05}px" style:font-size="{Math.round(font * 0.8)}px" style:opacity={land}>part {view.now.part ?? 1} =</span>
+		{/if}
+	{/snippet}
+</Finish>
+
+<style>
+	.label {
+		position: absolute;
+		transform: translate(-50%, -50%);
+		font-family: var(--pixel);
+		color: var(--cool-b);
+		white-space: nowrap;
+	}
+</style>

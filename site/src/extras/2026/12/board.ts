@@ -139,6 +139,14 @@ function lineShare(p: Painter, a: { x: number; y: number }, b: { x: number; y: n
 	for (let i = 0; i < n; i++) p.cell(cells[i].x, cells[i].y, color);
 }
 
+/**
+ * The developer's plan has no letters or walls to show, so each level's blocks take a tone of their
+ * own (level 0's room is stone), stepping round three: the plan the camera pulls back from reads apart
+ * from the one it lands in, and the middle block keeps the tones of the plans nested inside it.
+ */
+const LEVEL_TONES = ['--cool-c', '--violet-a', '--red-b'];
+export const levelTone = (level: number) => (level <= 0 ? '--line' : LEVEL_TONES[(level - 1) % LEVEL_TONES.length]);
+
 /** The ground: walls and floor at level 0, the blocks from level 1 on. */
 function ground(p: Painter, w: World, b: Board) {
 	const room = w.rooms[b.room];
@@ -159,17 +167,28 @@ function ground(p: Painter, w: World, b: Board) {
 		}
 		return;
 	}
+	const mid = Math.floor(b.n / 2);
 	for (let by = 0; by < b.n; by++) {
 		for (let bx = 0; bx < b.n; bx++) {
 			const x0 = bx * b.m;
 			const y0 = by * b.m;
 			if (!b.example || !room?.recursive) {
-				// A plain room of stone: its middle and its four doorways, which line up with the neighbours'.
-				p.cell(x0 + 1, y0 + 1, '--line');
+				if (bx === mid && by === mid) {
+					// The block the last level's whole plan shrank into: a ring in that level's tone around a
+					// cell in the tone of the level before it, the plans nested one inside the other.
+					for (let y = 0; y < b.m; y++) for (let x = 0; x < b.m; x++) p.cell(x0 + x, y0 + y, levelTone(b.level - 1));
+					p.cell(x0 + 1, y0 + 1, b.level >= 2 ? levelTone(b.level - 2) : '--dim');
+					continue;
+				}
+				// A plain room of stone in this level's tone: its middle and its four doorways, which line up
+				// with the neighbours'.
+				p.alpha(0.6);
+				p.cell(x0 + 1, y0 + 1, levelTone(b.level));
 				for (let s = 0; s < 4; s++) {
 					const d = doorAt(b.m, s);
-					p.cell(x0 + d.x, y0 + d.y, '--line');
+					p.cell(x0 + d.x, y0 + d.y, levelTone(b.level));
 				}
+				p.alpha(1);
 				continue;
 			}
 			const letter = room.recursive[by]?.[bx] ?? '';
@@ -205,7 +224,9 @@ export function paintWorld(p: Painter, w: World, t: number) {
 	// `levelZero` opens before it reads a room: the plan is an empty sheet, its edge ruled, until the
 	// first room's walls draw in on its own step.
 	if (b.blank) {
-		p.alpha(0.5);
+		p.alpha(0.25);
+		p.rect(0, 0, b.n, b.n, '--dim');
+		p.alpha(0.9);
 		p.rect(0, 0, b.n, 1, '--line');
 		p.rect(0, b.n - 1, b.n, 1, '--line');
 		p.rect(0, 0, 1, b.n, '--line');

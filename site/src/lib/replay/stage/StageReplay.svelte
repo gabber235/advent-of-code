@@ -30,7 +30,8 @@
 		script: scripts,
 		renderers,
 		value,
-		pace = {}
+		pace = {},
+		stacked = false
 	}: {
 		link: CodeLink;
 		year: number;
@@ -42,6 +43,8 @@
 		value?: Snippet<[WatchEntry]>;
 		/** The day's pace hints, or a function of the run that gives them (see `stageSchedule`). */
 		pace?: StagePace;
+		/** The watch stands each name over its value at every width (see `Watch`), for long names. */
+		stacked?: boolean;
 	} = $props();
 
 	const inputs = untrack(() => traces.inputs(year, day));
@@ -175,7 +178,7 @@
 		</div>
 	</div>
 	<footer>
-		{#key version}<Watch entries={watchOf(script, now, { steps, before: prev, t, beat: throughBeat ? { first: plan.beat[index], at: (i) => frames.at(i) } : undefined })} {value} {mine} />{/key}
+		{#key version}<Watch entries={watchOf(script, now, { steps, before: prev, t, beat: throughBeat ? { first: plan.beat[index], at: (i) => frames.at(i) } : undefined })} {value} {mine} {stacked} />{/key}
 		<Controls {player} {marks} />
 	</footer>
 </div>
