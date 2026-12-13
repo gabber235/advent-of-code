@@ -1,5 +1,8 @@
 import { easeInOut, pixelLine, within, type Painter } from '#lib/replay/index.js';
-import { DELTA, WALK, WALK_FROM, doorAt, rootOf, toneOf, type Spot, type World } from './model';
+import type { ActorView } from '#lib/replay/stage/index.js';
+import { slotRects } from '#lib/replay/stage/layout.js';
+import { DELTA, OPEN, WALK, WALK_FROM, WALK_FROM_NARROW, doorAt, rootOf, toneOf, type Spot, type World } from './model';
+import script from './staging';
 
 /**
  * The floor plan as cells, for `Plan.svelte`'s canvases. Level 0 is one room's tiles, `n` by `n`.
@@ -51,7 +54,22 @@ export function outerCell(b: Board, side: number): { x: number; y: number } {
  * the stage makes room for the result (the kit's glide, the first `WALK_FROM` of the step), then
  * crosses and stops by `WALK`, before the result arrives.
  */
-export const walkShare = (t: number) => easeInOut(within(t, WALK_FROM, WALK - WALK_FROM));
+export const walkShare = (t: number, narrow = false) => (narrow ? easeInOut(within(t, WALK_FROM_NARROW, OPEN - WALK_FROM_NARROW)) : easeInOut(within(t, WALK_FROM, WALK - WALK_FROM)));
+
+/**
+ * A phone's return (`opened` in `model.ts`): where an actor stands while the result's column is still
+ * shut, relative to the box the stage glides it through (its `x`, `y`), and at what size. It starts in
+ * the box it had before the step (its `slot` among the slots the levels use) and moves to its new box
+ * as the column opens (`k`); the stage's own glide, early in the step, is undone until then.
+ */
+export function heldFrame(view: ActorView, slot: string, k: number): { x: number; y: number; w: number; h: number } | null {
+	const shown = view.place(view.actor.id);
+	const was = slotRects(script.slots, ['side', 'main'], view.stage.w, view.stage.h)[slot];
+	if (!shown || !was) return null;
+	const to = view.rect;
+	const mix = (a: number, b: number) => a + (b - a) * k;
+	return { x: mix(was.x, to.x) - shown.x, y: mix(was.y, to.y) - shown.y, w: mix(was.w, to.w), h: mix(was.h, to.h) };
+}
 
 /**
  * The cells of an arc across one block from door cell `a` to door cell `b`: a curve bowed in toward
@@ -74,6 +92,22 @@ export function arcCells(a: { x: number; y: number }, b: { x: number; y: number 
 	}
 	// `pixelLine` walks from either end; keep the order from `a`.
 	return out.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+}
+
+/** A path with its corners cut twice (Chaikin), ends kept. */
+export function rounded(pts: { x: number; y: number }[]): { x: number; y: number }[] {
+	let out = pts;
+	for (let pass = 0; pass < 2; pass++) {
+		const next = [out[0]];
+		for (let i = 0; i + 1 < out.length; i++) {
+			const a = out[i];
+			const b = out[i + 1];
+			next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+		}
+		next.push(out[out.length - 1]);
+		out = next;
+	}
+	return out;
 }
 
 /** A point `k` of the way along a path of straight legs, by length. */
@@ -117,16 +151,40 @@ function rows(p: Painter, limit: number, above: boolean): Painter {
 }
 
 /**
+ * A board painter on a canvas of single px: each board cell is `q` px square, and the board stands
+ * `pad` px in from every side, so the phosphor bloom around its edge cells fades out inside the canvas
+ * instead of stopping at its edge.
+ */
+export function inset(p: Painter, q: number, pad: number): Painter {
+	const cols = (p.cols - 2 * pad) / q;
+	const rect = (x: number, y: number, w: number, h: number, c: string) => p.rect(x * q + pad, y * q + pad, w * q, h * q, c);
+	return {
+		cols,
+		rows: (p.rows - 2 * pad) / q,
+		clear: () => p.clear(),
+		cell: (x, y, c) => rect(x, y, 1, 1, c),
+		rect,
+		line: (x0, y0, x1, y1, c) => {
+			for (const k of pixelLine(x0, y0, x1, y1)) rect(k.x, k.y, 1, 1, c);
+		},
+		grid: () => {
+			throw new Error('the board painter draws cells, not grids');
+		},
+		alpha: (v) => p.alpha(v)
+	};
+}
+
+/**
  * A new plan drawing in over the old one like a beam writing rows: the share `k` of its rows (whole
  * rows) is the new plan, the rest still the old. `old` null draws
  * the new plan in over a dark screen (the plan's entrance).
  */
-export function paintBeam(p: Painter, w: World, t: number, old: World | null, k: number) {
+export function paintBeam(p: Painter, w: World, t: number, old: World | null, k: number, narrow = false, oldMarks = 1) {
 	const cols = boardOf(w).cols;
 	const limit = Math.round(cols * Math.max(0, Math.min(1, k)));
 	p.clear();
-	if (old) paintWorld(rows(p, limit, false), old, 1);
-	paintWorld(rows(p, limit, true), w, t);
+	if (old) paintWorld(rows(p, limit, false), old, 1, narrow, oldMarks);
+	paintWorld(rows(p, limit, true), w, t, narrow);
 }
 
 /** A cool tone for how far out a flood or search came: near in `--cool-a`, far in `--cool-mid`. */
@@ -218,7 +276,8 @@ function ground(p: Painter, w: World, b: Board) {
  * The whole plan at world `w`, `t` of the way through the move into its step (1 at rest): the ground,
  * then what the code has done on it so far.
  */
-export function paintWorld(p: Painter, w: World, t: number) {
+export function paintWorld(canvas: Painter, w: World, t: number, narrow = false, marks = 1) {
+	let p = canvas;
 	const b = boardOf(w);
 	p.clear();
 	// `levelZero` opens before it reads a room: the plan is an empty sheet, its edge ruled, until the
@@ -235,6 +294,10 @@ export function paintWorld(p: Painter, w: World, t: number) {
 		return;
 	}
 	ground(p, w, b);
+	// What the code did on the ground, at `marks` of its light (a search's marks dying away).
+	if (marks <= 0) return;
+	if (marks < 1) p = { ...canvas, alpha: (v) => canvas.alpha(v * marks) };
+	p.alpha(1);
 	const step = w.line;
 	const room = w.rooms[b.room];
 	if (b.level === 0) {
@@ -283,8 +346,14 @@ export function paintWorld(p: Painter, w: World, t: number) {
 				if (h === null || (spreading && t < (h / 10) * 0.85)) return;
 				const bx = i % b.n;
 				const by = Math.floor(i / b.n);
+				// The heat stays a cell in from the board's own edge, so its glow fades out over the dark
+				// stone ring there instead of ending in a lit straight edge.
+				const x0 = bx === 0 ? 1 : 0;
+				const y0 = by === 0 ? 1 : 0;
+				const x1 = bx === b.n - 1 ? b.m - 1 : b.m;
+				const y1 = by === b.n - 1 ? b.m - 1 : b.m;
 				p.alpha(0.55);
-				p.rect(bx * b.m, by * b.m, b.m, b.m, far(h / 10));
+				p.rect(bx * b.m + x0, by * b.m + y0, x1 - x0, y1 - y0, far(h / 10));
 				p.alpha(1);
 			});
 		}
@@ -318,7 +387,7 @@ export function paintWorld(p: Painter, w: World, t: number) {
 	// The walker's footsteps behind it as it crosses `T`.
 	if (w.done && w.walk.length > 1) {
 		const pts = w.walk.map((s) => spotCell(b, s));
-		const k = walkShare(t);
+		const k = walkShare(t, narrow);
 		const cells = pts.slice(1).flatMap((q, i) => pixelLine(pts[i].x, pts[i].y, q.x, q.y));
 		const n = Math.round(cells.length * k);
 		p.alpha(0.8);
