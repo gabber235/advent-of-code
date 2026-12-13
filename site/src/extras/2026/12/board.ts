@@ -1,0 +1,279 @@
+import { easeInOut, pixelLine, within, type Painter } from '#lib/replay/index.js';
+import { WALK, doorAt, rootOf, toneOf, type Spot, type World } from './model';
+
+/**
+ * The floor plan as cells, for `Plan.svelte`'s canvases. Level 0 is one room's tiles, `n` by `n`.
+ * From level 1 on, the board is the room's recursive square of `n` by `n` blocks, each `m` cells wide:
+ * on an example a block is a whole room drawn small (level 1: its letter's walls and floor, so the
+ * board is the real floor plan; level 2 and up: its letter's own square of letters, one tone each, the
+ * nesting dolls); on the developer's input a block is a plain stone square of 3 by 3 cells, a centre
+ * and four doors. A door spot of the search is the door cell on that side of its block.
+ */
+export interface Board {
+	/** The room whose plan shows, by index. */
+	room: number;
+	level: number;
+	n: number;
+	m: number;
+	cols: number;
+	example: boolean;
+}
+
+export function boardOf(w: World): Board {
+	const example = w.rooms.every((r) => !!r.recursive && !!r.mundane);
+	const n = w.rooms[0]?.size ?? 5;
+	const m = example ? n : 3;
+	const level = Math.max(0, w.level);
+	const room = w.done ? Math.max(0, rootOf(w)) : Math.max(0, w.room);
+	return { room, level, n, m, cols: level === 0 ? n : n * m, example };
+}
+
+/** Two boards draw the same picture. */
+export const sameBoard = (a: Board, b: Board) => a.room === b.room && a.level === b.level && (a.level > 0) === (b.level > 0);
+
+/** The cell of a door spot on a recursive board. */
+export function spotCell(b: Board, s: Spot): { x: number; y: number } {
+	const d = doorAt(b.m, s.side);
+	return { x: s.bx * b.m + d.x, y: s.by * b.m + d.y };
+}
+
+/** The cell of a room's outer door on `side`: a tile at level 0, a door spot from level 1 on. */
+export function outerCell(b: Board, side: number): { x: number; y: number } {
+	if (b.level === 0) return doorAt(b.n, side);
+	const blk = doorAt(b.n, side);
+	return spotCell(b, { bx: blk.x, by: blk.y, side });
+}
+
+/** How far along its route the walker is, `t` through the return step: it sets off, crosses and stops by `WALK`. */
+export const walkShare = (t: number) => easeInOut(within(t, 0.04, WALK - 0.06));
+
+/** A point `k` of the way along a path of straight legs, by length. */
+export function along(points: readonly { x: number; y: number }[], k: number): { x: number; y: number; leg: number; f: number } {
+	if (points.length < 2) return { ...(points[0] ?? { x: 0, y: 0 }), leg: 0, f: 0 };
+	const legs = points.slice(1).map((q, i) => Math.hypot(q.x - points[i].x, q.y - points[i].y));
+	const total = legs.reduce((a, b) => a + b, 0) || 1;
+	let rest = Math.max(0, Math.min(1, k)) * total;
+	for (let i = 0; i < legs.length; i++) {
+		if (rest <= legs[i] || i === legs.length - 1) {
+			const f = legs[i] > 0 ? Math.min(1, rest / legs[i]) : 1;
+			return { x: points[i].x + (points[i + 1].x - points[i].x) * f, y: points[i].y + (points[i + 1].y - points[i].y) * f, leg: i, f };
+		}
+		rest -= legs[i];
+	}
+	return { ...points[points.length - 1], leg: legs.length - 1, f: 1 };
+}
+
+/**
+ * A painter that keeps only the rows above `limit` (`above`) or from it down (`!above`), and leaves the
+ * clearing to its owner: two plans share one canvas while a new one draws in row by row over the old,
+ * so the glow runs across the seam instead of stopping at a cut.
+ */
+function rows(p: Painter, limit: number, above: boolean): Painter {
+	const keep = (y: number) => (above ? y < limit : y >= limit);
+	return {
+		...p,
+		clear: () => {},
+		cell: (x, y, c) => {
+			if (keep(y)) p.cell(x, y, c);
+		},
+		rect: (x, y, w, h, c) => {
+			const y0 = above ? y : Math.max(y, limit);
+			const y1 = above ? Math.min(y + h, limit) : y + h;
+			if (y1 > y0) p.rect(x, y0, w, y1 - y0, c);
+		},
+		line: (x0, y0, x1, y1, c) => {
+			for (const q of pixelLine(x0, y0, x1, y1)) if (keep(q.y)) p.cell(q.x, q.y, c);
+		}
+	};
+}
+
+/**
+ * A new plan drawing in over the old one like a beam writing rows: the share `k` of its rows (whole
+ * rows) is the new plan, the rest still the old. `old` null draws
+ * the new plan in over a dark screen (the plan's entrance).
+ */
+export function paintBeam(p: Painter, w: World, t: number, old: World | null, k: number) {
+	const cols = boardOf(w).cols;
+	const limit = Math.round(cols * Math.max(0, Math.min(1, k)));
+	p.clear();
+	if (old) paintWorld(rows(p, limit, false), old, 1);
+	paintWorld(rows(p, limit, true), w, t);
+}
+
+/** A cool tone for how far out a flood or search came: near in `--cool-a`, far in `--cool-mid`. */
+const far = (p: number) => (p < 0.5 ? '--cool-a' : '--cool-mid');
+
+/** Draws the share `k` of a straight line of cells. */
+function lineShare(p: Painter, a: { x: number; y: number }, b: { x: number; y: number }, k: number, color: string) {
+	const cells = pixelLine(a.x, a.y, b.x, b.y);
+	const n = Math.round(cells.length * Math.max(0, Math.min(1, k)));
+	for (let i = 0; i < n; i++) p.cell(cells[i].x, cells[i].y, color);
+}
+
+/** The ground: walls and floor at level 0, the blocks from level 1 on. */
+function ground(p: Painter, w: World, b: Board) {
+	const room = w.rooms[b.room];
+	if (b.level === 0) {
+		if (b.example && room?.mundane) {
+			room.mundane.forEach((line, y) => [...line].forEach((ch, x) => p.cell(x, y, ch === '#' ? '--line' : '--dim')));
+			return;
+		}
+		// The developer's room: a bare square, its edge stone and its four doorways open.
+		p.rect(0, 0, b.n, b.n, '--dim');
+		p.rect(0, 0, b.n, 1, '--line');
+		p.rect(0, b.n - 1, b.n, 1, '--line');
+		p.rect(0, 0, 1, b.n, '--line');
+		p.rect(b.n - 1, 0, 1, b.n, '--line');
+		for (let s = 0; s < 4; s++) {
+			const d = doorAt(b.n, s);
+			p.cell(d.x, d.y, '--dim');
+		}
+		return;
+	}
+	for (let by = 0; by < b.n; by++) {
+		for (let bx = 0; bx < b.n; bx++) {
+			const x0 = bx * b.m;
+			const y0 = by * b.m;
+			if (!b.example || !room?.recursive) {
+				// A plain room of stone: its middle and its four doorways, which line up with the neighbours'.
+				p.cell(x0 + 1, y0 + 1, '--line');
+				for (let s = 0; s < 4; s++) {
+					const d = doorAt(b.m, s);
+					p.cell(x0 + d.x, y0 + d.y, '--line');
+				}
+				continue;
+			}
+			const letter = room.recursive[by]?.[bx] ?? '';
+			const inner = w.rooms.find((r) => r.name === letter);
+			if (b.level === 1 && inner?.mundane) {
+				const tone = toneOf(w.rooms, letter);
+				inner.mundane.forEach((line, y) =>
+					[...line].forEach((ch, x) => {
+						if (ch === '#') p.cell(x0 + x, y0 + y, '--line');
+						else {
+							p.alpha(0.3);
+							p.cell(x0 + x, y0 + y, tone);
+							p.alpha(1);
+						}
+					})
+				);
+			} else if (inner?.recursive) {
+				p.alpha(0.4);
+				inner.recursive.forEach((line, y) => [...line].forEach((ch, x) => p.cell(x0 + x, y0 + y, toneOf(w.rooms, ch))));
+				p.alpha(1);
+			}
+		}
+	}
+}
+
+/**
+ * The whole plan at world `w`, `t` of the way through the move into its step (1 at rest): the ground,
+ * then what the code has done on it so far.
+ */
+export function paintWorld(p: Painter, w: World, t: number) {
+	const b = boardOf(w);
+	p.clear();
+	ground(p, w, b);
+	const step = w.line;
+	const room = w.rooms[b.room];
+	if (b.level === 0) {
+		// The flood: every tile reached, tinted by its distance; on the 92 of a whole flood they spread ring by ring.
+		const most = Math.max(1, ...w.tiles.map((x) => x.d));
+		for (const tile of w.tiles) {
+			const k = step === 92 ? Math.max(0, Math.min(1, (t * (most + 1.6) - tile.d) / 1.6)) : w.point && tile === w.point ? Math.min(1, t * 2) : 1;
+			if (k <= 0) continue;
+			p.alpha(0.5 + 0.4 * k);
+			p.cell(tile.x, tile.y, far(tile.d / most));
+		}
+		p.alpha(1);
+		// `T`'s flood on the developer's input: a ring of light grows from the door; each door lights as it reaches it.
+		if (w.reach && w.from >= 0) {
+			const d0 = doorAt(b.n, w.from);
+			const reachR = (b.n - 1) * 1.5;
+			const r = (step === 92 ? t : 1) * reachR;
+			for (let y = 0; y < b.n; y++)
+				for (let x = 0; x < b.n; x++) {
+					const dist = Math.abs(x - d0.x) + Math.abs(y - d0.y);
+					if (dist > r) continue;
+					p.alpha(Math.abs(dist - r) < 1.5 ? 0.9 : 0.4);
+					p.cell(x, y, far(dist / reachR));
+				}
+			p.alpha(1);
+		}
+		// The tile `T`'s flood reads now, and the floor tiles it reaches from it.
+		if (w.point) {
+			for (const nx of w.next) {
+				p.alpha(0.3 + 0.5 * Math.min(1, t * 1.5));
+				p.cell(nx.x, nx.y, '--cool-b');
+			}
+			p.alpha(1);
+			p.cell(w.point.x, w.point.y, '--warm-a');
+		}
+	} else {
+		// The search: every door spot reached, lit by its cost as it spreads (an example), or each block's heat (the developer's).
+		const spreading = step === 119;
+		for (const s of w.spots) {
+			if (spreading && t < s.p * 0.85) continue;
+			const c = spotCell(b, s);
+			p.cell(c.x, c.y, far(s.p));
+		}
+		if (w.heat) {
+			w.heat.forEach((h, i) => {
+				if (h === null || (spreading && t < (h / 10) * 0.85)) return;
+				const bx = i % b.n;
+				const by = Math.floor(i / b.n);
+				p.alpha(0.55);
+				p.rect(bx * b.m, by * b.m, b.m, b.m, far(h / 10));
+				p.alpha(1);
+			});
+		}
+		// The detailed search: the spots settled so far, the one held now, the costs across its block and its hop.
+		for (const s of w.settled) {
+			const c = spotCell(b, s);
+			p.cell(c.x, c.y, '--cool-mid');
+		}
+		if (w.spot) {
+			const a = spotCell(b, w.spot);
+			const k = step === 110 ? t : 1;
+			if (step === 110 || step === 112)
+				for (const arc of w.inside) lineShare(p, a, spotCell(b, { bx: w.spot.bx, by: w.spot.by, side: arc.side }), k, '--warm-b');
+			if (step === 112 && w.hop) {
+				const nb = { bx: w.hop.bx, by: w.hop.by, side: (w.spot.side + 2) % 4 };
+				lineShare(p, a, spotCell(b, nb), t, '--warm-a');
+				p.cell(spotCell(b, nb).x, spotCell(b, nb).y, '--warm-a');
+			}
+			p.cell(a.x, a.y, '--warm-a');
+		}
+	}
+	// The walker's footsteps behind it as it crosses `T`.
+	if (w.done && w.walk.length > 1) {
+		const pts = w.walk.map((s) => spotCell(b, s));
+		const k = walkShare(t);
+		const cells = pts.slice(1).flatMap((q, i) => pixelLine(pts[i].x, pts[i].y, q.x, q.y));
+		const n = Math.round(cells.length * k);
+		p.alpha(0.8);
+		for (let i = 0; i < n; i++) p.cell(cells[i].x, cells[i].y, '--warm-a');
+		p.alpha(1);
+	}
+	// The doors: the one the flood or search starts from burns hot; the ones its row reached glow warm.
+	if (w.from >= 0 && !w.done) {
+		const c = outerCell(b, w.from);
+		p.cell(c.x, c.y, '--warm-b');
+	}
+	const row = w.cards[b.room]?.pending[w.from];
+	if (w.row && Array.isArray(row) && (step === 96 || step === 121))
+		row.forEach((v, to) => {
+			if (v === null || to === w.from) return;
+			const c = outerCell(b, to);
+			p.cell(c.x, c.y, '--warm-a');
+		});
+	// The developer's other rooms in one step: every door that joins another lights.
+	if ((step === 127 || step === 132) && room) {
+		const card = w.cards[b.room];
+		card?.pending.forEach((r, from) => {
+			if (!Array.isArray(r) || !r.some((v, to) => to !== from && v !== null)) return;
+			const c = outerCell(b, from);
+			p.cell(c.x, c.y, '--warm-a');
+		});
+	}
+}
