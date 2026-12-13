@@ -1,5 +1,5 @@
 import { easeInOut, pixelLine, within, type Painter } from '#lib/replay/index.js';
-import { WALK, doorAt, rootOf, toneOf, type Spot, type World } from './model';
+import { DELTA, WALK, WALK_FROM, doorAt, rootOf, toneOf, type Spot, type World } from './model';
 
 /**
  * The floor plan as cells, for `Plan.svelte`'s canvases. Level 0 is one room's tiles, `n` by `n`.
@@ -17,6 +17,8 @@ export interface Board {
 	m: number;
 	cols: number;
 	example: boolean;
+	/** Level 0 before its first room: an empty sheet. */
+	blank: boolean;
 }
 
 export function boardOf(w: World): Board {
@@ -25,11 +27,11 @@ export function boardOf(w: World): Board {
 	const m = example ? n : 3;
 	const level = Math.max(0, w.level);
 	const room = w.done ? Math.max(0, rootOf(w)) : Math.max(0, w.room);
-	return { room, level, n, m, cols: level === 0 ? n : n * m, example };
+	return { room, level, n, m, cols: level === 0 ? n : n * m, example, blank: level === 0 && w.room < 0 && !w.done };
 }
 
 /** Two boards draw the same picture. */
-export const sameBoard = (a: Board, b: Board) => a.room === b.room && a.level === b.level && (a.level > 0) === (b.level > 0);
+export const sameBoard = (a: Board, b: Board) => a.room === b.room && a.level === b.level && (a.level > 0) === (b.level > 0) && a.blank === b.blank;
 
 /** The cell of a door spot on a recursive board. */
 export function spotCell(b: Board, s: Spot): { x: number; y: number } {
@@ -44,8 +46,35 @@ export function outerCell(b: Board, side: number): { x: number; y: number } {
 	return spotCell(b, { bx: blk.x, by: blk.y, side });
 }
 
-/** How far along its route the walker is, `t` through the return step: it sets off, crosses and stops by `WALK`. */
-export const walkShare = (t: number) => easeInOut(within(t, 0.04, WALK - 0.06));
+/**
+ * How far along its route the walker is, `t` through the return step. It waits at the left door while
+ * the stage makes room for the result (the kit's glide, the first `WALK_FROM` of the step), then
+ * crosses and stops by `WALK`, before the result arrives.
+ */
+export const walkShare = (t: number) => easeInOut(within(t, WALK_FROM, WALK - WALK_FROM));
+
+/**
+ * The cells of an arc across one block from door cell `a` to door cell `b`: a curve bowed in toward
+ * the block's centre `c` (for doors on facing sides, bowed toward `bow`), whole cells, `a` first.
+ */
+export function arcCells(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }, bow: { x: number; y: number }): { x: number; y: number }[] {
+	const facing = a.x === b.x || a.y === b.y;
+	const ctrl = facing ? { x: c.x + bow.x, y: c.y + bow.y } : c;
+	const n = Math.max(4, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2));
+	const out: { x: number; y: number }[] = [];
+	let last = { x: a.x, y: a.y };
+	for (let i = 1; i <= n; i++) {
+		const u = i / n;
+		const p = {
+			x: Math.round((1 - u) * (1 - u) * a.x + 2 * u * (1 - u) * ctrl.x + u * u * b.x),
+			y: Math.round((1 - u) * (1 - u) * a.y + 2 * u * (1 - u) * ctrl.y + u * u * b.y)
+		};
+		for (const q of pixelLine(last.x, last.y, p.x, p.y)) if (!out.some((o) => o.x === q.x && o.y === q.y)) out.push(q);
+		last = p;
+	}
+	// `pixelLine` walks from either end; keep the order from `a`.
+	return out.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+}
 
 /** A point `k` of the way along a path of straight legs, by length. */
 export function along(points: readonly { x: number; y: number }[], k: number): { x: number; y: number; leg: number; f: number } {
@@ -173,6 +202,17 @@ function ground(p: Painter, w: World, b: Board) {
 export function paintWorld(p: Painter, w: World, t: number) {
 	const b = boardOf(w);
 	p.clear();
+	// `levelZero` opens before it reads a room: the plan is an empty sheet, its edge ruled, until the
+	// first room's walls draw in on its own step.
+	if (b.blank) {
+		p.alpha(0.5);
+		p.rect(0, 0, b.n, 1, '--line');
+		p.rect(0, b.n - 1, b.n, 1, '--line');
+		p.rect(0, 0, 1, b.n, '--line');
+		p.rect(b.n - 1, 0, 1, b.n, '--line');
+		p.alpha(1);
+		return;
+	}
 	ground(p, w, b);
 	const step = w.line;
 	const room = w.rooms[b.room];
@@ -235,8 +275,17 @@ export function paintWorld(p: Painter, w: World, t: number) {
 		if (w.spot) {
 			const a = spotCell(b, w.spot);
 			const k = step === 110 ? t : 1;
-			if (step === 110 || step === 112)
-				for (const arc of w.inside) lineShare(p, a, spotCell(b, { bx: w.spot.bx, by: w.spot.by, side: arc.side }), k, '--warm-b');
+			// Each cost read from the card crosses the block door to door as an arc, drawn out from the spot.
+			if (step === 110 || step === 112) {
+				const c = { x: w.spot.bx * b.m + (b.m - 1) / 2, y: w.spot.by * b.m + (b.m - 1) / 2 };
+				for (const arc of w.inside) {
+					const to = spotCell(b, { bx: w.spot.bx, by: w.spot.by, side: arc.side });
+					const d = DELTA[(w.spot.side + 1) % 4];
+					const cells = arcCells(a, to, c, { x: d[0] * b.m * 0.3, y: d[1] * b.m * 0.3 });
+					const n = Math.round(cells.length * Math.max(0, Math.min(1, k)));
+					for (let i = 0; i < n; i++) p.cell(cells[i].x, cells[i].y, '--warm-b');
+				}
+			}
 			if (step === 112 && w.hop) {
 				const nb = { bx: w.hop.bx, by: w.hop.by, side: (w.spot.side + 2) % 4 };
 				lineShare(p, a, spotCell(b, nb), t, '--warm-a');

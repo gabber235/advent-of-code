@@ -1,7 +1,7 @@
 import { band, enter, fill, leave, phase, slot, staging, type StageStep } from '#lib/replay/stage/index.js';
 import { roundKeys } from '#lib/replay/timeline/rounds.js';
 import type { Round } from '#lib/replay/timeline/schedule.js';
-import { opensLevel } from './model';
+import { LAND, opensLevel } from './model';
 
 /**
  * Day 12 on stage: Santa's folded workshop measured from the inside out. The parse splits the
@@ -16,41 +16,58 @@ import { opensLevel } from './model';
  * under the input on a phone), the floor plan in the rest.
  */
 export default staging({
-	// The schematic gets a deep band of its own while the parse reads it (thirteen lines a room); the
-	// result needs only a short one.
+	// The schematic takes the right of a wide stage while the parse reads it (thirteen lines a room), the
+	// room the plan takes once it leaves, so the ledger beside it keeps its place and size throughout; on
+	// a phone it is a deep band on top. The result needs only a short band.
 	slots: [
-		slot('deck', band('top', 0.38, 130, 230), band('top', 0.5, 150, 230)),
-		slot('source', band('top', 0.2, 56, 110), band('top', 0.2, 60, 100)),
+		slot('deck', band('right', 0.66, 300, 560), band('top', 0.5, 150, 230)),
+		// On a phone the result stands in a column at the left: a band on top would take the height the
+		// plan's board needs while the walker crosses it.
+		slot('source', band('top', 0.2, 56, 110), band('left', 0.38, 116, 122)),
 		slot('side', band('left', 0.32, 180, 280), band('top', 0.26, 100, 118)),
 		fill('main')
 	],
 	phases: [
+		// Each phase keeps one set of names on every step, so the row never reflows: a variable out of
+		// scope on a step shows unset (`·`) in its own slot instead of leaving the row.
 		phase('parse', { part: 1, lines: [74, 76, 79, 84, 85] }, [enter('input', 'input', 'deck', { bind: null }), enter('ledger', 'ledger', 'side', { bind: null, from: 'input' })], {
-			watch: [{ name: 'title', shows: (s) => s.line === 79 }, { name: 'name', shows: (s) => s.line === 79 || s.line === 84 }, { name: 'rooms', shows: (s) => s.line === 85 }]
-		}),
-		phase('level 0', { part: 1, lines: [127, 92, 93, 96] }, [leave('input'), enter('plan', 'plan', 'main', { bind: null, from: 'ledger' })], {
 			watch: [
-				{ name: 'room.name', fold: true },
-				{ name: 'from', shows: (s) => s.line !== 127 },
-				{ name: 'point', shows: (s) => s.line === 93 },
-				{ name: 'steps[room.door(to)]', shows: (s) => s.line === 96 }
+				{ name: 'title', unset: (s) => s.line !== 79 },
+				{ name: 'name', unset: (s) => s.line !== 79 && s.line !== 84 },
+				{ name: 'rooms', unset: (s) => s.line !== 85 }
 			]
 		}),
+		// `levelZero` opening (127 with its level) holds none of the flood's variables yet: the row stays
+		// empty there and the whole set comes in together on the first room.
+		phase('level 0', { part: 1, lines: [127, 92, 93, 96] }, [leave('input'), enter('plan', 'plan', 'main', { bind: null, from: 'ledger' })], {
+			watch: [
+				{ name: 'room.name', shows: notOpening },
+				{ name: 'from', shows: notOpening, unset: (s) => s.line === 127 },
+				{ name: 'point', shows: notOpening, unset: (s) => s.line !== 93 },
+				{ name: 'steps[room.door(to)]', shows: notOpening, unset: (s) => s.line !== 96 }
+			]
+		}),
+		// `room.name` stands in the plan's title and on the lit card, and `next` is the plan's `+1` hop:
+		// the row keeps the four a reader cannot see elsewhere, so it fits a phone without folding.
 		phase('levels 1 to 9', { part: 1, lines: [136, 132, 119, 106, 110, 112, 121] }, [], {
 			watch: [
-				{ name: 'room.name', fold: true },
-				{ name: 'from', shows: (s) => s.line !== 132 && s.line !== 136 },
-				{ name: 'spot', shows: inNeighbors },
-				{ name: 'table[spot.side, to]', fold: true, shows: (s) => s.line === 110 || s.line === 112 },
-				{ name: 'next', shows: (s) => s.line === 112 },
-				{ name: 'steps[Spot.Door(room.outerBlock(to), to)]', shows: (s) => s.line === 121 }
+				{ name: 'from', unset: (s) => s.line === 132 || s.line === 136 },
+				{ name: 'spot', unset: (s) => !inNeighbors(s) },
+				{ name: 'table[spot.side, to]', unset: (s) => s.line !== 110 && s.line !== 112 },
+				{ name: 'steps[Spot.Door(room.outerBlock(to), to)]', unset: (s) => s.line !== 121 }
 			]
 		}),
 		phase('return', { part: 1, lines: [137] }, [enter('result', 'result', 'source', { bind: "level['T']!![Direction.Left, Direction.Right]" })], {
-			watch: ["level['T']!![Direction.Left, Direction.Right]"]
+			// The answer shows in the watch as it lands in the result, not while the walker still crosses.
+			watch: [{ name: "level['T']!![Direction.Left, Direction.Right]", lands: () => LAND }]
 		})
 	]
 });
+
+/** Not the step that opens `levelZero`, before any room is read. */
+function notOpening(step: StageStep): boolean {
+	return !(step.line === 127 && typeof step.data.level === 'number');
+}
 
 /** A step of the detailed search's `neighbors(spot)`. */
 function inNeighbors(step: StageStep): boolean {
