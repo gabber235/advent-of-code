@@ -135,8 +135,11 @@
 	const FOLD_IN = [2840, 3060];
 	const SQUEEZE = [3060, 3240];
 	const INTO = [3240, 3360];
-	/** The lamp steps down a level at each: lit, faint, off, then dark as the wall round it. */
-	const LAMP_OUT = [3360, 3395, 3430, 3465];
+	/**
+	 * The lamp steps down a level at each: lit, faint, off, then it fades out in two steps, so no mark
+	 * of it is left over the code at the end.
+	 */
+	const LAMP_OUT = [3360, 3390, 3420, 3450, 3475];
 	/**
 	 * The code powers on once the line has run into the lamp: lit any earlier, the squeezed line would
 	 * lie across a line of code like a strikethrough.
@@ -215,8 +218,8 @@
 		const P = SIDE * T;
 		const R = N * T;
 		const px = Math.round(ins.l + (aw - span * T) / 2 + 2 * T);
-		// A panel far taller than the plan keeps it in its upper part, where the reader is looking.
-		const py = Math.round(ins.t + Math.min((ah - P) / 2, Math.max(2 * T, 0.12 * ah)));
+		// The plan sits in the middle of the panel, so no part of it is left empty.
+		const py = Math.round(ins.t + (ah - P) / 2);
 		const seam = (k: number) => py + k * R;
 		const midY = py + MID * T + T / 2;
 		// The ribbon is a room wide, so it lies over whole letters, never across one; the bow, outline
@@ -320,20 +323,21 @@
 			],
 			{ delay: b0, duration: b1 - b0, fill: 'both' }
 		);
-		// The across band slips out through receiving's doorway along its own line: freed of the bow it
-		// springs back an art pixel, then slides off under its weight.
+		// The across band slips off along its own line: freed of the bow it springs back an art pixel,
+		// then slides off under its weight, tag and all, right off the paper past the panel's edge, so
+		// nothing on it is ever cut mid paper.
 		hBandEl?.animate(
 			[
 				{ offset: 0, transform: 'translateX(0px)', easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
 				{ offset: 0.18, transform: `translateX(${-g.bu}px)`, easing: fall },
-				{ offset: 1, transform: `translateX(${g.P}px)` }
+				{ offset: 1, transform: `translateX(${Math.ceil(w - g.px) + 2}px)` }
 			],
 			{ delay: BANDS[0], duration: BANDS[1] - BANDS[0], fill: 'both' }
 		);
 
 		// The rooms unfold. Each letter swells a step and goes faint violet, then its room draws in over
-		// it a row of tiles at a time (a beam drawing rows) as the letter fades by steps; the room lands
-		// an art pixel lower, hard, and its doorways tick faint as they meet a neighbour's.
+		// it a row of tiles at a time (a beam drawing rows) as the letter fades by steps, and its doorways
+		// tick faint as they meet a neighbour's.
 		const hum = textGlow('violet', { level: 0.5 });
 		ROOM_LIST.forEach(({ r, c }) => {
 			const s = START[r][c];
@@ -347,9 +351,11 @@
 				[s + SWELL + 3 * draw, { color: 'var(--violet-a)', textShadow: 'none', opacity: 0, transform: 'scale(1.12)' }],
 				[END, { color: 'var(--violet-a)', textShadow: 'none', opacity: 0, transform: 'scale(1.12)' }]
 			]);
-			const rows: [number, Keyframe][] = [[0, { clipPath: 'inset(0 0 100% 0)', transform: 'translateY(0px)' }]];
-			for (let k = 1; k <= N; k++) rows.push([s + SWELL + (k - 1) * draw, { clipPath: `inset(0 0 ${(100 * (N - k)) / N}% 0)`, transform: `translateY(${-u}px)` }]);
-			rows.push([land(r, c), { clipPath: 'inset(0 0 0% 0)', transform: 'translateY(0px)' }], [END, { clipPath: 'inset(0 0 0% 0)', transform: 'translateY(0px)' }]);
+			// Drawn in place on the tile grid, never lifted, so a room still drawing lines up with its
+			// landed neighbours.
+			const rows: [number, Keyframe][] = [[0, { clipPath: 'inset(0 0 100% 0)' }]];
+			for (let k = 1; k <= N; k++) rows.push([s + SWELL + (k - 1) * draw, { clipPath: `inset(0 0 ${(100 * (N - k)) / N}% 0)` }]);
+			rows.push([END, { clipPath: 'inset(0 0 0% 0)' }]);
 			held(roomEls[r][c], rows);
 			DOORS.forEach((d, i) => {
 				const at = tickAt(r, c, d);
@@ -380,6 +386,16 @@
 			at.push([w1, pose(true)], [END, pose(true)]);
 			return at;
 		};
+		// You and your crate are solid: the paper folds and squeezes, you never do. You fade out in steps
+		// while the rows fold onto yours, gone before your row squeezes to its line.
+		const out = (FOLD_IN[1] - FOLD_IN[0]) / 3;
+		held(walkerEl, [
+			[0, { opacity: 1 }],
+			[FOLD_IN[0], { opacity: 0.66 }],
+			[FOLD_IN[0] + out, { opacity: 0.33 }],
+			[FOLD_IN[0] + 2 * out, { opacity: 0 }],
+			[END, { opacity: 0 }]
+		]);
 		held(apartEl, legs(true));
 		held(togetherEl, legs(false));
 		TRIP.forEach((_, k) =>
@@ -402,8 +418,9 @@
 			[LAMP_OUT[0], { background: 'var(--warm-a)', filter: 'none', opacity: 1 }],
 			[LAMP_OUT[1], { background: glowColor('warm', 0.5), filter: 'none', opacity: 1 }],
 			[LAMP_OUT[2], { background: 'var(--dim)', filter: 'none', opacity: 1 }],
-			[LAMP_OUT[3], { background: 'var(--line)', filter: 'none', opacity: 1 }],
-			[END, { background: 'var(--line)', filter: 'none', opacity: 1 }]
+			[LAMP_OUT[3], { background: 'var(--dim)', filter: 'none', opacity: 0.4 }],
+			[LAMP_OUT[4], { background: 'var(--dim)', filter: 'none', opacity: 0 }],
+			[END, { background: 'var(--dim)', filter: 'none', opacity: 0 }]
 		]);
 
 		// The fold: rows 0 and 4 fold on their seams onto rows 1 and 3, then those onto the middle row.
@@ -553,8 +570,8 @@
 			<!-- Receiving's lamp at the back of its alcove. -->
 			<span class="lamp" bind:this={lampEl} style:left="{g.lampX}px" style:top="{g.midY - 2 * g.u}px" style:width="{3 * g.u}px" style:height="{4 * g.u}px"></span>
 
-			<!-- The ribbon, a room wide: across the middle row from door to door (it slips out through
-			     receiving's doorway, so it is cut there), and down the middle column. -->
+			<!-- The ribbon, a room wide: across the middle row from door to door, and down the middle
+			     column. Nothing clips it: it leaves past the panel's own edges. -->
 			<span class="band v" bind:this={vBandEl} style:left="{g.px + MID_ROOM * g.R}px" style:top="{g.py}px" style:width="{g.R}px" style:height="{g.P}px"></span>
 			<div class="slot" style:left="{g.px}px" style:top="{g.seam(MID_ROOM)}px" style:width="{g.P}px" style:height="{g.R}px">
 				<div class="ribbon" bind:this={hBandEl}>
@@ -663,9 +680,6 @@
 		display: block;
 		background: var(--warm-a);
 		box-sizing: border-box;
-	}
-	.slot {
-		overflow: hidden;
 	}
 	.ribbon,
 	.band.h {
