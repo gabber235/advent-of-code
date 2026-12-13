@@ -1,3 +1,4 @@
+import { easeInOut, within } from '#lib/replay/index.js';
 import type { StageStep } from '#lib/replay/stage/index.js';
 
 /**
@@ -295,6 +296,16 @@ export function worldAt(steps: readonly StageStep[], index: number): World {
 export const WALK_FROM = 0.32;
 export const WALK = 0.72;
 export const LAND = 0.88;
+/**
+ * On a phone the result is a column beside the plan, and a column open while the walker crosses left
+ * the board small beside an empty box. There the plan and the ledger hold their places and sizes while
+ * the walker crosses (from `WALK_FROM_NARROW` to `OPEN`), and the column opens as it arrives, from
+ * `OPEN` to `WALK`, when the result's frame starts to draw.
+ */
+export const WALK_FROM_NARROW = 0.04;
+export const OPEN = 0.62;
+/** How far a phone's result column has opened, `t` through the return step. */
+export const opened = (t: number) => easeInOut(within(t, OPEN, WALK - OPEN));
 /** The answer's type in the result's narrow column on a phone, where it stands without `part 1 =`. */
 export const RESULT_NARROW = 18;
 
@@ -330,13 +341,27 @@ export function inputLayout(body: { y: number; w: number; h: number }, rooms: nu
 	const rows = beside ? BESIDE_ROWS : INPUT_ROWS;
 	// Columns stand a char and a half apart on a phone, two on a wide stage.
 	const wide = beside ? BESIDE_WIDE + 1.5 : INPUT_WIDE + 2;
-	const size = Math.max(9, Math.min(20, (body.h - 8) / (rows + 0.6), (body.w - 12) / (n * wide * 0.5)));
+	const tall = Math.min(20, (body.h - 8) / (rows + 0.6));
+	/**
+	 * On a phone the band is too narrow for every room at a readable size (four rooms came out at 10 px),
+	 * so the rooms stand in pages, as many whole rooms a page as the band's height lets the type be, and
+	 * the sheet slides a page across as the code reads on (`inputScroll`). A wide stage shows them all.
+	 */
+	const perPage = beside ? Math.max(1, Math.min(n, Math.floor((body.w - 12) / (wide * 0.5 * tall)))) : n;
+	const size = Math.max(9, Math.min(tall, (body.w - 12) / (perPage * wide * 0.5)));
 	const ch = size * 0.5;
 	const colW = wide * ch;
-	const left = (body.w - n * colW) / 2 + ch;
+	const left = (body.w - perPage * colW) / 2 + ch;
 	const top = body.y + (body.h - (rows + 0.6) * size) / 2 + size * 0.55;
-	return { size, ch, colW, left, top, beside };
+	return { size, ch, colW, left, top, beside, perPage, pages: Math.ceil(n / perPage), pageW: body.w };
 }
+/** Where room `room`'s column starts, the sheet scrolled `scroll` pages across. */
+export function roomX(lay: ReturnType<typeof inputLayout>, room: number, scroll = 0): number {
+	const page = Math.floor(room / lay.perPage);
+	return lay.left + (room - page * lay.perPage) * lay.colW + (page - scroll) * lay.pageW;
+}
+/** The page the room `room` stands on. */
+export const pageOf = (lay: ReturnType<typeof inputLayout>, room: number) => Math.min(lay.pages - 1, Math.floor(Math.max(0, room) / lay.perPage));
 /**
  * Where a block (0 header, 1 letters, 2 walls) starts in its room's column, in lines and chars,
  * `apart` of the way through `.blocks()`: the gaps at its blank lines widen as the blocks come apart.
@@ -346,10 +371,13 @@ export function inputBlockAt(beside: boolean, block: number, apart: number): { r
 	if (!beside) return { row: block === 1 ? 1.2 + 0.4 * apart : 6.4 + 0.8 * apart, col: 1.5 };
 	return { row: 1.2 + 0.4 * apart, col: block === 1 ? 0 : 5.6 + 0.4 * apart };
 }
-/** The box one room's square (block 1 or 2) prints in, once the blocks stand apart: `n` chars square. */
+/**
+ * The box one room's square (block 1 or 2) prints in, once the blocks stand apart: `n` chars square.
+ * The sheet stands at the room's own page then (the code is reading that room).
+ */
 export function inputSquare(lay: ReturnType<typeof inputLayout>, room: number, block: number, n: number) {
 	const at = inputBlockAt(lay.beside, block, 1);
-	return { x: lay.left + room * lay.colW + (at.col - 0.5) * lay.ch, y: lay.top + (at.row - 0.5) * lay.size, w: n * lay.ch, h: n * lay.size };
+	return { x: roomX(lay, room, pageOf(lay, room)) + (at.col - 0.5) * lay.ch, y: lay.top + (at.row - 0.5) * lay.size, w: n * lay.ch, h: n * lay.size };
 }
 
 /** The ruler under the board: its height in px. */

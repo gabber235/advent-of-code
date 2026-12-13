@@ -18,9 +18,10 @@ import { LAND, opensLevel } from './model';
 export default staging({
 	// The schematic takes the right of a wide stage while the parse reads it (thirteen lines a room), the
 	// room the plan takes once it leaves, so the ledger beside it keeps its place and size throughout; on
-	// a phone it is a deep band on top. The result needs only a short band.
+	// a phone it is a deep band on top, as deep as the ledger's foot band leaves (its type is set by this
+	// height, the rooms standing in pages across). The result needs only a short band.
 	slots: [
-		slot('deck', band('right', 0.66, 300, 560), band('top', 0.5, 150, 230)),
+		slot('deck', band('right', 0.66, 300, 560), band('top', 0.58, 150, 230)),
 		// On a phone the result stands in a column at the left: a band on top would take the height the
 		// plan's board needs while the walker crosses it.
 		slot('source', band('top', 0.2, 56, 110), band('left', 0.38, 116, 122)),

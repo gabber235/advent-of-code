@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Redact, easeOut, redactWidth, within } from '#lib/replay/index.js';
+	import { Redact, easeInOut, easeOut, redactWidth, within } from '#lib/replay/index.js';
 	import { NARROW, TYPING, TypedInput, titled, type ActorView } from '#lib/replay/stage/index.js';
-	import { inputBlockAt, inputLayout, worldAt } from './model';
+	import { inputBlockAt, inputLayout, pageOf, roomX, worldAt } from './model';
 
 	/**
 	 * `input`, the schematic as the terminal printed it: per room a header, a square of letters and a
@@ -42,10 +42,49 @@
 	});
 	/** A block's first row and column in its column: the gaps between blocks widen as the blocks come apart. */
 	const blockAt = (block: number) => inputBlockAt(lay.beside, block, apart);
+
+	/**
+	 * On a phone the rooms stand in pages (`inputLayout`), and the sheet slides to the page the code
+	 * reads: while it types itself in it follows the cursor, so each page fills as it is typed; then it
+	 * rests on the room each header (79) or card (84) is read from, sliding over at the start of the
+	 * step that reads the first room of another page.
+	 */
+	const forward = $derived(view.prev.index === view.now.index - 1);
+	const restPage = (i: number) => {
+		const s = view.steps[i];
+		if (!s) return 0;
+		const w = worldAt(view.steps, i);
+		if (s.line === 79) return pageOf(lay, w.titled - 1);
+		if (s.line === 84 || s.line === 85) return pageOf(lay, w.carded - 1);
+		// `.blocks()` and `.chunked(3)`: the sheet stays where its typing ended.
+		return lay.pages - 1;
+	};
+	/** Where each page's first character comes in the typing, as a share of it. */
+	const pageStarts = $derived.by(() => {
+		const out: number[] = [];
+		for (let p = 1; p < lay.pages; p++) out.push(cells.findIndex((c) => c.room >= p * lay.perPage) / Math.max(1, cells.length));
+		return out;
+	});
+	/** The share of the typing a page turn takes. */
+	const TURN = 0.25;
+	const scroll = $derived.by(() => {
+		if (lay.pages <= 1 || hidden) return 0;
+		if (view.entering && step?.line === 74) {
+			const typing = within(view.t, 0, TYPING);
+			// It turns as the page fills, the next page's first line typing in as it slides into view.
+			return pageStarts.reduce((sum, s) => sum + easeInOut(within(typing, Math.min(s - 0.03, 1 - TURN), TURN)), 0);
+		}
+		const page = restPage(index);
+		if (view.leaving || !forward) return page;
+		const was = restPage(view.prev.index);
+		// The slide takes most of the step: a page is the band's whole width, and the reads come fast.
+		return was + (page - was) * easeInOut(within(view.t, 0, 0.75));
+	});
+
 	const at = (i: number) => {
 		const c = cells[i] ?? { room: 0, block: 0, row: 0, col: 0 };
 		const b = blockAt(c.block);
-		return { x: lay.left + c.room * lay.colW + (c.col + b.col) * lay.ch, y: lay.top + (b.row + c.row) * lay.size };
+		return { x: roomX(lay, c.room, scroll) + (c.col + b.col) * lay.ch, y: lay.top + (b.row + c.row) * lay.size };
 	};
 	/** The header shrinking to its letter as the regex reads it. */
 	const shrink = (room: number, col: number) => {
@@ -56,6 +95,8 @@
 	};
 </script>
 
+<!-- The rooms of other pages wait past the band's edge, out of sight. -->
+<div class="window" class:paged={lay.pages > 1 && !hidden}>
 <TypedInput {view} count={cells.length} {at} cell={lay.size} {hidden} type="String">
 	{#snippet char(i)}
 		{@const c = cells[i]}
@@ -81,7 +122,7 @@
 			{#each rooms as _, ri (ri)}
 				<span
 					class="frame"
-					style:left="{lay.left + ri * lay.colW - lay.ch * 0.8}px"
+					style:left="{roomX(lay, ri, scroll) - lay.ch * 0.8}px"
 					style:top="{lay.top - lay.size * 0.7}px"
 					style:width="{lay.colW - lay.ch * 0.4}px"
 					style:height="{(blockAt(2).row + 5.4) * lay.size}px"
@@ -92,8 +133,16 @@
 	{/snippet}
 	{#snippet secret()}<span class="secret"><Redact hidden width={redactWidth(body.w, { per: 14, min: 6, max: 22 })} /></span>{/snippet}
 </TypedInput>
+</div>
 
 <style>
+	.window {
+		position: absolute;
+		inset: 0;
+	}
+	.window.paged {
+		overflow: hidden;
+	}
 	.ch {
 		position: absolute;
 		font-family: var(--pixel);
