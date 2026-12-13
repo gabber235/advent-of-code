@@ -287,8 +287,16 @@ export function worldAt(steps: readonly StageStep[], index: number): World {
 	return all[Math.min(index, all.length - 1)];
 }
 
-/** The share of the return step the walker takes to cross `T`; the result lands after it. */
-export const WALK = 0.7;
+/**
+ * The return step, as shares of its move: the stage makes room for the result until `WALK_FROM` (the
+ * kit's glide), the walker crosses `T` until `WALK`, then `T`'s ← → cell lifts out of the ledger and
+ * lands in the result at `LAND`, which flares and holds.
+ */
+export const WALK_FROM = 0.32;
+export const WALK = 0.72;
+export const LAND = 0.88;
+/** The answer's type in the result's narrow column on a phone, where it stands without `part 1 =`. */
+export const RESULT_NARROW = 18;
 
 /** The index of room `T`, the root room the answer is asked of. */
 export const rootOf = (w: World) => w.rooms.findIndex((r) => r.name === 'T');
@@ -304,16 +312,44 @@ export function toneOf(rooms: readonly Room[], letter: string | null): string {
 	return TONES[(i < 0 ? 0 : i) % TONES.length];
 }
 
+/**
+ * How the schematic text lays out in the input's body (`titled(size).body`): per room a column with
+ * its header, its letters and its walls, `ROWS` lines with a gap between blocks, centred. Each char is
+ * centred on its point. The ledger reads it too, to drop each room's squares from where they print.
+ */
+const INPUT_ROWS = 13;
+const INPUT_WIDE = 10;
+export function inputLayout(body: { y: number; w: number; h: number }, rooms: number) {
+	const n = Math.max(1, rooms);
+	const size = Math.max(9, Math.min(20, (body.h - 8) / (INPUT_ROWS + 0.6), (body.w - 12) / (n * (INPUT_WIDE + 2) * 0.5)));
+	const ch = size * 0.5;
+	const colW = (INPUT_WIDE + 2) * ch;
+	const left = (body.w - n * colW) / 2 + ch;
+	const top = body.y + (body.h - (INPUT_ROWS + 0.6) * size) / 2 + size * 0.55;
+	return { size, ch, colW, left, top };
+}
+/** A block's first line in its room's column (0 header, 1 letters, 2 walls), `apart` of the way through `.blocks()`. */
+export const inputBlockTop = (block: number, apart: number) => (block === 0 ? 0 : block === 1 ? 1.2 + 0.4 * apart : 6.4 + 0.8 * apart);
+/** The box one room's square (block 1 or 2) prints in, once the blocks stand apart: `n` chars square. */
+export function inputSquare(lay: ReturnType<typeof inputLayout>, room: number, block: number, n: number) {
+	return { x: lay.left + room * lay.colW + (1.5 - 0.5) * lay.ch, y: lay.top + (inputBlockTop(block, 1) - 0.5) * lay.size, w: n * lay.ch, h: n * lay.size };
+}
+
 /** The ruler under the board: its height in px. */
 export const RULER = 22;
 
 /**
  * Where the plan draws its square board in a box of `w` by `h` (under the title band): as large as fits
- * above the ruler, centred. The ledger reads it too, to fly each door's number from the right spot.
+ * above the ruler, centred. On a phone (`narrow`) the ruler stands in the title band instead, so the
+ * board takes the whole body. The ledger reads it too, to fly each door's number from the right spot.
  */
-export function boardBox(w: number, h: number, band = 24): { x: number; y: number; s: number } {
-	const s = Math.max(40, Math.min(w - 12, h - band - RULER - 10));
-	return { x: (w - s) / 2, y: band + (h - band - RULER - s) / 2, s };
+export function boardBox(w: number, h: number, narrow = false, band = 24): { x: number; y: number; s: number; rulerTop: boolean } {
+	// A phone's box that is narrower than it is tall (the result's column beside it) has room under
+	// the board, and its title band none to spare: the ruler goes back under the board there.
+	const rulerTop = narrow && h - band - RULER - 10 < w - 12;
+	const ruler = rulerTop ? 0 : RULER;
+	const s = Math.max(40, Math.min(w - 12, h - band - ruler - (rulerTop ? 6 : 10)));
+	return { x: (w - s) / 2, y: band + (h - band - ruler - s) / 2, s, rulerTop };
 }
 
 /** Where the door on `side` of an `n` wide square sits (`middleOfSide`). */

@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Redact, arc, easeIn, easeOut, flareFilter, glowLevel, shutOff, within } from '#lib/replay/index.js';
-	import { ActorTitle, NARROW, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
-	import { ARROWS, boardBox, rootOf, short, toneOf, worldAt, type Card, type Cell, type Row, type World } from './model';
+	import { Redact, arc, easeIn, easeInOut, easeOut, flareFilter, glowLevel, shutOff, within } from '#lib/replay/index.js';
+	import { PAD } from '#lib/replay/stage/layout.js';
+	import { ActorTitle, NARROW, TITLE, finishFont, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
+	import { ARROWS, LAND, RESULT_NARROW, WALK, boardBox, inputLayout, inputSquare, rootOf, short, toneOf, worldAt, type Card, type Cell, type Row } from './model';
 
 	/**
 	 * `ledger`, the schematic's room cards: one per letter, each with its two squares (an example's) and
@@ -40,6 +41,8 @@
 		y: number;
 		w: number;
 		h: number;
+		/** A card on its way off (a phone's second card at the return), fading. */
+		fade?: number;
 	}
 	const HEAD = 16;
 	const many = $derived(world.rooms.length > 8);
@@ -52,7 +55,14 @@
 			// Two fixed places: the card being written on the left, the card read (or `T`, or the one before) on the right.
 			const first = writing >= 0 ? writing : Math.max(0, root);
 			const other = read >= 0 && read !== first ? read : first !== root && root >= 0 ? root : first - 1;
+			// At the return `T`'s card keeps its width while the result's column narrows the band, until
+			// it fills what is left; the card beside it fades out as the band closes over it.
 			const w = (view.size.w - 18) / 2;
+			if (world.done && root >= 0) {
+				const kept = Math.min(view.size.w - 12, (view.stage.w - 2 * PAD - 18) / 2);
+				const going = view.glide && view.glide.k < 1 && first - 1 >= 0 ? [{ room: first - 1, x: 6 + kept + 6, y: top + 2, w: kept, h: h - 4, fade: 1 - view.glide.k }] : [];
+				return [{ room: root, x: 6, y: top + 2, w: kept, h: h - 4 }, ...going];
+			}
 			return [first, other].flatMap((room, i) => (room >= 0 && room < world.carded ? [{ room, x: 6 + i * (w + 6), y: top + 2, w, h: h - 4 }] : []));
 		}
 		if (!many) {
@@ -71,19 +81,89 @@
 		const ch = Math.min(112, (box.body.h - HEAD - 4) * 0.36);
 		const y = box.body.y + HEAD + 2 + 2 * ch + 4;
 		const h = box.body.y + box.body.h - y - 4;
-		return { y, h, gap: Math.max(2, Math.min(6, h / world.rooms.length)) };
+		// Every edge fits the room left under the cards, however short.
+		return { y, h, gap: Math.max(0, Math.min(6, h / world.rooms.length)) };
 	});
+
+	/** The room has its two squares to show (an example's). */
+	const squares = (room: number) => !!world.rooms[room]?.recursive && !!world.rooms[room]?.mundane;
 
 	/** Row height inside a card: a waiting number over the cell's own. */
 	const geom = (p: Place) => {
-		const side = narrow ? 14 : mine ? 26 : 30;
+		const side = narrow ? (squares(p.room) ? 24 : 14) : mine ? 26 : 30;
 		const rowH = (p.h - 6) / 4;
 		// On a wide stage a row holds two lines (the waiting number over the cell's own), so its type is half the row.
 		const font = Math.max(10, Math.min(15, narrow ? rowH * 0.62 : rowH * 0.5));
 		// The table spans the card less the side column, its gap and the arrow column.
 		const cellW = (p.w - 2 - side - 8 - 14) / 4;
-		return { side, rowH, font, cellW };
+		// The letter heads the side column; the two squares stand under it, as large as the column allows.
+		const letter = narrow ? 15 : Math.min(26, rowH * 1.2);
+		return { side, rowH, font, cellW, letter };
 	};
+
+	/**
+	 * Where a card's two squares (letters, then walls) stand, in the card's px: under its letter, sized
+	 * smoothly with the card, so a card that grows (the input leaving at level 0) grows them with it.
+	 */
+	const minis = (p: Place, g: ReturnType<typeof geom>) => {
+		const s = Math.max(4, Math.min(g.side - 6, (p.h - 12 - g.letter - 3) / 2));
+		const x = 3 + (g.side - s) / 2;
+		const y = 3 + g.letter + 3;
+		return [
+			{ x, y, s },
+			{ x, y: y + s + 3, s }
+		];
+	};
+
+	/**
+	 * `Room(name, …)` (84): the room's letter square and wall square lift off the printed schematic and
+	 * drop into its new card, one after the other, landing as the card finishes drawing in. Their
+	 * printed squares dim where they were (the input's own move).
+	 */
+	const falling = $derived.by(() => {
+		if (step?.line !== 84 || !forward || view.ms < 300) return null;
+		const room = world.carded - 1;
+		const r = world.rooms[room];
+		const ip = view.place('input');
+		const p = places.find((q) => q.room === room);
+		if (!r?.recursive || !r.mundane || !ip || !p) return null;
+		const g = geom(p);
+		const m = minis(p, g);
+		const lay = inputLayout(titled({ w: ip.w, h: ip.h }).body, world.rooms.length);
+		const ox = ip.x - view.rect.x;
+		const oy = ip.y - view.rect.y;
+		return [1, 2].map((block, i) => {
+			const a = inputSquare(lay, room, block, r.recursive!.length);
+			const k = within(t, 0.08 + i * 0.16, 0.62);
+			const from = { x: ox + a.x + a.w / 2, y: oy + a.y + a.h / 2 };
+			const to = { x: p.x + m[i].x + m[i].s / 2, y: p.y + m[i].y + m[i].s / 2 };
+			// A drop: across with a soft start, down under its weight, a little hop off the page first.
+			const at = { x: from.x + (to.x - from.x) * easeInOut(k), y: from.y + (to.y - from.y) * easeIn(k) - 14 * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k) };
+			return { room, block, k, x: at.x, y: at.y, w: a.w + (m[i].s - a.w) * easeIn(k), h: a.h + (m[i].s - a.h) * easeIn(k) };
+		});
+	});
+	/** A square of a card still in the air: its place in the card waits for it. */
+	const aloft = (room: number, block: number) => !!falling?.some((f) => f.room === room && f.block === block && f.k < 1);
+
+	/**
+	 * The return (137): once the walker reaches the → door, `T`'s ← → cell lifts out of its card and flies
+	 * to the result, where it lands and flares; the cell keeps its number, lit warm.
+	 */
+	const lifting = $derived(step?.line === 137 && root >= 0 ? (forward ? within(t, WALK, 1 - WALK) : 1) : 0);
+	const lifted = $derived.by(() => {
+		const k = within(t, WALK, LAND - WALK);
+		if (step?.line !== 137 || !forward || k <= 0 || k >= 1) return null;
+		const res = view.place('result');
+		const p = places.find((q) => q.room === root);
+		if (!res || !p) return null;
+		const g = geom(p);
+		const a = { x: p.x + g.side + 4 + 14 + 1.5 * g.cellW, y: p.y + 2 + 3 * g.rowH + g.rowH - 2 - g.font / 2 };
+		const font = narrow ? RESULT_NARROW : finishFont({ w: res.w, h: res.h });
+		// The answer stands right of `part 1 =` at the result's centre (alone in a phone's column).
+		const b = { x: res.x - view.rect.x + res.w / 2 + (narrow ? 0 : (font * 0.3 * 8 + 12) / 2), y: res.y - view.rect.y + TITLE + (res.h - TITLE) / 2 };
+		const q = arc(a, b, easeInOut(k), 30);
+		return { x: q.x, y: q.y, font: g.font + (font - g.font) * easeInOut(k), fade: 1 - within(k, 0.75, 0.25) };
+	});
 
 	/** The card a step draws in: made at 84, its letter stamped at 79. */
 	const drawn = (room: number) => {
@@ -102,7 +182,7 @@
 		if (!world.row || writing < 0 || !forward || view.ms < 450) return null;
 		const plan = view.place('plan');
 		if (!plan) return null;
-		const b = boardBox(plan.w, plan.h);
+		const b = boardBox(plan.w, plan.h, narrow);
 		const ox = plan.x - view.rect.x + b.x;
 		const oy = plan.y - view.rect.y + b.y;
 		const doors = [
@@ -122,7 +202,7 @@
 
 {#snippet value(v: Cell | undefined | 'hidden', font: number)}
 	{#if v === 'hidden'}
-		<Redact hidden width={2} />
+		<Redact hidden width={narrow ? 1 : 2} />
 	{:else if mine && typeof v === 'number'}
 		<span class="digits" title="digits"><Redact hidden width={1} /><span style:font-size="{font}px">{v}</span></span>
 	{:else}
@@ -139,6 +219,14 @@
 	{/if}
 {/snippet}
 
+<!-- A room's letter square (block 1, a tone per letter) or wall square (block 2), one cell a char. -->
+{#snippet square(room: number, block: number)}
+	{@const r = world.rooms[room]}
+	{#each (block === 1 ? r?.recursive : r?.mundane) ?? [] as line, y (y)}
+		{#each [...line] as ch, x (x)}<rect {x} {y} width="1" height="1" fill={block === 1 ? `var(${toneOf(world.rooms, ch)})` : ch === '#' ? 'var(--line)' : 'var(--dim)'} />{/each}
+	{/each}
+{/snippet}
+
 {#snippet card(p: Place, c: Card, was: Card)}
 	{@const g = geom(p)}
 	{@const room = world.rooms[p.room]}
@@ -153,30 +241,28 @@
 		style:width="{p.w}px"
 		style:height="{p.h}px"
 		style:clip-path="inset(0 0 {100 - k * 100}% 0)"
+		style:opacity={p.fade}
 		style:--tone="var({tone})"
 	>
-		{#if !narrow}
-			<div class="side" style:width="{g.side}px">
-				<span class="letter" style:font-size="{Math.min(26, g.rowH * 1.2)}px">
-					{#if room?.name}{room.name}{:else}<Redact hidden width={1} />{/if}
-				</span>
-				{#if room?.recursive && room.mundane && p.h > 70}
-					{@const n = room.recursive.length}
-					{@const px = Math.max(2, Math.floor((g.side - 6) / n))}
-					<svg class="mini" width={n * px} height={n * px} viewBox="0 0 {n} {n}" shape-rendering="crispEdges" aria-hidden="true">
-						{#each room.recursive as line, y (y)}
-							{#each [...line] as ch, x (x)}<rect {x} {y} width="1" height="1" fill="var({toneOf(world.rooms, ch)})" />{/each}
-						{/each}
-					</svg>
-					<svg class="mini" width={n * px} height={n * px} viewBox="0 0 {n} {n}" shape-rendering="crispEdges" aria-hidden="true">
-						{#each room.mundane as line, y (y)}
-							{#each [...line] as ch, x (x)}<rect {x} {y} width="1" height="1" fill={ch === '#' ? 'var(--line)' : 'var(--dim)'} />{/each}
-						{/each}
-					</svg>
-				{/if}
-			</div>
-		{:else}
-			<span class="tab">{#if room?.name}{room.name}{:else}<Redact hidden width={1} />{/if}</span>
+		<div class="side" style:width="{g.side}px">
+			<span class="letter" style:font-size="{g.letter}px">
+				{#if room?.name}{room.name}{:else}<Redact hidden width={1} />{/if}
+			</span>
+		</div>
+		{#if squares(p.room)}
+			<!-- A square still in the air is not in its card yet: it arrives with its landing. -->
+			{#each minis(p, g).filter((_, i) => !aloft(p.room, i + 1)) as m, i (i)}
+				<svg
+					class="mini"
+					style:left="{m.x}px"
+					style:top="{m.y}px"
+					width={m.s}
+					height={m.s}
+					viewBox="0 0 {room.recursive!.length} {room.recursive!.length}"
+					shape-rendering="crispEdges"
+					aria-hidden="true">{@render square(p.room, i + 1)}</svg
+				>
+			{/each}
 		{/if}
 		<div class="table" style:left="{g.side + 4}px" style:font-size="{g.font}px">
 			{#each [0, 1, 2, 3] as from (from)}
@@ -191,7 +277,8 @@
 						{@const landing = p.room === writing && world.row && from === world.from && !(before.cards[p.room]?.pending[from] === c.pending[from])}
 						{@const land = landing && flight ? wave(t, to, 4, { flight: 0.55 }) : 1}
 						{@const hot = lit && world.inside.some((i) => i.side === to)}
-						<span class="cell" class:hot style:width="{g.cellW}px" style:left="{14 + to * g.cellW}px">
+						{@const answer = lifting > 0 && p.room === root && from === 3 && to === 1}
+						<span class="cell" class:hot={hot || answer} style:width="{g.cellW}px" style:left="{14 + to * g.cellW}px" style:filter={answer ? flareFilter(glowLevel(lifting)) : null}>
 							{#if pend !== undefined && land >= 1}
 								{@render waiting(pend, g.font, landing ? flareFilter(glowLevel(within(t, 0.55 + to * 0.1, 0.3))) : null)}
 							{/if}
@@ -221,7 +308,7 @@
 {/snippet}
 
 <div class="ledger" style:transform={off.transform} style:filter={off.filter} style:opacity={off.fade}>
-	<ActorTitle name="ledger" note={world.level >= 1 ? `below = level ${world.level - 1}` : `${world.carded} rooms`} />
+	<ActorTitle name="ledger" note={world.level >= 1 ? `below = level ${world.level - 1}` : `${world.carded} rooms`} noteShown={!narrow || view.size.w > 230} />
 	{#if !narrow}
 		<div class="heads" style:top="{box.body.y}px" style:left="{(mine ? 26 : 30) + 6 + 4 + 14}px" style:right="10px">
 			{#each ARROWS as a (a)}<span>{a}</span>{/each}
@@ -259,11 +346,36 @@
 				{#if v !== undefined && v !== null && k > 0 && k < 1}
 					{@const a = flight.doors[to]}
 					{@const b = { x: p.x + g.side + 4 + 14 + (to + 0.5) * g.cellW, y: p.y + 2 + world.from * g.rowH + g.rowH * 0.3 }}
-					{@const q = arc(a, b, k, 40)}
+					<!-- Its own lane: the arc never rises into the ledger's title or its door heads. -->
+					{@const lane = box.body.y + (narrow ? 0 : HEAD) + g.font * 0.6 + 4}
+					{@const q = arc(a, b, k, Math.max(0, Math.min(40, (a.y + b.y) / 2 - lane)))}
 					<span class="fly" style:left="{q.x}px" style:top="{q.y}px" style:font-size="{g.font}px">{@render value(v, g.font)}</span>
 				{/if}
 			{/each}
 		{/if}
+	{/if}
+	{#if falling}
+		{#each falling as f (f.block)}
+			{#if f.k > 0 && f.k < 1}
+				{@const n = world.rooms[f.room]?.recursive?.length ?? 5}
+				<svg
+					class="falling"
+					style:left="{f.x - f.w / 2}px"
+					style:top="{f.y - f.h / 2}px"
+					width={f.w}
+					height={f.h}
+					viewBox="0 0 {n} {n}"
+					preserveAspectRatio="none"
+					shape-rendering="crispEdges"
+					aria-hidden="true">{@render square(f.room, f.block)}</svg
+				>
+			{/if}
+		{/each}
+	{/if}
+	{#if lifted}
+		<span class="fly" style:left="{lifted.x}px" style:top="{lifted.y}px" style:font-size="{lifted.font}px" style:opacity={lifted.fade}>
+			{#if mine || world.answer === null}<Redact hidden width={3} />{:else}{world.answer}{/if}
+		</span>
 	{/if}
 </div>
 
@@ -312,13 +424,6 @@
 	.letter {
 		color: var(--tone);
 	}
-	.tab {
-		position: absolute;
-		left: 3px;
-		top: 3px;
-		color: var(--tone);
-		font-size: 15px;
-	}
 	.mark {
 		position: absolute;
 		left: 32%;
@@ -327,8 +432,14 @@
 		height: 2px;
 		background: var(--warm-a);
 	}
-	.mini {
+	.mini,
+	.falling {
+		position: absolute;
 		display: block;
+	}
+	.falling {
+		z-index: 3;
+		filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
 	}
 	.table {
 		position: absolute;

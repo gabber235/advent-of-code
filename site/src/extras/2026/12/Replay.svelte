@@ -16,6 +16,23 @@
 	const spot = (v: unknown[]) => `(${v[0]}, ${v[1]}) ${ARROWS[Number(v[2])] ?? ''}`;
 	/** A row of steps, short: `0 4 6 8`, `-` where no way joins. */
 	const row = (v: unknown[]) => v.map((x) => (typeof x === 'number' ? short(x) : '-')).join(' ');
+	/**
+	 * The widest value each watched name takes, in letters of the value's font: its slot keeps that
+	 * width on every step and input, so the row never shifts as a value changes or goes unset.
+	 */
+	const SLOT: Record<string, number> = {
+		title: 9,
+		// A letter, or the three-glyph redaction it is on the developer's input.
+		name: 3,
+		rooms: 2,
+		'room.name': 3,
+		from: 7,
+		point: 6,
+		spot: 8,
+		'table[spot.side, to]': 5,
+		'steps[room.door(to)]': 7,
+		'steps[Spot.Door(room.outerBlock(to), to)]': 11
+	};
 </script>
 
 {#snippet input(view: stage.ActorView)}<InputText {view} />{/snippet}
@@ -24,6 +41,10 @@
 {#snippet result(view: stage.ActorView)}<Result {view} />{/snippet}
 
 {#snippet value({ name, value, mine }: stage.WatchEntry)}
+	<span class="slot" style:min-width={SLOT[name] ? `${SLOT[name]}ch` : null}>{@render shown({ name, value, mine })}</span>
+{/snippet}
+
+{#snippet shown({ name, value, mine }: stage.WatchEntry)}
 	{#if value === undefined}
 		<stage.WatchValue {value} {mine} />
 	{:else if isHidden(value) || (mine && (PRIVATE.has(name) || value === null))}
@@ -48,6 +69,10 @@
 <stage.StageReplay {link} year={2026} day={12} {script} renderers={{ input, ledger, plan, result }} {value} {pace} />
 
 <style>
+	.slot {
+		display: inline-flex;
+		align-items: center;
+	}
 	.text {
 		color: var(--text);
 		white-space: nowrap;

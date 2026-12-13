@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Redact, easeOut, redactWidth, within } from '#lib/replay/index.js';
 	import { TYPING, TypedInput, titled, type ActorView } from '#lib/replay/stage/index.js';
-	import { worldAt } from './model';
+	import { inputBlockTop, inputLayout, worldAt } from './model';
 
 	/**
 	 * `input`, the schematic as the terminal printed it: per room a header, a square of letters and a
@@ -25,17 +25,7 @@
 
 	const body = $derived(titled(view.size).body);
 	/** Lines of one room's column: its header, its letters and its walls, with a gap row between blocks. */
-	const ROWS = 13;
-	const WIDE = 10;
-	const lay = $derived.by(() => {
-		const n = Math.max(1, rooms.length);
-		const size = Math.max(9, Math.min(20, (body.h - 8) / (ROWS + 0.6), (body.w - 12) / (n * (WIDE + 2) * 0.5)));
-		const ch = size * 0.5;
-		const colW = (WIDE + 2) * ch;
-		const left = (body.w - n * colW) / 2 + ch;
-		const top = body.y + (body.h - (ROWS + 0.6) * size) / 2 + size * 0.55;
-		return { size, ch, colW, left, top };
-	});
+	const lay = $derived(inputLayout(body, rooms.length));
 	/** Every printed character, room by room in the order the text has them. */
 	const cells = $derived.by(() => {
 		const out: { room: number; block: number; row: number; col: number; ch: string }[] = [];
@@ -48,7 +38,7 @@
 		return out;
 	});
 	/** A block's first row in its column: the gap rows between blocks widen as the blocks come apart. */
-	const blockTop = (block: number) => (block === 0 ? 0 : block === 1 ? 1.2 + 0.4 * apart : 6.4 + 0.8 * apart);
+	const blockTop = (block: number) => inputBlockTop(block, apart);
 	const at = (i: number) => {
 		const c = cells[i] ?? { room: 0, block: 0, row: 0, col: 0 };
 		const indent = c.block === 0 ? 0 : 1.5;
