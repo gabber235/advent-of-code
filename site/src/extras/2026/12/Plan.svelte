@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { PixelCanvas, Redact, easeOut, within } from '#lib/replay/index.js';
-	import { ActorTitle, NARROW, Tag, titled, type ActorView } from '#lib/replay/stage/index.js';
+	import { PixelCanvas, Redact, easeOut, flareFilter, glowLevel, within } from '#lib/replay/index.js';
+	import { ActorTitle, NARROW, Tag, type ActorView } from '#lib/replay/stage/index.js';
 	import { along, boardOf, paintBeam, paintWorld, sameBoard, spotCell, walkShare } from './board';
-	import { RULER, boardBox, worldAt } from './model';
+	import { DELTA, RULER, WALK, boardBox, worldAt } from './model';
 
 	/**
 	 * `plan`, the floor plan of the room being worked on. Level 0: the room's stone walls and plank
@@ -25,16 +25,18 @@
 	const old = $derived(boardOf(before));
 	const narrow = $derived(view.stage.w < NARROW);
 
-	/** The board's square, snapped so every level's cells come out whole pixels and line up. */
-	// It is laid out for the box the plan is headed to; while that box glides (a result taking the top),
-	// the board scales smoothly instead of snapping from one whole cell size to the next.
+	/**
+	 * The board: its canvases are laid out at a whole number of pixels per cell (`s`, a multiple of every
+	 * level's cell count, so the levels line up), then scaled (`k`) to fill the square the box has room
+	 * for. Snapping alone left the developer's 57-cell board at 57 px on a phone; scaled, it always
+	 * fills its square, and while the box glides it follows smoothly instead of stepping a cell size.
+	 */
 	const box = $derived.by(() => {
-		const b = boardBox(view.rect.w, view.rect.h);
+		const b = boardBox(view.rect.w, view.rect.h, narrow);
 		const unit = board.n * board.m;
 		const s = Math.max(unit, Math.floor(b.s / unit) * unit);
-		const now = boardBox(view.size.w, view.size.h);
-		const k = Math.min(1.5, now.s / Math.max(1, b.s));
-		return { x: (view.size.w - s * k) / 2, y: now.y + (now.s - s * k) / 2, s, k };
+		const now = boardBox(view.size.w, view.size.h, narrow);
+		return { x: now.x, y: now.y, s, k: now.s / s, rulerTop: b.rulerTop };
 	});
 	const cell = $derived(box.s / board.cols);
 
@@ -87,23 +89,27 @@
 	/** The centre of a cell, in board px. */
 	const px = (c: { x: number; y: number }) => ({ x: (c.x + 0.5) * cell, y: (c.y + 0.5) * cell });
 
-	/** The detailed search's tags: each cost read from the card beside the door it reaches, and `+1` beside a doorway hop. */
+	/** The tags' type, in screen px whatever the board's scale. */
+	const tagFont = $derived(narrow ? 12 : 14);
+	/**
+	 * The detailed search's tags: each cost read from the card stands just outside the door it reaches,
+	 * out past the block's edge on that side, so the three never stack and the block stays in view; the
+	 * doorway hop's `+1` stands past the facing door, in the next block, on the side no cost uses.
+	 */
 	const tags = $derived.by(() => {
 		const out: { key: string; x: number; y: number; text: string; k: number }[] = [];
 		const s = world.spot;
 		if (!s || (step?.line !== 110 && step?.line !== 112) || board.level === 0) return out;
-		const centre = px({ x: s.bx * board.m + (board.m - 1) / 2, y: s.by * board.m + (board.m - 1) / 2 });
+		// Half a tag's height and width (two or three glyphs), plus a little air, in board px.
+		const clear = (side: number) => (side % 2 === 0 ? tagFont * 0.5 + 3 : tagFont * 0.75 + 4) / box.k + cell * 0.5;
+		const outside = (c: { x: number; y: number }, side: number) => ({ x: c.x + DELTA[side][0] * clear(side), y: c.y + DELTA[side][1] * clear(side) });
 		for (const a of world.inside) {
-			const c = px(spotCell(board, { bx: s.bx, by: s.by, side: a.side }));
-			const dx = c.x - centre.x;
-			const dy = c.y - centre.y;
-			const len = Math.hypot(dx, dy) || 1;
-			out.push({ key: `a${a.side}`, x: c.x + (dx / len) * cell * 1.4, y: c.y + (dy / len) * cell * 1.4, text: `+${a.cost}`, k: step.line === 110 ? within(t, 0.5, 0.5) : 1 });
+			const at = outside(px(spotCell(board, { bx: s.bx, by: s.by, side: a.side })), a.side);
+			out.push({ key: `a${a.side}`, ...at, text: `+${a.cost}`, k: step.line === 110 ? within(t, 0.5, 0.5) : 1 });
 		}
 		if (step.line === 112 && world.hop) {
-			const a = px(spotCell(board, s));
-			const vertical = s.side === 0 || s.side === 2;
-			out.push({ key: 'hop', x: a.x + (vertical ? cell * 1.6 : 0), y: a.y + (vertical ? 0 : -cell * 1.6) + (s.side === 2 ? cell * 0.5 : s.side === 0 ? -cell * 0.5 : 0), text: '+1', k: within(t, 0.4, 0.6) });
+			const nb = px(spotCell(board, { bx: world.hop.bx, by: world.hop.by, side: (s.side + 2) % 4 }));
+			out.push({ key: 'hop', ...outside(nb, s.side), text: '+1', k: within(t, 0.4, 0.6) });
 		}
 		return out;
 	});
@@ -135,16 +141,54 @@
 		const a = world.walk[at.leg]?.cost;
 		const b = world.walk[at.leg + 1]?.cost;
 		const cost = a !== null && a !== undefined && b !== null && b !== undefined ? Math.round(a + (b - a) * at.f) : null;
-		return { x: pos.x, y: pos.y, cost };
+		// Which way it faces (it turns only on a real move sideways) and which foot is down: a step every
+		// cell and a half of road walked.
+		const ahead = along(rounded(pts), Math.min(1, k + 0.02));
+		const left = ahead.x < pos.x - 0.01;
+		const road = k * pts.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0);
+		const stride = k > 0 && k < 1 ? Math.floor(road / (cell * 1.5)) % 2 : 0;
+		// It stands whole on the board: at an edge door it steps in by half its width, never past the edge.
+		const half = (7 * dot) / 2 / box.k + 1;
+		return { x: Math.max(half, Math.min(box.s - half, pos.x)), y: Math.max((9 * dot) / box.k, pos.y), cost, left, stride };
 	});
-	const walkerSize = $derived(Math.max(8, Math.min(16, cell * 1.6)));
+	/** The walker's pixel size on screen: three px a pixel on a wide stage, two on a phone. */
+	const dot = $derived(narrow ? 2 : 3);
+	/** The walker reached the → door: receiving lights up, a door glow stepping up warm and settling. */
+	const arrived = $derived(world.done && forward ? glowLevel(within(t, WALK, 1 - WALK)) : world.done ? 1 : 0);
+	const door = $derived(world.done && world.walk.length ? px(spotCell(board, world.walk[world.walk.length - 1])) : null);
 
 	const base = $derived(view.mine || !board.example ? 19 : board.n);
-	const tagFont = $derived(narrow ? 12 : 14);
+	/** The room the plan shows, by its letter (the code's `room.name`); hidden on the developer's input but for `T`. */
+	const letter = $derived(world.level >= 0 && (world.room >= 0 || world.done) ? (world.rooms[board.room]?.name ?? null) : undefined);
 </script>
 
+<!--
+	The walker: an elf seen side on, a parcel in its arms, its feet stepping as it goes. Seven by nine
+	pixels, drawn crisp; feet stand on the path.
+-->
+{#snippet elf(stride: number)}
+	<svg width={7 * dot} height={9 * dot} viewBox="0 0 7 9" shape-rendering="crispEdges" aria-hidden="true">
+		<rect x="2" y="0" width="2" height="1" fill="var(--red-a)" />
+		<rect x="1" y="1" width="3" height="1" fill="var(--red-a)" />
+		<rect x="1" y="2" width="3" height="2" fill="var(--text)" />
+		<rect x="1" y="4" width="3" height="3" fill="var(--cool-mid)" />
+		<rect x="3" y="3" width="4" height="3" fill="var(--warm-a)" />
+		<rect x="5" y="3" width="1" height="3" fill="var(--red-b)" />
+		{#if stride === 0}
+			<rect x="0" y="7" width="1" height="2" fill="var(--cool-mid)" />
+			<rect x="3" y="7" width="1" height="2" fill="var(--cool-mid)" />
+		{:else}
+			<rect x="1" y="7" width="1" height="2" fill="var(--cool-mid)" />
+			<rect x="2" y="7" width="1" height="2" fill="var(--cool-mid)" />
+		{/if}
+	</svg>
+{/snippet}
+
 <div class="plan">
-	<ActorTitle name="room" type={board.level === 0 ? 'mundane' : 'recursive'} typeShown={!narrow} note={world.level >= 0 ? `level ${board.level}` : undefined} />
+	<!-- In a phone's narrow column at the return the level folds away: the ruler's exponent beside it says it. -->
+	<ActorTitle name="room" type={board.level === 0 ? 'mundane' : 'recursive'} typeShown={!narrow} note={world.level >= 0 ? `level ${board.level}` : undefined} noteShown={!narrow || view.size.w > 240}>
+		{#if letter !== undefined}<span class="dim">{' · '}</span><span class="name">{#if letter}{letter}{:else}<Redact hidden width={1} />{/if}</span>{/if}
+	</ActorTitle>
 	<div class="board" style:left="{box.x}px" style:top="{box.y}px" style:width="{box.s}px" style:height="{box.s}px" style:transform={box.k !== 1 ? `scale(${box.k})` : undefined} data-region="board">
 		<div class="layer" style:clip-path={clip}>
 			<PixelCanvas cols={board.cols} rows={board.cols} paint={paintNow} maxCell={box.s} label="floor plan, level {board.level}" />
@@ -160,23 +204,36 @@
 		{/if}
 		{#each tags as tag (tag.key)}
 			{#if tag.k > 0}
-				<Tag x={tag.x} y={tag.y} size={tagFont} within={{ w: box.s, h: box.s }} opacity={tag.k} z={4}>{tag.text}</Tag>
+				<Tag x={tag.x} y={tag.y} size={tagFont / box.k} within={{ w: box.s, h: box.s }} opacity={tag.k} z={4}>{tag.text}</Tag>
 			{/if}
 		{/each}
+		{#if door && arrived > 0}
+			<!-- Receiving lights up: the → door glows warm as the walker steps onto it. -->
+			<span class="door" style:left="{door.x}px" style:top="{door.y}px" style:width="{cell}px" style:height="{cell}px" style:opacity={Math.min(1, arrived)} style:filter={flareFilter(arrived)}></span>
+		{/if}
 		{#if walker}
-			<span class="walker" style:left="{walker.x}px" style:top="{walker.y}px" style:width="{walkerSize}px" style:height="{walkerSize}px"><span class="load"></span></span>
-			<Tag x={walker.x} y={walker.y - walkerSize - 10} size={tagFont} within={{ w: box.s, h: box.s }} z={5}>
+			<span class="walker" style:left="{walker.x}px" style:top="{walker.y}px" style:transform="translate(-50%, -100%) scale({1 / box.k}) scaleX({walker.left ? -1 : 1})">{@render elf(walker.stride)}</span>
+			<Tag x={walker.x} y={walker.y - (9 * dot + 12) / box.k} size={tagFont / box.k} within={{ w: box.s, h: box.s }} z={5}>
 				{#if walker.cost === null}<Redact hidden width={3} />{:else}{walker.cost}{/if}
 			</Tag>
 		{/if}
 	</div>
-	<div class="ruler" style:top="{box.y + box.s * box.k + 4}px" style:height="{RULER}px">
-		{#if board.level === 0}
-			<span>1 tile</span>
-		{:else}
-			<span>1 block = {base}<sup>{board.level}</sup> tiles</span>
-		{/if}
-	</div>
+	<!--
+		The ruler: under the board, or on a phone in the title band. When the box changes shape (the
+		result's column opening beside it) the one place fades out as the other fades in.
+	-->
+	{#each narrow ? [true, false] : [false] as top (top)}
+		<div class="ruler" class:narrow={top} class:off={top !== box.rulerTop} style:top={top ? '0px' : `${Math.min(view.size.h - RULER, box.y + box.s * box.k + 4)}px`} style:height="{top ? 24 : RULER}px">
+			{#if board.level === 0}
+				<span>1 tile</span>
+			{:else if top}
+				<!-- The title band's short form, beside the room's name. -->
+				<span>block = {base}<sup>{board.level}</sup></span>
+			{:else}
+				<span>1 block = {base}<sup>{board.level}</sup> tiles</span>
+			{/if}
+		</div>
+	{/each}
 </div>
 
 <style>
@@ -204,24 +261,47 @@
 		color: var(--dim);
 		font-size: 15px;
 	}
+	/* On a phone the ruler shares the title band, at its right end, so the board gets the whole body. */
+	.ruler {
+		transition: opacity 300ms var(--ease-out);
+	}
+	.ruler.off {
+		opacity: 0;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ruler {
+			transition: none;
+		}
+	}
+	.ruler.narrow {
+		left: auto;
+		right: 8px;
+		justify-content: flex-end;
+		font-size: 15px;
+	}
 	sup {
 		font-size: 0.7em;
 		color: var(--cool-b);
 	}
+	.dim {
+		color: var(--dim);
+	}
+	.name {
+		color: var(--cool-b);
+	}
 	.walker {
+		position: absolute;
+		display: block;
+		line-height: 0;
+		transform-origin: 50% 100%;
+		filter: drop-shadow(0 0 3px color-mix(in srgb, var(--warm-a) 50%, transparent));
+		z-index: 4;
+	}
+	.door {
 		position: absolute;
 		transform: translate(-50%, -50%);
 		background: var(--warm-a);
-		box-shadow: 0 0 10px color-mix(in srgb, var(--warm-a) 70%, transparent);
-		z-index: 4;
-	}
-	/* Arms full: the load the walker carries, a crate on top. */
-	.load {
-		position: absolute;
-		left: 15%;
-		right: 15%;
-		top: -45%;
-		height: 45%;
-		background: var(--warm-b);
+		box-shadow: 0 0 12px 3px color-mix(in srgb, var(--warm-a) 60%, transparent);
+		z-index: 3;
 	}
 </style>
