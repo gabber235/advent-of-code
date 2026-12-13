@@ -36,14 +36,16 @@
  *
  * Tones, one job each: walls and box borders `line`, floor `dim`; the carrier `text` and its crate
  * `warm`; footprints `cool`; a bump or dead end `x` `red`; counts `ice` (the plate flares when one
- * lands, a box's lights while the walker crosses it); pips `dim`, lit `cool`; the procession and the
+ * lands, a box's lights while the walker crosses it); pips only once lit, `mid` then `cool`; the procession and the
  * bench Elves `mid`; receiving's lamp `warm`, the magic `violet`.
  *
  * | idle beat (9000 ms)                                                         | ms           |
- * | rest: the carrier on the left doorway tile, plate `A 0`                    | 0 to 500     |
+ * | rest: the Elf on the left doorway tile steps from the line's tone to the   | 0 to 500     |
+ * |   carrier's (0 to 300), plate `A 0`                                        |              |
  * | step in, count 1                                                           | 500 to 800   |
  * | try straight: leans into the wall, bumps back, a red `x` on the wall       | 800 to 1600  |
- * | try down: steps in (2), leans to look, a red `x` on the far wall, back (1) | 1600 to 2800 |
+ * | try down: steps in (2), leans right into the wall, a red `x` where it      | 1600 to 2800 |
+ * |   leans (as the straight try), back (1)                                    |              |
  * | up and over: five steps of 300, count 2 to 6                               | 2800 to 4300 |
  * | the plate's 6 flares and settles; held (`STILL` 4800)                      | 4300 to 5200 |
  * | out the right doorway: the shutter rolls up, the lamp steps up, the        | 5200 to 6800 |
@@ -54,30 +56,33 @@
  * | hover beat (12800 ms)                                                      | ms             |
  * | rest, as idle's start                                                      | 0 to 300       |
  * | the short way at once, 6 steps of 250, plate `A 6`                         | 300 to 1800    |
- * | pull back 1: the walker shrinks to a warm `o`, the room shrinks into box   | 1800 to 2600   |
+ * | pull back 1: the room shrinks into box `A6`, the walker with it (two cells | 1800 to 2600   |
+ * |   on the first scale, then a warm `o`)                                     |                |
  * |   `A6` (scales 27, 18, 12, 9 columns a box), pip 1 lights                  |                |
  * | across: doorway (7), `B4` lit, 11, doorway (12), `A6` lit, 18              | 2600 to 4400   |
  * | pull back 2, pip 2                                                         | 4400 to 5000   |
  * | across `B16` and `A18`: 19, 35, 36, 54                                     | 5000 to 6400   |
  * | levels 3 to 8, 500 each (pull back 260, across 240), up to 39366           | 6400 to 9400   |
- * | out the root's right doorway into receiving: shutter up, lamp, the crate   | 9400 to 10600  |
- * |   goes in (`HOVER_STILL` 10200), the magic glints, the trail steps off     |                |
- * | dive back in: eight zooms of 200, pips stepping off, the count rolling     | 10600 to 12200 |
- * |   down, the last box unfolding into the empty plain room                   |                |
+ * | out the root's right doorway into receiving: shutter up, lamp, the crate   | 9400 to 10680  |
+ * |   waits (`HOVER_STILL` 10200), goes in at 10350 as the lamp flares and the |                |
+ * |   magic glints; once the flare settles the trail steps off (10500)         |                |
+ * | dive back in: eight zooms of 190, pips stepping off, the count stepping    | 10680 to 12200 |
+ * |   down through each level's own count, the last box unfolding into the    |                |
+ * |   empty plain room                                                         |                |
  * | the next Elf steps onto the doorway tile, as idle's seam                   | 12200 to 12800 |
  *
  * A pull back's first scale is the old room as one whole box, its labels stepped down to `line`; at
  * the next its inner borders are all that is left of it; at the next it is a box with its own label.
  * The dive plays the same scales backwards with every label quiet in `line`, a rewind.
  */
-import { Canvas, cellGlow, clamp01, lerp, place, quadInOut, wrap, type GlowStep, type Tone } from '#lib/scene.js';
+import { Canvas, cellGlow, clamp01, haloCells, lerp, place, quadInOut, wrap, type GlowStep, type Tone } from '#lib/scene.js';
 
 export const core = { cols: 48, rows: 14 };
 export const PERIOD = 9000;
 /** At rest: through the plain room, the plate's 6 just landed. */
 export const STILL = 4800;
 export const HOVER = 12800;
-/** Under reduced motion, hovered: level 8, the count 39366, every pip lit, the crate going in. */
+/** Under reduced motion, hovered: level 8, the count 39366, every pip lit, the crate at the open shutter. */
 export const HOVER_STILL = 10200;
 
 type Letter = 'A' | 'B';
@@ -108,7 +113,7 @@ const RECV = 39;
 const PLATE_X = 14;
 const PIPS_X = 30;
 const BENCH = 12;
-/** The first column under receiving's roof: whatever passes it has gone in. */
+/** Where the idle carrier's walk in ends, past the doorway; it is cut at the shutter's column (`RECV`). */
 const INSIDE = RECV + 1;
 
 const CRATE = '[=]';
@@ -217,7 +222,8 @@ const IDLE_MARKS: Mark[] = [
 	foot(0, 2, 500),
 	{ x: 22, y: 6, kind: 'x' as const, at: 1000 },
 	foot(1, 2, 1600),
-	{ x: 19, y: 9, kind: 'x' as const, at: 2300 },
+	// The dead end: the lean right meets the wall beside its feet, as the straight try's does.
+	{ x: 22, y: 8, kind: 'x' as const, at: 2120 },
 	foot(1, 3, 2500),
 	foot(1, 1, 3100),
 	foot(2, 1, 3400),
@@ -262,8 +268,13 @@ const LEVELS: Level[] = [
 /** The box widths a pull back steps through: the old room as a whole box, then smaller, then a third. */
 const SCALES = [27, 18, 12, 9];
 const RECEIVE = 9400;
-const DIVE = 10600;
-const ZOOM = 200;
+/** The crate goes in and the lamp flares; the trail steps off once the flare has settled. */
+const IN_AT = 10350;
+const TRAIL_OFF = 10500;
+/** Between two footprints of the trail stepping off, per column. */
+const TRAIL_STEP = 5;
+const DIVE = 10680;
+const ZOOM = 190;
 const HOVER_NEXT = 12200;
 
 const HOVER_PLATE = (() => {
@@ -274,8 +285,8 @@ const HOVER_PLATE = (() => {
 const PIPS = Array.from({ length: DEPTH }, (_, k) =>
 	new Track(0).to(LEVELS[k].pull, 2, 50).to(DIVE + ZOOM * (DEPTH - 1 - k), 0, 60)
 );
-const HOVER_LAMP = new Track(0).to(RECEIVE, 3).to(10350, 4).to(10420, 3).to(10500, 0);
-const HOVER_MAGIC = new Track(1).to(10350, 3).to(10560, 1);
+const HOVER_LAMP = new Track(0).to(RECEIVE, 3).to(IN_AT, 4).to(IN_AT + 70, 3).to(IN_AT + 150, 0);
+const HOVER_MAGIC = new Track(1).to(IN_AT, 3).to(IN_AT + 210, 1);
 
 // ---- the state of a moment ----
 
@@ -313,6 +324,8 @@ interface State {
 	magic: GlowStep;
 	/** How far the procession has moved up, 0 to 1 (the front Elf walks onto the doorway tile). */
 	queue: number;
+	/** Ms since the loop began, while the Elf who just walked up stands on the doorway tile and takes the carrier's tones. */
+	arrived: number;
 	/** The time the marks and trail are read at. */
 	now: number;
 }
@@ -341,6 +354,7 @@ function idleState(t: number): State {
 		lamp: IDLE_LAMP.at(t),
 		magic: IDLE_MAGIC.at(t),
 		queue: t < NEXT ? 0 : (t - NEXT) / (PERIOD - NEXT),
+		arrived: t,
 		now: t
 	};
 }
@@ -359,6 +373,7 @@ function hoverState(h: number): State {
 		lamp: HOVER_LAMP.at(h),
 		magic: HOVER_MAGIC.at(h),
 		queue: 0,
+		arrived: h,
 		now: h
 	};
 	if (h < LEVELS[0].pull) {
@@ -373,13 +388,18 @@ function hoverState(h: number): State {
 			const stage = lv.stages.filter((at) => at <= h - lv.pull).length - 1;
 			const W = SCALES[stage];
 			const view: View = { level: lv.level, W, content: stage < 2, lit: null };
+			// The walker keeps the full sprite while the room is still the plain room. When the room
+			// first scales the sprite moves with it to the shrunk room's doorway, then shrinks there to
+			// two cells, then to the crate alone at the next scale: it never shrinks ahead of the room.
 			if (lv.level === 1 && stage === 0) {
 				const [x, y] = tile(4, 2);
-				const kind = h - lv.pull < 100 ? 'sprite' : 'half';
-				return { ...base, view: PLAIN_VIEW, walker: { x, y, kind }, marks: HOVER_MARKS, count: before };
+				return { ...base, view: PLAIN_VIEW, walker: { x, y, kind: 'sprite' }, marks: HOVER_MARKS, count: before };
 			}
-			const trail = lv.level === 1 && stage === 1 ? null : ROOM.x0 + W;
-			return { ...base, view, walker: { x: ROOM.x0 + W, y: LANE, kind: 'dot' }, trail, count: before };
+			if (lv.level === 1 && stage === 1) {
+				const kind = h - lv.pull - lv.stages[1] < 100 ? 'sprite' : 'half';
+				return { ...base, view, walker: { x: ROOM.x0 + W - 1, y: LANE - 1, kind }, trail: null, count: before };
+			}
+			return { ...base, view, walker: { x: ROOM.x0 + W, y: LANE, kind: 'dot' }, trail: ROOM.x0 + W, count: before };
 		}
 		// Across: two crossings, each a doorway step (+1) then the box's own count.
 		const half = lv.acrossDur / 2;
@@ -398,21 +418,23 @@ function hoverState(h: number): State {
 			x = Math.round(lerp(x0, x0 + 1, e));
 			count = start + (e >= 0.5 ? 1 : 0);
 		} else {
-			const k = (su - 0.2) / 0.8;
-			x = Math.round(lerp(x0 + 1, x0 + 9, quadInOut(k)));
+			// The count rolls with the walker's own easing, so it lands as the walker reaches the doorway.
+			const k = quadInOut((su - 0.2) / 0.8);
+			x = Math.round(lerp(x0 + 1, x0 + 9, k));
 			count = Math.round(lerp(start + 1, start + 1 + value, k));
 			lit = seg + 1;
 		}
 		return { ...base, view: { level: lv.level, W: 9, content: false, lit }, walker: { x, y: LANE, kind: 'dot' }, trail: x, count };
 	}
 	if (h < DIVE) {
-		const x = h < 9700 ? ROOM.x1 : h < 9950 ? ROOM.x1 + 1 : h < 10350 ? RECV : INSIDE;
+		// The crate waits in the corridor while the shutter rolls up, and goes in through the doorway as the lamp flares.
+		const x = h < 9700 ? ROOM.x1 : h < IN_AT ? ROOM.x1 + 1 : RECV;
 		return {
 			...base,
 			view: { level: DEPTH, W: 9, content: false, lit: null },
 			walker: { x, y: LANE, kind: 'dot' },
 			trail: Math.min(x, ROOM.x1),
-			trailOff: 10350,
+			trailOff: TRAIL_OFF,
 			count: COUNT.A[DEPTH]
 		};
 	}
@@ -422,8 +444,8 @@ function hoverState(h: number): State {
 		const level = DEPTH - z;
 		const zu = (h - DIVE - z * ZOOM) / ZOOM;
 		const stage = Math.min(2, Math.floor(zu * 3));
-		const to = level > 1 ? COUNT.A[level - 1] : 0;
-		const count = Math.round(lerp(COUNT.A[level], to, quadInOut(zu)));
+		// A rewind through the levels' own counts: each held while its room grows, then the one below.
+		const count = stage < 2 ? COUNT.A[level] : level > 1 ? COUNT.A[level - 1] : 0;
 		const view: View =
 			stage === 0
 				? { level, W: 12, content: false, lit: null, quiet: true }
@@ -505,7 +527,8 @@ function drawRoom(put: Put, level: number, W: number, view: { content: boolean; 
 			if (text.length + 2 > W - 1) continue;
 			const lx = left + 1 + Math.floor((W - 1 - text.length) / 2);
 			const ly = top + laneOff - 1;
-			if (!inRoom(lx, ly) || !inRoom(lx + text.length - 1, ly)) continue;
+			// A label clear of the room's clip edge by a cell, so none sits half in, half out.
+			if (!inRoom(lx - 1, ly) || !inRoom(lx + text.length, ly)) continue;
 			// The old room's labels step down to `line` as it becomes one box, before they merge.
 			const glow = view.lit === i && j === 1 ? 3 : undefined;
 			[...text].forEach((ch, d) => put(lx + d, ly, ch, view.quiet ? 'line' : 'ice', view.quiet ? undefined : glow));
@@ -553,10 +576,10 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	if (s.view.level === 0) drawPlain(put);
 	else drawRoom(put, s.view.level, s.view.W, { content: s.view.content, lit: s.view.lit, labels: true, quiet: s.view.quiet });
 
-	// The front of the line waits its turn, then walks in and takes the carrier's tones at the door.
+	// The front of the line waits its turn, then walks in onto the doorway tile, still in the line's
+	// tone; once it stands there (the loop's first moments) it steps into the carrier's tones.
 	const front = Math.round(lerp(5, PLAIN_X, q));
-	const inside = front >= ROOM.x0;
-	canvas.sprite(ox + front, oy + LANE - 1, [CRATE, BODY], (ch) => (!inside ? 'mid' : CRATE.includes(ch) ? 'warm' : 'text'));
+	canvas.sprite(ox + front, oy + LANE - 1, [CRATE, BODY], 'mid');
 
 	// Marks on the plain room: footprints cool, bumps red; each steps off a glow step at a time.
 	if (s.view.level === 0)
@@ -571,13 +594,15 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	// The box room's trail: a footprint every other cell along the lane, stepping off from the left.
 	if (s.trail !== null)
 		for (let x = ROOM.x0 + 1; x < s.trail; x += 2) {
-			const off = s.trailOff + (x - ROOM.x0 - 1) * 9;
+			const off = s.trailOff + (x - ROOM.x0 - 1) * TRAIL_STEP;
 			if (s.now >= off + 50) continue;
 			put(x, LANE, '.', 'cool', s.now >= off ? 1 : 2);
 		}
 
-	// The corridor to receiving, and receiving itself.
-	const corridor = s.view.level === 0 || (s.view.level === 1 && s.view.content && s.view.W === 27) ? PLAIN_X + 5 * TW : ROOM.x1 + 1;
+	// The corridor to receiving, and receiving itself. While the room is mid scale its right wall lies
+	// past the clip, so no corridor joins it then.
+	const plainRoom = s.view.level === 0 || (s.view.level === 1 && s.view.content && s.view.W === 27);
+	const corridor = plainRoom ? PLAIN_X + 5 * TW : ROOM.x0 + 3 * s.view.W === ROOM.x1 ? ROOM.x1 + 1 : RECV;
 	for (let x = corridor; x < RECV; x++) {
 		put(x, LANE - 2, '-', 'line');
 		put(x, LANE + 1, '-', 'line');
@@ -585,18 +610,28 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	RECEIVING.forEach((row, dy) => canvas.sprite(ox + RECV, oy + 2 + dy, [row], 'line'));
 	if (s.shutter < 2) put(RECV, LANE - 1, '=', 'line');
 	if (s.shutter < 1) put(RECV, LANE, '=', 'line');
-	canvas.light(ox + LAMP.x, oy + LAMP.y, 'o', LEVEL[s.lamp], 'warm');
+	// The lamp, its halo kept inside receiving's walls: it lights the hall, not the shutter or the lane.
+	const lamp = cellGlow(LEVEL[s.lamp], 'warm');
+	lamp.rings.forEach((ring, r) => {
+		for (const [dx, dy] of haloCells(r + 1)) {
+			const [x, y] = [LAMP.x + dx, LAMP.y + dy];
+			if (x > RECV && x < RECV + 8 && canvas.lines[oy + y]?.[ox + x] === ' ') put(x, y, ring.glyph, ring.tone, ring.step);
+		}
+	});
+	put(LAMP.x, LAMP.y, 'o', lamp.tone, lamp.step);
 	const magic = cellGlow(LEVEL[s.magic], 'violet');
 	put(MAGIC.x, MAGIC.y, '*', magic.tone, magic.step);
 
-	// The walker: past the shutter it has gone in under the roof.
+	// The walker: at the shutter's column it passes through the doorway, between the jambs, and is in.
 	const w = s.walker;
-	const walk: Put = (x, y, ch, tone) => {
-		if (x < INSIDE) put(x, y, ch, tone);
+	const walk: Put = (x, y, ch, tone, glow) => {
+		if (x < RECV) put(x, y, ch, tone, glow);
 	};
 	if (w?.kind === 'sprite') {
-		[...CRATE].forEach((ch, d) => walk(w.x + d, w.y, ch, 'warm'));
-		[...BODY].forEach((ch, d) => walk(w.x + d, w.y + 1, ch, 'text'));
+		// The Elf who just walked up from the line steps from its tone to the carrier's: faint, then lit.
+		const [glow, line] = s.arrived < 60 ? [undefined, true] : s.arrived < 180 ? [1 as const, true] : s.arrived < 300 ? [1 as const, false] : [undefined, false];
+		[...CRATE].forEach((ch, d) => walk(w.x + d, w.y, ch, line ? 'mid' : 'warm', glow));
+		[...BODY].forEach((ch, d) => walk(w.x + d, w.y + 1, ch, line ? 'mid' : 'text', glow));
 	} else if (w?.kind === 'half') {
 		walk(w.x + 1, w.y, '=', 'warm');
 		walk(w.x + 1, w.y + 1, 'o', 'text');
@@ -605,7 +640,10 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	// The plate and the depth pips.
 	put(PLATE_X, 0, 'A', 'text');
 	[...String(s.count)].forEach((ch, d) => put(PLATE_X + 2 + d, 0, ch, 'ice', s.plate));
-	s.pips.forEach((step, k) => put(PIPS_X + k, 0, step === 0 ? '-' : '=', step === 0 ? 'dim' : step === 1 ? 'mid' : 'cool'));
+	// A pip shows only once its level is reached, so no idle mark sits there with no job.
+	s.pips.forEach((step, k) => {
+		if (step > 0) put(PIPS_X + k, 0, '=', step === 1 ? 'mid' : 'cool');
+	});
 
 	return canvas.frame();
 }
