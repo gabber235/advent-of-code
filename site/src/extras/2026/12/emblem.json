@@ -1,0 +1,61 @@
+{
+  "size": 16,
+  "palette": {"b": "--cool-b", "m": "--cool-mid", "v": "--violet-a", "o": "--warm-b", "w": "--warm-a"},
+  "frames": [
+    [
+      "bbbbbbb..bbbbbbb",
+      "b..............b",
+      "b..............b",
+      "b..mmmm..mmmm..b",
+      "b..m........m..b",
+      "b..m........m..b",
+      "b..m..v..v..m..b",
+      "o.o.o.o.o.o.o.ww",
+      ".o.o.o.o.o.o.oww",
+      "b..m..v..v..m..b",
+      "b..m........m..b",
+      "b..m........m..b",
+      "b..mmmm..mmmm..b",
+      "b..............b",
+      "b..............b",
+      "bbbbbbb..bbbbbbb"
+    ],
+    [
+      "bbbbbbb..bbbbbbb",
+      "b..............b",
+      "b.mmmmm..mmmmm.b",
+      "b.m..........m.b",
+      "b.m..........m.b",
+      "b.m..vv..vv..m.b",
+      "b.m..v....v..m.b",
+      "o.o.o.o.o.o.o.ww",
+      ".o.o.o.o.o.o.oww",
+      "b.m..v....v..m.b",
+      "b.m..vv..vv..m.b",
+      "b.m..........m.b",
+      "b.m..........m.b",
+      "b.mmmmm..mmmmm.b",
+      "b..............b",
+      "bbbbbbb..bbbbbbb"
+    ],
+    [
+      "bbbbbbb..bbbbbbb",
+      "b..............b",
+      "b..............b",
+      "b..............b",
+      "b...vvv..vvv...b",
+      "b...v......v...b",
+      "b...v......v...b",
+      "o.o.o.o.o.o.o.ww",
+      ".o.o.o.o.o.o.oww",
+      "b...v......v...b",
+      "b...v......v...b",
+      "b...vvv..vvv...b",
+      "b..............b",
+      "b..............b",
+      "b..............b",
+      "bbbbbbb..bbbbbbb"
+    ]
+  ],
+  "fps": 3
+}
