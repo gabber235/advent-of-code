@@ -64,16 +64,21 @@
  * | across `B16` and `A18`: 19, 35, 36, 54                                     | 5000 to 6400   |
  * | levels 3 to 8, 500 each (pull back 260, across 240), up to 39366           | 6400 to 9400   |
  * | out the root's right doorway into receiving: shutter up, lamp, the crate   | 9400 to 10680  |
- * |   waits (`HOVER_STILL` 10200), goes in at 10350 as the lamp flares and the |                |
- * |   magic glints; once the flare settles the trail steps off (10500)         |                |
+ * |   waits (`HOVER_STILL` 10200), steps through the shutter at 10350 as the   |                |
+ * |   lamp flares and the magic glints, onto the floor inside (10420), and    |                |
+ * |   steps off (10560 to 10630); once the flare settles the trail steps off  |                |
+ * |   (10500)                                                                  |                |
  * | dive back in: eight zooms of 190, pips stepping off, the count stepping    | 10680 to 12200 |
- * |   down through each level's own count, the last box unfolding into the    |                |
- * |   empty plain room                                                         |                |
- * | the next Elf steps onto the doorway tile, as idle's seam                   | 12200 to 12800 |
+ * |   down through each level's own count to the plain room's 6, the last box |                |
+ * |   unfolding into the empty plain room                                     |                |
+ * | the next Elf steps onto the doorway tile, as idle's seam; the 6 rolls to 0 | 12200 to 12800 |
+ * |   (12300 to 12700)                                                        |                |
  *
- * A pull back's first scale is the old room as one whole box, its labels stepped down to `line`; at
+ * A pull back's first scale is the old room as one whole box, its labels stepping down (faint ice, then
+ * off in `dim`); at
  * the next its inner borders are all that is left of it; at the next it is a box with its own label.
- * The dive plays the same scales backwards with every label quiet in `line`, a rewind.
+ * The dive plays the same scales backwards with every label off in `dim`, a rewind (a faint step
+ * leads into it).
  */
 import { Canvas, cellGlow, clamp01, haloCells, lerp, place, quadInOut, wrap, type GlowStep, type Tone } from '#lib/scene.js';
 
@@ -276,6 +281,10 @@ const TRAIL_STEP = 5;
 const DIVE = 10680;
 const ZOOM = 190;
 const HOVER_NEXT = 12200;
+/** The plate's 6 rolls back to 0 from here to just before the seam. */
+const ROLL_DOWN = 12300;
+/** The crate dot steps through the open shutter, onto the floor inside, then steps off a glow step at a time. */
+const IN_STEP = 70;
 
 const HOVER_PLATE = (() => {
 	const track = new Track(2);
@@ -290,6 +299,7 @@ const HOVER_MAGIC = new Track(1).to(IN_AT, 3).to(IN_AT + 210, 1);
 
 // ---- the state of a moment ----
 
+type Quiet = 0 | 1;
 /** What the room shows: the plain room, or root `A` at `level` with boxes `W` columns wide. */
 interface View {
 	level: number;
@@ -298,14 +308,16 @@ interface View {
 	content: boolean;
 	/** The middle row box lit while the walker crosses it. */
 	lit: number | null;
-	/** Labels drawn quiet in `line`, as the dive rewinds. */
-	quiet?: boolean;
+	/** Labels stepped down, a glow step at a time: 1 faint ice, 0 off (drawn in `dim`), as the old room merges and as the dive rewinds. */
+	quiet?: Quiet;
 }
 interface Walker {
 	x: number;
 	y: number;
 	/** `sprite` the carrier with its crate, `half` shrinking, `dot` the crate alone. */
 	kind: 'sprite' | 'half' | 'dot';
+	/** The dot's glow step as it steps off inside receiving; unset at full. */
+	glow?: GlowStep;
 }
 interface State {
 	view: View;
@@ -387,7 +399,9 @@ function hoverState(h: number): State {
 		if (h < lv.across) {
 			const stage = lv.stages.filter((at) => at <= h - lv.pull).length - 1;
 			const W = SCALES[stage];
-			const view: View = { level: lv.level, W, content: stage < 2, lit: null };
+			// On the first scale the old room's labels step down: faint for its first half, off for its second.
+			const quiet: Quiet | undefined = stage === 0 ? (h - lv.pull < lv.stages[1] / 2 ? 1 : 0) : undefined;
+			const view: View = { level: lv.level, W, content: stage < 2, lit: null, quiet };
 			// The walker keeps the full sprite while the room is still the plain room. When the room
 			// first scales the sprite moves with it to the shrunk room's doorway, then shrinks there to
 			// two cells, then to the crate alone at the next scale: it never shrinks ahead of the room.
@@ -427,12 +441,15 @@ function hoverState(h: number): State {
 		return { ...base, view: { level: lv.level, W: 9, content: false, lit }, walker: { x, y: LANE, kind: 'dot' }, trail: x, count };
 	}
 	if (h < DIVE) {
-		// The crate waits in the corridor while the shutter rolls up, and goes in through the doorway as the lamp flares.
-		const x = h < 9700 ? ROOM.x1 : h < IN_AT ? ROOM.x1 + 1 : RECV;
+		// The crate waits in the corridor while the shutter rolls up, and goes in as the lamp flares: a
+		// cell into the open shutter, a cell onto the floor inside, then it steps off a glow step at a time.
+		const x = h < 9700 ? ROOM.x1 : h < IN_AT ? ROOM.x1 + 1 : h < IN_AT + IN_STEP ? RECV : RECV + 1;
+		const glow: GlowStep | undefined = h < IN_AT + 3 * IN_STEP ? undefined : h < IN_AT + 4 * IN_STEP ? 1 : 0;
 		return {
 			...base,
-			view: { level: DEPTH, W: 9, content: false, lit: null },
-			walker: { x, y: LANE, kind: 'dot' },
+			// The labels step down to faint just before the dive draws them off.
+			view: { level: DEPTH, W: 9, content: false, lit: null, quiet: h >= DIVE - IN_STEP ? 1 : undefined },
+			walker: glow === 0 ? null : { x, y: LANE, kind: 'dot', glow },
 			trail: Math.min(x, ROOM.x1),
 			trailOff: TRAIL_OFF,
 			count: COUNT.A[DEPTH]
@@ -444,19 +461,22 @@ function hoverState(h: number): State {
 		const level = DEPTH - z;
 		const zu = (h - DIVE - z * ZOOM) / ZOOM;
 		const stage = Math.min(2, Math.floor(zu * 3));
-		// A rewind through the levels' own counts: each held while its room grows, then the one below.
-		const count = stage < 2 ? COUNT.A[level] : level > 1 ? COUNT.A[level - 1] : 0;
+		// A rewind through the levels' own counts: each held while its room grows, then the one below,
+		// down to the plain room's own 6.
+		const count = stage < 2 ? COUNT.A[level] : COUNT.A[level - 1];
 		const view: View =
 			stage === 0
-				? { level, W: 12, content: false, lit: null, quiet: true }
+				? { level, W: 12, content: false, lit: null, quiet: 0 }
 				: stage === 1
-					? { level, W: 18, content: true, lit: null, quiet: true }
+					? { level, W: 18, content: true, lit: null, quiet: 0 }
 					: level > 1
-						? { level: level - 1, W: 9, content: false, lit: null, quiet: true }
+						? { level: level - 1, W: 9, content: false, lit: null, quiet: 0 }
 						: PLAIN_VIEW;
 		return { ...base, view, count };
 	}
-	return { ...base, queue: (h - HOVER_NEXT) / (HOVER - HOVER_NEXT) };
+	// The plain room's 6 holds a moment, then rolls back to 0 a digit at a time, as idle's does.
+	const count = Math.round(COUNT.A[0] * (1 - clamp01((h - ROLL_DOWN) / (HOVER - 100 - ROLL_DOWN))));
+	return { ...base, count, queue: (h - HOVER_NEXT) / (HOVER - HOVER_NEXT) };
 }
 
 // ---- drawing ----
@@ -488,7 +508,7 @@ function drawMini(put: Put) {
  * borders and a doorway gap mid side, the left middle box's lane on row 6, clipped to the room. Each
  * box shows its letter and the count it learned a level below.
  */
-function drawRoom(put: Put, level: number, W: number, view: { content: boolean; lit: number | null; labels: boolean; quiet?: boolean }) {
+function drawRoom(put: Put, level: number, W: number, view: { content: boolean; lit: number | null; labels: boolean; quiet?: Quiet }) {
 	const H = W / 3;
 	const top1 = LANE - Math.round((H * 5) / 9);
 	const laneOff = LANE - top1;
@@ -500,7 +520,7 @@ function drawRoom(put: Put, level: number, W: number, view: { content: boolean; 
 		if (level === 1) {
 			if (W === 27) return drawPlain(clipped);
 			drawMini(clipped);
-		} else if (W === 27) drawRoom(clipped, level - 1, 9, { content: false, lit: null, labels: true, quiet: true });
+		} else if (W === 27) drawRoom(clipped, level - 1, 9, { content: false, lit: null, labels: true, quiet: view.quiet ?? 1 });
 		else drawRoom(clipped, level - 1, W / 3, { content: false, lit: null, labels: false });
 	}
 	for (let j = 0; j < 3; j++)
@@ -529,9 +549,10 @@ function drawRoom(put: Put, level: number, W: number, view: { content: boolean; 
 			const ly = top + laneOff - 1;
 			// A label clear of the room's clip edge by a cell, so none sits half in, half out.
 			if (!inRoom(lx - 1, ly) || !inRoom(lx + text.length, ly)) continue;
-			// The old room's labels step down to `line` as it becomes one box, before they merge.
-			const glow = view.lit === i && j === 1 ? 3 : undefined;
-			[...text].forEach((ch, d) => put(lx + d, ly, ch, view.quiet ? 'line' : 'ice', view.quiet ? undefined : glow));
+			// The old room's labels step down as it becomes one box, before they merge: faint ice, then
+			// off in `dim`, a step at a time and readable at each, so they leave from the quiet base tone.
+			const glow = view.quiet !== undefined ? view.quiet : view.lit === i && j === 1 ? 3 : undefined;
+			[...text].forEach((ch, d) => put(lx + d, ly, ch, glow === 0 ? 'dim' : 'ice', glow === 0 ? undefined : glow));
 		}
 }
 
@@ -635,7 +656,7 @@ export function frame(t: number, grid: { cols: number; rows: number }, hover: nu
 	} else if (w?.kind === 'half') {
 		walk(w.x + 1, w.y, '=', 'warm');
 		walk(w.x + 1, w.y + 1, 'o', 'text');
-	} else if (w?.kind === 'dot') walk(w.x, w.y, 'o', 'warm');
+	} else if (w?.kind === 'dot') put(w.x, w.y, 'o', 'warm', w.glow);
 
 	// The plate and the depth pips.
 	put(PLATE_X, 0, 'A', 'text');
