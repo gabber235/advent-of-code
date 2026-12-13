@@ -57,6 +57,12 @@ have killed the only computer that can run the logistics program, so you run its
 hand from pi's item number; at the shelf it names you find only the manual, which says the program
 runs from shelf to item, and you count every shelf whose number comes out as pi.
 
+**Day 12, Unfathomable Workshop.** On the twelfth the train reaches the station outside Santa's
+workshop, a building folded up with space bending tricks: each room is either a plain square of walls
+with a doorway on every side or a square of other rooms, and one room unfolded eight times makes a
+floor plan millions of tiles wide. You find the fewest steps from the front door to receiving at the
+back, then carry every cargo in past Elves who need each one, and the quest is done.
+
 ## Recurring characters and things
 
 - **You**: the traveller sent along on the train, solving each stop's riddle.
@@ -67,6 +73,8 @@ runs from shelf to item, and you count every shelf whose number comes out as pi.
   lights), a missing tool (the forgotten shovel) or a rule they forgot to mention (the
   password's new start). Now and then they just want a treat (the ice cream), and now and then
   they cause the trouble themselves (the rock, the excitement and the coffee at the warehouse).
+  At the workshop they sit at endless benches making presents, each short of one of the train's
+  cargoes.
 - **The hat Elf**: always prepared, keeping the shovel directions taped inside his hat.
 - **The pass warden**: a stern gatekeeper in a booth at the neutrino collector, who takes only the
   one right word.
@@ -83,7 +91,10 @@ runs from shelf to item, and you count every shelf whose number comes out as pi.
 - **The cargo**: the six kinds of part from the shed, crates of thunder, jars of petrichor,
   parabolas from the port, tanks of magic smoke, crates of pixie dust, a buried barrel of
   quantum uncertainty, time crystals from under the ice, and the official hard copy of pi, split
-  across many shelves.
+  across many shelves. At the workshop neutrinos from the collector join the list, and every
+  cargo is carried in by hand.
+- **Schematics**: the workshop's plans, rooms named by single letters that unfold into more rooms,
+  a map that is a recipe rather than a picture.
 - **Six colours**: the robot's rainbow path and the barcodes' stripes share red, orange, yellow,
   green, blue and violet.
 
@@ -109,6 +120,9 @@ runs from shelf to item, and you count every shelf whose number comes out as pi.
   crystal mazes on the lakebed below.
 - **The sprawling warehouse**: a storage hall near the North Pole complex whose aisles of numbered
   steel shelves run off into the gloom, lights buzzing back after a blackout.
+- **Santa's workshop**: the end of the line, a station platform outside and inside a folded space
+  of small square rooms repeating without end, benches of Elves in every one, and the receiving
+  department far at the back.
 
 ## The quest
 
@@ -127,4 +141,7 @@ is the strangest yet, time crystals nobody can explain, and the riddle is one of
 crowd of robots answering a single voice. On the eve of the deadline the line runs back toward the
 North Pole, to a warehouse where the storm's blackout and a run of Elf mishaps have drowned the
 only computer, so you become the machine; the cargo is pure number, a printed pi, and the program
-must be run backwards to gather every piece of it.
+must be run backwards to gather every piece of it. On the twelfth the train arrives on time at
+Santa's workshop, a building grown from one room into something too vast to draw; one walk from the
+front door to receiving, and the supplies reach the Elves who need them. The one thing the
+workshop never ran short of was Christmas magic.
