@@ -129,7 +129,7 @@
 		if (!r?.recursive || !r.mundane || !ip || !p) return null;
 		const g = geom(p);
 		const m = minis(p, g);
-		const lay = inputLayout(titled({ w: ip.w, h: ip.h }).body, world.rooms.length);
+		const lay = inputLayout(titled({ w: ip.w, h: ip.h }).body, world.rooms.length, narrow);
 		const ox = ip.x - view.rect.x;
 		const oy = ip.y - view.rect.y;
 		return [1, 2].map((block, i) => {

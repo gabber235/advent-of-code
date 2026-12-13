@@ -319,20 +319,37 @@ export function toneOf(rooms: readonly Room[], letter: string | null): string {
  */
 const INPUT_ROWS = 13;
 const INPUT_WIDE = 10;
-export function inputLayout(body: { y: number; w: number; h: number }, rooms: number) {
+/**
+ * On a phone (`beside`) a room's two squares stand side by side under its header: half the lines, so
+ * the band's short height no longer squeezes the type to 9 px; the width sets it there.
+ */
+const BESIDE_ROWS = 7.4;
+const BESIDE_WIDE = 11;
+export function inputLayout(body: { y: number; w: number; h: number }, rooms: number, beside = false) {
 	const n = Math.max(1, rooms);
-	const size = Math.max(9, Math.min(20, (body.h - 8) / (INPUT_ROWS + 0.6), (body.w - 12) / (n * (INPUT_WIDE + 2) * 0.5)));
+	const rows = beside ? BESIDE_ROWS : INPUT_ROWS;
+	// Columns stand a char and a half apart on a phone, two on a wide stage.
+	const wide = beside ? BESIDE_WIDE + 1.5 : INPUT_WIDE + 2;
+	const size = Math.max(9, Math.min(20, (body.h - 8) / (rows + 0.6), (body.w - 12) / (n * wide * 0.5)));
 	const ch = size * 0.5;
-	const colW = (INPUT_WIDE + 2) * ch;
+	const colW = wide * ch;
 	const left = (body.w - n * colW) / 2 + ch;
-	const top = body.y + (body.h - (INPUT_ROWS + 0.6) * size) / 2 + size * 0.55;
-	return { size, ch, colW, left, top };
+	const top = body.y + (body.h - (rows + 0.6) * size) / 2 + size * 0.55;
+	return { size, ch, colW, left, top, beside };
 }
-/** A block's first line in its room's column (0 header, 1 letters, 2 walls), `apart` of the way through `.blocks()`. */
-export const inputBlockTop = (block: number, apart: number) => (block === 0 ? 0 : block === 1 ? 1.2 + 0.4 * apart : 6.4 + 0.8 * apart);
+/**
+ * Where a block (0 header, 1 letters, 2 walls) starts in its room's column, in lines and chars,
+ * `apart` of the way through `.blocks()`: the gaps at its blank lines widen as the blocks come apart.
+ */
+export function inputBlockAt(beside: boolean, block: number, apart: number): { row: number; col: number } {
+	if (block === 0) return { row: 0, col: 0 };
+	if (!beside) return { row: block === 1 ? 1.2 + 0.4 * apart : 6.4 + 0.8 * apart, col: 1.5 };
+	return { row: 1.2 + 0.4 * apart, col: block === 1 ? 0 : 5.6 + 0.4 * apart };
+}
 /** The box one room's square (block 1 or 2) prints in, once the blocks stand apart: `n` chars square. */
 export function inputSquare(lay: ReturnType<typeof inputLayout>, room: number, block: number, n: number) {
-	return { x: lay.left + room * lay.colW + (1.5 - 0.5) * lay.ch, y: lay.top + (inputBlockTop(block, 1) - 0.5) * lay.size, w: n * lay.ch, h: n * lay.size };
+	const at = inputBlockAt(lay.beside, block, 1);
+	return { x: lay.left + room * lay.colW + (at.col - 0.5) * lay.ch, y: lay.top + (at.row - 0.5) * lay.size, w: n * lay.ch, h: n * lay.size };
 }
 
 /** The ruler under the board: its height in px. */

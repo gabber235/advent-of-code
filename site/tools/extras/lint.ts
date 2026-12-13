@@ -552,6 +552,8 @@ export interface PictureStat {
 	painted: number;
 	/** Summed length of hard glow edges in px. */
 	edges: number;
+	/** The longest of them, in the picture's px, so a finding says where to look. */
+	edge?: { x: number; y: number; length: number; vertical: boolean };
 	digest: string;
 	/** Share of pixels that changed since the picture before (the first has none). */
 	changed?: number;
@@ -586,8 +588,13 @@ export function pictureFindings(stats: readonly PictureStat[], element: string, 
 	if (expectMotion && stats.length > 2 && new Set(stats.map((s) => s.digest)).size === 1)
 		findings.push({ rule: 'sparse', severity: 'error', element, times: all, detail: 'the picture never changes' });
 	const edged = stats.filter((s) => s.edges >= 40);
-	if (edged.length)
-		findings.push({ rule: 'hard-edge', severity: 'error', element, times: edged.map((s) => s.t), detail: `a glow stops at a hard straight edge (up to ${Math.max(...edged.map((s) => s.edges))} px of edge in a frame)` });
+	if (edged.length) {
+		// Where: the longest edge of the frame with the most edge, in the picture's px.
+		const worst = edged.reduce((a, b) => (b.edges > a.edges ? b : a));
+		const e = worst.edge;
+		const where = e ? `; longest at ${worst.t} ms: ${e.vertical ? 'vertical' : 'horizontal'}, ${e.length} px from x ${e.x} y ${e.y} of the picture` : '';
+		findings.push({ rule: 'hard-edge', severity: 'error', element, times: edged.map((s) => s.t), detail: `a glow stops at a hard straight edge (up to ${worst.edges} px of edge in a frame${where})` });
+	}
 	return findings;
 }
 

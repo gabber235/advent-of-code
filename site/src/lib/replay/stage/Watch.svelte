@@ -16,6 +16,9 @@
 		return name.length > max + 1 ? `${name.slice(0, max).trimEnd()}…` : name;
 	}
 
+	/** An entry's name as the row shows it at fit `level`: shortened, unless the script keeps it `full`. */
+	export const nameAt = (entry: { name: string; full?: boolean }, level: number): string => (entry.full ? entry.name : shorten(entry.name, NAME_MAX[level]));
+
 	/**
 	 * The first fit level at or after `from` whose row fits `room` px: 0 shows every name in full, 1
 	 * shortens long names, 2 folds the entries marked `fold` and shows the rest in full, 3 shortens
@@ -65,8 +68,15 @@
 	let {
 		entries,
 		value,
-		mine = false
-	}: { entries: readonly { name: string; value: unknown; fold?: boolean }[]; value?: Snippet<[WatchEntry]>; mine?: boolean } = $props();
+		mine = false,
+		stacked = false
+	}: {
+		entries: readonly { name: string; value: unknown; fold?: boolean; full?: boolean }[];
+		value?: Snippet<[WatchEntry]>;
+		mine?: boolean;
+		/** Each name over its value at every width, as on a phone: a row of long names holds more. */
+		stacked?: boolean;
+	} = $props();
 
 	let row = $state<HTMLDListElement>();
 	let ruler = $state<HTMLSpanElement>();
@@ -100,7 +110,7 @@
 		const letter = ruler.getBoundingClientRect().width / 10;
 		const gap = stacked ? 18 : 22;
 		const widthOf = (e: (typeof entries)[number], l: number) => {
-			const name = shorten(e.name, NAME_MAX[l]).length * letter;
+			const name = nameAt(e, l).length * letter;
 			const val = values[e.name]?.scrollWidth ?? 0;
 			return stacked ? Math.max(name, val) : name + 2 * letter + 8 + val;
 		};
@@ -143,7 +153,7 @@
 	}
 </script>
 
-<dl class="watch" aria-label="Variables" bind:this={row} bind:clientWidth={room}>
+<dl class="watch" class:stacked aria-label="Variables" bind:this={row} bind:clientWidth={room}>
 	<span class="ruler" aria-hidden="true" bind:this={ruler}>0000000000</span>
 	<div class="measure" aria-hidden="true">
 		{#each entries as entry (entry.name)}
@@ -158,7 +168,7 @@
 	</div>
 	{#each shown as entry (entry.name)}
 		<div class="var" in:fold={{ delay: 170 }} out:fold>
-			<dt title={entry.name}>{shorten(entry.name, NAME_MAX[level])}</dt>
+			<dt title={entry.name}>{nameAt(entry, level)}</dt>
 			<dd>
 				{#if value}
 					{@render value({ ...entry, mine })}
@@ -251,8 +261,23 @@
 		min-width: 1ch;
 	}
 	/* On a phone each name stands above its value. */
+	/* A day with long names stacks them over their values at every width (`stacked`), at the wide sizes. */
+	.watch.stacked {
+		--stacked: 1;
+		height: 50px;
+	}
+	.stacked .var {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 3px;
+		margin-right: 18px;
+	}
+	.stacked dt::after {
+		content: none;
+	}
 	@media (max-width: 560px) {
-		.watch {
+		.watch,
+		.watch.stacked {
 			--stacked: 1;
 			height: 46px;
 		}

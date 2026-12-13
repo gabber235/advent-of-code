@@ -404,6 +404,12 @@ describe('picture rules', () => {
 		expect(pictureFindings([stat(0, { edges: 120 })], 'pic')).toContainEqual(expect.objectContaining({ rule: 'hard-edge', times: [0] }));
 	});
 
+	it('says where the longest hard edge of the worst frame stands', () => {
+		const edged = [stat(0, { edges: 50, edge: { x: 1, y: 2, length: 50, vertical: true } }), stat(100, { edges: 90, edge: { x: 30, y: 40, length: 60, vertical: false } })];
+		const found = pictureFindings(edged, 'pic').find((f) => f.rule === 'hard-edge');
+		expect(found?.detail).toContain('longest at 100 ms: horizontal, 60 px from x 30 y 40');
+	});
+
 	it('lets a blank frame inside a fade pass, as a picture tube switching off', () => {
 		const off = [0.1, 0.1, 0.01, 0, 0.02, 0.1].map((painted, i) => stat(i * 100, { painted }));
 		expect(pictureFindings(off, 'pic').filter((f) => f.detail === 'blank frame')).toEqual([]);

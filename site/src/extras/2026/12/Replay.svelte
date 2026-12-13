@@ -30,6 +30,7 @@
 		point: 6,
 		spot: 8,
 		'table[spot.side, to]': 5,
+		next: 6,
 		'steps[room.door(to)]': 7,
 		'steps[Spot.Door(room.outerBlock(to), to)]': 11
 	};
@@ -66,7 +67,7 @@
 	{/if}
 {/snippet}
 
-<stage.StageReplay {link} year={2026} day={12} {script} renderers={{ input, ledger, plan, result }} {value} {pace} />
+<stage.StageReplay {link} year={2026} day={12} {script} renderers={{ input, ledger, plan, result }} {value} {pace} stacked />
 
 <style>
 	.slot {

@@ -6,7 +6,7 @@ import { ADVANCE, PHONE, PHONE_TYPE, REDACT_GLYPH, textWidth, WHEEL } from '#lib
 import { HIDDEN_WIDTH, isHidden } from '#lib/replay/timeline/redact.js';
 import { isHue } from '#lib/replay/mark/hues.js';
 import { forVersion, type Scripts, type StageStep } from '#lib/replay/stage/stage.js';
-import { fitCount, fitLevel, FOLD_LEVEL, NAME_MAX, shorten } from '#lib/replay/stage/Watch.svelte';
+import { fitCount, fitLevel, FOLD_LEVEL, NAME_MAX, nameAt } from '#lib/replay/stage/Watch.svelte';
 
 /**
  * Every kit label of every staged replay fits its box on a 390 px phone (`PHONE`): the watch row and
@@ -89,10 +89,13 @@ describe('every kit label fits its box at 390 px', () => {
 				const wide: string[] = [];
 				for (const { input, version, steps } of runs) {
 					for (const p of forVersion(mod.default!, version).phases) {
-						for (const w of p.watch) {
-							const name = typeof w === 'string' ? w : w.name;
+						for (const [i, w] of p.watch.entries()) {
+							const entry = typeof w === 'string' ? { name: w } : w;
+							// A `full` name past the first folds whole into the chip; only the first always stays.
+							if ('full' in entry && entry.full && i > 0) continue;
+							const name = entry.name;
 							const values = steps.filter((s) => s.part === p.part && name in s.data).map((s) => valueWidth(s.data[name], input === 'mine'));
-							const width = Math.max(textWidth(shorten(name, 5), PHONE_TYPE.name, 'mono'), ...values, 0);
+							const width = Math.max(textWidth(nameAt(entry, NAME_MAX.length - 1), PHONE_TYPE.name, 'mono'), ...values, 0);
 							if (width + GAP + CHIP > PHONE.content) wide.push(`${input} v${version} ${p.title}: \`${name}\` is ${Math.round(width)} px`);
 						}
 					}
@@ -104,13 +107,13 @@ describe('every kit label fits its box at 390 px', () => {
 				const over: string[] = [];
 				for (const { input, version, steps } of runs) {
 					for (const p of forVersion(mod.default!, version).phases) {
-						const entries = p.watch.map((w) => (typeof w === 'string' ? { name: w, fold: false } : { name: w.name, fold: !!w.fold }));
+						const entries = p.watch.map((w) => (typeof w === 'string' ? { name: w, fold: false, full: false } : { name: w.name, fold: !!w.fold, full: !!w.full }));
 						const value = (name: string) => Math.max(0, ...steps.filter((s) => s.part === p.part && name in s.data).map((s) => valueWidth(s.data[name], input === 'mine')));
 						const pool = (l: number) => (l >= FOLD_LEVEL ? entries.filter((e) => !e.fold) : entries);
-						const width = (name: string, l: number) => Math.max(textWidth(shorten(name, NAME_MAX[l]), PHONE_TYPE.name, 'mono'), value(name));
-						const need = (l: number) => pool(l).reduce((s, e, i) => s + width(e.name, l) + (i ? GAP : 0), 0);
+						const width = (e: (typeof entries)[number], l: number) => Math.max(textWidth(nameAt(e, l), PHONE_TYPE.name, 'mono'), value(e.name));
+						const need = (l: number) => pool(l).reduce((s, e, i) => s + width(e, l) + (i ? GAP : 0), 0);
 						const level = fitLevel(PHONE.content, need);
-						const widths = pool(level).map((e) => width(e.name, level));
+						const widths = pool(level).map((e) => width(e, level));
 						const keep = fitCount(widths, PHONE.content, GAP, CHIP);
 						const row = widths.slice(0, keep).reduce((s, w, i) => s + w + (i ? GAP : 0), 0) + (keep < widths.length ? GAP + CHIP : 0);
 						if (row > PHONE.content) over.push(`${input} v${version} ${p.title}: ${Math.round(row)} px`);
