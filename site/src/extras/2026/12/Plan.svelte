@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { PixelCanvas, Redact, easeOut, flareFilter, glowLevel, within } from '#lib/replay/index.js';
 	import { ActorTitle, NARROW, Tag, type ActorView } from '#lib/replay/stage/index.js';
-	import { along, boardOf, paintBeam, paintWorld, sameBoard, spotCell, walkShare } from './board';
-	import { DELTA, RULER, WALK, boardBox, worldAt } from './model';
+	import { along, boardOf, heldFrame, rounded, inset, paintBeam, paintWorld, sameBoard, spotCell, walkShare } from './board';
+	import { DELTA, OPEN, RULER, WALK, boardBox, opened, worldAt } from './model';
 
 	/**
 	 * `plan`, the floor plan of the room being worked on. Level 0: the room's stone walls and plank
@@ -31,24 +31,52 @@
 	 * for. Snapping alone left the developer's 57-cell board at 57 px on a phone; scaled, it always
 	 * fills its square, and while the box glides it follows smoothly instead of stepping a cell size.
 	 */
+	/**
+	 * A phone's return: the plan keeps the box it had while the walker crosses, and moves into its new one
+	 * as the result's column opens on its arrival (`heldFrame`).
+	 */
+	const held = $derived(narrow && world.done && forward && t < 1 ? heldFrame(view, 'main', opened(t)) : null);
+	const size = $derived(held ?? view.size);
 	const box = $derived.by(() => {
 		const b = boardBox(view.rect.w, view.rect.h, narrow);
 		const unit = board.n * board.m;
 		const s = Math.max(unit, Math.floor(b.s / unit) * unit);
-		const now = boardBox(view.size.w, view.size.h, narrow);
-		return { x: now.x, y: now.y, s, k: now.s / s, rulerTop: b.rulerTop };
+		const now = boardBox(size.w, size.h, narrow);
+		return { x: now.x, y: now.y, s, k: now.s / s, rulerTop: held ? now.rulerTop : b.rulerTop };
 	});
 	const cell = $derived(box.s / board.cols);
+	/**
+	 * Room for the phosphor bloom (`PixelCanvas` blurs a copy 5 px) around the board, in px: the canvases
+	 * are drawn a px a cell (`inset`) and reach that far past the board's edge, so a lit edge cell (the
+	 * developer's search heat on the bottom row) glows out and fades instead of stopping at a hard cut.
+	 */
+	const GLOW = 14;
+	const oldCell = $derived(box.s / old.cols);
 
 	/** A level opens: the camera pulls back from the old plan to the new board. */
 	const zoom = $derived(forward && step?.line === 136 && t < 1);
 	/** A new room's plan draws in over the last one, row by row. */
 	const redraw = $derived(forward && !zoom && t < 1 && !sameBoard(board, old) && before.level >= 0);
+	/** How far the beam has written the new plan, in rows: it takes at most 700 ms, even on a long step (the return, where the walker sets off right after). */
+	const share = (ms: number) => Math.min(1, ms / Math.max(1, view.ms));
+	/**
+	 * At the return the last room's search marks die away first (they are no part of `T`), then the beam
+	 * writes `T` over that room's bare blocks, so no mark of it ever stands beside a row of `T`.
+	 */
+	const wipe = $derived(redraw && world.done ? within(t, 0, share(180)) : 0);
+	const beam = $derived(redraw ? easeOut(within(t, world.done ? share(180) : 0, share(700))) : 1);
 	/**
 	 * The plan's own entrance: it draws in row by row, once the schematic it is born from has switched
 	 * off to a line (their beat is shared), so the beam never writes over the dying picture.
 	 */
 	const drawIn = $derived(view.entering ? easeOut(within(view.t, 0.6, 0.4)) : 1);
+	/**
+	 * The title lights as the beam starts, once the schematic's own title has squeezed into its line
+	 * (`shutOff` flattens it by 0.45), so the two never stand in one place; the ruler lights once the
+	 * beam has written the board's last row.
+	 */
+	const titleInk = $derived(view.entering ? within(view.t, 0.55, 0.1) : 1);
+	const rulerInk = $derived(view.entering ? within(view.t, 0.9, 0.1) : 1);
 
 	/** Where the old plan lands on the new board: the block of the room it showed (an example), else the middle. */
 	const target = $derived.by(() => {
@@ -73,7 +101,10 @@
 		if (zoom) {
 			const n = board.n;
 			const r = 1 - grow;
-			return `inset(${(target.y / n) * r * 100}% ${((n - target.x - 1) / n) * r * 100}% ${((n - target.y - 1) / n) * r * 100}% ${(target.x / n) * r * 100}%)`;
+			// In px of the canvas, which reaches `pad` cells past the board: from the target block alone out to all of it, bloom included.
+			const p = GLOW;
+			const blk = box.s / n;
+			return `inset(${(p + target.y * blk) * r}px ${(p + (n - target.x - 1) * blk) * r}px ${(p + (n - target.y - 1) * blk) * r}px ${(p + target.x * blk) * r}px)`;
 		}
 		return undefined;
 	});
@@ -81,13 +112,14 @@
 	const oldFade = $derived(zoom ? 1 - within(t, 0.82, 0.18) : 1);
 
 	// A new room (or the plan's entrance) draws in row by row like a beam, on the one canvas, so its glow never stops at a cut.
-	const paintNow = (p: Parameters<typeof paintWorld>[0]) => {
+	const paintNow = (canvas: Parameters<typeof paintWorld>[0]) => {
+		const p = inset(canvas, cell, GLOW);
 		// The beam takes at most 700 ms, even on a long step (the return, where the walker sets off right after).
-		if (redraw) paintBeam(p, world, t, before, easeOut(within(t, 0, Math.min(1, 700 / Math.max(1, view.ms)))));
-		else if (drawIn < 1) paintBeam(p, world, t, null, drawIn);
-		else paintWorld(p, world, t);
+		if (redraw) paintBeam(p, world, t, before, beam, narrow, 1 - wipe);
+		else if (drawIn < 1) paintBeam(p, world, t, null, drawIn, narrow);
+		else paintWorld(p, world, t, narrow);
 	};
-	const paintOld = (p: Parameters<typeof paintWorld>[0]) => paintWorld(p, before, 1);
+	const paintOld = (canvas: Parameters<typeof paintWorld>[0]) => paintWorld(inset(canvas, oldCell, GLOW), before, 1);
 
 	/** The centre of a cell, in board px. */
 	const px = (c: { x: number; y: number }) => ({ x: (c.x + 0.5) * cell, y: (c.y + 0.5) * cell });
@@ -117,30 +149,17 @@
 		return out;
 	});
 
-	/** A path with its corners cut twice (Chaikin), ends kept. */
-	function rounded(pts: { x: number; y: number }[]): { x: number; y: number }[] {
-		let out = pts;
-		for (let pass = 0; pass < 2; pass++) {
-			const next = [out[0]];
-			for (let i = 0; i + 1 < out.length; i++) {
-				const a = out[i];
-				const b = out[i + 1];
-				next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
-			}
-			next.push(out[out.length - 1]);
-			out = next;
-		}
-		return out;
-	}
 
 	/** The walker at the return: where it stands on its route, and the steps it has taken. */
 	const walker = $derived.by(() => {
 		if (!world.done || world.walk.length < 2) return null;
 		const pts = world.walk.map((s) => px(spotCell(board, s)));
-		const k = walkShare(t);
+		const k = walkShare(t, narrow);
 		const at = along(pts, k);
 		// The walker rounds its corners (a person does not turn on the spot), so a short leg back is a curve, not a twitch.
 		const pos = along(rounded(pts), k);
+		// It steps onto `T`'s board once the beam has written the row it stands on, never onto the last room's.
+		if (beam < 1 && Math.round(board.cols * beam) * cell <= pos.y) return null;
 		const a = world.walk[at.leg]?.cost;
 		const b = world.walk[at.leg + 1]?.cost;
 		const cost = a !== null && a !== undefined && b !== null && b !== undefined ? Math.round(a + (b - a) * at.f) : null;
@@ -157,12 +176,14 @@
 	/** The walker's pixel size on screen: three px a pixel on a wide stage, two on a phone. */
 	const dot = $derived(narrow ? 2 : 3);
 	/** The walker reached the → door: receiving lights up, a door glow stepping up warm and settling. */
-	const arrived = $derived(world.done && forward ? glowLevel(within(t, WALK, 1 - WALK)) : world.done ? 1 : 0);
+	const reach = $derived(narrow ? OPEN : WALK);
+	const arrived = $derived(world.done && forward ? glowLevel(within(t, reach, 1 - reach)) : world.done ? 1 : 0);
 	const door = $derived(world.done && world.walk.length ? px(spotCell(board, world.walk[world.walk.length - 1])) : null);
 
 	const base = $derived(view.mine || !board.example ? 19 : board.n);
 	/** The room the plan shows, by its letter (the code's `room.name`); hidden on the developer's input but for `T`. */
-	const letter = $derived(world.level >= 0 && (world.room >= 0 || world.done) ? (world.rooms[board.room]?.name ?? null) : undefined);
+	// While the return's beam writes `T` over the last room, the title names the room most of the board still shows.
+	const letter = $derived(world.level >= 0 && (world.room >= 0 || world.done) ? (world.rooms[redraw && world.done && beam < 0.5 ? old.room : board.room]?.name ?? null) : undefined);
 </script>
 
 <!--
@@ -187,14 +208,14 @@
 	</svg>
 {/snippet}
 
-<div class="plan">
+<div class="plan" style:transform={held ? `translate(${held.x}px, ${held.y}px)` : null} style:width={held ? `${held.w}px` : null} style:height={held ? `${held.h}px` : null}>
 	<!-- In a phone's narrow column at the return the level folds away: the ruler's exponent beside it says it. -->
-	<ActorTitle name="room" type={board.level === 0 ? 'mundane' : 'recursive'} typeShown={!narrow} note={world.level >= 0 ? `level ${board.level}` : undefined} noteShown={!narrow || view.size.w > 240}>
+	<ActorTitle name="room" type={board.level === 0 ? 'mundane' : 'recursive'} typeShown={!narrow} note={world.level >= 0 ? `level ${board.level}` : undefined} noteShown={!narrow || size.w > 240} opacity={titleInk}>
 		{#if letter !== undefined}<span class="dim">{' · '}</span><span class="name">{#if letter}{letter}{:else}<Redact hidden width={1} />{/if}</span>{/if}
 	</ActorTitle>
 	<div class="board" style:left="{box.x}px" style:top="{box.y}px" style:width="{box.s}px" style:height="{box.s}px" style:transform={box.k !== 1 ? `scale(${box.k})` : undefined} data-region="board">
-		<div class="layer" style:clip-path={clip}>
-			<PixelCanvas cols={board.cols} rows={board.cols} paint={paintNow} maxCell={box.s} label="floor plan, level {board.level}" />
+		<div class="layer" style:left="{-GLOW}px" style:top="{-GLOW}px" style:width="{box.s + 2 * GLOW}px" style:height="{box.s + 2 * GLOW}px" style:clip-path={clip}>
+			<PixelCanvas cols={box.s + 2 * GLOW} rows={box.s + 2 * GLOW} paint={paintNow} maxCell={1} label="floor plan, level {board.level}" />
 		</div>
 		{#if zoom}
 			<div
@@ -202,7 +223,9 @@
 				style:transform="translate({target.x * (box.s / board.n) * oldShift}px, {target.y * (box.s / board.n) * oldShift}px) scale({oldScale})"
 				style:opacity={oldFade}
 			>
-				<PixelCanvas cols={old.cols} rows={old.cols} paint={paintOld} maxCell={box.s} label="the plan before" />
+				<div class="layer" style:left="{-GLOW}px" style:top="{-GLOW}px" style:width="{box.s + 2 * GLOW}px" style:height="{box.s + 2 * GLOW}px">
+					<PixelCanvas cols={box.s + 2 * GLOW} rows={box.s + 2 * GLOW} paint={paintOld} maxCell={1} label="the plan before" />
+				</div>
 			</div>
 		{/if}
 		{#each tags as tag (tag.key)}
@@ -226,9 +249,9 @@
 		result's column opening beside it) the one place fades out as the other fades in.
 	-->
 	{#each narrow ? [true, false] : [false] as top (top)}
-		<div class="ruler" class:narrow={top} class:off={top !== box.rulerTop} style:top={top ? '0px' : `${Math.min(view.size.h - RULER, box.y + box.s * box.k + 4)}px`} style:height="{top ? 24 : RULER}px">
+		<div class="ruler" class:narrow={top} class:off={top !== box.rulerTop} style:top={top ? '0px' : `${Math.min(size.h - RULER, box.y + box.s * box.k + 4)}px`} style:height="{top ? 24 : RULER}px">
 			{#if board.level === 0}
-				<span>1 tile</span>
+				<span style:opacity={rulerInk < 1 ? rulerInk : null}>1 tile</span>
 			{:else if top}
 				<!-- The title band's short form, beside the room's name. -->
 				<span>block = {base}<sup>{board.level}</sup></span>

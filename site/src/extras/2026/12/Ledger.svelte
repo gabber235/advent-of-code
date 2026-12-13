@@ -2,7 +2,8 @@
 	import { Redact, arc, easeIn, easeInOut, easeOut, flareFilter, glowLevel, shutOff, within } from '#lib/replay/index.js';
 	import { PAD } from '#lib/replay/stage/layout.js';
 	import { ActorTitle, NARROW, TITLE, finishFont, titled, wave, type ActorView } from '#lib/replay/stage/index.js';
-	import { ARROWS, LAND, RESULT_NARROW, WALK, boardBox, inputLayout, inputSquare, rootOf, short, toneOf, worldAt, type Card, type Cell, type Row } from './model';
+	import { along, heldFrame, rounded } from './board';
+	import { ARROWS, LAND, RESULT_NARROW, WALK, boardBox, inputLayout, inputSquare, opened, rootOf, short, toneOf, worldAt, type Card, type Cell, type Row } from './model';
 
 	/**
 	 * `ledger`, the schematic's room cards: one per letter, each with its two squares (an example's) and
@@ -23,12 +24,19 @@
 	const mine = $derived(view.mine || world.rooms.some((r) => !r.recursive));
 	/** A phone: the ledger is a band over the plan, with room for two cards side by side. */
 	const narrow = $derived(view.stage.w < NARROW);
-	const box = $derived(titled(view.size));
 	const off = $derived(shutOff(view.leaving ? view.t : 0));
 	const root = $derived(rootOf(world));
 	/** The move into this step plays forward (not a jump or a step back). */
 	const forward = $derived(view.prev.index === view.now.index - 1);
 	const t = $derived(forward ? view.t : 1);
+	/**
+	 * A phone's return: the ledger keeps its box while the walker crosses and moves into its new one as
+	 * the result's column opens on its arrival (`heldFrame`).
+	 */
+	const open = $derived(opened(t));
+	const held = $derived(narrow && world.done && forward && t < 1 ? heldFrame(view, 'side', open) : null);
+	const size = $derived(held ?? view.size);
+	const box = $derived(titled(size));
 
 	/** The card being read now (the detailed search's block letter), by room index. */
 	const read = $derived(world.spot ? world.rooms.findIndex((r) => r.name === world.spot!.letter) : -1);
@@ -59,9 +67,18 @@
 			// it fills what is left; the card beside it fades out as the band closes over it.
 			const w = (view.size.w - 18) / 2;
 			if (world.done && root >= 0) {
-				const kept = Math.min(view.size.w - 12, (view.stage.w - 2 * PAD - 18) / 2);
-				const going = view.glide && view.glide.k < 1 && first - 1 >= 0 ? [{ room: first - 1, x: 6 + kept + 6, y: top + 2, w: kept, h: h - 4, fade: 1 - view.glide.k }] : [];
-				return [{ room: root, x: 6, y: top + 2, w: kept, h: h - 4 }, ...going];
+				const kept = Math.min(size.w - 12, (view.stage.w - 2 * PAD - 18) / 2);
+				// While the walker crosses, the two cards stay as the last level left them, `T`'s on the right.
+				// As the result's column opens, the other card fades out first, then `T`'s slides into its place.
+				const prior = before.room >= 0 && before.room !== root ? before.room : -1;
+				if (held && open < 1 && prior >= 0) {
+					const slide = easeInOut(within(open, 0.4, 0.6));
+					return [
+						{ room: root, x: 6 + (kept + 6) * (1 - slide), y: top + 2, w: kept, h: h - 4 },
+						{ room: prior, x: 6, y: top + 2, w: kept, h: h - 4, fade: 1 - within(open, 0, 0.45) }
+					];
+				}
+				return [{ room: root, x: 6, y: top + 2, w: kept, h: h - 4 }];
 			}
 			return [first, other].flatMap((room, i) => (room >= 0 && room < world.carded ? [{ room, x: 6 + i * (w + 6), y: top + 2, w, h: h - 4 }] : []));
 		}
@@ -149,6 +166,17 @@
 	 * The return (137): once the walker reaches the → door, `T`'s ← → cell lifts out of its card and flies
 	 * to the result, where it lands and flares; the cell keeps its number, lit warm.
 	 */
+	/** A route whose corners round off within `r` px of them, so its legs keep to their lanes. */
+	const tight = (pts: { x: number; y: number }[], r: number) =>
+		pts.flatMap((p, i) => {
+			if (i === 0 || i === pts.length - 1) return [p];
+			const toward = (q: { x: number; y: number }) => {
+				const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+				const f = Math.min(0.5, r / d);
+				return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f };
+			};
+			return [toward(pts[i - 1]), p, toward(pts[i + 1])];
+		});
 	const lifting = $derived(step?.line === 137 && root >= 0 ? (forward ? within(t, WALK, 1 - WALK) : 1) : 0);
 	const lifted = $derived.by(() => {
 		const k = within(t, WALK, LAND - WALK);
@@ -160,9 +188,22 @@
 		const a = { x: p.x + g.side + 4 + 14 + 1.5 * g.cellW, y: p.y + 2 + 3 * g.rowH + g.rowH - 2 - g.font / 2 };
 		const font = narrow ? RESULT_NARROW : finishFont({ w: res.w, h: res.h });
 		// The answer stands right of `part 1 =` at the result's centre (alone in a phone's column).
-		const b = { x: res.x - view.rect.x + res.w / 2 + (narrow ? 0 : (font * 0.3 * 8 + 12) / 2), y: res.y - view.rect.y + TITLE + (res.h - TITLE) / 2 };
-		const q = arc(a, b, easeInOut(k), 30);
-		return { x: q.x, y: q.y, font: g.font + (font - g.font) * easeInOut(k), fade: 1 - within(k, 0.75, 0.25) };
+		const top = res.y - view.rect.y;
+		const b = { x: res.x - view.rect.x + res.w / 2 + (narrow ? 0 : (font * 0.3 * 8 + 12) / 2), y: top + TITLE + (res.h - TITLE) / 2 };
+		/**
+		 * Its own lane, clear of every title it passes. On a wide stage it rises straight up out of its
+		 * column (the ledger's note folds away for it) into the result's band, runs along the band under
+		 * `part 1 =`, and rises onto its place; on a phone it slides out of its row to the result's
+		 * column, which stands empty under the answer, and rises up it.
+		 */
+		const lane = top + res.h - 6 - g.font * 0.6;
+		const route = narrow ? [a, { x: b.x, y: a.y }, b] : [a, { x: a.x, y: lane }, { x: b.x, y: lane }, b];
+		const s = easeInOut(k);
+		const q = along(rounded(tight(route, 8)), s);
+		// It takes the answer's size and its wheels' spacing on its last rise, past `part 1 =`, so it lands as the answer is.
+		const grow = easeInOut(within(s, 0.88, 0.12));
+		const f = g.font + (font * 0.9 - g.font) * grow;
+		return { x: q.x, y: q.y, font: f, spacing: (0.05 * f + 1) * grow, fade: 1 - within(k, 0.9, 0.1) };
 	});
 
 	/** The card a step draws in: made at 84, its letter stamped at 79. */
@@ -307,8 +348,15 @@
 	</div>
 {/snippet}
 
-<div class="ledger" style:transform={off.transform} style:filter={off.filter} style:opacity={off.fade}>
-	<ActorTitle name="ledger" note={world.level >= 1 ? `below = level ${world.level - 1}` : `${world.carded} rooms`} noteShown={!narrow || view.size.w > 230} />
+<div
+	class="ledger"
+	style:transform={held ? `translate(${held.x}px, ${held.y}px)` : off.transform}
+	style:width={held ? `${held.w}px` : null}
+	style:height={held ? `${held.h}px` : null}
+	style:filter={off.filter}
+	style:opacity={off.fade}
+>
+	<ActorTitle name="ledger" note={world.level >= 1 ? `below = level ${world.level - 1}` : `${world.carded} rooms`} noteShown={narrow ? size.w > 230 : !world.done} />
 	{#if !narrow}
 		<div class="heads" style:top="{box.body.y}px" style:left="{(mine ? 26 : 30) + 6 + 4 + 14}px" style:right="10px">
 			{#each ARROWS as a (a)}<span>{a}</span>{/each}
@@ -373,7 +421,7 @@
 		{/each}
 	{/if}
 	{#if lifted}
-		<span class="fly" style:left="{lifted.x}px" style:top="{lifted.y}px" style:font-size="{lifted.font}px" style:opacity={lifted.fade}>
+		<span class="fly" style:left="{lifted.x}px" style:top="{lifted.y}px" style:font-size="{lifted.font}px" style:letter-spacing="{lifted.spacing}px" style:opacity={lifted.fade}>
 			{#if mine || world.answer === null}<Redact hidden width={3} />{:else}{world.answer}{/if}
 		</span>
 	{/if}
